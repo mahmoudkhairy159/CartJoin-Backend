@@ -7,6 +7,7 @@ namespace Modules\Order\App\Repositories;
 use App\Support\ApiPagination;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\Order\App\Models\Order;
 use Modules\Tenant\App\Contracts\BranchStaffAccessInterface;
@@ -53,12 +54,23 @@ class OrderRepository extends CustomBaseRepository
     public function listForVendor(int $tenantId, int $vendorId, array $filters, int $perPage): LengthAwarePaginator
     {
         $ownItems = fn ($query) => $query->where('order_items.tenant_id', $tenantId)->where('order_items.vendor_id', $vendorId);
+        $filters = collect($filters)->mapWithKeys(fn ($value, string $key) => [Str::camel($key) => $value])->all();
 
-        return $this->getAll(
-            filters: array_merge($filters, ['tenantId' => $tenantId, 'vendorId' => $vendorId]),
+        $query = $this->getAll(
+            filters: array_intersect_key($filters, array_flip(['status', 'paymentStatus', 'shippingStatus', 'currencyId', 'amountRange', 'dateRange'])),
             with: $this->listRelations(),
             selected: self::LIST_COLUMNS,
-        )->withSum(['items as item_quantity' => $ownItems], 'quantity')
+        )->where('orders.tenant_id', $tenantId)->where('orders.vendor_id', $vendorId);
+        if (is_string($filters['search'] ?? null) && trim($filters['search']) !== '') {
+            $term = '%'.mb_substr(trim($filters['search']), 0, 100).'%';
+            $query->where(fn ($orders) => $orders->whereLike('orders.order_number', $term)
+                ->orWhereHas('user', fn ($buyer) => $buyer->whereLike('name', $term)));
+        }
+        if (is_scalar($filters['productId'] ?? null) && filter_var($filters['productId'], FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]])) {
+            $query->whereHas('items', fn ($items) => $ownItems($items)->where('product_id', (int) $filters['productId']));
+        }
+
+        return $query->withSum(['items as item_quantity' => $ownItems], 'quantity')
             ->withSum(['items as vendor_total' => $ownItems], 'line_total')
             ->paginate(ApiPagination::limit($perPage));
     }

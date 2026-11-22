@@ -56,9 +56,18 @@ class InventoryBalance extends Model
 
     public function scopeAtCheckoutLocation(\Illuminate\Database\Eloquent\Builder $query): \Illuminate\Database\Eloquent\Builder
     {
-        return $query->where('location_id', fn ($locations) => $locations->select('id')->from('inventory_locations')
+        $location = InventoryLocation::query()->select('inventory_locations.id')
             ->whereColumn('inventory_locations.tenant_id', 'inventory_balances.tenant_id')
-            ->where('is_active', 1)->orderBy('id')->limit(1));
+            ->availableForCheckout()->inCheckoutOrder()->limit(1);
+
+        $vendor = \Illuminate\Support\Facades\DB::table('product_variants as variant')
+            ->join('products as product', fn ($join) => $join->on('product.id', '=', 'variant.product_id')
+                ->on('product.tenant_id', '=', 'variant.tenant_id'))
+            ->whereColumn('variant.id', 'inventory_balances.variant_id')
+            ->whereColumn('variant.tenant_id', 'inventory_balances.tenant_id')->select('product.vendor_id');
+        app(\Modules\Vendor\App\Services\VendorFulfillment::class)->scopeLocations($location, $vendor);
+
+        return $query->where('inventory_balances.location_id', $location->toBase());
     }
 
     public function modelFilter(): string

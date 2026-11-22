@@ -15,6 +15,7 @@ use Modules\Inventory\App\Contracts\InventoryServiceInterface;
 use Modules\Inventory\App\Enums\InventoryLocationType;
 use Modules\Inventory\App\Models\InventoryBalance;
 use Modules\Inventory\App\Models\InventoryLocation;
+use Modules\Tenant\App\Enums\TenantBranchStatus;
 use Modules\Tenant\App\Models\Tenant;
 use Tests\TestCase;
 
@@ -60,6 +61,28 @@ final class CheckoutStockReadTest extends TestCase
         $this->balance($default, 10);
         self::assertTrue($this->available(10));
         self::assertFalse($this->available(11));
+    }
+
+    public function test_checkout_reads_prefer_the_default_branch_and_ignore_retired_branches(): void
+    {
+        $retiredBranch = DB::table('tenant_branches')->insertGetId(['tenant_id' => $this->tenant->id, 'status' => TenantBranchStatus::ARCHIVED->value]);
+        $defaultBranch = DB::table('tenant_branches')->insertGetId(['tenant_id' => $this->tenant->id,
+            'status' => TenantBranchStatus::ACTIVE->value, 'default_for_tenant_id' => $this->tenant->id]);
+        $retired = $this->location('retired');
+        $retired->update(['tenant_branch_id' => $retiredBranch]);
+        $retiredBalance = $this->balance($retired, 100);
+        $secondary = $this->location('secondary');
+        $this->balance($secondary, 100);
+        $default = $this->location('preferred');
+        $default->update(['tenant_branch_id' => $defaultBranch]);
+        $defaultBalance = $this->balance($default, 0);
+
+        self::assertSame($default->id, app(InventoryServiceInterface::class)->getDefaultLocation($this->tenant->id)->id);
+        self::assertFalse($this->available(1));
+        $defaultBalance->update(['on_hand' => 4]);
+        self::assertTrue($this->available(4));
+        self::assertFalse($this->available(5));
+        self::assertNotContains($retiredBalance->id, InventoryBalance::atCheckoutLocation()->pluck('id'));
     }
 
     public function test_same_oldest_active_location_of_any_type_and_exact_unreserved_quantity_are_used(): void

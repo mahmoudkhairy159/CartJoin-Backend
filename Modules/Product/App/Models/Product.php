@@ -20,6 +20,7 @@ use Modules\Brand\App\Models\Brand;
 use Modules\Category\App\Models\Category;
 use Modules\Core\App\Traits\TracksUserActionsTrait;
 use Modules\PriceList\App\Contracts\ContractCatalogInterface;
+use Modules\Product\App\Contracts\VendorOfferVisibilityInterface;
 use Modules\Product\App\Enums\ProductStatus;
 use Modules\Product\App\Enums\ProductType;
 use Modules\Product\App\Enums\WeightUnit;
@@ -120,6 +121,10 @@ class Product extends Model implements TranslatableContract
      */
     public function scopePublished(Builder $query): Builder
     {
+        if (app()->bound(VendorOfferVisibilityInterface::class)) {
+            $query = app(VendorOfferVisibilityInterface::class)->apply($query);
+        }
+
         return app(ContractCatalogInterface::class)
             ->browsing(app(CommercePolicyInterface::class)->scopePublicOffers($query))
             ->where('status', ProductStatus::ACTIVE->value)
@@ -135,10 +140,15 @@ class Product extends Model implements TranslatableContract
      */
     public function isPublishable(): bool
     {
+        return $this->isCurrentlyPublished()
+            && $this->variants->contains(fn ($v) => $v->is_active && $v->price > 0);
+    }
+
+    public function isCurrentlyPublished(): bool
+    {
         return $this->status === ProductStatus::ACTIVE
             && $this->published_at !== null
-            && $this->published_at->lessThanOrEqualTo(now())
-            && $this->variants->contains(fn ($v) => $v->is_active && $v->price > 0);
+            && $this->published_at->lessThanOrEqualTo(now());
     }
 
     public function tenant(): BelongsTo

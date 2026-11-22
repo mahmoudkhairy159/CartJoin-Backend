@@ -10,6 +10,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
 use Modules\BaseModule\App\Http\Controllers\BaseController;
 use Modules\Vendor\App\Contracts\VendorServiceInterface;
 use Modules\Vendor\App\Http\Requests\Admin\Vendor\ImportVendorsRequest;
@@ -141,7 +142,15 @@ class VendorController extends BaseController
 
     public function destroy(int $id): JsonResponse
     {
-        return $this->handleDestroy($id);
+        try {
+            $this->vendorService->deleteOne($id);
+
+            return $this->messageResponse($this->deletedMessage(), true, 200);
+        } catch (ValidationException $e) {
+            return $this->errorResponse($e->errors(), $e->getMessage(), 409);
+        } catch (\Exception $e) {
+            return $this->handleNotFoundException($e);
+        }
     }
 
     public function toggleIsActive(int $id): JsonResponse

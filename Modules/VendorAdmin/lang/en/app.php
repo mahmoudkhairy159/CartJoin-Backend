@@ -71,6 +71,9 @@ return [
             'cannot-change-owner-status' => 'Only an owner can grant or revoke owner status.',
             'cannot-change-own-status' => 'You cannot change your own active state.',
             'cannot-remove-last-owner' => 'The last active owner cannot be demoted, deactivated, or removed.',
+            'cannot-transfer-ownership' => 'Only a current owner can transfer their ownership to another staff member.',
+            'invalid-ownership-recipient' => 'The new owner must be active and have a role that can manage staff.',
+            'ownership-transferred' => 'Ownership transferred successfully.',
             'privilege-actor-required' => 'An authenticated actor is required for this action.',
 
             // GAP-001: vendor-team invitation flow.
@@ -79,8 +82,9 @@ return [
                 'resent-successfully' => 'Invitation resent successfully.',
                 'revoked-successfully' => 'Invitation revoked successfully.',
                 'accepted-successfully' => 'Invitation accepted. Your account is now active.',
-                'already-staff' => 'This email already belongs to a staff member of your vendor.',
+                'already-staff' => 'This email is already registered for vendor staff.',
                 'invalid-role' => 'The selected role does not belong to your vendor.',
+                'grant-changed' => 'This invitation is no longer valid. Ask a vendor administrator to resend it.',
                 'already-accepted' => 'This invitation has already been accepted.',
                 'revoked' => 'This invitation has been revoked.',
                 'expired' => 'This invitation has expired. Ask your vendor administrator to resend it.',
@@ -121,6 +125,8 @@ return [
 
     'export' => [
         'no_vendor_admins_found' => 'No vendor admins found matching the specified criteria.',
+        'job_dispatched' => 'Vendor staff export has been queued.',
+        'too_many_rows' => 'Filter the export to :limit staff members or fewer.',
         'failed_to_start' => 'Failed to start export process.',
     ],
 

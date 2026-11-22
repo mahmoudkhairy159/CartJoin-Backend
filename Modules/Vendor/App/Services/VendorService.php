@@ -13,6 +13,7 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\BaseModule\App\Services\BaseService;
 use Modules\Vendor\App\Contracts\VendorServiceInterface;
@@ -100,7 +101,7 @@ class VendorService extends BaseService implements VendorServiceInterface
 
         try {
             return DB::transaction(function () use (&$data, $id, &$oldLogo, &$newLogo) {
-                $vendor = $this->vendorRepository->findOrFail($id);
+                $vendor = $this->vendorRepository->lockById($id);
 
                 if (request()->hasFile('logo')) {
                     $oldLogo = $vendor->logo;
@@ -142,7 +143,10 @@ class VendorService extends BaseService implements VendorServiceInterface
     public function deleteOne(int $id): bool
     {
         return DB::transaction(function () use ($id) {
-            $vendor = $this->vendorRepository->findOrFail($id);
+            $vendor = $this->vendorRepository->lockById($id);
+            if ($this->vendorRepository->hasRetainedBusinessRecords($id)) {
+                throw ValidationException::withMessages(['vendor' => __('vendor::app.admin.vendors.delete-retained-records')]);
+            }
             $logo = $vendor->logo;
 
             $deleted = $this->vendorRepository->deleteOne($id);
@@ -172,7 +176,7 @@ class VendorService extends BaseService implements VendorServiceInterface
 
     public function toggleIsActive(int $id): bool
     {
-        return $this->vendorRepository->toggleIsActive($id);
+        return DB::transaction(fn (): bool => $this->vendorRepository->toggleIsActive($id), 3);
     }
 
     public function listApprovedForTenant(
@@ -371,7 +375,7 @@ class VendorService extends BaseService implements VendorServiceInterface
 
             $filePath = $uploadResult['file_path'];
             $jobId = Str::uuid()->toString();
-            ImportVendorsJob::dispatch($filePath, $chunkSize, $jobId, $override)
+            ImportVendorsJob::dispatch($filePath, $chunkSize, $jobId, $override, Auth::guard('admin-api')->id())
                 ->onQueue((string) config('vendor.queues.imports', 'imports'));
 
             return [

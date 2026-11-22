@@ -6,6 +6,7 @@ namespace Modules\VendorAdmin\App\Contracts;
 
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Modules\BaseModule\App\Contracts\BaseServiceInterface;
+use Modules\VendorAdmin\App\Models\VendorAdmin;
 
 interface VendorAdminServiceInterface extends BaseServiceInterface
 {
@@ -26,6 +27,10 @@ interface VendorAdminServiceInterface extends BaseServiceInterface
     public function toggleIsActive(int $id): bool;
 
     public function deactivateAdmin(int $id): bool;
+
+    public function deleteOwnAccount(VendorAdmin $actor): bool;
+
+    public function transferOwnership(VendorAdmin $actor, int $targetId, int $tenantId): void;
 
     public function restoreVendorAdminAccount(int $id);
 }

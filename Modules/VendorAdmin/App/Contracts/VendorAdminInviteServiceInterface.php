@@ -17,12 +17,12 @@ interface VendorAdminInviteServiceInterface
      *
      * @throws \Exception
      */
-    public function invite(array $data, VendorAdmin $actor): VendorAdminInvite;
+    public function invite(array $data, VendorAdmin $actor, int $tenantId): VendorAdminInvite;
 
     /**
      * @throws \Exception
      */
-    public function resend(int $id, VendorAdmin $actor): VendorAdminInvite;
+    public function resend(int $id, VendorAdmin $actor, int $tenantId): VendorAdminInvite;
 
     /**
      * @throws \Exception

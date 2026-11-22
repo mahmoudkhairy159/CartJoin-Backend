@@ -4,16 +4,23 @@ declare(strict_types=1);
 
 namespace Modules\MarketplaceOps\App\Services;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Modules\MarketplaceOps\App\Repositories\OperationsRepository;
+use Modules\Product\App\Contracts\VendorOfferVisibilityInterface;
 use Modules\Product\App\Contracts\VendorPublicationRequirementsInterface;
 use Modules\Product\App\Models\Product;
 
 /** Supplies operational gates to Product without making the producer depend on MarketplaceOps. */
-final class VendorPublicationRequirements implements VendorPublicationRequirementsInterface
+final class VendorPublicationRequirements implements VendorOfferVisibilityInterface, VendorPublicationRequirementsInterface
 {
     public function __construct(private readonly OperationsRepository $repository) {}
+
+    public function apply(Builder $products): Builder
+    {
+        return $this->repository->requireCurrentPublicationEvidence($products);
+    }
 
     public function assertEligible(Product $product): void
     {

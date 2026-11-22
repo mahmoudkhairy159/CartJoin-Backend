@@ -24,4 +24,9 @@ final class VendorWorkspaceRead implements VendorWorkspaceReadInterface
     {
         return $this->vendors->existsById($vendorId);
     }
+
+    public function vendorActive(int $vendorId): bool
+    {
+        return $this->vendors->isActive($vendorId);
+    }
 }

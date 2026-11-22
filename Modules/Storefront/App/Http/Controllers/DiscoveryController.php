@@ -21,16 +21,18 @@ final class DiscoveryController
 
     public function browse(Request $request): JsonResponse
     {
+        $query = $request->validate(['q' => ['sometimes', 'nullable', 'string', 'max:100']]);
         $perPage = min(24, ApiPagination::limit($request->query('per_page'), 24));
-        $result = $this->service->browse(max(0, $request->integer('cursor', $request->integer('after'))), $perPage);
+        $result = $this->service->browse(max(0, $request->integer('cursor', $request->integer('after'))), $perPage, $query['q'] ?? '');
 
         return $this->cursorResponse($result['offers'], $result['next_cursor'], $perPage);
     }
 
     public function browseStores(Request $request): JsonResponse
     {
+        $query = $request->validate(['q' => ['sometimes', 'nullable', 'string', 'max:100']]);
         $perPage = min(24, ApiPagination::limit($request->query('per_page'), 24));
-        $result = $this->service->browseStores(max(0, $request->integer('cursor', $request->integer('after'))), $perPage);
+        $result = $this->service->browseStores(max(0, $request->integer('cursor', $request->integer('after'))), $perPage, $query['q'] ?? '');
 
         return $this->cursorResponse($result['stores'], $result['next_cursor'], $perPage);
     }

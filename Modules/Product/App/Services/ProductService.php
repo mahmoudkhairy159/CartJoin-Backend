@@ -65,7 +65,7 @@ class ProductService extends BaseService implements ProductServiceInterface
                 if (Auth::guard('vendor-api')->check()) {
                     $data['vendor_id'] = Auth::guard('vendor-api')->user()->vendor_id;
                     $data['status'] = ProductStatus::DRAFT;
-                    unset($data['published_at']);
+                    unset($data['published_at'], $data['is_featured']);
                 }
             }
 
@@ -106,7 +106,7 @@ class ProductService extends BaseService implements ProductServiceInterface
                 unset($data['tenant_id']);
             }
             if (Auth::getDefaultDriver() === 'vendor-api') {
-                unset($data['status'], $data['published_at'], $data['vendor_id']);
+                unset($data['status'], $data['published_at'], $data['vendor_id'], $data['is_featured']);
             }
 
             $product = $this->productRepository->getOneById($id);

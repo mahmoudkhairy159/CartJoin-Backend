@@ -104,7 +104,7 @@ class VendorDocumentController extends BaseController
         try {
             $document = $this->vendorDocumentService->findOneByVendorId($this->vendorID, $id);
 
-            return $this->successResponse(new VendorDocumentResource($document));
+            return $this->successResponse(new VendorDocumentResource($document))->header('Cache-Control', 'private, no-store');
         } catch (\Exception $e) {
             return $this->handleNotFoundException($e);
         }

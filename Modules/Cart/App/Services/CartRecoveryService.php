@@ -22,6 +22,8 @@ use Modules\Notification\App\Contracts\CustomerMarketingConsentInterface;
 use Modules\Notification\App\Contracts\MarketingTestTransportInterface;
 use Modules\Notification\App\Services\CustomerMarketingConsentService;
 use Modules\Order\App\Contracts\CartRecoveryPurchaseReadInterface;
+use Modules\Product\App\Contracts\VendorOfferVisibilityInterface;
+use Modules\Product\App\Models\Product;
 use Modules\Storefront\App\Contracts\StorefrontSettingsServiceInterface;
 use Modules\Subscription\App\Contracts\EntitlementServiceInterface;
 use Modules\Tenant\App\Contracts\CommercePolicyInterface;
@@ -174,7 +176,15 @@ final class CartRecoveryService implements CartRecoveryInterface
         if ($cart->isExpired()) {
             return Reason::CART_EXPIRED;
         }
-        foreach ($cart->items()->with('variant.product')->get() as $item) {
+        $items = $cart->items()->with('variant.product')->get();
+        if (app()->bound(VendorOfferVisibilityInterface::class)) {
+            $productIds = $items->pluck('variant.product_id')->filter()->unique()->values();
+            $products = Product::query()->where('products.tenant_id', $work->tenant_id)->whereKey($productIds->all());
+            if (app(VendorOfferVisibilityInterface::class)->apply($products)->count() !== $productIds->count()) {
+                return Reason::CART_UNAVAILABLE;
+            }
+        }
+        foreach ($items as $item) {
             if (! $item->isAvailable() || ! $item->variant->product->published_at
                 || $item->variant->product->published_at->isFuture() || bccomp((string) $item->variant->price, '0', 2) <= 0) {
                 return Reason::CART_UNAVAILABLE;

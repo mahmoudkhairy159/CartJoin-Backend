@@ -26,7 +26,7 @@ use Modules\Vendor\App\Enums\TenantVendorStatus;
  *   1. Product::published (status ACTIVE + published_at past + active variant price>0)
  *   2. vendor approved in this tenant (vendors.is_active=1 AND tenant_vendors.status=APPROVED)
  *   3. not in recommendation_exclusions for the relevant scope (or ALL)
- *   4. in-stock unless backorder-enabled (via the optional StockResolverInterface)
+ *   4. in stock at the checkout location, or backorderable via a stock resolver
  *
  * Caching stores candidate ids; this checker runs on cache hits too, so
  * correctness never depends on cache freshness.
@@ -86,12 +86,16 @@ class RecommendationEligibilityChecker
         // 3. Exclusions — scope-specific OR ALL overrides everything.
         $allowedIds = $this->withoutExcluded($vendorApprovedIds, $tenantId, $scope);
 
-        // 4. Stock — only when the optional resolver is bound; otherwise
-        //    publishability alone governs availability.
+        // 4. A bound resolver can add backorder support. Otherwise, reuse
+        //    the catalog's default checkout-location stock predicate.
         if ($this->stockResolver !== null) {
             $allowedIds = $allowedIds
                 ->filter(fn (int $id) => $this->isStockAvailable($id, $tenantId))
                 ->values();
+        } elseif ($allowedIds->isNotEmpty()) {
+            $allowedIds = Product::query()->where('products.tenant_id', $tenantId)->whereKey($allowedIds->all())
+                ->whereHas('variants', fn ($variants) => $variants->where('product_variants.tenant_id', $tenantId)->matchingShopOptions(['inStock' => true]))
+                ->pluck('products.id')->map(fn ($id): int => (int) $id);
         }
 
         // Preserve the original candidate ordering (highest-score-first).
@@ -152,8 +156,7 @@ class RecommendationEligibilityChecker
     }
 
     /**
-     * In-stock OR backorder-enabled, when the optional resolver is bound.
-     * Zero stock with no backorder is filtered out (doc Rule).
+     * In-stock or backorder-enabled when a custom resolver is bound.
      */
     protected function isStockAvailable(int $productId, int $tenantId): bool
     {
@@ -167,7 +170,6 @@ class RecommendationEligibilityChecker
 
         $qty = $this->stockResolver->availableQuantity($productId, $tenantId);
 
-        // Unknown quantity → don't penalize; publishability already passed.
-        return $qty === null || $qty > 0;
+        return $qty !== null && $qty > 0;
     }
 }

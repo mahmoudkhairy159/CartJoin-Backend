@@ -54,6 +54,7 @@ return [
         'platform-api.discovery.',
         'platform-api.customer.',
         'platform-api.merchant-applications.',
+        'platform-api.seller-applications.',
         'user-api.area.',
         'user-api.currencies.',
         'tenant-api.area.',
@@ -61,6 +62,7 @@ return [
         'vendor-api.area.',
         'vendor-api.currencies.',
         'vendor-api.auth.',
+        'vendor-api.vendor-staff-invites.accept',
         // Tenant-workspace discovery itself: the endpoint that tells the
         // frontend which X-Tenant-ID it may even send, so it must work with
         // only a valid JWT and no resolved tenant workspace yet.

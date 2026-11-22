@@ -34,13 +34,14 @@ final class ImportVendorScopedAdminsJob implements RunsWithoutTenancy, ShouldQue
 
     public int $maxExceptions = 3;
 
-
     public function __construct(
         private readonly string $filePath,
         private readonly int $chunkSize,
         private readonly ?string $jobId,
         public readonly int $vendorId,
         private readonly bool $override = true,
+        private readonly ?int $actorId = null,
+        private readonly ?int $tenantId = null,
     ) {
         $this->onQueue('imports');
     }
@@ -52,7 +53,7 @@ final class ImportVendorScopedAdminsJob implements RunsWithoutTenancy, ShouldQue
         }
 
         try {
-            $import = new VendorAdminsImport($this->chunkSize, $this->override, $this->vendorId);
+            $import = new VendorAdminsImport($this->chunkSize, $this->override, $this->vendorId, $this->actorId ?? null, $this->tenantId ?? null);
             Excel::import($import, $this->filePath, 'local');
 
             // SEC-002: getStats() is already redacted at the point row errors

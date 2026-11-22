@@ -44,9 +44,14 @@ class TenantVendorRepository extends CustomBaseRepository
         return $this->model->newQuery()->where(['tenant_id' => $tenantId, 'vendor_id' => $vendorId, 'status' => TenantVendorStatus::APPROVED->value])->exists();
     }
 
-    public function lockAndCountApproved(int $tenantId, int $limit): int
+    public function lockTenant(int $tenantId): void
     {
         DB::table('tenants')->where('id', $tenantId)->lockForUpdate()->first();
+    }
+
+    public function lockAndCountApproved(int $tenantId, int $limit): int
+    {
+        $this->lockTenant($tenantId);
 
         return $this->model->newQuery()
             ->where('tenant_id', $tenantId)
@@ -154,6 +159,7 @@ class TenantVendorRepository extends CustomBaseRepository
         return $this->model->newQuery()
             ->where('vendor_id', $vendorId)
             ->where('status', TenantVendorStatus::APPROVED)
+            ->whereHas('vendor', fn (Builder $vendor) => $vendor->where('is_active', 1))
             ->with('tenant.translations');
     }
 

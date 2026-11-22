@@ -31,7 +31,6 @@ use Modules\Inventory\App\Models\InventoryReservation;
 use Modules\Order\App\Contracts\OrderFulfillmentRepositoryInterface;
 use Modules\Order\App\Contracts\PhysicalHandoffReadInterface;
 use Modules\Order\App\Models\Order;
-use Modules\Tenant\App\Enums\TenantBranchStatus;
 
 class InventoryService implements InventoryServiceInterface
 {
@@ -43,19 +42,12 @@ class InventoryService implements InventoryServiceInterface
     public function getDefaultLocation(int $tenantId, ?int $locationId = null): InventoryLocation
     {
         $eligible = InventoryLocation::where('inventory_locations.tenant_id', $tenantId)
-            ->where('inventory_locations.is_active', 1)
-            ->where(fn ($query) => $query->whereNull('inventory_locations.tenant_branch_id')
-                ->orWhereHas('branch', fn ($branch) => $branch->where('tenant_branches.tenant_id', $tenantId)
-                    ->where('tenant_branches.status', TenantBranchStatus::ACTIVE->value)));
+            ->availableForCheckout();
         if ($locationId !== null) {
             return $eligible->findOrFail($locationId);
         }
 
-        $location = $eligible->leftJoin('tenant_branches as preferred_branch', function ($join): void {
-            $join->on('preferred_branch.id', '=', 'inventory_locations.tenant_branch_id')
-                ->on('preferred_branch.default_for_tenant_id', '=', 'inventory_locations.tenant_id');
-        })->orderByRaw('CASE WHEN preferred_branch.id IS NULL THEN 1 ELSE 0 END')
-            ->orderBy('inventory_locations.id')
+        $location = $eligible->inCheckoutOrder()
             ->select('inventory_locations.*')
             ->first();
 
@@ -113,6 +105,8 @@ class InventoryService implements InventoryServiceInterface
 
         if ($locationId !== null) {
             $query->where('location_id', $locationId);
+        } else {
+            $query->atCheckoutLocation();
         }
 
         return $query->first();

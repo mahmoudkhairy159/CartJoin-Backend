@@ -62,6 +62,8 @@ class StorefrontCompositionService implements StorefrontCompositionServiceInterf
             fn () => $this->settingsService->get($tenantId),
         );
         $bundle = CatalogCurrency::resolve($currencyId)->present($this->composeHome($tenantId, $settings));
+        $bundle['sponsored_products'] = app(\Modules\Vendor\App\Services\SellerPlacements::class)->visible($tenantId)
+            ->map(fn (Product $product): array => ['id' => $product->id, 'name' => $product->name, 'slug' => $product->slug])->all();
 
         // Schedule eligibility and offers depend on the current time and catalog.
         $at = now('UTC');
@@ -108,6 +110,7 @@ class StorefrontCompositionService implements StorefrontCompositionServiceInterf
 
     public function facets(int $tenantId, array $filters, int $currencyId = 0): array
     {
+        $filters = $this->applyKeywordFilters($filters, rankByRelevance: false);
         $filters = array_merge($filters, ['tenantId' => $tenantId, 'categoryIncludeDescendants' => true]);
         $products = Product::query()->where('tenant_id', $tenantId)->published()->filter($filters)->select('products.id');
         $variants = ProductVariant::query()->where('tenant_id', $tenantId)
@@ -133,6 +136,7 @@ class StorefrontCompositionService implements StorefrontCompositionServiceInterf
 
     public function productListing(array $filters, int $tenantId, string $locale, int $currencyId, int $perPage = 12): array
     {
+        $filters = $this->applyKeywordFilters($filters, rankByRelevance: in_array($filters['sort'] ?? null, [null, 'relevance'], true));
         // Force the publish gate + tenant scope, then layer user filters.
         $filters = array_merge($filters, [
             'tenantId' => $tenantId,
@@ -144,6 +148,20 @@ class StorefrontCompositionService implements StorefrontCompositionServiceInterf
         $currency = CatalogCurrency::resolve($currencyId);
 
         return $currency->present($this->composeProductListing($currency->bounds($filters), $tenantId, $perPage));
+    }
+
+    private function applyKeywordFilters(array $filters, bool $rankByRelevance): array
+    {
+        $search = $filters['search'] ?? null;
+        unset($filters['search']);
+        if (is_string($search) && trim($search) !== '') {
+            $filters['searchContent'] = mb_substr(trim($search), 0, 255);
+            if ($rankByRelevance) {
+                $filters['relevance'] = $filters['searchContent'];
+            }
+        }
+
+        return $filters;
     }
 
     public function flushForTenant(int $tenantId): void

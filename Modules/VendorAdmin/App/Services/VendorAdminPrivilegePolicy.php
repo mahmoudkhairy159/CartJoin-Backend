@@ -4,6 +4,10 @@ declare(strict_types=1);
 
 namespace Modules\VendorAdmin\App\Services;
 
+use App\Contracts\Tenancy\TenantContextInterface;
+use Illuminate\Support\Facades\DB;
+use Modules\Vendor\App\Enums\TenantVendorStatus;
+use Modules\Vendor\App\Models\Vendor;
 use Modules\VendorAdmin\App\Enums\VendorRolePermissionType;
 use Modules\VendorAdmin\App\Exceptions\VendorAdminPrivilegeDeniedException;
 use Modules\VendorAdmin\App\Models\VendorAdmin;
@@ -16,12 +20,57 @@ use Modules\VendorAdmin\App\Models\VendorRole;
  * touch the staff CRUD endpoints; it says nothing about which role,
  * permissions, or owner state they may hand out. This policy adds the
  * missing grant ceiling and owner protection on top of that middleware
- * check. It is applied only on the vendor-portal surface — the Platform
- * Admin surface is an explicitly authorized, already fully-privileged
- * actor and is not subject to it.
+ * check. The grant ceiling applies to vendor users. Every surface must
+ * preserve the vendor's last usable owner.
  */
 final class VendorAdminPrivilegePolicy
 {
+    public function lockVendors(int ...$vendorIds): void
+    {
+        Vendor::query()->whereKey(array_unique($vendorIds))->orderBy('id')->lockForUpdate()->get(['id']);
+    }
+
+    public function currentActor(int $actorId, int $vendorId, string $permission, ?int $tenantId = null): VendorAdmin
+    {
+        $tenantId ??= app(TenantContextInterface::class)->id();
+        if ($tenantId !== null && DB::transactionLevel() > 0) {
+            $link = DB::table('tenant_vendors')->where('vendor_id', $vendorId)->where('tenant_id', $tenantId)
+                ->lockForUpdate()->first(['status']);
+            if ((int) ($link->status ?? 0) !== TenantVendorStatus::APPROVED->value) {
+                throw new VendorAdminPrivilegeDeniedException(__('vendoradmin::app.vendor.vendor_staff.privilege-actor-required'));
+            }
+        }
+
+        $actor = VendorAdmin::query()->with('role')->where('vendor_id', $vendorId)->find($actorId);
+        if (! $actor || ! $actor->is_active || $actor->blocked || ! $actor->hasPermission($permission)
+            || ! Vendor::query()->whereKey($vendorId)->where('is_active', 1)->exists()) {
+            throw new VendorAdminPrivilegeDeniedException(__('vendoradmin::app.vendor.vendor_staff.privilege-actor-required'));
+        }
+
+        if ($tenantId !== null && ! $this->hasApprovedWorkspace($vendorId, $tenantId)) {
+            throw new VendorAdminPrivilegeDeniedException(__('vendoradmin::app.vendor.vendor_staff.privilege-actor-required'));
+        }
+
+        return $actor;
+    }
+
+    public function hasApprovedWorkspace(int $vendorId, ?int $tenantId = null): bool
+    {
+        return DB::table('tenant_vendors')->join('vendors', 'vendors.id', '=', 'tenant_vendors.vendor_id')
+            ->join('tenants', 'tenants.id', '=', 'tenant_vendors.tenant_id')
+            ->where('tenant_vendors.vendor_id', $vendorId)
+            ->when($tenantId !== null, fn ($query) => $query->where('tenant_vendors.tenant_id', $tenantId))
+            ->where('tenant_vendors.status', TenantVendorStatus::APPROVED->value)
+            ->where('tenants.is_active', 1)->whereNull('tenants.archived_at')
+            ->where('vendors.is_active', 1)->exists();
+    }
+
+    public function lockWorkspace(int $vendorId, int $tenantId): void
+    {
+        DB::table('tenant_vendors')->where('vendor_id', $vendorId)->where('tenant_id', $tenantId)
+            ->lockForUpdate()->first(['id']);
+    }
+
     /**
      * A delegated staff manager may only assign a role whose permissions are
      * a subset of their own, and may never hand out an all-permissions role
@@ -84,16 +133,12 @@ final class VendorAdminPrivilegePolicy
     {
         $this->requireActor($actor);
 
-        if ($actor->is_owner || $this->isFullyPrivileged($actor)) {
-            return;
-        }
-
-        if (! empty($data['is_owner'])) {
+        if (! empty($data['is_owner']) && ! $actor->is_owner) {
             throw new VendorAdminPrivilegeDeniedException(__('vendoradmin::app.vendor.vendor_staff.cannot-change-owner-status'));
         }
 
         if (! empty($data['role_id'])) {
-            $role = VendorRole::query()->find((int) $data['role_id']);
+            $role = VendorRole::query()->where('vendor_id', $actor->vendor_id)->find((int) $data['role_id']);
             if ($role === null) {
                 throw new VendorAdminPrivilegeDeniedException(__('vendoradmin::app.vendor.vendor_staff.cannot-assign-privileged-role'));
             }
@@ -120,6 +165,10 @@ final class VendorAdminPrivilegePolicy
 
         if ($target->role === null) {
             return;
+        }
+
+        if ($this->isFullyPrivileged($target)) {
+            throw new VendorAdminPrivilegeDeniedException(__('vendoradmin::app.vendor.vendor_staff.cannot-mutate-more-privileged-staff'));
         }
 
         foreach ($this->permissionKeys($target) as $permission) {
@@ -152,31 +201,12 @@ final class VendorAdminPrivilegePolicy
             throw new VendorAdminPrivilegeDeniedException(__('vendoradmin::app.vendor.vendor_staff.cannot-change-owner-status'));
         }
 
-        if ($changingRole) {
+        if ($changingRole && $data['role_id'] !== null) {
             $role = VendorRole::query()->find((int) $data['role_id']);
             if ($role === null || (int) $role->vendor_id !== (int) $target->vendor_id) {
                 throw new VendorAdminPrivilegeDeniedException(__('vendoradmin::app.vendor.vendor_staff.cannot-assign-privileged-role'));
             }
             $this->assertCanAssignRole($actor, $role);
-        }
-
-        $deactivatingOwner = $changingActive && (int) ($data['is_active'] ?? 1) === 0 && $target->is_owner;
-        $revokingOwner = $changingOwner && (int) ($data['is_owner'] ?? 1) === 0;
-
-        if ($deactivatingOwner || $revokingOwner) {
-            $this->assertNotSelf($actor, $target);
-            $this->assertNotLastActiveOwner($target);
-        }
-
-    }
-
-    public function assertCanChangeStatus(?VendorAdmin $actor, VendorAdmin $target): void
-    {
-        $this->assertCanMutateStaff($actor, $target);
-        $this->assertNotSelf($actor, $target);
-
-        if ($target->is_owner) {
-            $this->assertNotLastActiveOwner($target);
         }
     }
 
@@ -184,33 +214,68 @@ final class VendorAdminPrivilegePolicy
     {
         $this->assertCanMutateStaff($actor, $target);
         $this->assertNotSelf($actor, $target);
-
-        if ($target->is_owner) {
-            $this->assertNotLastActiveOwner($target);
-        }
     }
 
-    /**
-     * The last active owner of a vendor can never be demoted, deactivated,
-     * or removed — that vendor would otherwise be left without anyone able
-     * to administer it.
-     */
-    public function assertNotLastActiveOwner(VendorAdmin $target): void
+    public function assertRetainsOwner(VendorAdmin $target, array $changes, ?int $excludedRoleId = null): void
     {
-        if (! $target->is_owner) {
+        if (! $target->is_owner || ! $target->is_active || $target->blocked) {
             return;
         }
 
-        $remaining = VendorAdmin::query()
-            ->where('vendor_id', $target->vendor_id)
-            ->where('id', '!=', $target->id)
-            ->where('is_owner', 1)
-            ->where('is_active', 1)
-            ->count();
+        $vendorId = (int) $target->vendor_id;
+        $roleId = array_key_exists('role_id', $changes) ? $changes['role_id'] : $target->role_id;
+        $stillOwner = (int) ($changes['vendor_id'] ?? $vendorId) === $vendorId
+            && (bool) ($changes['is_owner'] ?? $target->is_owner)
+            && (bool) ($changes['is_active'] ?? $target->is_active)
+            && ! (bool) ($changes['blocked'] ?? $target->blocked)
+            && empty($changes['deleted_by_user_at']);
+        $roleChanged = (int) $roleId !== (int) $target->role_id;
+        if ($stillOwner && (! $roleChanged || $this->ownerRoleIsUsable($vendorId, (int) $roleId))) {
+            return;
+        }
 
-        if ($remaining === 0) {
+        if (! $this->hasUsableOwner($vendorId, (int) $target->id, $excludedRoleId)) {
             throw new VendorAdminPrivilegeDeniedException(__('vendoradmin::app.vendor.vendor_staff.cannot-remove-last-owner'));
         }
+    }
+
+    public function hasUsableOwner(int $vendorId, ?int $excludedStaffId = null, ?int $excludedRoleId = null): bool
+    {
+        return VendorAdmin::query()
+            ->with(['role' => fn ($query) => $query->when(DB::transactionLevel() > 0, fn ($role) => $role->lockForUpdate())])
+            ->where('vendor_id', $vendorId)
+            ->when($excludedStaffId !== null, fn ($query) => $query->where('id', '!=', $excludedStaffId))
+            ->where('is_owner', 1)
+            ->where('is_active', 1)
+            ->where('blocked', 0)
+            ->when($excludedRoleId !== null, fn ($query) => $query->where('role_id', '!=', $excludedRoleId))
+            ->when(DB::transactionLevel() > 0, fn ($query) => $query->lockForUpdate())
+            ->get()
+            ->contains(fn (VendorAdmin $owner): bool => $owner->role !== null
+                && (int) $owner->role->vendor_id === $vendorId
+                && $this->roleCanManageStaff($owner->role));
+    }
+
+    public function ownerRoleIsUsable(int $vendorId, int $roleId): bool
+    {
+        $role = VendorRole::query()->where('vendor_id', $vendorId)
+            ->when(DB::transactionLevel() > 0, fn ($query) => $query->lockForUpdate())
+            ->find($roleId);
+
+        return $role !== null && $this->roleCanManageStaff($role);
+    }
+
+    private function roleCanManageStaff(VendorRole $role): bool
+    {
+        return $this->grantsStaffManagement($role->permission_type, $role->permissions ?? []);
+    }
+
+    public function grantsStaffManagement(VendorRolePermissionType $type, array $permissions): bool
+    {
+        return $type === VendorRolePermissionType::ALL || array_diff(
+            ['vendor-staff.show', 'vendor-staff.create', 'vendor-staff.update', 'vendor-roles.show'],
+            $permissions,
+        ) === [];
     }
 
     private function requireActor(?VendorAdmin $actor): void

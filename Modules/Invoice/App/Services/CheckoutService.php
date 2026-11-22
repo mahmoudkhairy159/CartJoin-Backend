@@ -9,6 +9,7 @@ use Illuminate\Contracts\Container\BindingResolutionException;
 use Illuminate\Contracts\Container\Container;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Validation\ValidationException;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\BaseModule\App\Services\BaseService;
 use Modules\Cart\App\Contracts\CartMeasurementReadInterface;
@@ -27,6 +28,7 @@ use Modules\FlashSale\App\Exceptions\FlashSaleCapacityUnavailable;
 use Modules\GiftCard\App\Contracts\GiftCardCheckoutInterface;
 use Modules\GiftCard\App\DTOs\GiftCardApplicationData;
 use Modules\Inventory\App\Contracts\InventoryServiceInterface;
+use Modules\Inventory\App\Models\InventoryLocation;
 use Modules\Invoice\App\Contracts\CheckoutServiceInterface;
 use Modules\Invoice\App\Contracts\InvoiceServiceInterface;
 use Modules\Invoice\App\Contracts\PaymentInitiatorInterface;
@@ -49,6 +51,7 @@ use Modules\Order\App\Models\OrderItem;
 use Modules\Order\App\Repositories\OrderItemRepository;
 use Modules\Order\App\Repositories\OrderRepository;
 use Modules\Payment\App\Models\Payment;
+use Modules\Product\App\Contracts\VendorPublicationRequirementsInterface;
 use Modules\Storefront\App\Contracts\ShoppingFunnelRecorderInterface;
 use Modules\Storefront\App\Contracts\ShoppingMeasurementRequestContextInterface;
 use Modules\Storefront\App\DTOs\ShoppingJourneyContext;
@@ -57,6 +60,7 @@ use Modules\Subscription\App\Contracts\EntitlementServiceInterface;
 use Modules\Subscription\App\Exceptions\NewPurchasesUnavailableException;
 use Modules\Subscription\App\Exceptions\SubscriptionRuleViolation;
 use Modules\Tenant\App\Contracts\CommercePolicyInterface;
+use Modules\Vendor\App\Services\VendorFulfillment;
 use Modules\Wallet\App\Contracts\WalletCheckoutInterface;
 use Modules\Wallet\App\DTOs\Checkout\WalletAttachOrderData;
 use Modules\Wallet\App\DTOs\Checkout\WalletAttachOrdersData;
@@ -287,6 +291,12 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
                 }
             }
 
+            // Keep seller eligibility stable through placement. Lock vendors in
+            // a consistent order after the tenant lock, including across stores.
+            $vendorIds = collect(array_keys($groups))->filter(fn ($key) => $key !== 'tenant')->map(fn ($key) => (int) $key);
+            $activeVendors = DB::table('vendors')->whereIn('id', $vendorIds)
+                ->where('is_active', 1)->orderBy('id')->lockForUpdate()->pluck('id')->map(fn ($id) => (int) $id);
+
             // One tenant lock + one COUNT for all N order numbers.
             $orderNumbers = $this->generateOrderNumbers($tenantId, $orderCount);
 
@@ -298,8 +308,20 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
                 // Group key is the vendor id, or 'tenant' for lines whose
                 // product has no vendor (platform/tenant-owned).
                 $vendorId = $groupKey === 'tenant' ? null : (int) $groupKey;
-                if ($vendorId !== null && ! app(CommercePolicyInterface::class)->canSellVendor($tenantId, $vendorId)) {
+                if ($vendorId !== null && (! $activeVendors->containsStrict($vendorId)
+                    || ! app(CommercePolicyInterface::class)->canSellVendor($tenantId, $vendorId))) {
                     throw new CheckoutValidationException(['commerce_mode' => __('tenant::app.commerce.marketplace-required')]);
+                }
+                if ($vendorId !== null && $this->container->bound(VendorPublicationRequirementsInterface::class)) {
+                    $product = $groups[$groupKey]->first()?->variant?->product;
+                    if ($product === null) {
+                        throw new CheckoutValidationException(['commerce_mode' => __('tenant::app.commerce.marketplace-required')]);
+                    }
+                    try {
+                        $this->container->make(VendorPublicationRequirementsInterface::class)->assertEligible($product);
+                    } catch (ValidationException $error) {
+                        throw new CheckoutValidationException($error->errors(), previous: $error);
+                    }
                 }
 
                 $orders[] = $this->createOrderWithReservations(
@@ -538,6 +560,13 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
 
     private function shippingOptions(Cart $cart, array $checkoutData): array
     {
+        $cart->loadMissing('items.variant.product');
+        foreach ($cart->items->pluck('variant.product.vendor_id')->filter()->unique() as $vendorId) {
+            $reason = app(VendorFulfillment::class)->unavailableReason((int) $cart->tenant_id, (int) $vendorId, $checkoutData['shipping_address']);
+            if ($reason !== null) {
+                throw new CheckoutValidationException(['shipping_address' => $reason], $reason);
+            }
+        }
         try {
             return $this->container->make(ShippingEstimatorInterface::class)->estimate($cart, $checkoutData['shipping_address']);
         } catch (\Throwable $exception) {
@@ -790,7 +819,17 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
         // there.
         $loyaltyAdjustment = (string) ($totals['loyalty_adjustment'] ?? '0.00');
         $payableTotal = $this->clampNegative(bcsub((string) $totals['grand_total'], $loyaltyAdjustment, 2));
-        $fulfillmentLocation = $this->inventoryService->getDefaultLocation($tenantId);
+        $fulfillmentLocation = null;
+        $fulfillment = app(VendorFulfillment::class);
+        if ($vendorId !== null && $fulfillment->hasBranchRestrictions($tenantId, $vendorId)) {
+            $locations = InventoryLocation::query()->where('inventory_locations.tenant_id', $tenantId)
+                ->availableForCheckout()->inCheckoutOrder()->select('inventory_locations.*');
+            $fulfillmentLocation = $fulfillment->scopeLocations($locations, $vendorId)->first();
+            if ($fulfillmentLocation === null) {
+                throw new CheckoutValidationException(['fulfillment' => __('vendor::fulfillment.no-location')]);
+            }
+        }
+        $fulfillmentLocation ??= $this->inventoryService->getDefaultLocation($tenantId);
 
         $order = Order::create([
             'pricing_snapshot_version' => 4,

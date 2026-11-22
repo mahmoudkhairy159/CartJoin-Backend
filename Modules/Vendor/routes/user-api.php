@@ -3,10 +3,11 @@
 declare(strict_types=1);
 
 use Illuminate\Support\Facades\Route;
+use Modules\Storefront\App\Http\Middleware\MaintenanceModeMiddleware;
 use Modules\Vendor\App\Http\Controllers\User\VendorAddressController;
 use Modules\Vendor\App\Http\Controllers\User\VendorController;
 
-Route::prefix('v1')->name('user-api.')->group(function () {
+Route::prefix('v1')->name('user-api.')->middleware(MaintenanceModeMiddleware::class)->group(function () {
 
     // Storefront-facing read-only vendor browsing.
     Route::controller(VendorController::class)->name('vendors.')->prefix('/vendors')->group(function () {

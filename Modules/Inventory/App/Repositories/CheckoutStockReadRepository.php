@@ -18,8 +18,7 @@ final class CheckoutStockReadRepository extends CustomBaseRepository implements 
 
     public function available(int $tenantId, int $variantId, int $quantity): bool
     {
-        // The shared scope exactly matches getDefaultLocation's oldest ACTIVE
-        // location of any type. It never invokes that method's auto-creation.
+        // Availability follows the same checkout location ordering without creating a location.
         return $this->model->newQuery()->where('inventory_balances.tenant_id', $tenantId)
             ->where('variant_id', $variantId)->atCheckoutLocation()
             ->whereHas('variant', fn (Builder $variant) => $variant->where('product_variants.tenant_id', $tenantId)

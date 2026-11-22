@@ -6,6 +6,8 @@ namespace Modules\Auth\App\Guards;
 
 use Modules\User\App\Models\User;
 use Modules\User\App\Repositories\CustomerSessionRepository;
+use Modules\Vendor\App\Contracts\VendorWorkspaceReadInterface;
+use Modules\VendorAdmin\App\Models\VendorAdmin;
 use PHPOpenSourceSaver\JWTAuth\JWTGuard;
 
 /**
@@ -53,6 +55,12 @@ class VersionedJwtGuard extends JWTGuard
         if ($claimed !== (int) $user->token_version) {
             return false;
         }
+
+        if ($user instanceof VendorAdmin && (! $user->is_active || $user->blocked
+            || ! app(VendorWorkspaceReadInterface::class)->vendorActive((int) $user->vendor_id))) {
+            return false;
+        }
+
         $session = $payload->get('cjs');
 
         return ! ($user instanceof User) || $session === null

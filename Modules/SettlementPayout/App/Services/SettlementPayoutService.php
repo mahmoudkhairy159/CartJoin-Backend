@@ -21,9 +21,9 @@ use Modules\SettlementPayout\App\DTOs\ManualPayoutData;
 use Modules\SettlementPayout\App\DTOs\PayoutEvidenceData;
 use Modules\SettlementPayout\App\DTOs\PayoutRecoveryData;
 use Modules\SettlementPayout\App\DTOs\SettlementApprovalData;
-use Modules\SettlementPayout\App\Enums\PayoutEvidenceOutcome;
 use Modules\SettlementPayout\App\Enums\PayoutEventProcessingStatus;
 use Modules\SettlementPayout\App\Enums\PayoutEventType;
+use Modules\SettlementPayout\App\Enums\PayoutEvidenceOutcome;
 use Modules\SettlementPayout\App\Enums\PayoutStatus;
 use Modules\SettlementPayout\App\Enums\SettlementLineType;
 use Modules\SettlementPayout\App\Enums\SettlementStatus;
@@ -31,10 +31,10 @@ use Modules\SettlementPayout\App\Exceptions\DuplicatePayoutReferenceException;
 use Modules\SettlementPayout\App\Exceptions\IneligibleApprovalException;
 use Modules\SettlementPayout\App\Exceptions\InvalidPayoutTransitionException;
 use Modules\SettlementPayout\App\Exceptions\InvalidSettlementTransitionException;
-use Modules\SettlementPayout\App\Exceptions\SettlementPayoutException;
 use Modules\SettlementPayout\App\Exceptions\PayoutNotAvailableException;
 use Modules\SettlementPayout\App\Exceptions\PayoutRecoveryConflictException;
 use Modules\SettlementPayout\App\Exceptions\SellerBalanceConflictException;
+use Modules\SettlementPayout\App\Exceptions\SettlementPayoutException;
 use Modules\SettlementPayout\App\Models\Payout;
 use Modules\SettlementPayout\App\Models\PayoutEvent;
 use Modules\SettlementPayout\App\Models\Settlement;
@@ -304,6 +304,7 @@ class SettlementPayoutService implements SettlementPayoutServiceInterface
     private function assertProcessable(Payout $payout, ?int $actorId): void
     {
         $this->assertPayoutStatus($payout, [PayoutStatus::PENDING], 'processed');
+        $this->assertTransferRelationship((int) $payout->tenant_id, (int) $payout->vendor_id);
         $this->assertNoTransfer($payout, $actorId);
         $this->assertResolvedPredecessors($payout, $actorId);
         $this->assertPayoutAccountStillVerified($payout);
@@ -318,6 +319,7 @@ class SettlementPayoutService implements SettlementPayoutServiceInterface
     public function markProcessing(int $tenantId, int $payoutId, string $idempotencyKey, ?int $actorId, ?string $actorType, string $bankAccountReference): Payout
     {
         $bankAccount = $this->canonicalBankAccount($bankAccountReference);
+
         return $this->runPayoutAction($tenantId, $payoutId, $idempotencyKey, PayoutEventType::PROCESSING, $actorId, $actorType, [],
             function (Payout $payout) use ($actorId, $bankAccount): Payout {
                 $this->assertProcessable($payout, $actorId);
@@ -916,18 +918,21 @@ class SettlementPayoutService implements SettlementPayoutServiceInterface
             );
         }
 
-        $approved = DB::table('tenant_vendors')
-            ->where('tenant_id', $statement->tenant_id)
-            ->where('vendor_id', $statement->vendor_id)
-            ->where('status', 2)
-            ->exists();
-        if (! $approved) {
-            throw IneligibleApprovalException::reason(
-                __('settlementpayout::app.errors.unapproved-relationship')
-            );
-        }
+        $this->assertTransferRelationship((int) $statement->tenant_id, (int) $statement->vendor_id);
 
         $this->assertStatementIntegrity($statement);
+    }
+
+    private function assertTransferRelationship(int $tenantId, int $vendorId): void
+    {
+        $withinTransaction = DB::transactionLevel() > 0;
+        $vendor = DB::table('vendors')->where('id', $vendorId)
+            ->when($withinTransaction, fn ($query) => $query->lockForUpdate())->first(['is_active']);
+        $link = DB::table('tenant_vendors')->where('tenant_id', $tenantId)->where('vendor_id', $vendorId)
+            ->when($withinTransaction, fn ($query) => $query->lockForUpdate())->first(['status']);
+        if ((int) ($vendor->is_active ?? 0) !== 1 || (int) ($link->status ?? 0) !== 2) {
+            throw IneligibleApprovalException::reason(__('settlementpayout::app.errors.unapproved-relationship'));
+        }
     }
 
     private function approvalAccount(Settlement $statement, int $payoutAccountId): VendorPayoutAccount

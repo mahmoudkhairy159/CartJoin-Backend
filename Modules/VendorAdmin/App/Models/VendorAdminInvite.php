@@ -21,8 +21,10 @@ class VendorAdminInvite extends Model
 
     protected $fillable = [
         'vendor_id',
+        'origin_tenant_id',
         'email',
         'role_id',
+        'role_grant_fingerprint',
         'token_hash',
         'expires_at',
         'accepted_at',

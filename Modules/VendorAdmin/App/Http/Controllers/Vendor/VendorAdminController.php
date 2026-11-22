@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\VendorAdmin\App\Http\Controllers\Vendor;
 
+use App\Contracts\Tenancy\TenantContextInterface;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -16,6 +17,7 @@ use Modules\VendorAdmin\App\Http\Requests\Vendor\VendorAdmin\UpdateVendorAdminRe
 use Modules\VendorAdmin\App\Models\VendorAdmin;
 use Modules\VendorAdmin\App\resources\Vendor\VendorAdmin\VendorAdminCollection;
 use Modules\VendorAdmin\App\resources\Vendor\VendorAdmin\VendorAdminResource;
+use Modules\VendorAdmin\App\Services\VendorStaffExportService;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 /**
@@ -49,9 +51,9 @@ class VendorAdminController extends BaseController
         $this->middleware('auth:'.$this->guard);
         $this->middleware(['vendorPermission:vendor-staff.show'])->only(['index', 'show']);
         $this->middleware(['vendorPermission:vendor-staff.create'])->only(['store']);
-        $this->middleware(['vendorPermission:vendor-staff.update'])->only(['update', 'toggleIsActive']);
+        $this->middleware(['vendorPermission:vendor-staff.update'])->only(['update', 'toggleIsActive', 'transferOwnership']);
         $this->middleware(['vendorPermission:vendor-staff.destroy'])->only(['destroy']);
-        $this->middleware(['vendorPermission:vendor-staff.export'])->only(['exportVendorAdmins']);
+        $this->middleware(['vendorPermission:vendor-staff.export'])->only(['exportVendorAdmins', 'exportStatus', 'downloadExport']);
         $this->middleware(['vendorPermission:vendor-staff.import'])->only(['importVendorAdmins', 'validateImportVendorAdmins']);
     }
 
@@ -220,9 +222,34 @@ class VendorAdminController extends BaseController
         }
     }
 
-    public function exportVendorAdmins(): JsonResponse|BinaryFileResponse
+    public function transferOwnership(Request $request, int $id): JsonResponse
     {
-        return $this->handleExport(1000);
+        try {
+            $tenantId = app(TenantContextInterface::class)->id() ?? (int) $request->attributes->get('vendor.tenant_id');
+            $this->vendorAdminService->transferOwnership($this->actor(), $id, $tenantId);
+
+            return $this->messageResponse(__('vendoradmin::app.vendor.vendor_staff.ownership-transferred'), true);
+        } catch (VendorAdminPrivilegeDeniedException $e) {
+            return $this->errorResponse([], $e->getMessage(), 403);
+        } catch (\Exception $e) {
+            return $this->handleNotFoundException($e);
+        }
+    }
+
+    public function exportVendorAdmins(VendorStaffExportService $exports): JsonResponse
+    {
+        return $this->handleImportResult($exports->start($this->guard, $this->exportFilters(request()), 1000))
+            ->header('Cache-Control', 'private, no-store');
+    }
+
+    public function exportStatus(VendorStaffExportService $exports, string $job): JsonResponse
+    {
+        return $this->successResponse($exports->status($this->guard, $job))->header('Cache-Control', 'private, no-store');
+    }
+
+    public function downloadExport(VendorStaffExportService $exports, string $job): BinaryFileResponse
+    {
+        return $exports->download($this->guard, $job);
     }
 
     protected function exportFilters(Request $request): array
@@ -238,7 +265,9 @@ class VendorAdminController extends BaseController
                 $request->getFile(),
                 $request->getChunkSize(),
                 $this->vendorID,
-                $request->getOverride()
+                $request->getOverride(),
+                $this->actor()?->id,
+                app(TenantContextInterface::class)->id() ?? $request->attributes->get('vendor.tenant_id'),
             );
 
             return $this->handleImportResult($result);
@@ -254,7 +283,9 @@ class VendorAdminController extends BaseController
                 $request->getFile(),
                 $request->getChunkSize(),
                 $this->vendorID,
-                $request->getOverride()
+                $request->getOverride(),
+                $this->actor()?->id,
+                app(TenantContextInterface::class)->id() ?? $request->attributes->get('vendor.tenant_id'),
             );
 
             return $this->handleImportResult($result);

@@ -32,6 +32,7 @@ use Modules\MarketplaceOps\App\Services\ServiceTargetProjector;
 use Modules\MarketplaceOps\App\Services\VendorPublicationRequirements;
 use Modules\Order\App\Enums\OrderStatusCode;
 use Modules\Order\App\Models\Order;
+use Modules\Product\App\Contracts\VendorOfferVisibilityInterface;
 use Modules\Product\App\Contracts\VendorPublicationRequirementsInterface;
 use Modules\Product\App\Enums\ProductStatus;
 use Modules\Product\App\Imports\ProductImportSheet;
@@ -184,6 +185,28 @@ final class OperationsWorkflowTest extends TestCase
             self::assertStringContainsString('السجل التجاري', $error->errors()['status'][1]);
             self::assertStringNotContainsString('another-vendor.pdf', json_encode($error->errors()));
         }
+    }
+
+    public function test_live_offer_visibility_rechecks_current_acceptance_and_expiry(): void
+    {
+        $product = Product::factory()->create(['tenant_id' => $this->tenant->id, 'vendor_id' => $this->vendor->id]);
+        $visible = fn (): bool => app(VendorOfferVisibilityInterface::class)->apply(Product::query()->whereKey($product->id))->exists();
+
+        self::assertTrue($visible());
+        $policy = $this->service->publishPolicy($this->staff, $this->policy());
+        self::assertFalse($visible());
+
+        $this->service->acceptPolicy($this->seller, $policy->id, $policy->policy_hash);
+        self::assertFalse($visible());
+
+        $documentId = DB::table('vendor_documents')->insertGetId([
+            'vendor_id' => $this->vendor->id, 'type' => 1, 'path' => 'private/current.pdf', 'status' => 2,
+            'expires_on' => now('UTC')->toDateString(), 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        self::assertTrue($visible());
+
+        DB::table('vendor_documents')->where('id', $documentId)->update(['expires_on' => now('UTC')->subDay()->toDateString()]);
+        self::assertFalse($visible());
     }
 
     public function test_tenant_publish_and_generic_activation_both_require_operational_readiness(): void

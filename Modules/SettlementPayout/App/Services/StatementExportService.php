@@ -177,7 +177,7 @@ final readonly class StatementExportService implements StatementExportServiceInt
             return false;
         }
         if (($guard === 'tenant-api' && (int) $actor->tenant_id !== $tenantId)
-            || ($guard === 'vendor-api' && (int) $actor->vendor_id !== $vendorId)) {
+            || ($guard === 'vendor-api' && ((int) $actor->vendor_id !== $vendorId || ! $this->vendors->vendorActive($vendorId)))) {
             return false;
         }
         try {

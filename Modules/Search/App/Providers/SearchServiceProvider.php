@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace Modules\Search\App\Providers;
 
+use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\ServiceProvider;
 use Modules\Search\App\Contracts\SearchServiceInterface;
+use Modules\Search\App\Jobs\PruneSearchQueryLogs;
 use Modules\Search\App\Services\SearchService;
 
 /**
@@ -25,6 +27,8 @@ class SearchServiceProvider extends ServiceProvider
         $this->registerTranslations();
         $this->registerConfig();
         $this->loadMigrationsFrom(module_path($this->moduleName, 'Database/migrations'));
+        $this->callAfterResolving(Schedule::class, static fn (Schedule $schedule) => $schedule
+            ->job(new PruneSearchQueryLogs)->dailyAt('03:30')->withoutOverlapping());
     }
 
     public function register(): void

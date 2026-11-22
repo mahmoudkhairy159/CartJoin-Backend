@@ -11,6 +11,7 @@ use Exception;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -18,11 +19,12 @@ use Maatwebsite\Excel\Facades\Excel;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\BaseModule\App\Services\BaseService;
 use Modules\VendorAdmin\App\Contracts\VendorAdminServiceInterface;
+use Modules\VendorAdmin\App\Exceptions\VendorAdminPrivilegeDeniedException;
 use Modules\VendorAdmin\App\Imports\VendorAdminsImportPreview;
-use Modules\VendorAdmin\App\Jobs\ExportVendorAdminsJob;
 use Modules\VendorAdmin\App\Jobs\ImportVendorAdminsJob;
 use Modules\VendorAdmin\App\Jobs\ImportVendorScopedAdminsJob;
 use Modules\VendorAdmin\App\Models\VendorAdmin;
+use Modules\VendorAdmin\App\Models\VendorRole;
 use Modules\VendorAdmin\App\Repositories\VendorAdminRepository;
 
 class VendorAdminService extends BaseService implements VendorAdminServiceInterface
@@ -108,17 +110,19 @@ class VendorAdminService extends BaseService implements VendorAdminServiceInterf
      */
     public function createOne(array $data, ?VendorAdmin $actor = null): Model
     {
-        // SEC-001: grant-ceiling check. $actor is only supplied by the
-        // vendor-portal surface; the Platform Admin surface omits it and is
-        // therefore not subject to this policy.
-        if ($actor !== null) {
-            $this->privilegePolicy->assertCanCreateStaff($actor, $data);
-        }
-
         $profileData = $this->extractProfileData($data);
         $addressData = $this->extractAddressData($data);
 
-        return DB::transaction(function () use ($data, $profileData, $addressData) {
+        return DB::transaction(function () use ($data, $profileData, $addressData, $actor) {
+            $vendorId = (int) ($actor?->vendor_id ?? $data['vendor_id']);
+            $this->privilegePolicy->lockVendors($vendorId);
+            $data['vendor_id'] = $vendorId;
+            $this->assertRoleOwnership($vendorId, $data['role_id'] ?? null);
+            if ($actor !== null) {
+                $actor = $this->privilegePolicy->currentActor((int) $actor->id, $vendorId, 'vendor-staff.create');
+                $this->privilegePolicy->assertCanCreateStaff($actor, $data);
+            }
+
             $vendorAdmin = $this->vendorAdminRepository->createOne($data);
 
             if (! $vendorAdmin) {
@@ -138,6 +142,8 @@ class VendorAdminService extends BaseService implements VendorAdminServiceInterf
                 ));
             }
 
+            $this->audit('created', $vendorAdmin, [], $actor);
+
             return $vendorAdmin->fresh(['profile', 'address']);
         });
     }
@@ -149,13 +155,17 @@ class VendorAdminService extends BaseService implements VendorAdminServiceInterf
     {
         $profileData = $this->extractProfileData($data);
         $addressData = $this->extractAddressData($data);
+        $originalVendorId = (int) $this->vendorAdminRepository->findOrFail($id)->vendor_id;
 
-        return DB::transaction(function () use ($data, $profileData, $addressData, $id, $actor) {
-            $vendorAdmin = $this->vendorAdminRepository->findOrFail($id);
+        return DB::transaction(function () use ($data, $profileData, $addressData, $id, $actor, $originalVendorId) {
+            $targetVendorId = (int) ($actor?->vendor_id ?? $data['vendor_id'] ?? $originalVendorId);
+            $this->privilegePolicy->lockVendors($originalVendorId, $targetVendorId);
+            $vendorAdmin = $this->lockedStaff($id, $originalVendorId, $actor);
+            $before = $this->accessState($vendorAdmin);
 
-            // SEC-001: grant-ceiling + owner-protection check. $actor is only
-            // supplied by the vendor-portal surface.
             if ($actor !== null) {
+                unset($data['vendor_id']);
+                $actor = $this->privilegePolicy->currentActor((int) $actor->id, $originalVendorId, 'vendor-staff.update');
                 $this->privilegePolicy->assertCanUpdateStaff($actor, $vendorAdmin, $data);
             }
 
@@ -175,6 +185,11 @@ class VendorAdminService extends BaseService implements VendorAdminServiceInterf
                 $data['role_id'] = null;
             }
 
+            if (array_key_exists('role_id', $data)) {
+                $this->assertRoleOwnership($targetVendorId, $data['role_id']);
+            }
+            $this->privilegePolicy->assertRetainsOwner($vendorAdmin, $data);
+
             $updated = $this->vendorAdminRepository->updateOne($data, $id);
 
             if (! $updated) {
@@ -184,8 +199,6 @@ class VendorAdminService extends BaseService implements VendorAdminServiceInterf
             // TENANCY-002: re-read the post-update vendor_id (a reassignment
             // may have just changed it) so nested profile/address rows are
             // never stamped with the stale pre-update vendor.
-            $targetVendorId = $data['vendor_id'] ?? $vendorAdmin->vendor_id;
-
             if ($profileData !== []) {
                 $vendorAdmin->profile()->updateOrCreate(
                     ['admin_id' => $vendorAdmin->id],
@@ -198,7 +211,11 @@ class VendorAdminService extends BaseService implements VendorAdminServiceInterf
                     ['admin_id' => $vendorAdmin->id],
                     array_merge(['vendor_id' => $targetVendorId], $addressData)
                 );
+            } elseif ($targetVendorId !== $originalVendorId) {
+                $vendorAdmin->address()->update(['vendor_id' => $targetVendorId]);
             }
+
+            $this->audit('updated', $vendorAdmin->fresh(), $before, $actor);
 
             return true;
         });
@@ -218,24 +235,60 @@ class VendorAdminService extends BaseService implements VendorAdminServiceInterf
      */
     public function deleteOne(int $id, ?VendorAdmin $actor = null): bool
     {
-        return DB::transaction(function () use ($id, $actor) {
-            $vendorAdmin = $this->vendorAdminRepository->getOneById($id);
+        return $this->removeAccount($id, $actor, false);
+    }
 
-            if (! $vendorAdmin) {
-                throw new Exception(__('basemodule::app.not-found'));
+    public function deleteOwnAccount(VendorAdmin $actor): bool
+    {
+        return $this->removeAccount((int) $actor->id, $actor, true);
+    }
+
+    public function transferOwnership(VendorAdmin $actor, int $targetId, int $tenantId): void
+    {
+        DB::transaction(function () use ($actor, $targetId, $tenantId): void {
+            $vendorId = (int) $actor->vendor_id;
+            $this->privilegePolicy->lockVendors($vendorId);
+            $this->privilegePolicy->lockWorkspace($vendorId, $tenantId);
+            $owner = $this->privilegePolicy->currentActor((int) $actor->id, $vendorId, 'vendor-staff.update', $tenantId);
+            if (! $owner->is_owner || (int) $owner->id === $targetId) {
+                throw new VendorAdminPrivilegeDeniedException(__('vendoradmin::app.vendor.vendor_staff.cannot-transfer-ownership'));
             }
 
-            // SEC-001: an owner can never be soft-removed by a non-owner, and
-            // the last active owner can never be removed at all.
-            if ($actor !== null) {
+            $target = $this->lockedStaff($targetId, $vendorId, $owner);
+            if (! $target->is_active || $target->blocked
+                || ! $this->privilegePolicy->ownerRoleIsUsable($vendorId, (int) $target->role_id)) {
+                throw new VendorAdminPrivilegeDeniedException(__('vendoradmin::app.vendor.vendor_staff.invalid-ownership-recipient'));
+            }
+
+            $before = $this->accessState($target);
+            $target->update(['is_owner' => 1]);
+            $owner->update(['is_owner' => 0]);
+            $this->audit('ownership-transferred', $target, $before, $owner, ['previous_owner_id' => (int) $owner->id]);
+        });
+    }
+
+    private function removeAccount(int $id, ?VendorAdmin $actor, bool $self): bool
+    {
+        $vendorId = (int) ($actor?->vendor_id ?? $this->vendorAdminRepository->findOrFail($id)->vendor_id);
+
+        return DB::transaction(function () use ($id, $actor, $self, $vendorId) {
+            $this->privilegePolicy->lockVendors($vendorId);
+            $vendorAdmin = $this->lockedStaff($id, $vendorId, $actor);
+            $before = $this->accessState($vendorAdmin);
+
+            if ($actor !== null && ! $self) {
+                $actor = $this->privilegePolicy->currentActor((int) $actor->id, $vendorId, 'vendor-staff.destroy');
                 $this->privilegePolicy->assertCanDeleteStaff($actor, $vendorAdmin);
             }
+            $this->privilegePolicy->assertRetainsOwner($vendorAdmin, ['deleted_by_user_at' => now()]);
 
-            $deleted = $this->vendorAdminRepository->deleteAccount($id);
+            $deleted = $vendorAdmin->update(['deleted_by_user_at' => now()]);
 
             if (! $deleted) {
                 throw new Exception(__('basemodule::app.not-found'));
             }
+
+            $this->audit('removed', $vendorAdmin, $before, $actor);
 
             return true;
         });
@@ -243,24 +296,19 @@ class VendorAdminService extends BaseService implements VendorAdminServiceInterf
 
     public function toggleIsActive(int $id, ?VendorAdmin $actor = null): bool
     {
-        $vendorAdmin = $this->vendorAdminRepository->getOneById($id);
+        $vendorId = (int) ($actor?->vendor_id ?? $this->vendorAdminRepository->findOrFail($id)->vendor_id);
 
-        if (! $vendorAdmin) {
-            throw new Exception(__('basemodule::app.not-found'));
-        }
+        return DB::transaction(function () use ($id, $actor, $vendorId): bool {
+            $this->privilegePolicy->lockVendors($vendorId);
+            $target = $this->lockedStaff($id, $vendorId, $actor);
 
-        // SEC-001: deactivating an owner is subject to the same
-        // grant-ceiling/last-owner protection as an explicit update.
-        if ($actor !== null) {
-            $this->privilegePolicy->assertCanChangeStatus($actor, $vendorAdmin);
-        }
-
-        return (bool) $this->vendorAdminRepository->updateOne(['is_active' => ! $vendorAdmin->is_active], $id);
+            return $this->updateOne(['is_active' => ! $target->is_active], $id, $actor);
+        });
     }
 
     public function deactivateAdmin(int $id): bool
     {
-        return $this->vendorAdminRepository->deactivateAdmin($id);
+        return $this->updateOne(['is_active' => false], $id);
     }
 
     /**
@@ -275,9 +323,49 @@ class VendorAdminService extends BaseService implements VendorAdminServiceInterf
      */
     public function restoreVendorAdminAccount(int $id): mixed
     {
-        $vendorAdmin = $this->vendorAdminRepository->restoreAccount($id);
+        $vendorId = (int) VendorAdmin::withRemoved()->findOrFail($id)->vendor_id;
 
-        return $vendorAdmin->update(['is_active' => 1]);
+        return DB::transaction(function () use ($id, $vendorId): bool {
+            $this->privilegePolicy->lockVendors($vendorId);
+            $vendorAdmin = VendorAdmin::withRemoved()->where('vendor_id', $vendorId)->lockForUpdate()->findOrFail($id);
+            $before = $this->accessState($vendorAdmin);
+            $this->assertRoleOwnership($vendorId, $vendorAdmin->role_id);
+            $restored = $vendorAdmin->update(['deleted_by_user_at' => null, 'is_active' => 1]);
+            $this->audit('restored', $vendorAdmin, $before, null);
+
+            return $restored;
+        });
+    }
+
+    private function lockedStaff(int $id, int $vendorId, ?VendorAdmin $actor): VendorAdmin
+    {
+        $vendorAdmin = VendorAdmin::query()
+            ->where('vendor_id', $vendorId)
+            ->when($actor !== null, fn ($query) => $query->where('vendor_id', $actor->vendor_id))
+            ->lockForUpdate()
+            ->find($id);
+
+        return $vendorAdmin ?? throw new Exception(__('basemodule::app.not-found'), 404);
+    }
+
+    private function assertRoleOwnership(int $vendorId, mixed $roleId): void
+    {
+        if ($roleId !== null && ! VendorRole::query()->where('vendor_id', $vendorId)->whereKey($roleId)->exists()) {
+            throw new VendorAdminPrivilegeDeniedException(__('vendoradmin::app.vendor.vendor_staff.cannot-assign-privileged-role'));
+        }
+    }
+
+    private function accessState(VendorAdmin $admin): array
+    {
+        return $admin->only(['vendor_id', 'role_id', 'is_owner', 'is_active', 'blocked', 'deleted_by_user_at']);
+    }
+
+    private function audit(string $event, VendorAdmin $subject, array $before, ?VendorAdmin $actor, array $details = []): void
+    {
+        $causer = $actor ?? Auth::guard('admin-api')->user();
+        $properties = ['before' => $before, 'after' => $this->accessState($subject), 'vendor_id' => $subject->vendor_id] + $details;
+        DB::afterCommit(fn () => activity('vendor-staff')->performedOn($subject)->causedBy($causer)
+            ->event($event)->withProperties($properties)->log('vendor-staff.'.$event));
     }
 
     /**
@@ -286,35 +374,7 @@ class VendorAdminService extends BaseService implements VendorAdminServiceInterf
      */
     public function export(array $filters = [], int $chunkSize = 1000): array
     {
-        try {
-            $estimatedCount = $this->vendorAdminRepository->getVendorAdminsCountForExport($filters);
-
-            if ($estimatedCount === 0) {
-                return [
-                    'success' => false,
-                    'message' => __('vendoradmin::app.export.no_vendor_admins_found'),
-                    'data' => ['estimated_count' => 0],
-                ];
-            }
-
-            $jobId = Str::uuid()->toString();
-            ExportVendorAdminsJob::dispatch($filters, $chunkSize, $jobId)->onQueue('exports');
-
-            return [
-                'success' => true,
-                'message' => __('vendoradmin::app.export.job_dispatched'),
-                'data' => [
-                    'job_id' => $jobId,
-                    'estimated_count' => $estimatedCount,
-                ],
-            ];
-        } catch (Exception $e) {
-            return [
-                'success' => false,
-                'message' => __('vendoradmin::app.export.failed_to_start'),
-                'errors' => [$e->getMessage()],
-            ];
-        }
+        return app(VendorStaffExportService::class)->start(Auth::getDefaultDriver(), $filters, $chunkSize);
     }
 
     /**
@@ -323,7 +383,7 @@ class VendorAdminService extends BaseService implements VendorAdminServiceInterf
      *                          row); null for the Platform Admin surface,
      *                          which trusts each row's own vendor_id column.
      */
-    public function import(UploadedFile $file, int $chunkSize = 500, ?int $vendorId = null, bool $override = true): array
+    public function import(UploadedFile $file, int $chunkSize = 500, ?int $vendorId = null, bool $override = true, ?int $actorId = null, ?int $tenantId = null): array
     {
         try {
             $uploadResult = $this->validateAndUploadImportFile($file);
@@ -337,7 +397,7 @@ class VendorAdminService extends BaseService implements VendorAdminServiceInterf
             if ($vendorId === null) {
                 ImportVendorAdminsJob::dispatch($filePath, $chunkSize, $jobId, $override)->onQueue('imports');
             } else {
-                ImportVendorScopedAdminsJob::dispatch($filePath, $chunkSize, $jobId, $vendorId, $override)->onQueue('imports');
+                ImportVendorScopedAdminsJob::dispatch($filePath, $chunkSize, $jobId, $vendorId, $override, $actorId, $tenantId)->onQueue('imports');
             }
 
             return [
@@ -358,7 +418,7 @@ class VendorAdminService extends BaseService implements VendorAdminServiceInterf
         }
     }
 
-    public function validateImport(UploadedFile $file, int $chunkSize = 500, ?int $vendorId = null, bool $override = true): array
+    public function validateImport(UploadedFile $file, int $chunkSize = 500, ?int $vendorId = null, bool $override = true, ?int $actorId = null, ?int $tenantId = null): array
     {
         try {
             $uploadResult = $this->validateAndUploadImportFile($file);
@@ -369,7 +429,7 @@ class VendorAdminService extends BaseService implements VendorAdminServiceInterf
             $filePath = $uploadResult['file_path'];
 
             try {
-                $import = new VendorAdminsImportPreview($chunkSize, $override, $vendorId);
+                $import = new VendorAdminsImportPreview($chunkSize, $override, $vendorId, $actorId, $tenantId);
                 Excel::import($import, $filePath, 'local');
 
                 return [

@@ -165,7 +165,7 @@ class TenantVendorController extends BaseController
         try {
             $this->tenantVendorService->updateCommission(
                 $id,
-                (float) $request->input('commission_percentage')
+                (string) $request->validated('commission_percentage')
             );
 
             return $this->messageResponse(

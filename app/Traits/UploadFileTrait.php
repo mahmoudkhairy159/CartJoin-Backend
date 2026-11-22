@@ -60,7 +60,7 @@ trait UploadFileTrait
         return is_string($value) && str_starts_with($value, PresignedUploadConstants::TEMP_PATH_PREFIX.'/');
     }
 
-    public function getFileUrl(string $filePath, int $expirationDays = 6, string $disk = 's3'): ?string
+    public function getFileUrl(string $filePath, int $expirationDays = 6, string $disk = 's3', ?int $expirationMinutes = null): ?string
     {
         // Absolute URLs (vendor-supplied or seeded demo imagery) pass through
         // untouched — only relative storage keys get S3-presigned.
@@ -73,7 +73,7 @@ trait UploadFileTrait
             // @phpstan-ignore-next-line
             $temporaryUrl = Storage::disk($disk)->temporaryUrl(
                 $filePath,
-                now()->addDays($expirationDays)
+                $expirationMinutes === null ? now()->addDays($expirationDays) : now()->addMinutes($expirationMinutes)
             );
 
             return $temporaryUrl;

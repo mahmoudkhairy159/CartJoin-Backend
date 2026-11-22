@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\VendorAdmin\Tests\Feature;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Queue;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\Vendor\App\Enums\TenantVendorStatus;
 use Modules\Vendor\App\Models\TenantVendor;
@@ -131,6 +132,25 @@ class VendorAdminDualScopingTest extends TestCase
 
         $response->assertOk();
         $response->assertJsonPath('success', true);
+    }
+
+    public function test_staff_export_status_is_bound_to_requester_and_originating_workspace(): void
+    {
+        Queue::fake();
+        $this->approve($this->tenantA->id);
+        $this->approve($this->tenantB->id);
+        $colleague = VendorAdmin::factory()->forVendor($this->vendor->id)->create(['role_id' => $this->vendorAdmin->role_id]);
+        $route = '/api/vendor/v1/vendor-staff/export';
+
+        $started = $this->actingAs($this->vendorAdmin, 'vendor-api')
+            ->withHeader('X-Tenant-ID', (string) $this->tenantA->id)->getJson($route)
+            ->assertOk()->assertJsonPath('data.status', 'QUEUED');
+        $status = $route.'/'.$started->json('data.job_id').'/status';
+        $this->getJson($status)->assertOk()->assertJsonPath('data.status', 'QUEUED');
+
+        $this->withHeader('X-Tenant-ID', (string) $this->tenantB->id)->getJson($status)->assertNotFound();
+        $this->actingAs($colleague, 'vendor-api')->withHeader('X-Tenant-ID', (string) $this->tenantA->id)
+            ->getJson($status)->assertNotFound();
     }
 
     /**

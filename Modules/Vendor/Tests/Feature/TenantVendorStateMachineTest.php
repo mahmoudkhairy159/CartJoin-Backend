@@ -12,6 +12,8 @@ use Modules\Tenant\App\Models\Tenant;
 use Modules\Vendor\App\Enums\TenantVendorStatus;
 use Modules\Vendor\App\Models\TenantVendor;
 use Modules\Vendor\App\Models\Vendor;
+use Modules\VendorAdmin\App\Models\VendorAdmin;
+use Modules\VendorAdmin\App\Models\VendorRole;
 use Tests\TestCase;
 
 /**
@@ -60,6 +62,7 @@ class TenantVendorStateMachineTest extends TestCase
             'phone' => '+1000000501',
             'is_active' => 1,
         ]);
+        $this->provisionOwner($this->vendor);
     }
 
     private function association(TenantVendorStatus $status): TenantVendor
@@ -98,6 +101,7 @@ class TenantVendorStateMachineTest extends TestCase
         app(PlatformSettingServiceInterface::class)->update(['max_vendors_per_tenant' => 1]);
         $approved = $this->association(TenantVendorStatus::APPROVED);
         $otherVendor = Vendor::factory()->create();
+        $this->provisionOwner($otherVendor);
         $pending = TenantVendor::create([
             'tenant_id' => $this->tenant->id,
             'vendor_id' => $otherVendor->id,
@@ -121,6 +125,20 @@ class TenantVendorStateMachineTest extends TestCase
             TenantVendorStatus::REJECTED->value,
             (int) $association->fresh()->status->value
         );
+    }
+
+    public function test_vendor_without_a_usable_owner_stays_pending(): void
+    {
+        $vendor = Vendor::factory()->create();
+        $association = TenantVendor::create([
+            'tenant_id' => $this->tenant->id,
+            'vendor_id' => $vendor->id,
+            'status' => TenantVendorStatus::PENDING,
+        ]);
+
+        $this->postTransition($association->id, 'approve')->assertUnprocessable();
+
+        self::assertSame(TenantVendorStatus::PENDING, $association->fresh()->status);
     }
 
     public function test_approved_can_transition_to_suspended(): void
@@ -200,5 +218,11 @@ class TenantVendorStateMachineTest extends TestCase
             'role_id' => $role->id,
             'is_active' => 1,
         ]);
+    }
+
+    private function provisionOwner(Vendor $vendor): void
+    {
+        $role = VendorRole::create(['vendor_id' => $vendor->id, 'permission_type' => VendorRole::PERMISSION_TYPE_ALL]);
+        VendorAdmin::factory()->create(['vendor_id' => $vendor->id, 'role_id' => $role->id, 'is_owner' => 1, 'is_active' => 1, 'blocked' => 0]);
     }
 }

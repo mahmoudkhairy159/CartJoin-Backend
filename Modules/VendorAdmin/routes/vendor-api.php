@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Illuminate\Support\Facades\Route;
+use Modules\Vendor\App\Http\Middleware\ResolveVendorTenantMiddleware;
 use Modules\VendorAdmin\App\Http\Controllers\Vendor\PermissionsController;
 use Modules\VendorAdmin\App\Http\Controllers\Vendor\VendorAdminController;
 use Modules\VendorAdmin\App\Http\Controllers\Vendor\VendorAdminInviteController;
@@ -16,17 +17,13 @@ Route::prefix('v1')->name('vendor-api.')->group(function () {
         Route::post('/', 'store')->name('store');
         Route::put('/{id}', 'update')->name('update');
         Route::delete('/{id}', 'destroy')->name('destroy');
-        // `exportVendorAdmins()` is a synchronous, read-only export
-        // (`handleExport()` streams the file directly) — GET, and registered
-        // before the `/{id}` show route, matching every other sync-export
-        // route in this codebase (Area, Brand, Faqs, Category, Tax, ...) and
-        // the frontend's `downloadSyncExport()` contract, which always issues
-        // a GET. A POST here (the previous verb) was silently swallowed by
-        // `GET /{id}` for the vendor dashboard's GET-based export button,
-        // resolving `$id = 'export'` and 500ing on the int type-hint.
+        // Existing GET initiates the export. Poll and download are requester-scoped.
         Route::get('/export', 'exportVendorAdmins')->name('export');
+        Route::get('/export/{job}/status', 'exportStatus')->whereUuid('job')->name('export.status');
+        Route::get('/export/{job}/download', 'downloadExport')->whereUuid('job')->name('export.download');
         Route::get('/{id}', 'show')->whereNumber('id')->name('show');
         Route::put('/{id}/toggle-is-active', 'toggleIsActive')->name('toggle-is-active');
+        Route::post('/{id}/transfer-ownership', 'transferOwnership')->whereNumber('id')->name('transfer-ownership');
         Route::post('/import', 'importVendorAdmins')->name('import');
         Route::post('/import/validate', 'validateImportVendorAdmins')->name('import.validate');
     });
@@ -34,7 +31,8 @@ Route::prefix('v1')->name('vendor-api.')->group(function () {
     // GAP-001: vendor-team invitation flow. `accept` is unauthenticated
     // (public) — the recipient does not have a vendor-api session yet.
     Route::controller(VendorAdminInviteController::class)->name('vendor-staff-invites.')->prefix('/vendor-staff/invites')->group(function () {
-        Route::post('/accept', 'accept')->name('accept');
+        Route::post('/accept', 'accept')->withoutMiddleware(ResolveVendorTenantMiddleware::class)
+            ->middleware('throttle:10,1')->name('accept');
         Route::get('/', 'index')->name('index');
         Route::post('/', 'store')->name('store');
         Route::post('/{id}/resend', 'resend')->name('resend');

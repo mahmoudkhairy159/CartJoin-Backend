@@ -8,6 +8,7 @@ use App\Contracts\Tenancy\TenantContextInterface;
 use App\Enums\Tenancy\Origin;
 use App\Enums\Tenancy\Surface;
 use App\Support\ApiPagination;
+use App\Support\CatalogSearchText;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -29,7 +30,7 @@ final class DiscoveryService implements DiscoveryServiceInterface
 {
     public function __construct(private DiscoveryRepository $repo, private TenantContextInterface $context, private EntitlementServiceInterface $entitlements, private CommercePolicyInterface $commerce) {}
 
-    public function browse(int $after = 0, int $perPage = 24): array
+    public function browse(int $after = 0, int $perPage = 24, string $keyword = ''): array
     {
         $rows = $this->repo->candidates($after, $perPage + 1);
         $candidates = $rows->take($perPage)->whereNotNull('public_payload');
@@ -46,17 +47,23 @@ final class DiscoveryService implements DiscoveryServiceInterface
 
         $offers = [];
         foreach ($candidates as $row) {
-            $payload = $payloads[$row->id] ?? null;
-            // No stale price, stock, consent or approval can escape through an old projection.
-            if ($payload !== null && $this->canonicalPayload($payload) === $this->canonicalPayload(json_decode($row->public_payload, true, 512, JSON_THROW_ON_ERROR))) {
-                $offers[] = ['reference' => (string) $row->id, ...$payload];
+            $current = $payloads[$row->id] ?? null;
+            $saved = json_decode($row->public_payload, true);
+            if ($current === null || ! is_array($saved) || $this->canonicalPayload($current['payload']) !== $this->canonicalPayload($saved)) {
+                continue;
+            }
+
+            $payload = $current['payload'];
+            if ($this->matchesKeyword($keyword, array_merge(array_values($payload['name']), array_values($payload['store']), array_values($payload['seller'] ?? [])))) {
+                $offers[] = ['reference' => (string) $row->id, ...$payload, 'image' => $current['product']->image_url,
+                    'image_variants' => $current['product']->imageVariantUrls()];
             }
         }
 
         return ['offers' => $offers, 'next_cursor' => $rows->count() > $perPage ? (int) $rows->get($perPage - 1)->id : null];
     }
 
-    public function browseStores(int $after = 0, int $perPage = 24): array
+    public function browseStores(int $after = 0, int $perPage = 24, string $keyword = ''): array
     {
         $rows = $this->repo->storeCandidates($after, $perPage + 1);
         $candidates = $rows->take($perPage);
@@ -67,7 +74,7 @@ final class DiscoveryService implements DiscoveryServiceInterface
             $tenantId = (int) $row->tenant_id;
             $tenant = $tenants->get($tenantId);
             $names = array_filter($storeNames[$tenantId] ?? [], static fn ($name): bool => is_string($name) && trim($name) !== '');
-            if (! $tenant || $names === []) {
+            if (! $tenant || $names === [] || ! $this->matchesKeyword($keyword, $names)) {
                 continue;
             }
 
@@ -85,6 +92,23 @@ final class DiscoveryService implements DiscoveryServiceInterface
         }
 
         return ['stores' => $stores, 'next_cursor' => $rows->count() > $perPage ? (int) $rows->get($perPage - 1)->id : null];
+    }
+
+    private function matchesKeyword(string $keyword, array $names): bool
+    {
+        $keyword = trim(CatalogSearchText::normalize($keyword));
+        if ($keyword === '') {
+            return true;
+        }
+
+        $names = CatalogSearchText::normalize(implode(' ', $names));
+        foreach (preg_split('/\s+/u', $keyword, -1, PREG_SPLIT_NO_EMPTY) ?: [] as $word) {
+            if (! str_contains($names, $word)) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     public function workspace(int $tenantId, ?int $vendorId = null, int $page = 1, int $perPage = 20): array
@@ -143,10 +167,14 @@ final class DiscoveryService implements DiscoveryServiceInterface
         abort_unless($this->repo->product($tenantId, $productId), 404);
         DB::transaction(function () use ($tenantId, $productId, $optIn): void {
             $row = $this->repo->offers($tenantId)->lockForUpdate()->firstOrCreate(['tenant_id' => $tenantId, 'product_id' => $productId]);
-            $changes = ['opted_in' => (int) $optIn, 'public_payload' => null];
-            $changes['revision'] = (int) $row->revision + ((bool) $row->opted_in !== $optIn ? 1 : 0);
-            if ($optIn && ! $row->opted_in) {
-                $changes += ['status' => 1, 'review_notes' => null, 'reviewed_by' => null, 'reviewed_at' => null];
+            $renewed = $optIn && (int) $row->status === DiscoveryStatus::REJECTED->value;
+            if ((bool) $row->opted_in === $optIn && ! $renewed) {
+                return;
+            }
+
+            $changes = ['opted_in' => (int) $optIn, 'public_payload' => null, 'revision' => (int) $row->revision + 1];
+            if ($optIn) {
+                $changes += ['status' => DiscoveryStatus::PENDING->value, 'review_notes' => null, 'reviewed_by' => null, 'reviewed_at' => null, 'approved_source_hash' => null];
             }
             $row->forceFill($changes)->save();
         });
@@ -178,7 +206,7 @@ final class DiscoveryService implements DiscoveryServiceInterface
                 if ($productId !== null) {
                     abort_unless($sourceHash !== null && hash_equals((string) $this->repo->sourceHash($tenantId, $productId, true), $sourceHash), 409);
                 }
-                $row->forceFill(['status' => $approved ? 2 : 3, 'review_notes' => $notes, 'reviewed_by' => $adminId, 'reviewed_at' => now(),
+                $row->forceFill(['status' => $approved ? 2 : 3, 'revision' => $revision + 1, 'review_notes' => $notes, 'reviewed_by' => $adminId, 'reviewed_at' => now(),
                     ...($productId !== null ? ['public_payload' => null, 'approved_source_hash' => $approved ? $sourceHash : null] : [])])->save();
                 $this->repo->reviewReceipt($tenantId, $productId, $approved ? 2 : 3, $notes, $adminId, $sourceHash);
                 if ($productId === null && ! $approved) {
@@ -204,7 +232,7 @@ final class DiscoveryService implements DiscoveryServiceInterface
 
     public function reconcile(int $tenantId): void
     {
-        $this->repo->offers($tenantId)->orderBy('id')->chunkById(100, function ($rows) use ($tenantId): void {
+        $this->repo->offers($tenantId)->where('opted_in', 1)->where('status', DiscoveryStatus::APPROVED->value)->chunkById(100, function ($rows) use ($tenantId): void {
             foreach ($rows as $row) {
                 DB::transaction(function () use ($tenantId, $row): void {
                     $locked = $this->repo->offers($tenantId)->whereKey($row->id)->lockForUpdate()->first();
@@ -300,7 +328,7 @@ final class DiscoveryService implements DiscoveryServiceInterface
             return null;
         }
 
-        return $this->offerPayload($product, $store->storefront_url, $this->repo->storeName($tenantId),
+        return $this->offerPayload($product, $tenantId, $store->storefront_url, $this->repo->storeName($tenantId),
             $product->vendor_id ? $this->repo->vendorName((int) $product->vendor_id) : null);
     }
 
@@ -334,19 +362,28 @@ final class DiscoveryService implements DiscoveryServiceInterface
                 continue;
             }
             $seller = $product->vendor_id ? ($vendorNames[$product->vendor_id] ?? []) : null;
-            $payloads[$offer->id] = $this->offerPayload($product, $store->storefront_url, $storeName, $seller);
+            $payload = $this->offerPayload($product, $tenantId, $store->storefront_url, $storeName, $seller);
+            if ($payload !== null) {
+                $payloads[$offer->id] = ['payload' => $payload, 'product' => $product];
+            }
         }
 
         return $payloads;
     }
 
-    private function offerPayload(Product $product, string $shopUrl, array $storeName, ?array $sellerName): array
+    private function offerPayload(Product $product, int $tenantId, string $shopUrl, array $storeName, ?array $sellerName): ?array
     {
         $name = $product->translations->whereIn('locale', ['en', 'ar'])->pluck('name', 'locale')->all();
+        $slugs = $product->translations->whereIn('locale', ['en', 'ar'])->pluck('slug', 'locale')->filter();
+        $slug = $product->getRawOriginal('slug') ?: ($slugs['en'] ?? $slugs['ar'] ?? null);
+        if ($slug === null) {
+            return null;
+        }
 
         return ['name' => $name, 'store' => $storeName, 'seller' => $sellerName,
-            'image' => $product->image_url, 'image_variants' => $product->imageVariantUrls(), 'shop_url' => $shopUrl,
-            'product_path' => '/product/'.rawurlencode((string) $product->slug)];
+            'seller_reference' => $product->vendor_id === null ? null : hash_hmac('sha256', "discovery-seller:{$tenantId}:{$product->vendor_id}", (string) config('app.key')),
+            'image' => $product->image, 'image_variants' => $product->storedImageVariants(), 'shop_url' => $shopUrl,
+            'product_path' => '/product/'.rawurlencode($slug)];
     }
 
     private function inTenant(int $tenantId, callable $callback): mixed

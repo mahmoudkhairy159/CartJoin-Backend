@@ -4,14 +4,13 @@ declare(strict_types=1);
 
 namespace Modules\Cart\App\Services;
 
-use Illuminate\Validation\ValidationException;
-use Modules\PriceList\App\Contracts\ContractCatalogInterface;
 use App\Contracts\Tenancy\TenantContextInterface;
 use Illuminate\Contracts\Container\BindingResolutionException;
 use Illuminate\Contracts\Container\Container;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\BaseModule\App\Services\BaseService;
 use Modules\Cart\App\Contracts\CartContextInterface;
@@ -32,11 +31,14 @@ use Modules\Cart\App\Repositories\CartItemRepository;
 use Modules\Cart\App\Repositories\CartRepository;
 use Modules\Coupon\App\Enums\CouponRejectionReason;
 use Modules\Currency\App\Contracts\CurrencyServiceInterface;
-use Modules\Settings\App\Contracts\TenantSettingServiceInterface;
 use Modules\GiftCard\App\Contracts\GiftCardCheckoutInterface;
 use Modules\Inventory\App\Contracts\InventoryServiceInterface;
 use Modules\Loyalty\App\Contracts\LoyaltyCheckoutInterface;
+use Modules\PriceList\App\Contracts\ContractCatalogInterface;
+use Modules\Product\App\Contracts\VendorOfferVisibilityInterface;
+use Modules\Product\App\Models\Product;
 use Modules\Product\App\Models\ProductVariant;
+use Modules\Settings\App\Contracts\TenantSettingServiceInterface;
 use Modules\Storefront\App\Contracts\ShoppingFunnelRecorderInterface;
 use Modules\Storefront\App\Contracts\ShoppingMeasurementRequestContextInterface;
 use Modules\Storefront\App\Support\ShoppingMeasurementTransaction;
@@ -435,6 +437,8 @@ class CartService extends BaseService implements CartContextInterface, CartServi
         $cart->loadMissing(['items.variant.product']);
 
         $issues = [];
+        $productIds = $cart->items->pluck('variant.product_id')->filter()->unique()->map(fn ($id) => (int) $id)->all();
+        $eligible = array_fill_keys($this->operationallyEligibleIds((int) $cart->tenant_id, $productIds), true);
 
         foreach ($cart->items as $item) {
             // Collect static model-level issues (variant-deleted, -inactive,
@@ -442,7 +446,8 @@ class CartService extends BaseService implements CartContextInterface, CartServi
             foreach ($item->issues() as $code) {
                 $issues[] = ['item_id' => (int) $item->id, 'code' => $code];
             }
-            if ($item->variant?->product_id !== null && ! $this->contractProductVisible($cart, (int) $item->variant->product_id)) {
+            $productId = $item->variant?->product_id;
+            if ($productId !== null && (! isset($eligible[$productId]) || ! $this->contractProductVisible($cart, (int) $productId))) {
                 $issues[] = ['item_id' => (int) $item->id, 'code' => 'product-unavailable'];
             }
 
@@ -489,7 +494,7 @@ class CartService extends BaseService implements CartContextInterface, CartServi
                 if ($quantity <= $existing) {
                     continue;
                 }
-                $stock = $this->inventoryService->getBalance((int) $variantId, (int) $locked->tenant_id, (int) $this->inventoryService->getDefaultLocation((int) $locked->tenant_id)->id);
+                $stock = $this->inventoryService->getBalance((int) $variantId, (int) $locked->tenant_id);
                 abort_if(! $stock || $stock->available < $quantity, 422);
                 $this->addItem($locked, (int) $variantId, $quantity - $existing);
                 abort_if($this->consumeAddResult()?->adjustment !== null, 422);
@@ -511,6 +516,7 @@ class CartService extends BaseService implements CartContextInterface, CartServi
             || (int) $variant->tenant_id !== (int) $cart->tenant_id
             || (int) $variant->product->tenant_id !== (int) $cart->tenant_id
             || ! $this->contractProductVisible($cart, (int) $variant->product_id)
+            || $this->operationallyEligibleIds((int) $cart->tenant_id, [(int) $variant->product_id]) === []
         ) {
             throw new CartItemNotFoundException;
         }
@@ -519,8 +525,12 @@ class CartService extends BaseService implements CartContextInterface, CartServi
         if ($variant->product->vendor_id !== null && ! app(CommercePolicyInterface::class)->canSellVendor((int) $cart->tenant_id, (int) $variant->product->vendor_id)) {
             throw new CartItemNotFoundException;
         }
-        if (! (bool) $variant->is_active) {
+        if (! (bool) $variant->is_active || ($variant->product->vendor_id !== null && bccomp((string) $variant->price, '0', 2) <= 0)) {
             throw new \RuntimeException(__('cart::app.cart-item.variant-inactive'));
+        }
+        if (($variant->product->vendor_id !== null || $variant->product->published_at !== null)
+            && ! $variant->product->isCurrentlyPublished()) {
+            throw new CartItemNotFoundException;
         }
 
         [$appliedQty, $adjusted, $checked] = $this->clampQuantity(
@@ -630,7 +640,8 @@ class CartService extends BaseService implements CartContextInterface, CartServi
 
         $cart = $item->cart()->firstOrFail();
         $productId = $item->variant?->product_id;
-        if ($productId !== null && ! $this->contractProductVisible($cart, (int) $productId)) {
+        if (! $item->isAvailable() || ($productId !== null && (! $this->contractProductVisible($cart, (int) $productId)
+            || $this->operationallyEligibleIds((int) $cart->tenant_id, [(int) $productId]) === []))) {
             throw new CartItemNotFoundException;
         }
         [$appliedQty, $adjusted, $checked] = $this->clampQuantity(
@@ -665,6 +676,17 @@ class CartService extends BaseService implements CartContextInterface, CartServi
         $tenantId = (int) $cart->tenant_id;
 
         return $catalog->canSee($tenantId, $productId, $catalog->buyer($tenantId, (int) $cart->user_id));
+    }
+
+    private function operationallyEligibleIds(int $tenantId, array $productIds): array
+    {
+        if ($productIds === [] || ! $this->container->bound(VendorOfferVisibilityInterface::class)) {
+            return $productIds;
+        }
+
+        $products = Product::query()->where('products.tenant_id', $tenantId)->whereKey($productIds);
+
+        return $this->container->make(VendorOfferVisibilityInterface::class)->apply($products)->pluck('products.id')->all();
     }
 
     protected function performRemoveItem(CartItem $item): bool

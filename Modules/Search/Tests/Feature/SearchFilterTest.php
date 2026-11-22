@@ -142,6 +142,19 @@ class SearchFilterTest extends TestCase
         $this->assertContains($this->premiumProduct->id, $ids);
     }
 
+    public function test_shop_and_search_both_match_arabic_variations_and_mixed_language_terms(): void
+    {
+        $translation = $this->cheapProduct->translateOrNew('ar');
+        $translation->name = 'إِضَاءَة';
+        $translation->slug = 'arabic-light';
+        $this->cheapProduct->save();
+        $query = rawurlencode('gadget اضاءة');
+
+        self::assertSame([$this->cheapProduct->id], $this->ids($this->search('q='.$query)->assertOk()));
+        self::assertSame([$this->cheapProduct->id], $this->ids($this->withHeader('X-Tenant-ID', (string) $this->tenant->id)
+            ->getJson('/api/user/v1/storefront/products?search='.$query)->assertOk()));
+    }
+
     // ─── Brand ────────────────────────────────────────────────────────────
 
     public function test_brand_filter_narrows_results(): void

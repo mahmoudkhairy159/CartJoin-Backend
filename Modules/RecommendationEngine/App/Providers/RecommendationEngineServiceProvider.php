@@ -4,11 +4,16 @@ declare(strict_types=1);
 
 namespace Modules\RecommendationEngine\App\Providers;
 
-use Illuminate\Contracts\Container\BindingResolutionException;
+use App\Jobs\Tenancy\FanOutTenantsJob;
+use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Database\Eloquent\Model;
 use Modules\Core\App\Services\ReferenceDataCache;
 use Modules\RecommendationEngine\App\Contracts\RecommendationServiceInterface;
-use Modules\RecommendationEngine\App\Contracts\StockResolverInterface;
+use Modules\RecommendationEngine\App\Jobs\BestsellersJob;
+use Modules\RecommendationEngine\App\Jobs\FrequentlyBoughtTogetherJob;
+use Modules\RecommendationEngine\App\Jobs\PruneRecommendationMetricReceipts;
+use Modules\RecommendationEngine\App\Jobs\RelatedProductsJob;
+use Modules\RecommendationEngine\App\Jobs\TrendingJob;
 use Modules\RecommendationEngine\App\Models\ProductRelation;
 use Modules\RecommendationEngine\App\Models\RecommendationRanking;
 use Modules\RecommendationEngine\App\Services\RecommendationService;
@@ -51,6 +56,14 @@ class RecommendationEngineServiceProvider extends ModuleServiceProvider
         foreach ([ProductRelation::class, RecommendationRanking::class] as $candidate) {
             $cache->observe($candidate, 'recommendations', static fn (Model $model): int => (int) $model->tenant_id);
         }
+
+        $this->callAfterResolving(Schedule::class, static function (Schedule $schedule): void {
+            $schedule->job(new FanOutTenantsJob(TrendingJob::class))->name('recommendations.trending')->hourlyAt(20)->withoutOverlapping();
+            $schedule->job(new FanOutTenantsJob(RelatedProductsJob::class))->name('recommendations.related')->dailyAt('02:20')->withoutOverlapping();
+            $schedule->job(new FanOutTenantsJob(FrequentlyBoughtTogetherJob::class))->name('recommendations.bought-together')->dailyAt('02:30')->withoutOverlapping();
+            $schedule->job(new FanOutTenantsJob(BestsellersJob::class))->name('recommendations.bestsellers')->dailyAt('02:40')->withoutOverlapping();
+            $schedule->job(new FanOutTenantsJob(PruneRecommendationMetricReceipts::class))->name('recommendations.receipts')->dailyAt('03:20')->withoutOverlapping();
+        });
     }
 
     /**
@@ -69,19 +82,6 @@ class RecommendationEngineServiceProvider extends ModuleServiceProvider
     protected function registerServices(): void
     {
         $this->app->bind(RecommendationServiceInterface::class, RecommendationService::class);
-
-        // Optional port — bound only when a sibling (e.g. Inventory) provides
-        // an implementation. Mirrors OrderServiceProvider's optional-contract
-        // pattern (research.md R7); when unbound, the stock leg of eligibility
-        // is skipped silently (publishability still applies).
-        try {
-            $resolved = $this->app->make(StockResolverInterface::class);
-            if ($resolved !== null) {
-                $this->app->bind(StockResolverInterface::class, fn () => $resolved);
-            }
-        } catch (BindingResolutionException) {
-            // No stock resolver available — gracefully degrade.
-        }
     }
 
     /**

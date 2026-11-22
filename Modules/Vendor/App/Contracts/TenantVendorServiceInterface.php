@@ -33,7 +33,7 @@ interface TenantVendorServiceInterface extends BaseServiceInterface
     /**
      * Update the commission percentage for a tenant-vendor association.
      */
-    public function updateCommission(int $id, float $commissionPercentage);
+    public function updateCommission(int $id, string $commissionPercentage);
 
     /**
      * Find a tenant-vendor association scoped to a tenant (404 on cross-tenant).

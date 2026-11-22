@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\VendorAdmin\App\Http\Controllers\Vendor;
 
+use App\Contracts\Tenancy\TenantContextInterface;
 use App\Http\Controllers\Controller;
 use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
@@ -57,6 +58,11 @@ class VendorAdminInviteController extends Controller
         return Auth::guard('vendor-api')->user();
     }
 
+    private function workspaceId(): int
+    {
+        return app(TenantContextInterface::class)->id() ?? (int) request()->attributes->get('vendor.tenant_id');
+    }
+
     public function index(Request $request): JsonResponse
     {
         try {
@@ -75,7 +81,7 @@ class VendorAdminInviteController extends Controller
     public function store(StoreVendorAdminInviteRequest $request): JsonResponse
     {
         try {
-            $this->inviteService->invite($request->validated(), $this->actor());
+            $this->inviteService->invite($request->validated(), $this->actor(), $this->workspaceId());
 
             return $this->messageResponse(__('vendoradmin::app.vendor.vendor_staff.invite.sent-successfully'), true, 201);
         } catch (VendorAdminPrivilegeDeniedException $e) {
@@ -88,7 +94,7 @@ class VendorAdminInviteController extends Controller
     public function resend(int $id): JsonResponse
     {
         try {
-            $this->inviteService->resend($id, $this->actor());
+            $this->inviteService->resend($id, $this->actor(), $this->workspaceId());
 
             return $this->messageResponse(__('vendoradmin::app.vendor.vendor_staff.invite.resent-successfully'), true, 200);
         } catch (VendorAdminPrivilegeDeniedException $e) {

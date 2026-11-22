@@ -6,6 +6,7 @@ namespace Modules\Storefront\Tests\Feature;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Modules\Admin\App\Models\Admin;
 use Modules\Admin\App\Models\Role;
 use Modules\Cart\Tests\Concerns\CreatesActiveVariant;
@@ -290,6 +291,24 @@ final class DiscoveryTest extends TestCase
         $this->assertSame([], app(DiscoveryServiceInterface::class)->browse()['offers']);
     }
 
+    public function test_approved_upload_is_visible_after_its_signed_url_and_request_locale_change(): void
+    {
+        Storage::fake('s3')->buildTemporaryUrlsUsing(fn (string $path, \DateTimeInterface $expiration): string =>
+            'https://media.example.test/'.$path.'?expiry='.$expiration->getTimestamp());
+        [$tenant, $variant] = $this->fixture();
+        DB::table('products')->where('id', $variant->product_id)->update(['slug' => null, 'image' => 'products/discovery.jpg']);
+        DB::table('product_translations')->insert(['product_id' => $variant->product_id, 'locale' => 'ar', 'name' => 'إِضَاءَة', 'slug' => 'arabic-light']);
+        $this->publish($tenant, $variant->product_id);
+
+        $api = '/api/platform/v1/discovery?q='.rawurlencode('اضاءة');
+        $before = $this->withHeader('Accept-Language', 'en')->getJson($api)->assertOk()->assertJsonCount(1, 'data.data');
+        $this->travel(2)->minutes();
+        $after = $this->withHeader('Accept-Language', 'ar')->getJson($api)->assertOk()->assertJsonCount(1, 'data.data');
+
+        self::assertSame($before->json('data.data.0.product_path'), $after->json('data.data.0.product_path'));
+        self::assertNotSame($before->json('data.data.0.image'), $after->json('data.data.0.image'));
+    }
+
     public function test_http_loopback_demo_origin_is_local_only_and_cannot_be_emitted_after_environment_changes(): void
     {
         [$tenant, $variant] = $this->fixture();
@@ -344,7 +363,9 @@ final class DiscoveryTest extends TestCase
         $review(false, $rejectedRevision, 'Origin verification failed.')->assertOk();
         $rejected = $storeRow();
         $this->assertSame(3, (int) $rejected->status);
+        $this->assertSame($rejectedRevision + 1, (int) $rejected->revision);
         $this->assertNotNull($rejected->review_notes);
+        $review(true, $rejectedRevision, 'Approving a previously loaded copy.')->assertStatus(409);
         $this->getJson($directory)->assertOk()->assertJsonCount(0, 'data.data');
         $this->getJson($offers)->assertOk()->assertJsonCount(0, 'data.data');
 
@@ -352,7 +373,8 @@ final class DiscoveryTest extends TestCase
         $renew();
         $pending = $storeRow();
         $this->assertSame(1, (int) $pending->status);
-        $this->assertSame($rejectedRevision + 1, (int) $pending->revision);
+        $pendingRevision = $rejectedRevision + 2;
+        $this->assertSame($pendingRevision, (int) $pending->revision);
         $this->assertNull($pending->review_notes);
         $this->assertNull($pending->reviewed_by);
         $this->assertNull($pending->reviewed_at);
@@ -366,11 +388,11 @@ final class DiscoveryTest extends TestCase
 
         // An identical renewal while pending stays idempotent.
         $renew();
-        $this->assertSame($rejectedRevision + 1, (int) $storeRow()->revision);
+        $this->assertSame($pendingRevision, (int) $storeRow()->revision);
         $this->assertSame(1, (int) $storeRow()->status);
 
         // Explicit fresh review with the current revision permits reappearance.
-        $review(true, $rejectedRevision + 1, 'Fresh verification passed.')->assertOk();
+        $review(true, $pendingRevision, 'Fresh verification passed.')->assertOk();
         $tenant->run(fn () => app(DiscoveryServiceInterface::class)->reconcile($tenant->id));
         $this->getJson($offers)->assertOk()->assertJsonCount(1, 'data.data');
         $this->getJson($directory)->assertOk()->assertJsonCount(1, 'data.data')
@@ -380,7 +402,7 @@ final class DiscoveryTest extends TestCase
         $renew();
         $approved = $storeRow();
         $this->assertSame(2, (int) $approved->status);
-        $this->assertSame($rejectedRevision + 1, (int) $approved->revision);
+        $this->assertSame($pendingRevision + 1, (int) $approved->revision);
         $this->assertNotNull($approved->reviewed_at);
         $this->getJson($directory)->assertOk()->assertJsonCount(1, 'data.data');
     }

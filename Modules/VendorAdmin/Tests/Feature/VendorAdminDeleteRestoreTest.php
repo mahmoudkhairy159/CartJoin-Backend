@@ -150,6 +150,56 @@ class VendorAdminDeleteRestoreTest extends TestCase
         $this->assertSame(1, (int) $restored->is_active, 'restore must reactivate is_active');
     }
 
+    public function test_platform_cannot_remove_the_last_usable_vendor_owner(): void
+    {
+        $this->staff->update(['is_owner' => 1]);
+        $this->actingAsAdminOwner()
+            ->deleteJson('/api/admin/v1/vendor-admins/'.$this->staff->id)
+            ->assertUnprocessable();
+
+        $this->assertDatabaseHas('vendor_admins', [
+            'id' => $this->staff->id,
+            'is_owner' => 1,
+            'deleted_by_user_at' => null,
+        ]);
+    }
+
+    public function test_last_usable_owner_cannot_remove_their_own_account(): void
+    {
+        $this->staff->update(['is_owner' => 1]);
+        $this->actingAs($this->staff, 'vendor-api')->deleteJson('/api/vendor/v1/me/account')->assertForbidden();
+        $this->assertNull($this->staff->fresh()->deleted_by_user_at);
+    }
+
+    public function test_owner_can_transfer_ownership_to_active_same_vendor_staff(): void
+    {
+        $this->staff->update(['is_owner' => 1]);
+        $replacement = VendorAdmin::factory()->forVendor($this->vendor->id)->create(['role_id' => $this->role->id]);
+        $previousTokenVersion = (int) $this->staff->token_version;
+
+        $this->actingAs($this->staff, 'vendor-api')
+            ->withHeader('X-Tenant-ID', (string) $this->tenantA->id)
+            ->postJson('/api/vendor/v1/vendor-staff/'.$replacement->id.'/transfer-ownership')
+            ->assertOk();
+
+        $this->assertDatabaseHas('vendor_admins', ['id' => $replacement->id, 'is_owner' => 1]);
+        $this->assertDatabaseHas('vendor_admins', ['id' => $this->staff->id, 'is_owner' => 0, 'token_version' => $previousTokenVersion + 1]);
+    }
+
+    public function test_owner_cannot_transfer_ownership_to_inactive_staff(): void
+    {
+        $this->staff->update(['is_owner' => 1]);
+        $replacement = VendorAdmin::factory()->forVendor($this->vendor->id)->inactive()->create(['role_id' => $this->role->id]);
+
+        $this->actingAs($this->staff, 'vendor-api')
+            ->withHeader('X-Tenant-ID', (string) $this->tenantA->id)
+            ->postJson('/api/vendor/v1/vendor-staff/'.$replacement->id.'/transfer-ownership')
+            ->assertForbidden();
+
+        $this->assertDatabaseHas('vendor_admins', ['id' => $replacement->id, 'is_owner' => 0]);
+        $this->assertDatabaseHas('vendor_admins', ['id' => $this->staff->id, 'is_owner' => 1]);
+    }
+
     /**
      * Build an authenticated Platform Admin (admin-api) with the destroy/restore
      * permission. Uses a permission_type=all vendor role is wrong surface — the

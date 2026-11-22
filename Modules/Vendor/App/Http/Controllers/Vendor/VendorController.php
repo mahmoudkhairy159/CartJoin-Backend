@@ -43,8 +43,20 @@ class VendorController extends Controller
         $this->vendorID = Auth::guard('vendor-api')->user()?->vendor_id;
 
         $this->middleware('auth:'.$this->guard);
-        $this->middleware(['vendorPermission:my-vendor.show'])->only(['show']);
+        $this->middleware(['vendorPermission:my-vendor.show'])->only(['show', 'workspaceCommerce']);
         $this->middleware(['vendorPermission:my-vendor.update'])->only(['update']);
+    }
+
+    public function workspaceCommerce(
+        \App\Contracts\Tenancy\TenantContextInterface $context,
+        \Modules\Vendor\App\Services\VendorFulfillment $fulfillment,
+        \Modules\Vendor\App\Services\SellerPlacements $placements,
+    ): JsonResponse {
+        $tenantId = (int) $context->id();
+        $linkId = $fulfillment->linkId($tenantId, (int) auth('vendor-api')->user()->vendor_id);
+
+        return $this->successResponse(['fulfillment' => $fulfillment->settings($tenantId, $linkId),
+            'placements' => $placements->list($tenantId, $linkId)]);
     }
 
     public function show(): JsonResponse

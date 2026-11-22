@@ -9,6 +9,7 @@ use EloquentFilter\Filterable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Modules\Product\App\Models\Product;
 use Modules\RecommendationEngine\App\Enums\ProductRelationType;
 use Modules\RecommendationEngine\App\Enums\RecommendationPlacement;
 use Modules\RecommendationEngine\App\Filters\ProductRelationFilter;
@@ -53,5 +54,15 @@ class ProductRelation extends Model
     public function tenant(): BelongsTo
     {
         return $this->belongsTo(Tenant::class);
+    }
+
+    public function product(): BelongsTo
+    {
+        return $this->belongsTo(Product::class, 'product_id');
+    }
+
+    public function relatedProduct(): BelongsTo
+    {
+        return $this->belongsTo(Product::class, 'related_product_id');
     }
 }

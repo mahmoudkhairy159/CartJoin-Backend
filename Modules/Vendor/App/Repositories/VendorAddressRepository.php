@@ -7,6 +7,7 @@ namespace Modules\Vendor\App\Repositories;
 use Illuminate\Database\Eloquent\Builder;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\Vendor\App\Enums\TenantVendorStatus;
+use Modules\Vendor\App\Enums\VendorAddressType;
 use Modules\Vendor\App\Models\VendorAddress;
 
 class VendorAddressRepository extends CustomBaseRepository
@@ -214,14 +215,8 @@ class VendorAddressRepository extends CustomBaseRepository
         string $sortDirection = 'desc',
         array $withCount = []
     ): Builder {
-        $query = $this->model
+        $query = $this->publicAddresses($tenantId)
             ->where('vendor_id', $vendorId)
-            ->where(fn (Builder $q) => $q->whereNull('tenant_id')->orWhere('tenant_id', $tenantId))
-            ->whereHas('vendor', fn (Builder $q) => $q
-                ->where('is_active', 1)
-                ->whereHas('tenantVendors', fn (Builder $tv) => $tv
-                    ->where('tenant_id', $tenantId)
-                    ->where('status', TenantVendorStatus::APPROVED->value)))
             ->filter($filters);
 
         if (! empty($selected)) {
@@ -252,15 +247,17 @@ class VendorAddressRepository extends CustomBaseRepository
      */
     public function findOnePublicForTenant(int $id, int $tenantId, array $with = []): ?VendorAddress
     {
-        return $this->model
+        return $this->publicAddresses($tenantId)
             ->where('id', $id)
-            ->where(fn (Builder $q) => $q->whereNull('tenant_id')->orWhere('tenant_id', $tenantId))
-            ->whereHas('vendor', fn (Builder $q) => $q
-                ->where('is_active', 1)
-                ->whereHas('tenantVendors', fn (Builder $tv) => $tv
-                    ->where('tenant_id', $tenantId)
-                    ->where('status', TenantVendorStatus::APPROVED->value)))
             ->when(! empty($with), fn ($q) => $q->with($with))
             ->first();
+    }
+
+    private function publicAddresses(int $tenantId): Builder
+    {
+        return $this->model->newQuery()
+            ->whereIn('type', [VendorAddressType::OFFICE->value, VendorAddressType::RETURNS->value])
+            ->where(fn (Builder $q) => $q->whereNull('tenant_id')->orWhere('tenant_id', $tenantId))
+            ->whereIn('vendor_id', app(VendorRepository::class)->publicVendors($tenantId)->select('id'));
     }
 }

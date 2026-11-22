@@ -46,7 +46,7 @@ class VendorDocument extends Model
 
     protected function getUrlAttribute()
     {
-        return $this->path ? $this->getFileUrl($this->path) : null;
+        return $this->path ? $this->getFileUrl($this->path, expirationMinutes: 5) : null;
     }
 
     public function isExpired(): bool

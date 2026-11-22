@@ -7,6 +7,9 @@ namespace Modules\Vendor\Tests\Feature;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Modules\Admin\App\Models\Admin;
 use Modules\Admin\App\Models\Role;
+use Modules\Tenant\App\Models\Tenant;
+use Modules\Vendor\App\Enums\TenantVendorStatus;
+use Modules\Vendor\App\Models\TenantVendor;
 use Modules\Vendor\App\Models\Vendor;
 use Tests\TestCase;
 
@@ -86,6 +89,18 @@ class VendorControllerTest extends TestCase
 
         $response->assertOk();
         $response->assertJsonPath('success', true);
+    }
+
+    public function test_hard_delete_refuses_to_remove_a_vendor_with_retainable_link_history(): void
+    {
+        $vendor = Vendor::factory()->create();
+        $tenant = Tenant::factory()->create();
+        $link = TenantVendor::create(['tenant_id' => $tenant->id, 'vendor_id' => $vendor->id, 'status' => TenantVendorStatus::SUSPENDED]);
+
+        $this->actingAs($this->superAdmin, 'admin-api')->deleteJson('/api/admin/v1/vendors/'.$vendor->id)->assertConflict();
+
+        $this->assertDatabaseHas('vendors', ['id' => $vendor->id]);
+        $this->assertDatabaseHas('tenant_vendors', ['id' => $link->id]);
     }
 
     public function test_admin_show_missing_vendor_returns_404(): void

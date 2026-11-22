@@ -12,7 +12,10 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
+use Modules\VendorAdmin\App\Contracts\VendorAdminServiceInterface;
+use Modules\VendorAdmin\App\Exceptions\VendorAdminPrivilegeDeniedException;
 use Modules\VendorAdmin\App\Models\VendorAdmin;
+use Modules\VendorAdmin\App\Services\VendorAdminPrivilegePolicy;
 use Modules\VendorAdmin\App\Support\VendorAdminPasswordRules;
 
 /**
@@ -93,6 +96,7 @@ trait ProcessesVendorAdminImportRows
         }
 
         if ($this->isDryRun()) {
+            $this->authorizeMutation($admin, $this->staffPayload($data, $admin));
             if ($admin) {
                 $this->stats['updated']++;
             } else {
@@ -102,7 +106,18 @@ trait ProcessesVendorAdminImportRows
             return;
         }
 
-        DB::transaction(fn () => $this->upsertVendorAdmin($data));
+        if ($this->vendorId() !== null) {
+            DB::transaction(function () use ($data): void {
+                $policy = app(VendorAdminPrivilegePolicy::class);
+                $policy->lockVendors($this->vendorId());
+                if ($this->tenantId !== null) {
+                    $policy->lockWorkspace($this->vendorId(), $this->tenantId);
+                }
+                $this->upsertVendorAdmin($data);
+            });
+        } else {
+            $this->upsertVendorAdmin($data);
+        }
     }
 
     private function isEmptyRow(Collection $row): bool
@@ -246,33 +261,51 @@ trait ProcessesVendorAdminImportRows
     private function upsertVendorAdmin(array $data): void
     {
         $admin = $this->findExistingVendorAdmin($data);
+        $payload = $this->staffPayload($data, $admin);
+        $actor = $this->authorizeMutation($admin, $payload);
+        $staff = app(VendorAdminServiceInterface::class);
 
         if ($admin) {
-            $this->updateVendorAdmin($admin, $data);
+            $staff->updateOne($payload, (int) $admin->id, $actor);
             $this->stats['updated']++;
         } else {
-            $this->createVendorAdmin($data);
+            $staff->createOne($payload, $actor);
             $this->stats['created']++;
         }
     }
 
-    private function createVendorAdmin(array $data): void
+    private function authorizeMutation(?VendorAdmin $target, array $data): ?VendorAdmin
     {
-        $payload = [
-            'vendor_id' => $data['vendor_id'],
-            'role_id' => $data['role_id'],
-            'name' => $data['name'],
-            'email' => $data['email'],
-            'phone' => $data['phone'],
-            'password' => $data['password'],
-            'is_active' => (int) $data['is_active'],
-            'is_owner' => (int) $data['is_owner'],
-        ];
+        $policy = app(VendorAdminPrivilegePolicy::class);
+        $vendorId = $this->vendorId();
+        if ($vendorId === null) {
+            if ($target !== null) {
+                $policy->assertRetainsOwner($target, $data);
+            }
 
-        VendorAdmin::create($payload);
+            return null;
+        }
+
+        if ($this->actorId === null || $this->tenantId === null) {
+            throw new VendorAdminPrivilegeDeniedException(__('vendoradmin::app.vendor.vendor_staff.privilege-actor-required'));
+        }
+
+        $actor = $policy->currentActor($this->actorId, $vendorId, 'vendor-staff.import', $this->tenantId);
+        if (! $actor->hasPermission($target ? 'vendor-staff.update' : 'vendor-staff.create')) {
+            throw new VendorAdminPrivilegeDeniedException(__('vendoradmin::app.vendor.vendor_staff.privilege-actor-required'));
+        }
+
+        if ($target !== null) {
+            $policy->assertCanUpdateStaff($actor, $target, $data);
+            $policy->assertRetainsOwner($target, $data);
+        } else {
+            $policy->assertCanCreateStaff($actor, $data);
+        }
+
+        return $actor;
     }
 
-    private function updateVendorAdmin(VendorAdmin $admin, array $data): void
+    private function staffPayload(array $data, ?VendorAdmin $admin): array
     {
         $payload = [
             'phone' => $data['phone'],
@@ -286,7 +319,7 @@ trait ProcessesVendorAdminImportRows
             'is_owner' => (int) $data['is_owner'],
         ];
 
-        if ($data['role_id'] !== null) {
+        if ($data['role_id'] !== null || $admin === null) {
             $payload['role_id'] = $data['role_id'];
         } elseif ((int) $data['vendor_id'] !== (int) $admin->vendor_id) {
             // TENANCY-002: a vendor reassignment without an explicit
@@ -300,7 +333,7 @@ trait ProcessesVendorAdminImportRows
             $payload['password'] = $data['password'];
         }
 
-        $admin->update($payload);
+        return $payload;
     }
 
     private function logRowError(int $index, string $message, array $data): void

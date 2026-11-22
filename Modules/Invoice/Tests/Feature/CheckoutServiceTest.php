@@ -1304,6 +1304,7 @@ class CheckoutServiceTest extends TestCase
             'tenant_id' => $tenantId,
             'status' => ProductStatus::ACTIVE,
             'vendor_id' => $vendorId,
+            'published_at' => now()->subMinute(),
         ]);
 
         return ProductVariant::factory()->create([

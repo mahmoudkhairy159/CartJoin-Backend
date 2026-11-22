@@ -4,8 +4,14 @@ declare(strict_types=1);
 
 namespace Modules\Vendor\App\Repositories;
 
+use App\Support\CatalogSearchText;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
+use Modules\Subscription\App\Contracts\EntitlementServiceInterface;
+use Modules\Tenant\App\Contracts\CommercePolicyInterface;
+use Modules\Tenant\App\Enums\CommerceMode;
 use Modules\Vendor\App\Enums\TenantVendorStatus;
 use Modules\Vendor\App\Models\Vendor;
 
@@ -30,6 +36,28 @@ class VendorRepository extends CustomBaseRepository
         return $this->model->newQuery()->where('id', $id)->exists();
     }
 
+    public function isActive(int $id): bool
+    {
+        return $this->model->newQuery()->whereKey($id)->where('is_active', 1)->exists();
+    }
+
+    public function lockById(int $id): Vendor
+    {
+        return $this->model->newQuery()->lockForUpdate()->findOrFail($id);
+    }
+
+    public function hasRetainedBusinessRecords(int $id): bool
+    {
+        foreach (['tenant_vendors', 'vendor_admins', 'vendor_admin_invites', 'vendor_documents', 'vendor_payout_accounts', 'products', 'orders', 'order_items',
+            'settlements', 'payouts', 'marketplace_service_cases', 'marketplace_policy_acceptances'] as $table) {
+            if (Schema::hasTable($table) && DB::table($table)->where('vendor_id', $id)->exists()) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     public function findBySlug(string $slug): ?Vendor
     {
         return $this->model->where('slug', $slug)->first();
@@ -47,12 +75,23 @@ class VendorRepository extends CustomBaseRepository
         array $selected = [],
         array $withCount = []
     ): Builder {
-        $query = $this->model
-            ->where('is_active', 1)
-            ->whereHas('tenantVendors', fn (Builder $q) => $q
-                ->where('tenant_id', $tenantId)
-                ->where('status', TenantVendorStatus::APPROVED->value))
-            ->filter($filters);
+        $query = $this->publicVendors($tenantId);
+        $search = $filters['search'] ?? null;
+        if (is_string($search) && trim($search) !== '') {
+            $search = mb_substr(trim($search), 0, 100);
+            $arabic = preg_match('/\p{Arabic}/u', $search) === 1;
+            $terms = $arabic ? preg_split('/\s+/u', trim(CatalogSearchText::normalize($search)), 6, PREG_SPLIT_NO_EMPTY) : [$search];
+            if (! $terms || $terms === ['']) {
+                $query->whereRaw('1 = 0');
+            }
+            foreach ($terms ?: [] as $word) {
+                $term = CatalogSearchText::containsPattern($word);
+                $query->where(fn (Builder $match) => $match
+                    ->whereRaw(CatalogSearchText::column('vendors.slug', $arabic)." LIKE ? ESCAPE '!'", [$term])
+                    ->orWhereHas('translations', fn (Builder $names) => $names
+                        ->whereRaw(CatalogSearchText::column('vendor_translations.name', $arabic)." LIKE ? ESCAPE '!'", [$term])));
+            }
+        }
 
         if (! empty($selected)) {
             $query->select($selected);
@@ -66,7 +105,7 @@ class VendorRepository extends CustomBaseRepository
             $query->withCount($withCount);
         }
 
-        return $query;
+        return $query->orderBy('id');
     }
 
     /**
@@ -76,12 +115,8 @@ class VendorRepository extends CustomBaseRepository
      */
     public function findApprovedForTenant(int $id, int $tenantId, array $with = []): ?Vendor
     {
-        return $this->model
+        return $this->publicVendors($tenantId)
             ->where('id', $id)
-            ->where('is_active', 1)
-            ->whereHas('tenantVendors', fn (Builder $q) => $q
-                ->where('tenant_id', $tenantId)
-                ->where('status', TenantVendorStatus::APPROVED->value))
             ->when(! empty($with), fn ($q) => $q->with($with))
             ->first();
     }
@@ -92,14 +127,27 @@ class VendorRepository extends CustomBaseRepository
      */
     public function findApprovedBySlugForTenant(string $slug, int $tenantId, array $with = []): ?Vendor
     {
-        return $this->model
+        return $this->publicVendors($tenantId)
             ->where('slug', $slug)
-            ->where('is_active', 1)
-            ->whereHas('tenantVendors', fn (Builder $q) => $q
-                ->where('tenant_id', $tenantId)
-                ->where('status', TenantVendorStatus::APPROVED->value))
             ->when(! empty($with), fn ($q) => $q->with($with))
             ->first();
+    }
+
+    public function publicVendors(int $tenantId): Builder
+    {
+        $query = $this->model->newQuery()->where('is_active', 1)
+            ->whereHas('tenantVendors', fn (Builder $link) => $link
+                ->where('tenant_id', $tenantId)
+                ->where('status', TenantVendorStatus::APPROVED->value));
+
+        if (app(CommercePolicyInterface::class)->mode($tenantId) !== CommerceMode::MARKETPLACE
+            || (app()->bound(EntitlementServiceInterface::class)
+                && (! app(EntitlementServiceInterface::class)->marketplaceAllowed($tenantId)
+                    || ! app(EntitlementServiceInterface::class)->canStartSales($tenantId)))) {
+            $query->whereRaw('1 = 0');
+        }
+
+        return $query;
     }
 
     public function getVendorsCountForExport(array $filters = []): int
@@ -115,7 +163,7 @@ class VendorRepository extends CustomBaseRepository
 
     public function toggleIsActive(int $id): bool
     {
-        $vendor = $this->model->findOrFail($id);
+        $vendor = $this->lockById($id);
 
         return $vendor->update(['is_active' => ! $vendor->is_active]);
     }

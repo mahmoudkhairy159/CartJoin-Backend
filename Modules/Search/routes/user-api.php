@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Illuminate\Support\Facades\Route;
 use Modules\Search\App\Http\Controllers\User\SearchController;
+use Modules\Storefront\App\Http\Middleware\MaintenanceModeMiddleware;
 
 /*
 |--------------------------------------------------------------------------
@@ -12,5 +13,6 @@ use Modules\Search\App\Http\Controllers\User\SearchController;
 */
 
 Route::prefix('v1')->name('user-api.')->group(function () {
-    Route::get('search/products', [SearchController::class, 'searchProducts'])->name('search.products');
+    Route::get('search/products', [SearchController::class, 'searchProducts'])
+        ->middleware([MaintenanceModeMiddleware::class, 'throttle:90,1'])->name('search.products');
 });

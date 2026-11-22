@@ -105,10 +105,12 @@ class ResolveVendorTenantMiddleware
      */
     protected function hasApprovedRelationship(int $vendorId, int $tenantId): bool
     {
-        return DB::table('tenant_vendors')
-            ->where('vendor_id', $vendorId)
-            ->where('tenant_id', $tenantId)
-            ->where('status', TenantVendorStatus::APPROVED->value)
+        return DB::table('tenant_vendors as link')
+            ->join('vendors', 'vendors.id', '=', 'link.vendor_id')
+            ->where('link.vendor_id', $vendorId)
+            ->where('link.tenant_id', $tenantId)
+            ->where('link.status', TenantVendorStatus::APPROVED->value)
+            ->where('vendors.is_active', 1)
             ->exists();
     }
 }

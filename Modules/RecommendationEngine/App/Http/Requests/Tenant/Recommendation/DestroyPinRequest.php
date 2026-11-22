@@ -12,8 +12,8 @@ class DestroyPinRequest extends BaseFormRequest
     public function rules(): array
     {
         return [
-            'product_id' => ['required', 'integer'],
-            'related_product_id' => ['required', 'integer'],
+            'product_id' => ['required', 'integer', 'min:1'],
+            'related_product_id' => ['required', 'integer', 'min:1', 'different:product_id'],
             'placement' => ['nullable', 'integer', 'in:'.implode(',', RecommendationPlacement::values())],
         ];
     }

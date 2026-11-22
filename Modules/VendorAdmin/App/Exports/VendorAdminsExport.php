@@ -5,10 +5,14 @@ declare(strict_types=1);
 namespace Modules\VendorAdmin\App\Exports;
 
 use Illuminate\Database\Eloquent\Builder;
+use Maatwebsite\Excel\Concerns\WithCustomValueBinder;
 use Modules\BaseModule\App\Exports\BaseExportFile;
 use Modules\VendorAdmin\App\Repositories\VendorAdminRepository;
+use Modules\VendorAdmin\App\Services\VendorStaffExportService;
+use PhpOffice\PhpSpreadsheet\Cell\Cell;
+use PhpOffice\PhpSpreadsheet\Cell\StringValueBinder;
 
-class VendorAdminsExport extends BaseExportFile
+class VendorAdminsExport extends BaseExportFile implements WithCustomValueBinder
 {
     /**
      * Query for the export.
@@ -17,8 +21,13 @@ class VendorAdminsExport extends BaseExportFile
     {
         $repository = app(VendorAdminRepository::class);
 
-        return $repository->getAll($this->filters, ['vendor', 'role'])
-            ->orderBy('id', 'desc');
+        return $repository->getAll($this->filters, ['vendor.translations'])
+            ->orderBy('id', 'desc')->limit(VendorStaffExportService::MAX_ROWS);
+    }
+
+    public function bindValue(Cell $cell, $value): bool
+    {
+        return (new StringValueBinder)->bindValue($cell, $value);
     }
 
     /**

@@ -67,20 +67,10 @@ class CartItem extends Model
         return $this->belongsTo(ProductVariant::class, 'variant_id');
     }
 
-    /**
-     * Availability predicate: variant exists, is active, its product exists
-     * and is ACTIVE (ProductStatus enum, not a non-existent is_active column),
-     * and both the variant and its product belong to the same tenant as this
-     * cart item (Constitution Principle I).
-     */
+    /** Availability from the line's tenant, variant state, and publication. */
     public function isAvailable(): bool
     {
-        return $this->variant !== null
-            && (bool) $this->variant->is_active
-            && $this->variant->product !== null
-            && $this->variant->product->status === ProductStatus::ACTIVE
-            && (int) $this->variant->tenant_id === (int) $this->tenant_id
-            && (int) $this->variant->product->tenant_id === (int) $this->tenant_id;
+        return $this->issues() === [];
     }
 
     /**
@@ -88,7 +78,7 @@ class CartItem extends Model
      * the Order module will block checkout on non-empty arrays.
      *
      * Codes: variant-deleted, variant-inactive, product-inactive,
-     *        product-cross-tenant.
+     *        product-cross-tenant, product-unavailable.
      *
      * The `insufficient-stock` code is injected by the service layer
      * (CartService::validate()), not here — the model must not resolve
@@ -110,10 +100,13 @@ class CartItem extends Model
             $issues[] = 'variant-inactive';
         }
 
-        if ($this->variant->product === null) {
+        $product = $this->variant->product;
+        if ($product === null || $product->status !== ProductStatus::ACTIVE) {
             $issues[] = 'product-inactive';
-        } elseif ($this->variant->product->status !== ProductStatus::ACTIVE) {
-            $issues[] = 'product-inactive';
+        } elseif (($product->vendor_id !== null || $product->published_at !== null) && ! $product->isCurrentlyPublished()) {
+            $issues[] = 'product-unavailable';
+        } elseif ($product->vendor_id !== null && bccomp((string) $this->variant->price, '0', 2) <= 0) {
+            $issues[] = 'variant-inactive';
         }
 
         // Cross-tenant check (Principle I)

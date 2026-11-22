@@ -105,7 +105,7 @@ class VendorDocumentController extends BaseController
 
     public function show(int $id): JsonResponse
     {
-        return $this->handleShow($id);
+        return $this->handleShow($id)->header('Cache-Control', 'private, no-store');
     }
 
     public function update(UpdateVendorDocumentRequest $request, int $id): JsonResponse

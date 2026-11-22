@@ -145,9 +145,11 @@ final class DiscoveryRepository extends BaseRepository
     {
         // Only the public projection is cleared across inactive tenants. Private commerce is untouched.
         DB::table('discovery_offers')->whereIn('tenant_id', DB::table('tenants')->where('is_active', 0)->select('id'))
+            ->where(fn ($offers) => $offers->whereNotNull('public_payload')->orWhereNull('sync_error')->orWhere('sync_error', '<>', 'tenant_inactive'))
             ->update(['public_payload' => null, 'sync_error' => 'tenant_inactive', 'synced_at' => now()]);
 
-        return DB::table('discovery_stores')->whereIn('tenant_id', DB::table('tenants')->where('is_active', 1)->select('id'))->pluck('tenant_id');
+        return DB::table('discovery_stores')->where('opted_in', 1)->where('status', DiscoveryStatus::APPROVED->value)
+            ->whereIn('tenant_id', DB::table('tenants')->where('is_active', 1)->select('id'))->pluck('tenant_id');
     }
 
     /** Deliberate public-index boundary: only approved opt-in records become candidates. */

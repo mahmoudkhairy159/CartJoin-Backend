@@ -45,6 +45,7 @@ final class TrendingJob implements ShouldQueue
         $rows = DB::table('order_items as oi')
             ->join('orders as o', 'o.id', '=', 'oi.order_id')
             ->where('o.tenant_id', $this->tenantId)
+            ->where('oi.tenant_id', $this->tenantId)
             ->where('o.status', '!=', OrderStatusCode::CANCELLED->value)
             ->where('o.created_at', '>=', $since)
             ->whereNotNull('oi.product_id')
@@ -66,7 +67,7 @@ final class TrendingJob implements ShouldQueue
         $today = today();
         $scores = $rows->groupBy('product_id')->map(function (Collection $dayRows) use ($decay, $today) {
             return $dayRows->sum(function ($r) use ($decay, $today) {
-                $age = (int) $today->diffInDays(Carbon::parse($r->day));
+                $age = max(0, (int) Carbon::parse($r->day)->diffInDays($today));
 
                 return (float) $r->qty * pow($decay, $age);
             });

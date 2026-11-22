@@ -66,10 +66,12 @@ class SearchController extends Controller
                 perPage: (int) ($validated['per_page'] ?? 12),
             );
 
-            return $this->successResponse(new ProductCollection($paginator));
+            return $this->successResponse(new ProductCollection($paginator))->header('Cache-Control', 'private, no-store');
         } catch (Exception $e) {
+            report($e);
+
             return $this->errorResponse(
-                [$e->getMessage()],
+                [],
                 __('basemodule::app.something-went-wrong'),
                 500
             );

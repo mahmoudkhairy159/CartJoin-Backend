@@ -47,6 +47,8 @@ interface RecommendationServiceInterface extends BaseServiceInterface
 
     public function unpin(int $productId, int $relatedProductId, int $tenantId, ?RecommendationPlacement $placement = null): void;
 
+    public function listPins(int $tenantId, int $perPage): LengthAwarePaginator;
+
     public function exclude(int $productId, RecommendationExclusionScope $scope, int $tenantId): RecommendationExclusion;
 
     public function removeExclusion(int $productId, RecommendationExclusionScope $scope, int $tenantId): void;

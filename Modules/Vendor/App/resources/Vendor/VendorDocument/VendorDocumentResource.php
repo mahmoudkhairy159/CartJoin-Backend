@@ -23,8 +23,9 @@ class VendorDocumentResource extends JsonResource
             'expires_on' => $this->expires_on?->toDateString(),
             'is_expired' => $this->resource->isExpired(),
             'expires_soon' => $this->resource->expiresSoon(),
-            'path' => $this->path,
-            'url' => $this->url,
+            'path' => null,
+            'has_file' => filled($this->path),
+            'url' => $request->routeIs('vendor-api.vendor-documents.show') ? $this->url : null,
             'created_at' => $this->created_at,
             'updated_at' => $this->updated_at,
         ];

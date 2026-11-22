@@ -43,7 +43,7 @@ class UpdateProductRequest extends BaseFormRequest
         $rules['depth'] = ['nullable', 'numeric', 'min:0'];
         $rules['dimension_unit'] = ['nullable', 'string', 'max:10'];
         $rules['sort_order'] = ['nullable', 'integer', 'min:1'];
-        $rules['is_featured'] = ['nullable', 'in:0,1,true,false'];
+        $rules['is_featured'] = ['prohibited'];
 
         // Gallery uploads ride on the write: each entry becomes a
         // product_images row (see ProductMediaInputHandler). The single

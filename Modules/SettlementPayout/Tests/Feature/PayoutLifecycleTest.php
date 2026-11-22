@@ -25,6 +25,7 @@ use Modules\SettlementPayout\App\DTOs\PayoutRecoveryData;
 use Modules\SettlementPayout\App\DTOs\SettlementApprovalData;
 use Modules\SettlementPayout\App\DTOs\SettlementGenerationData;
 use Modules\SettlementPayout\App\DTOs\SettlementPeriod;
+use Modules\SettlementPayout\App\Enums\PayoutEventType;
 use Modules\SettlementPayout\App\Enums\PayoutEvidenceOutcome;
 use Modules\SettlementPayout\App\Enums\PayoutSandboxStatus;
 use Modules\SettlementPayout\App\Enums\PayoutStatus;
@@ -91,6 +92,28 @@ class PayoutLifecycleTest extends TestCase
         // Settlement transitioned to PAID atomically.
         $statement = $this->payout->settlement()->first();
         $this->assertSame(SettlementStatus::PAID, $statement->fresh()->status);
+    }
+
+    public function test_suspension_blocks_starting_a_new_transfer(): void
+    {
+        \DB::table('tenant_vendors')->where(['tenant_id' => $this->tenant->id, 'vendor_id' => $this->vendor->id])
+            ->update(['status' => 3]);
+
+        self::assertFalse($this->service->canProcess($this->payout, 1));
+        $this->expectException(IneligibleApprovalException::class);
+        $this->startProcessing($this->payout, 'suspended');
+    }
+
+    public function test_staff_can_reconcile_a_transfer_started_before_suspension(): void
+    {
+        $processing = $this->startProcessing($this->payout, 'before-suspension');
+        \DB::table('tenant_vendors')->where(['tenant_id' => $this->tenant->id, 'vendor_id' => $this->vendor->id])
+            ->update(['status' => 3]);
+
+        $this->reviewPaid($processing, 'REF-SUSPENDED');
+        $paid = $this->service->recordPaid($this->paidData($processing));
+
+        self::assertSame(PayoutStatus::PAID, $paid->status);
     }
 
     public function test_a_posted_debit_after_a_paid_payout_creates_a_seller_receivable(): void
@@ -324,7 +347,7 @@ class PayoutLifecycleTest extends TestCase
             ->assertJsonPath('data.transfer_reference', 'HTTP-TRANSFER-001');
         $this->assertSame(SettlementStatus::PAID, $this->payout->settlement()->first()->status);
         $this->getJson($url.'/events?per_page=1')->assertOk()
-            ->assertJsonPath('data.data.0.event_type', \Modules\SettlementPayout\App\Enums\PayoutEventType::PAID->value)
+            ->assertJsonPath('data.data.0.event_type', PayoutEventType::PAID->value)
             ->assertJsonPath('data.data.0.actor_id', $processor->id)
             ->assertJsonMissingPath('data.data.0.payload')
             ->assertJsonMissingPath('data.data.0.idempotency_key');

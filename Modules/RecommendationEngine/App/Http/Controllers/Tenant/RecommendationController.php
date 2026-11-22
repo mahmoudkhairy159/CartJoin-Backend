@@ -117,6 +117,24 @@ class RecommendationController extends Controller
         );
     }
 
+    public function listPins(Request $request): JsonResponse
+    {
+        $pins = $this->recommendationService->listPins($this->resolvedTenantId(), ApiPagination::limit($request->query('per_page')));
+
+        return $this->successResponse([
+            'pins' => $pins->getCollection()->map(fn ($pin) => [
+                'id' => $pin->id,
+                'product_id' => $pin->product_id,
+                'product_name' => $pin->product?->name,
+                'related_product_id' => $pin->related_product_id,
+                'related_product_name' => $pin->relatedProduct?->name,
+                'placement' => $pin->placement?->value,
+                'sort_order' => $pin->sort_order,
+            ]),
+            'pagination' => ApiPagination::metadata($pins),
+        ]);
+    }
+
     public function destroyPin(DestroyPinRequest $request): JsonResponse
     {
         $data = $request->validated();

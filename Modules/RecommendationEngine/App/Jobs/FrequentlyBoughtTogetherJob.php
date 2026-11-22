@@ -45,57 +45,34 @@ final class FrequentlyBoughtTogetherJob implements ShouldQueue
         $topN = (int) config('recommendationengine.recommendations.limits.frequently_bought', 5);
         $buffer = max($topN * 3, 15);
 
-        // Order ids that count as confirmed purchases in this tenant.
-        $orderIds = DB::table('orders')
-            ->where('tenant_id', $this->tenantId)
-            ->whereIn('status', array_map(static fn ($status) => OrderStatusCode::tryFromWire($status)?->value ?? 0, $statuses))
-            ->where('payment_status', PaymentStatusCode::tryFromWire($paymentStatus)?->value ?? 0)
-            ->pluck('id');
-
-        if ($orderIds->isEmpty()) {
-            $this->replaceFbtRows($this->tenantId, collect());
-
-            return;
-        }
-
-        // product_id => [order_id, ...] for products in those orders.
-        $productOrders = DB::table('order_items')
-            ->whereIn('order_id', $orderIds)
-            ->where('tenant_id', $this->tenantId)
-            ->whereNotNull('product_id')
-            ->get(['product_id', 'order_id'])
-            ->groupBy('product_id')
-            ->map(fn ($rows) => $rows->pluck('order_id')->unique()->all());
-
-        $productIds = $productOrders->keys()->all();
+        $pairs = DB::table('orders as completed')
+            ->join('order_items as item', fn ($join) => $join->on('item.order_id', '=', 'completed.id')->on('item.tenant_id', '=', 'completed.tenant_id'))
+            ->join('order_items as related', fn ($join) => $join->on('related.order_id', '=', 'completed.id')->on('related.tenant_id', '=', 'completed.tenant_id'))
+            ->where('completed.tenant_id', $this->tenantId)
+            ->whereIn('completed.status', array_map(static fn ($status) => OrderStatusCode::tryFromWire($status)?->value ?? 0, $statuses))
+            ->where('completed.payment_status', PaymentStatusCode::tryFromWire($paymentStatus)?->value ?? 0)
+            ->whereColumn('item.product_id', '<>', 'related.product_id')
+            ->select('item.product_id', 'related.product_id as related_product_id')
+            ->selectRaw('COUNT(DISTINCT completed.id) AS score')
+            ->groupBy('item.product_id', 'related.product_id')
+            ->havingRaw('COUNT(DISTINCT completed.id) >= ?', [$minCo]);
+        $ranked = DB::query()->fromSub($pairs, 'pairs')->select('product_id', 'related_product_id', 'score')
+            ->selectRaw('ROW_NUMBER() OVER (PARTITION BY product_id ORDER BY score DESC, related_product_id) AS pair_rank');
+        $candidates = DB::query()->fromSub($ranked, 'ranked_pairs')->where('pair_rank', '<=', $buffer)->cursor();
+        $now = now();
         $rows = collect();
 
-        foreach ($productIds as $a) {
-            $scores = collect();
-            $ordersA = $productOrders[$a];
-
-            foreach ($productIds as $b) {
-                if ($a === $b) {
-                    continue;
-                }
-                $co = count(array_intersect($ordersA, $productOrders[$b]));
-                if ($co >= $minCo) {
-                    $scores->put((int) $b, (float) $co);
-                }
-            }
-
-            foreach ($scores->sortDesc()->take($buffer) as $b => $score) {
-                $rows->push([
-                    'tenant_id' => $this->tenantId,
-                    'product_id' => (int) $a,
-                    'related_product_id' => (int) $b,
-                    'type' => ProductRelationType::FREQUENTLY_BOUGHT->value,
-                    'score' => (float) $score,
-                    'sort_order' => 0,
-                    'created_at' => now(),
-                    'updated_at' => now(),
-                ]);
-            }
+        foreach ($candidates as $candidate) {
+            $rows->push([
+                'tenant_id' => $this->tenantId,
+                'product_id' => (int) $candidate->product_id,
+                'related_product_id' => (int) $candidate->related_product_id,
+                'type' => ProductRelationType::FREQUENTLY_BOUGHT->value,
+                'score' => (int) $candidate->score,
+                'sort_order' => 0,
+                'created_at' => $now,
+                'updated_at' => $now,
+            ]);
         }
 
         $this->replaceFbtRows($this->tenantId, $rows);

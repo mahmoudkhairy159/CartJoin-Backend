@@ -21,6 +21,7 @@ return [
             'created-failed' => 'Failed to create vendor',
             'updated-failed' => 'Failed to update vendor',
             'deleted-failed' => 'Failed to delete vendor',
+            'delete-retained-records' => 'Deactivate this vendor to preserve its linked records and transaction history.',
             'not-found' => 'Vendor not found.',
         ],
 
@@ -29,6 +30,8 @@ return [
             'show' => 'View store vendors',
             'create' => 'Onboard Vendor onto Store',
             'approve' => 'Approve vendor',
+            'vendor-inactive' => 'Activate the vendor before approving its store participation.',
+            'owner-required' => 'Create or restore an active vendor owner with staff management permissions before approving participation.',
             'suspend' => 'Suspend Vendor',
             'pending' => 'Reset Vendor to Pending',
             'reject' => 'Reject vendor',
@@ -111,8 +114,6 @@ return [
             'updated-failed' => 'Failed to update vendor profile',
             'not-found' => 'Vendor not found.',
         ],
-
-
 
         'vendor_documents' => [
             'vendor_documents' => 'Vendor Documents',

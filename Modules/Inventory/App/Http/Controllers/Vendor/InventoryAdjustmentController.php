@@ -84,7 +84,7 @@ class InventoryAdjustmentController extends Controller
         }
 
         $vendor = Auth::guard('vendor-api')->user();
-        $location = $this->inventoryService->getDefaultLocation($tenantId);
+        $vendorId = (int) $vendor->vendor_id;
 
         $variantIds = collect($request->input('items'))->pluck('variant_id');
 
@@ -101,7 +101,15 @@ class InventoryAdjustmentController extends Controller
             return $this->errorResponse([], __('inventory::app.not-found'), 404);
         }
 
-        $adjustment = DB::transaction(function () use ($request, $tenantId, $vendor, $location) {
+        $adjustment = DB::transaction(function () use ($request, $tenantId, $vendor, $vendorId) {
+            DB::table('tenants')->where('id', $tenantId)->lockForUpdate()->firstOrFail();
+            $location = null;
+            if (DB::table('branch_vendor_access')->where('tenant_id', $tenantId)->where('vendor_id', $vendorId)->exists()) {
+                $locations = \Modules\Inventory\App\Models\InventoryLocation::query()
+                    ->where('inventory_locations.tenant_id', $tenantId)->availableForCheckout()->inCheckoutOrder()->select('inventory_locations.*');
+                $location = app(\Modules\Vendor\App\Services\VendorFulfillment::class)->scopeLocations($locations, $vendorId, stock: true)->firstOrFail();
+            }
+            $location ??= $this->inventoryService->getDefaultLocation($tenantId);
             $adjustment = InventoryAdjustment::create([
                 'tenant_id' => $tenantId,
                 'location_id' => $location->id,

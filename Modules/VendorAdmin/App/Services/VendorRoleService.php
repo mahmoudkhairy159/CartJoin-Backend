@@ -6,6 +6,8 @@ namespace Modules\VendorAdmin\App\Services;
 
 use Exception;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\BaseModule\App\Services\BaseService;
 use Modules\VendorAdmin\App\Contracts\VendorRoleServiceInterface;
@@ -47,27 +49,28 @@ class VendorRoleService extends BaseService implements VendorRoleServiceInterfac
      */
     public function createOne(array $data, ?VendorAdmin $actor = null): VendorRole
     {
-        // GAP-002/SEC-001: vendor-portal roles are always forced onto the
-        // acting vendor and subject to the same grant-ceiling policy as
-        // assigning an existing role to staff.
-        if ($actor !== null) {
-            $data['vendor_id'] = $actor->vendor_id;
-            $this->privilegePolicy->assertCanGrantRolePayload(
-                $actor,
-                $this->permissionTypeFromLabel($data['permission_type'] ?? 'custom'),
-                $data['permissions'] ?? null
-            );
-        }
+        return DB::transaction(function () use ($data, $actor): VendorRole {
+            $vendorId = (int) ($actor?->vendor_id ?? $data['vendor_id']);
+            $this->privilegePolicy->lockVendors($vendorId);
+            $data['vendor_id'] = $vendorId;
+            if ($actor !== null) {
+                $actor = $this->privilegePolicy->currentActor((int) $actor->id, $vendorId, 'vendor-roles.create');
+                $this->privilegePolicy->assertCanGrantRolePayload(
+                    $actor,
+                    $this->permissionTypeFromLabel($data['permission_type'] ?? 'custom'),
+                    $data['permissions'] ?? null,
+                );
+            }
 
-        $data = $this->normalizePermissions($data);
+            $record = $this->vendorRoleRepository->createOne($this->normalizePermissions($data));
+            if (! $record) {
+                throw new Exception(__('basemodule::app.create-failed'));
+            }
 
-        $record = $this->vendorRoleRepository->createOne($data);
+            $this->audit('created', $record, [], $this->grants($record), 0, $actor);
 
-        if (! $record) {
-            throw new Exception(__('basemodule::app.create-failed'));
-        }
-
-        return $record;
+            return $record;
+        });
     }
 
     /**
@@ -89,26 +92,46 @@ class VendorRoleService extends BaseService implements VendorRoleServiceInterfac
      */
     public function updateOne(array $data, int $id, ?VendorAdmin $actor = null): bool
     {
-        $role = $this->findOneById($id);
+        return DB::transaction(function () use ($data, $id, $actor): bool {
+            $role = $this->lockedRole($id, $actor);
+            $vendorId = (int) $role->vendor_id;
+            $before = $this->grants($role);
+            $type = isset($data['permission_type'])
+                ? $this->permissionTypeFromLabel($data['permission_type'])
+                : $role->permission_type;
+            $permissions = $type === VendorRolePermissionType::ALL ? [] : ($data['permissions'] ?? $role->permissions ?? []);
+            sort($permissions);
+            $after = ['permission_type' => $type->value, 'permissions' => array_values(array_unique($permissions))];
+            $grantChanged = $before !== $after;
 
-        if ($actor !== null) {
-            $this->requireVendorOwnership($role, $actor);
-            $this->privilegePolicy->assertCanGrantRolePayload(
-                $actor,
-                $this->permissionTypeFromLabel($data['permission_type'] ?? 'custom'),
-                $data['permissions'] ?? null
-            );
-        }
+            if ($actor !== null) {
+                $actor = $this->privilegePolicy->currentActor((int) $actor->id, $vendorId, 'vendor-roles.update');
+                $this->privilegePolicy->assertCanAssignRole($actor, $role);
+                $this->privilegePolicy->assertCanGrantRolePayload($actor, $type, $permissions);
+                if ($grantChanged && (int) $actor->role_id === $id) {
+                    throw new VendorAdminPrivilegeDeniedException(__('vendoradmin::app.vendor.vendor_staff.cannot-change-own-security-fields'));
+                }
+                if ($grantChanged && ! $actor->is_owner && $role->vendorAdmins()->where('is_owner', 1)->exists()) {
+                    throw new VendorAdminPrivilegeDeniedException(__('vendoradmin::app.vendor.vendor_staff.cannot-mutate-owner'));
+                }
+            }
 
-        $data = $this->normalizePermissions($data);
+            if ($grantChanged && ! $this->privilegePolicy->grantsStaffManagement($type, $permissions)) {
+                foreach ($role->vendorAdmins()->where('is_owner', 1)->where('is_active', 1)->where('blocked', 0)->get() as $owner) {
+                    $this->privilegePolicy->assertRetainsOwner($owner, ['role_id' => null], $id);
+                }
+            }
 
-        $updated = $this->vendorRoleRepository->updateOne($data, $id);
+            unset($data['vendor_id']);
+            if (! $this->vendorRoleRepository->updateOne($this->normalizePermissions($data), $id)) {
+                throw new Exception(__('basemodule::app.update-failed'));
+            }
 
-        if (! $updated) {
-            throw new Exception(__('basemodule::app.update-failed'));
-        }
+            $affected = $grantChanged ? $role->vendorAdmins()->increment('token_version') : 0;
+            $this->audit('updated', $role, $before, $after, $affected, $actor);
 
-        return (bool) $updated;
+            return true;
+        });
     }
 
     /**
@@ -116,26 +139,25 @@ class VendorRoleService extends BaseService implements VendorRoleServiceInterfac
      */
     public function deleteOne(int $id, ?VendorAdmin $actor = null): bool
     {
-        $role = $this->findOneById($id, [], [], ['vendorAdmins']);
+        return DB::transaction(function () use ($id, $actor): bool {
+            $role = $this->lockedRole($id, $actor);
+            if ($actor !== null) {
+                $actor = $this->privilegePolicy->currentActor((int) $actor->id, (int) $role->vendor_id, 'vendor-roles.destroy');
+                $this->privilegePolicy->assertCanAssignRole($actor, $role);
+            }
 
-        if ($actor !== null) {
-            $this->requireVendorOwnership($role, $actor);
-        }
+            if ($role->vendorAdmins()->withRemoved()->exists()) {
+                throw new Exception(__('vendoradmin::app.vendor.vendor_roles.cannot-delete-assigned-role'));
+            }
 
-        // GAP-002: a role with staff assigned to it cannot be deleted —
-        // deleting it would silently leave those accounts with a
-        // non-existent role_id.
-        if ($role->vendor_admins_count > 0) {
-            throw new Exception(__('vendoradmin::app.vendor.vendor_roles.cannot-delete-assigned-role'));
-        }
+            if (! $this->vendorRoleRepository->deleteOne($id)) {
+                throw new Exception(__('basemodule::app.delete-failed'));
+            }
 
-        $deleted = $this->vendorRoleRepository->deleteOne($id);
+            $this->audit('deleted', $role, $this->grants($role), [], 0, $actor);
 
-        if (! $deleted) {
-            throw new Exception(__('basemodule::app.delete-failed'));
-        }
-
-        return (bool) $deleted;
+            return true;
+        });
     }
 
     /**
@@ -144,11 +166,29 @@ class VendorRoleService extends BaseService implements VendorRoleServiceInterfac
      *
      * @throws Exception
      */
-    private function requireVendorOwnership(VendorRole $role, VendorAdmin $actor): void
+    private function lockedRole(int $id, ?VendorAdmin $actor): VendorRole
     {
-        if ((int) $role->vendor_id !== (int) $actor->vendor_id) {
-            throw new Exception(__('basemodule::app.not-found'));
-        }
+        $vendorId = (int) ($actor?->vendor_id ?? $this->findOneById($id)->vendor_id);
+        $this->privilegePolicy->lockVendors($vendorId);
+
+        return VendorRole::query()->where('vendor_id', $vendorId)->lockForUpdate()->find($id)
+            ?? throw new Exception(__('basemodule::app.not-found'), 404);
+    }
+
+    private function grants(VendorRole $role): array
+    {
+        $permissions = $role->permission_type === VendorRolePermissionType::ALL ? [] : ($role->permissions ?? []);
+        sort($permissions);
+
+        return ['permission_type' => $role->permission_type->value, 'permissions' => array_values(array_unique($permissions))];
+    }
+
+    private function audit(string $event, VendorRole $role, array $before, array $after, int $affected, ?VendorAdmin $actor): void
+    {
+        $causer = $actor ?? Auth::guard('admin-api')->user();
+        $properties = ['vendor_id' => $role->vendor_id, 'before' => $before, 'after' => $after, 'affected_staff' => $affected];
+        DB::afterCommit(fn () => activity('vendor-role')->performedOn($role)->causedBy($causer)
+            ->event($event)->withProperties($properties)->log('vendor-role.'.$event));
     }
 
     private function permissionTypeFromLabel(string $label): VendorRolePermissionType

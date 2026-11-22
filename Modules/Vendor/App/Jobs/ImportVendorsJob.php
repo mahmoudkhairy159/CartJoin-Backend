@@ -6,15 +6,18 @@ namespace Modules\Vendor\App\Jobs;
 
 use App\Contracts\Tenancy\RunsWithoutTenancy;
 use Exception;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Maatwebsite\Excel\Facades\Excel;
 use Maatwebsite\Excel\Validators\ValidationException;
+use Modules\AuditLog\App\Contracts\AuditLogServiceInterface;
 use Modules\Vendor\App\Imports\VendorsImport;
 
 class ImportVendorsJob implements RunsWithoutTenancy, ShouldQueue
@@ -32,15 +35,30 @@ class ImportVendorsJob implements RunsWithoutTenancy, ShouldQueue
         private readonly int $chunkSize = 500,
         private readonly ?string $jobId = null,
         private readonly bool $override = true,
+        private readonly ?int $requesterId = null,
     ) {}
 
     public function handle(): void
     {
+        $requester = isset($this->requesterId) ? Auth::guard('admin-api')->getProvider()->retrieveById($this->requesterId) : null;
+        if (! $requester || ! $requester->is_active || $requester->blocked || ! $requester->hasPermission('vendors.import')) {
+            $this->cleanupFile();
+            $this->fail(new AuthorizationException('Vendor import access was revoked.'));
+
+            return;
+        }
+
         $this->logJobStart();
 
         try {
             $this->validateFile();
             $stats = $this->processImport();
+            app(AuditLogServiceInterface::class)->recordTransactional(null, 'vendor.bulk_import_completed', $requester, [
+                'job_id' => $this->jobId,
+                'created' => $stats['created'],
+                'updated' => $stats['updated'],
+                'failed' => $stats['failed'],
+            ], $requester);
             $this->logJobSuccess($stats);
             $this->cleanupFile();
         } catch (ValidationException $e) {
@@ -81,14 +99,15 @@ class ImportVendorsJob implements RunsWithoutTenancy, ShouldQueue
         Log::info('Vendors import completed successfully', [
             'job_id' => $this->jobId,
             'file_path' => $this->filePath,
-            'stats' => $stats,
+            'created' => $stats['created'],
+            'updated' => $stats['updated'],
+            'failed' => $stats['failed'],
         ]);
 
         if ($stats['failed'] > 0) {
             Log::warning('Some vendors failed to import', [
                 'job_id' => $this->jobId,
                 'failed_count' => $stats['failed'],
-                'error_details' => array_slice($stats['errors'], 0, 10),
             ]);
         }
     }

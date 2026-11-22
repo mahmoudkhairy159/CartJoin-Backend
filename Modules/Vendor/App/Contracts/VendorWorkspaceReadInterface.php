@@ -12,4 +12,6 @@ interface VendorWorkspaceReadInterface
 
     /** Whether the global vendor organization exists. */
     public function vendorExists(int $vendorId): bool;
+
+    public function vendorActive(int $vendorId): bool;
 }

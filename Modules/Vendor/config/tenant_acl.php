@@ -22,6 +22,9 @@ return [
         'name' => 'vendor::app.tenant.tenant_vendors.tenant_vendors',
         'sort' => 40,
         'permissions' => [
+            ['key' => 'tenant-vendors.fulfillment-update', 'name' => 'vendor::fulfillment.manage'],
+            ['key' => 'tenant-vendors.placements-manage', 'name' => 'vendor::placement.manage'],
+            ['key' => 'tenant-vendors.placements-verify', 'name' => 'vendor::placement.verify'],
             [
                 'key' => 'tenant-vendors.show',
                 'name' => 'vendor::app.tenant.tenant_vendors.show',

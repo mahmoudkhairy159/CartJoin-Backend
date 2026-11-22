@@ -12,8 +12,8 @@ class StorePinRequest extends BaseFormRequest
     public function rules(): array
     {
         return [
-            'product_id' => ['required', 'integer', 'exists:products,id'],
-            'related_product_id' => ['required', 'integer', 'exists:products,id', 'different:product_id'],
+            'product_id' => ['required', 'integer', 'min:1'],
+            'related_product_id' => ['required', 'integer', 'min:1', 'different:product_id'],
             'placement' => ['nullable', 'integer', 'in:'.implode(',', RecommendationPlacement::values())],
             'sort_order' => ['nullable', 'integer', 'min:0'],
         ];

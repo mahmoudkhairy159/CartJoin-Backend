@@ -34,9 +34,10 @@ final readonly class InitializeCurrentTenant
             return $next($request);
         }
 
-        // Emergency rollback is a true bypass. When enabled there is one
-        // canonical path only: resolve, enforce policy, then initialize.
-        if (! (bool) config('tenancy.enabled', false) && ! in_array($surface, [Surface::CUSTOMER, Surface::TENANT_ADMIN], true)) {
+        // Explicitly scoped staff APIs still need their verified tenant when
+        // the package switch bypasses legacy storefront initialization.
+        if (! (bool) config('tenancy.enabled', false)
+            && ! in_array($surface, [Surface::CUSTOMER, Surface::TENANT_ADMIN, Surface::VENDOR_ADMIN], true)) {
             return $next($request);
         }
 

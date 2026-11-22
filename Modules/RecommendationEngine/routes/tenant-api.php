@@ -26,6 +26,7 @@ Route::prefix('v1')->name('tenant-api.')->middleware('auth:tenant-api')->group(f
             Route::post('exclusions', 'storeExclusion')->middleware('tenantPermission:recommendations.manage')->name('exclusions.store');
             Route::delete('exclusions', 'destroyExclusion')->middleware('tenantPermission:recommendations.manage')->name('exclusions.destroy');
 
+            Route::get('pins', 'listPins')->middleware('tenantPermission:recommendations.show')->name('pins.index');
             Route::post('pins', 'storePin')->middleware('tenantPermission:recommendations.manage')->name('pins.store');
             Route::delete('pins', 'destroyPin')->middleware('tenantPermission:recommendations.manage')->name('pins.destroy');
 

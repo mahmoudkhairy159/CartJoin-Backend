@@ -84,6 +84,8 @@ class VendorController extends Controller
 
             $vendor = $this->vendorService->findOneApprovedForTenant($id, $tenantId, with: ['translations']);
 
+            $vendor->setAttribute('public_fulfillment', app(\Modules\Vendor\App\Services\VendorFulfillment::class)->publicSchedule($tenantId, (int) $vendor->id));
+
             return $this->successResponse(new VendorResource($vendor));
         } catch (\Exception $e) {
             return $this->errorResponse(
@@ -108,6 +110,7 @@ class VendorController extends Controller
             }
 
             $vendor = $this->vendorService->findBySlugApprovedForTenant($slug, $tenantId, with: ['translations']);
+            $vendor->setAttribute('public_fulfillment', app(\Modules\Vendor\App\Services\VendorFulfillment::class)->publicSchedule($tenantId, (int) $vendor->id));
 
             return $this->successResponse(new VendorResource($vendor));
         } catch (\Exception $e) {

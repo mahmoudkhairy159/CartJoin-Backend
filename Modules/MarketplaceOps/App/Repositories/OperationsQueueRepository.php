@@ -12,17 +12,17 @@ use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\MarketplaceOps\App\Contracts\OperationsQueueRepositoryInterface;
 use Modules\MarketplaceOps\App\DTOs\OperationsContext;
 use Modules\MarketplaceOps\App\Models\ServiceCase;
-use Modules\Order\App\Enums\OrderStatusCode;
 use Modules\Order\App\Enums\OrderQuantityReductionStatus;
+use Modules\Order\App\Enums\OrderStatusCode;
 use Modules\OrderReturn\App\Enums\ReturnRefundProgress;
-use Modules\Product\App\Enums\ProductReviewAction;
-use Modules\Product\App\Enums\ProductStatus;
 use Modules\Payment\App\Enums\PaymentIntentStatusCode;
 use Modules\Payment\App\Reconciliation\ReconciliationState;
+use Modules\Product\App\Enums\ProductReviewAction;
+use Modules\Product\App\Enums\ProductStatus;
 use Modules\Refund\App\Enums\RefundStatus;
 use Modules\Shipping\App\Enums\FulfillmentProjectionState;
-use Modules\ShippingProvider\App\Enums\BostaRemittanceStatus;
 use Modules\ShippingProvider\App\Enums\BostaBookingStatus;
+use Modules\ShippingProvider\App\Enums\BostaRemittanceStatus;
 use Modules\Vendor\App\Enums\VendorDocumentType;
 
 final class OperationsQueueRepository extends CustomBaseRepository implements OperationsQueueRepositoryInterface
@@ -100,8 +100,11 @@ final class OperationsQueueRepository extends CustomBaseRepository implements Op
 
     private function participation(): Builder
     {
-        return DB::table('tenant_vendors as link')->whereIn('link.status', [1, 3, 4])
-            ->select(['link.id as queue_id', 'link.tenant_id', 'link.vendor_id', 'link.id as source_id', 'link.status', 'link.updated_at as observed_at']);
+        return DB::table('tenant_vendors as link')
+            ->join('vendors as participant', 'participant.id', '=', 'link.vendor_id')
+            ->where(fn (Builder $attention) => $attention->whereIn('link.status', [1, 3, 4])->orWhere('participant.is_active', 0))
+            ->select(['link.id as queue_id', 'link.tenant_id', 'link.vendor_id', 'link.id as source_id', 'link.status',
+                'participant.is_active as vendor_is_active', 'link.updated_at as observed_at']);
     }
 
     private function requiredEvidence(): Builder

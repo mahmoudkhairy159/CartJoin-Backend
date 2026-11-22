@@ -20,7 +20,9 @@ use Modules\Vendor\App\Contracts\VendorPayoutAccountServiceInterface;
 use Modules\Vendor\App\Contracts\VendorServiceInterface;
 use Modules\Vendor\App\Contracts\VendorWorkspaceReadInterface;
 use Modules\Vendor\App\Models\TenantVendor;
+use Modules\Vendor\App\Models\Vendor;
 use Modules\Vendor\App\Observers\MerchantWorkspaceLifecycleObserver;
+use Modules\Vendor\App\Observers\VendorLifecycleObserver;
 use Modules\Vendor\App\Repositories\MerchantWorkspaceLifecycleRepository;
 use Modules\Vendor\App\Services\MerchantWorkspaceLifecycleService;
 use Modules\Vendor\App\Services\TenantVendorService;
@@ -82,6 +84,7 @@ class VendorServiceProvider extends ServiceProvider
     protected function registerObservers(): void
     {
         TenantVendor::observe(MerchantWorkspaceLifecycleObserver::class);
+        Vendor::observe(VendorLifecycleObserver::class);
         Event::listen(MerchantScopeDeleting::class,
             fn ($event) => app(MerchantWorkspaceLifecycleRepositoryInterface::class)
                 ->deletingTenant($event->tenantId, $event->observedAt));

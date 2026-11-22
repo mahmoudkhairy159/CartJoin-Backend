@@ -14,6 +14,7 @@ use Modules\Auth\App\Http\Requests\Vendor\UpdateVendorAdminFcmTokenRequest;
 use Modules\Auth\App\Http\Requests\Vendor\UpdateVendorAdminRequest;
 use Modules\Auth\App\Http\Requests\Vendor\VendorAdminLoginRequest;
 use Modules\Auth\App\Http\Requests\Vendor\VendorChangePasswordRequest;
+use Modules\VendorAdmin\App\Exceptions\VendorAdminPrivilegeDeniedException;
 use Modules\VendorAdmin\App\resources\Vendor\VendorAdmin\VendorAdminResource;
 
 class AuthController extends Controller
@@ -153,6 +154,8 @@ class AuthController extends Controller
             return $deleted
                 ? $this->messageResponse(__('auth::app.vendor.account.delete-successfully'), true)
                 : $this->messageResponse(__('auth::app.vendor.account.delete-failed'), false, 400);
+        } catch (VendorAdminPrivilegeDeniedException $e) {
+            return $this->errorResponse([], $e->getMessage(), 403);
         } catch (Exception $e) {
             return $this->errorResponse([], __('basemodule::app.something-went-wrong'), 500);
         }

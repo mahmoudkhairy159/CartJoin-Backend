@@ -15,6 +15,7 @@ use Modules\Vendor\App\Models\TenantVendor;
 use Modules\Vendor\App\Models\Vendor;
 use Modules\VendorAdmin\App\Models\VendorAdmin;
 use Modules\VendorAdmin\App\Models\VendorRole;
+use Modules\VendorAdmin\App\Services\VendorRoleService;
 use Tests\TestCase;
 
 /**
@@ -115,6 +116,31 @@ class VendorRoleControllerTest extends TestCase
     {
         return $this->actingAs($this->adminA, 'vendor-api')
             ->withHeader('X-Tenant-ID', (string) $this->tenantA->id);
+    }
+
+    public function test_guest_can_reach_invite_token_validation_without_a_workspace(): void
+    {
+        $this->postJson('/api/vendor/v1/vendor-staff/invites/accept', [])->assertUnprocessable();
+    }
+
+    public function test_editing_role_grants_invalidates_sessions_for_assigned_staff(): void
+    {
+        $role = VendorRole::create([
+            'vendor_id' => $this->vendorA->id,
+            'permission_type' => 'custom',
+            'permissions' => ['my-vendor.show'],
+        ]);
+        $staff = VendorAdmin::factory()->forVendor($this->vendorA->id)->create(['role_id' => $role->id]);
+        $previousTokenVersion = (int) $staff->token_version;
+
+        app(VendorRoleService::class)->updateOne([
+            'permission_type' => 'custom',
+            'permissions' => ['vendor-staff.show'],
+        ], $role->id, $this->adminA);
+
+        $this->assertSame($previousTokenVersion + 1, (int) $staff->fresh()->token_version);
+        $this->assertTrue($staff->fresh()->hasPermission('vendor-staff.show'));
+        $this->assertFalse($staff->fresh()->hasPermission('my-vendor.show'));
     }
 
     public function test_vendor_staff_invites_are_not_matched_as_a_staff_id(): void

@@ -33,11 +33,13 @@ class TenantVendor extends Model
         'first_approved_by_type',
         'first_approved_at',
         'notes',
+        'fulfillment_settings',
     ];
 
     protected $casts = [
         'status' => TenantVendorStatus::class,
         'commission_percentage' => 'decimal:2',
+        'fulfillment_settings' => 'array',
         'approved_by_type' => TenantVendorActorType::class,
         'approved_at' => 'datetime',
         'first_approved_by_type' => TenantVendorActorType::class,

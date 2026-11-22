@@ -14,6 +14,8 @@ use Modules\Vendor\App\Contracts\TenantVendorServiceInterface;
 use Modules\Vendor\App\Exceptions\InvalidTenantVendorTransitionException;
 use Modules\Vendor\App\Http\Requests\Tenant\TenantVendor\UpdateTenantVendorCommissionRequest;
 use Modules\Vendor\App\Http\Requests\Tenant\TenantVendor\UpdateTenantVendorStatusRequest;
+use Modules\Vendor\App\Http\Requests\Tenant\UpdateVendorFulfillmentRequest;
+use Modules\Vendor\App\Services\VendorFulfillment;
 use Modules\Vendor\App\resources\Tenant\TenantVendor\TenantVendorCollection;
 use Modules\Vendor\App\resources\Tenant\TenantVendor\TenantVendorResource;
 
@@ -45,6 +47,18 @@ class TenantVendorController extends BaseController
         $this->middleware(['tenantPermission:tenant-vendors.pending'])->only(['markPending']);
         $this->middleware(['tenantPermission:tenant-vendors.reject'])->only(['reject']);
         $this->middleware(['tenantPermission:tenant-vendors.commission-update'])->only(['updateCommission']);
+        $this->middleware('tenantPermission:tenant-vendors.show')->only('fulfillment');
+        $this->middleware('tenantPermission:tenant-vendors.fulfillment-update')->only('updateFulfillment');
+    }
+
+    public function fulfillment(int $id, VendorFulfillment $service): JsonResponse
+    {
+        return $this->successResponse($service->settings($this->resolvedTenantId(), $id));
+    }
+
+    public function updateFulfillment(UpdateVendorFulfillmentRequest $request, int $id, VendorFulfillment $service): JsonResponse
+    {
+        return $this->successResponse($service->replace($this->resolvedTenantId(), $id, $request->validated()));
     }
 
     /**
@@ -183,7 +197,7 @@ class TenantVendorController extends BaseController
             $this->tenantVendorService->findOneByTenantId($this->resolvedTenantId(), $id);
             $this->tenantVendorService->updateCommission(
                 $id,
-                (float) $request->input('commission_percentage')
+                (string) $request->validated('commission_percentage')
             );
 
             return $this->messageResponse(

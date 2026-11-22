@@ -29,6 +29,7 @@ use Modules\MarketplaceOps\App\Services\VendorPublicationRequirements;
 use Modules\Order\App\Events\OrderCancelled;
 use Modules\Order\App\Events\OrderConfirmed;
 use Modules\Order\App\Events\OrderStatusChanged;
+use Modules\Product\App\Contracts\VendorOfferVisibilityInterface;
 use Modules\Product\App\Contracts\VendorPublicationRequirementsInterface;
 
 final class MarketplaceOpsServiceProvider extends ServiceProvider
@@ -38,6 +39,7 @@ final class MarketplaceOpsServiceProvider extends ServiceProvider
         $this->app->bind(OrderOperationsCommitmentRepositoryInterface::class, OrderOperationsCommitmentRepository::class);
         $this->app->bind(OrderOperationsCommitmentReadInterface::class, OrderOperationsCommitmentService::class);
         $this->app->bind(VendorPublicationRequirementsInterface::class, VendorPublicationRequirements::class);
+        $this->app->bind(VendorOfferVisibilityInterface::class, VendorPublicationRequirements::class);
         $this->app->bind(OperationsServiceInterface::class, OperationsService::class);
         $this->app->bind(OperationsRepositoryInterface::class, OperationsRepository::class);
         $this->app->bind(OperationsQueueRepositoryInterface::class, OperationsQueueRepository::class);

@@ -13,6 +13,7 @@ use Illuminate\Queue\SerializesModels;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Modules\Core\App\Services\ReferenceDataCache;
+use Modules\Product\App\Enums\ProductStatus;
 use Modules\RecommendationEngine\App\Enums\ProductRelationType;
 
 /**
@@ -43,6 +44,7 @@ final class RelatedProductsJob implements ShouldQueue
 
         $productIds = DB::table('products')
             ->where('tenant_id', $this->tenantId)
+            ->where('status', ProductStatus::ACTIVE->value)->where('published_at', '<=', now())
             ->pluck('id');
 
         if ($productIds->count() < 2) {
@@ -52,40 +54,41 @@ final class RelatedProductsJob implements ShouldQueue
             return;
         }
 
-        // Map product => [category_id => is_primary] and product => attribute_value ids.
-        $categoryMap = $this->categoryMap($this->tenantId);
-        $attributeMap = $this->attributeValueMap($this->tenantId);
+        $categories = $this->categoryRows($this->tenantId);
+        $categoriesByProduct = $categories->groupBy('product_id');
+        $productsByCategory = $categories->groupBy('category_id');
+        $attributes = $this->attributeValueRows($this->tenantId);
+        $attributesByProduct = $attributes->groupBy('product_id');
+        $productsByAttribute = $attributes->groupBy('attribute_value_id');
 
         $rows = collect();
 
-        foreach ($productIds as $a) {
-            $scores = collect();
-
-            foreach ($productIds as $b) {
-                if ($a === $b) {
-                    continue;
-                }
-
-                $score = $this->pairScore(
-                    (int) $a,
-                    (int) $b,
-                    $categoryMap,
-                    $attributeMap,
-                    $primaryWeight,
-                    $sharedCatWeight,
-                    $attrWeight,
-                );
-
-                if ($score > 0) {
-                    $scores->put((int) $b, $score);
+        foreach ($productIds as $productId) {
+            $scores = [];
+            foreach ($categoriesByProduct->get($productId, []) as $category) {
+                foreach ($productsByCategory->get($category->category_id, []) as $match) {
+                    $weight = $category->is_primary && $match->is_primary ? $primaryWeight : $sharedCatWeight;
+                    $scores[$match->product_id] = ($scores[$match->product_id] ?? 0) + $weight;
                 }
             }
+            foreach ($attributesByProduct->get($productId, []) as $attribute) {
+                foreach ($productsByAttribute->get($attribute->attribute_value_id, []) as $match) {
+                    $scores[$match->product_id] = ($scores[$match->product_id] ?? 0) + $attrWeight;
+                }
+            }
+            unset($scores[$productId]);
+            ksort($scores);
+            arsort($scores);
 
-            foreach ($scores->sortDesc()->take($buffer) as $b => $score) {
+            foreach (array_slice($scores, 0, $buffer, true) as $relatedProductId => $score) {
+                if ($score <= 0) {
+                    break;
+                }
+
                 $rows->push([
                     'tenant_id' => $this->tenantId,
-                    'product_id' => (int) $a,
-                    'related_product_id' => (int) $b,
+                    'product_id' => (int) $productId,
+                    'related_product_id' => (int) $relatedProductId,
                     'type' => ProductRelationType::SIMILAR->value,
                     'score' => (float) $score,
                     'sort_order' => 0,
@@ -98,58 +101,24 @@ final class RelatedProductsJob implements ShouldQueue
         $this->replaceSimilarRows($this->tenantId, $rows);
     }
 
-    /**
-     * product_id => [ category_id => is_primary(bool) ].
-     */
-    protected function categoryMap(int $tenantId): Collection
+    private function categoryRows(int $tenantId): Collection
     {
         return DB::table('products as p')
             ->join('product_category as pc', 'pc.product_id', '=', 'p.id')
             ->where('p.tenant_id', $tenantId)
-            ->get(['p.id as product_id', 'pc.category_id', 'pc.is_primary'])
-            ->groupBy('product_id')
-            ->map(fn ($rows) => $rows->mapWithKeys(fn ($r) => [(int) $r->category_id => (bool) $r->is_primary]));
+            ->where('p.status', ProductStatus::ACTIVE->value)->where('p.published_at', '<=', now())
+            ->get(['p.id as product_id', 'pc.category_id', 'pc.is_primary']);
     }
 
-    /**
-     * product_id => Collection<int, attribute_value_id>.
-     */
-    protected function attributeValueMap(int $tenantId): Collection
+    private function attributeValueRows(int $tenantId): Collection
     {
         return DB::table('products as p')
             ->join('product_variants as pv', 'pv.product_id', '=', 'p.id')
             ->join('product_variant_attributes as pva', 'pva.variant_id', '=', 'pv.id')
             ->where('p.tenant_id', $tenantId)
-            ->pluck('pva.attribute_value_id', 'p.id') // simplified: one value per product
-            ->groupBy(fn ($value, $productId) => $productId);
-    }
-
-    protected function pairScore(
-        int $a,
-        int $b,
-        Collection $categoryMap,
-        Collection $attributeMap,
-        float $primaryWeight,
-        float $sharedCatWeight,
-        float $attrWeight,
-    ): float {
-        $score = 0.0;
-
-        $catsA = $categoryMap->get($a, collect());
-        $catsB = $categoryMap->get($b, collect());
-
-        foreach ($catsA as $catId => $isPrimaryA) {
-            if ($catsB->has($catId)) {
-                $isPrimaryB = (bool) $catsB->get($catId);
-                $score += ($isPrimaryA && $isPrimaryB) ? $primaryWeight : $sharedCatWeight;
-            }
-        }
-
-        $attrsA = $attributeMap->get($a, collect());
-        $attrsB = $attributeMap->get($b, collect());
-        $score += $attrsA->intersect($attrsB)->count() * $attrWeight;
-
-        return $score;
+            ->where('pv.tenant_id', $tenantId)
+            ->where('p.status', ProductStatus::ACTIVE->value)->where('p.published_at', '<=', now())
+            ->distinct()->get(['p.id as product_id', 'pva.attribute_value_id']);
     }
 
     /**

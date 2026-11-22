@@ -189,7 +189,8 @@ class ReportService implements ReportServiceInterface
             }
             if ($actorType === 'vendor-api') {
                 return $tenantId !== null && $vendorId !== null
-                    && (int) $actor->vendor_id === $vendorId && $this->vendors->isApproved($tenantId, $vendorId);
+                    && (int) $actor->vendor_id === $vendorId
+                    && $this->vendors->vendorActive($vendorId) && $this->vendors->isApproved($tenantId, $vendorId);
             }
             if ($tenantId !== null && ! $this->tenants->exists($tenantId)) {
                 return false;

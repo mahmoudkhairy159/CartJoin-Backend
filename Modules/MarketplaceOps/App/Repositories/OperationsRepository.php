@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace Modules\MarketplaceOps\App\Repositories;
 
-use Modules\Order\App\Enums\OrderStatusCode;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
@@ -20,7 +20,9 @@ use Modules\MarketplaceOps\App\Models\PolicyAcceptance;
 use Modules\MarketplaceOps\App\Models\ServiceCase;
 use Modules\MarketplaceOps\App\Models\ServiceCaseEvent;
 use Modules\MarketplaceOps\App\Models\ServicePolicy;
+use Modules\Order\App\Enums\OrderStatusCode;
 use Modules\TenantAdmin\App\Models\TenantAdmin;
+use Modules\Vendor\App\Enums\VendorDocumentType;
 
 class OperationsRepository extends CustomBaseRepository implements OperationsRepositoryInterface
 {
@@ -106,9 +108,7 @@ class OperationsRepository extends CustomBaseRepository implements OperationsRep
     {
         $missing = [];
         foreach ($requiredTypes as $type) {
-            $document = DB::table('vendor_documents')->where('vendor_id', $vendorId)->where('type', $type)->where('status', 2)
-                ->whereNotNull('path')->whereRaw("TRIM(path) <> ''")
-                ->where(fn ($validity) => $validity->whereNull('expires_on')->orWhereDate('expires_on', '>=', now('UTC')->toDateString()))
+            $document = $this->publicationDocuments((int) $type)->where('vendor_id', $vendorId)
                 ->when(in_array($type, $expiryTypes, true), fn ($expiry) => $expiry->whereNotNull('expires_on'))
                 ->lockForUpdate()->first(['id']);
             if (! $document) {
@@ -117,6 +117,45 @@ class OperationsRepository extends CustomBaseRepository implements OperationsRep
         }
 
         return $missing;
+    }
+
+    public function requireCurrentPublicationEvidence(Builder $products): Builder
+    {
+        // A first-party offer or a tenant without a service policy has no
+        // vendor evidence requirement.
+        $unmetPolicies = DB::table('marketplace_service_policies as policy')
+            ->selectRaw('1')->whereColumn('policy.tenant_id', 'products.tenant_id')
+            ->whereNotExists(fn (QueryBuilder $newer) => $newer->selectRaw('1')
+                ->from('marketplace_service_policies as newer')
+                ->whereColumn('newer.tenant_id', 'policy.tenant_id')->whereColumn('newer.version', '>', 'policy.version'))
+            ->where(function (QueryBuilder $unmet): void {
+                $unmet->whereNotExists(fn (QueryBuilder $acceptance) => $acceptance->selectRaw('1')
+                    ->from('marketplace_policy_acceptances as acceptance')
+                    ->whereColumn('acceptance.tenant_id', 'policy.tenant_id')
+                    ->whereColumn('acceptance.vendor_id', 'products.vendor_id')
+                    ->whereColumn('acceptance.policy_id', 'policy.id')
+                    ->whereColumn('acceptance.policy_hash', 'policy.policy_hash'));
+
+                foreach (VendorDocumentType::getValues() as $type) {
+                    $unmet->orWhere(fn (QueryBuilder $evidence) => $evidence
+                        ->whereJsonContains('policy.required_document_types', $type)
+                        ->whereNotExists($this->publicationDocuments($type)->selectRaw('1')
+                            ->whereColumn('vendor_id', 'products.vendor_id')
+                            ->where(fn (QueryBuilder $expiry) => $expiry
+                                ->whereJsonDoesntContain('policy.required_expiry_types', $type)->orWhereNotNull('expires_on'))));
+                }
+            });
+
+        return $products->where(fn (Builder $visible) => $visible
+            ->whereNull('products.vendor_id')->orWhereNotExists($unmetPolicies));
+    }
+
+    private function publicationDocuments(int $type): QueryBuilder
+    {
+        return DB::table('vendor_documents')->where('type', $type)->where('status', 2)
+            ->whereNotNull('path')->whereRaw("TRIM(path) <> ''")
+            ->where(fn (QueryBuilder $valid) => $valid->whereNull('expires_on')
+                ->orWhere('expires_on', '>=', now('UTC')->toDateString()));
     }
 
     public function reviewers(int $tenantId): Collection

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Illuminate\Support\Facades\Route;
 use Modules\Product\App\Http\Controllers\User\ProductController;
+use Modules\Storefront\App\Http\Middleware\MaintenanceModeMiddleware;
 
 /*
     |--------------------------------------------------------------------------
@@ -14,7 +15,7 @@ use Modules\Product\App\Http\Controllers\User\ProductController;
     |
 */
 
-Route::prefix('v1')->name('user-api.')->group(function () {
+Route::prefix('v1')->name('user-api.')->middleware(MaintenanceModeMiddleware::class)->group(function () {
 
     Route::controller(ProductController::class)->prefix('product/products')->name('products.')->group(function () {
         Route::get('/', 'index')->name('index');

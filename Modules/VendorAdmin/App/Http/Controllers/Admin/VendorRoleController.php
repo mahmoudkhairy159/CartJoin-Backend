@@ -10,6 +10,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Modules\BaseModule\App\Http\Controllers\BaseController;
 use Modules\VendorAdmin\App\Contracts\VendorRoleServiceInterface;
+use Modules\VendorAdmin\App\Exceptions\VendorAdminPrivilegeDeniedException;
 use Modules\VendorAdmin\App\Http\Requests\Admin\VendorRole\StoreVendorRoleRequest;
 use Modules\VendorAdmin\App\Http\Requests\Admin\VendorRole\UpdateVendorRoleRequest;
 use Modules\VendorAdmin\App\resources\Admin\VendorRole\VendorRoleCollection;
@@ -134,5 +135,15 @@ class VendorRoleController extends BaseController
     public function destroy(int $id): JsonResponse
     {
         return $this->handleDestroy($id);
+    }
+
+    protected function internalServerErrorResponse(\Exception $e): JsonResponse
+    {
+        if ($e instanceof VendorAdminPrivilegeDeniedException
+            || $e->getMessage() === __('vendoradmin::app.vendor.vendor_roles.cannot-delete-assigned-role')) {
+            return $this->errorResponse([], $e->getMessage(), 422);
+        }
+
+        return parent::internalServerErrorResponse($e);
     }
 }

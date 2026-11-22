@@ -53,9 +53,9 @@ class RecommendationEngineController extends Controller
     public function related(int $id, Request $request): JsonResponse
     {
         $tenantId = $this->resolveTenantId($request);
-        $limit = $request->integer('limit') ?: null;
-        $placement = $request->input('placement')
-            ? RecommendationPlacement::from((int) $request->input('placement'))
+        $limit = $this->requestedLimit($request);
+        $placement = $request->filled('placement')
+            ? RecommendationPlacement::tryFrom($request->integer('placement'))
             : null;
 
         $rail = $this->recommendationService->forProduct($id, (int) $tenantId, $placement, $limit);
@@ -70,7 +70,7 @@ class RecommendationEngineController extends Controller
     public function frequentlyBoughtTogether(int $id, Request $request): JsonResponse
     {
         $tenantId = $this->resolveTenantId($request);
-        $limit = $request->integer('limit') ?: null;
+        $limit = $this->requestedLimit($request);
 
         $rail = $this->recommendationService->frequentlyBoughtTogether($id, (int) $tenantId, $limit);
 
@@ -84,7 +84,7 @@ class RecommendationEngineController extends Controller
     public function trending(Request $request): JsonResponse
     {
         $tenantId = $this->resolveTenantId($request);
-        $limit = $request->integer('limit') ?: null;
+        $limit = $this->requestedLimit($request);
 
         $rail = $this->recommendationService->trending((int) $tenantId, $limit);
 
@@ -100,7 +100,7 @@ class RecommendationEngineController extends Controller
         $tenantId = $this->resolveTenantId($request);
         $userId = $this->resolveUserId();
         $sessionId = $request->header('X-Session-Id');
-        $limit = $request->integer('limit') ?: null;
+        $limit = $this->requestedLimit($request);
 
         $rail = $this->recommendationService->recentlyViewed((int) $tenantId, $userId, $sessionId, $limit);
 
@@ -108,14 +108,14 @@ class RecommendationEngineController extends Controller
             (new RecommendationRailResource($rail, RecommendationRail::RECENTLY_VIEWED))->resolve($request),
             '',
             200,
-        );
+        )->header('Cache-Control', 'private, no-store');
     }
 
     public function personalized(Request $request): JsonResponse
     {
         $tenantId = $this->resolveTenantId($request);
         $userId = $this->resolveUserId();
-        $limit = $request->integer('limit') ?: null;
+        $limit = $this->requestedLimit($request);
 
         $rail = $this->recommendationService->personalized((int) $userId, (int) $tenantId, $limit);
 
@@ -123,7 +123,7 @@ class RecommendationEngineController extends Controller
             (new RecommendationRailResource($rail, RecommendationRail::PERSONALIZED))->resolve($request),
             '',
             200,
-        );
+        )->header('Cache-Control', 'private, no-store');
     }
 
     /**
@@ -147,15 +147,21 @@ class RecommendationEngineController extends Controller
     public function track(int $productId, Request $request): JsonResponse
     {
         $tenantId = $this->resolveTenantId($request);
-        $event = (string) ($request->input('event') ?? 'impression');
-        $railInput = (string) ($request->input('rail') ?? 'related');
+        $data = $request->validate(['event' => ['sometimes', 'string', 'in:impression,click'], 'rail' => ['sometimes', 'string', 'max:32']]);
+        $event = $data['event'] ?? 'impression';
+        $railInput = $data['rail'] ?? 'related';
 
         $rail = RecommendationRail::tryFrom((int) $railInput)
-            ?? (is_numeric($railInput) ? RecommendationRail::from((int) $railInput) : $this->railFromKey($railInput));
+            ?? $this->railFromKey($railInput);
 
         $this->recommendationService->recordImpression($productId, (int) $tenantId, $rail, $event);
 
         return $this->messageResponse(__('recommendationengine::app.tracking.accepted'), true, 202);
+    }
+
+    private function requestedLimit(Request $request): ?int
+    {
+        return $request->filled('limit') ? min(48, max(1, $request->integer('limit'))) : null;
     }
 
     protected function railFromKey(string $key): RecommendationRail

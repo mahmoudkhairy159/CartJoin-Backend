@@ -14,6 +14,8 @@ Route::prefix('v1')->name('admin-api.')->group(function () {
         Route::get('', 'index')->name('index');
         Route::get('/vendor/{vendorId}', 'indexVendorAdmins')->name('indexVendorAdmins');
         Route::post('/export', 'exportVendorAdmins')->name('export');
+        Route::get('/export/{job}/status', 'exportStatus')->whereUuid('job')->name('export.status');
+        Route::get('/export/{job}/download', 'downloadExport')->whereUuid('job')->name('export.download');
         Route::post('/import', 'importVendorAdmins')->name('import');
         Route::post('/import/validate', 'validateImportVendorAdmins')->name('import.validate');
         Route::post('/', 'store')->name('store');

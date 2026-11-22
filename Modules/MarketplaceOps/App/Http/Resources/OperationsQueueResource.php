@@ -23,6 +23,9 @@ final class OperationsQueueResource extends JsonResource
         if (isset($data['amount'])) {
             $data['amount'] = bcadd((string) $data['amount'], '0', 2);
         }
+        if (isset($this->resource->vendor_is_active)) {
+            $data['vendor_is_active'] = (bool) $this->resource->vendor_is_active;
+        }
 
         return $data;
     }

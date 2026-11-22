@@ -9,11 +9,13 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Modules\BaseModule\App\Http\Controllers\BaseController;
 use Modules\VendorAdmin\App\Contracts\VendorAdminServiceInterface;
+use Modules\VendorAdmin\App\Exceptions\VendorAdminPrivilegeDeniedException;
 use Modules\VendorAdmin\App\Http\Requests\Admin\VendorAdmin\ImportVendorAdminsRequest;
 use Modules\VendorAdmin\App\Http\Requests\Admin\VendorAdmin\StoreVendorAdminRequest;
 use Modules\VendorAdmin\App\Http\Requests\Admin\VendorAdmin\UpdateVendorAdminRequest;
 use Modules\VendorAdmin\App\resources\Admin\VendorAdmin\VendorAdminCollection;
 use Modules\VendorAdmin\App\resources\Admin\VendorAdmin\VendorAdminResource;
+use Modules\VendorAdmin\App\Services\VendorStaffExportService;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 class VendorAdminController extends BaseController
@@ -35,7 +37,7 @@ class VendorAdminController extends BaseController
         $this->middleware(['permission:vendor-admins.create'])->only(['store']);
         $this->middleware(['permission:vendor-admins.update'])->only(['update', 'restoreVendorAdminAccount', 'toggleIsActive']);
         $this->middleware(['permission:vendor-admins.destroy'])->only(['destroy']);
-        $this->middleware(['permission:vendor-admins.export'])->only(['exportVendorAdmins']);
+        $this->middleware(['permission:vendor-admins.export'])->only(['exportVendorAdmins', 'exportStatus', 'downloadExport']);
         $this->middleware(['permission:vendor-admins.import'])->only(['importVendorAdmins', 'validateImportVendorAdmins']);
     }
 
@@ -209,8 +211,28 @@ class VendorAdminController extends BaseController
         }
     }
 
-    public function exportVendorAdmins(): JsonResponse|BinaryFileResponse
+    public function exportVendorAdmins(VendorStaffExportService $exports): JsonResponse
     {
-        return $this->handleExport(1000);
+        return $this->handleImportResult($exports->start($this->guard, $this->exportFilters(request()), 1000))
+            ->header('Cache-Control', 'private, no-store');
+    }
+
+    public function exportStatus(VendorStaffExportService $exports, string $job): JsonResponse
+    {
+        return $this->successResponse($exports->status($this->guard, $job))->header('Cache-Control', 'private, no-store');
+    }
+
+    public function downloadExport(VendorStaffExportService $exports, string $job): BinaryFileResponse
+    {
+        return $exports->download($this->guard, $job);
+    }
+
+    protected function internalServerErrorResponse(\Exception $e): JsonResponse
+    {
+        if ($e instanceof VendorAdminPrivilegeDeniedException) {
+            return $this->errorResponse([], $e->getMessage(), 422);
+        }
+
+        return parent::internalServerErrorResponse($e);
     }
 }

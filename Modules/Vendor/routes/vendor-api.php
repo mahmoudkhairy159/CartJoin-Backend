@@ -28,6 +28,7 @@ Route::prefix('v1')->name('vendor-api.')->group(function () {
 
     // Vendor self-service profile (vendor_id resolved from auth context).
     Route::controller(VendorController::class)->name('vendors.')->prefix('/vendors')->group(function () {
+        Route::get('/me/commerce', 'workspaceCommerce')->name('commerce');
         Route::get('/me', 'show')->name('show');
         Route::put('/me', 'update')->name('update');
     });

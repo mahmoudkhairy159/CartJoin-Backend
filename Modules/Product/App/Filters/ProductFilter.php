@@ -4,7 +4,11 @@ declare(strict_types=1);
 
 namespace Modules\Product\App\Filters;
 
+use App\Support\CatalogSearchText;
 use EloquentFilter\ModelFilter;
+use Illuminate\Database\Eloquent\Builder;
+use Modules\Order\App\Enums\OrderStatusCode;
+use Modules\Order\App\Enums\PaymentStatusCode;
 use Modules\Product\App\Models\ProductVariant;
 
 class ProductFilter extends ModelFilter
@@ -173,24 +177,25 @@ class ProductFilter extends ModelFilter
      */
     public function sort($sort): static
     {
+        if (in_array($sort, ['price_asc', 'price_desc'], true)) {
+            $startingPrice = ProductVariant::query()->selectRaw('MIN(price)')
+                ->whereColumn('product_variants.tenant_id', 'products.tenant_id')
+                ->whereColumn('product_variants.product_id', 'products.id')
+                ->where('is_active', 1)->where('price', '>', 0);
+
+            return $this->orderBy($startingPrice, $sort === 'price_desc' ? 'desc' : 'asc');
+        }
+
         return match ($sort) {
-            'price_asc' => $this->orderBy(
-                ProductVariant::query()->select('price')
-                    ->whereColumn('product_variants.product_id', 'products.id')
-                    ->where('is_active', 1)
-                    ->orderBy('price', 'asc')
-                    ->take(1),
-                'asc'
-            ),
-            'price_desc' => $this->orderBy(
-                ProductVariant::query()->select('price')
-                    ->whereColumn('product_variants.product_id', 'products.id')
-                    ->where('is_active', 1)
-                    ->orderBy('price', 'desc')
-                    ->take(1),
-                'desc'
-            ),
-            'popular' => $this->latest('updated_at'),
+            'popular' => $this->orderByDesc($this->query->getConnection()->table('order_items')
+                ->join('orders', 'orders.id', '=', 'order_items.order_id')
+                ->selectRaw('COALESCE(SUM(order_items.quantity), 0)')
+                ->whereColumn('order_items.tenant_id', 'products.tenant_id')
+                ->whereColumn('orders.tenant_id', 'products.tenant_id')
+                ->whereColumn('order_items.product_id', 'products.id')
+                ->where('orders.payment_status', PaymentStatusCode::PAID->value)
+                ->where('orders.status', '<>', OrderStatusCode::CANCELLED->value)
+                ->where('orders.created_at', '>=', now()->subDays(30))),
             'newest' => $this->latest('created_at'),
             default => $this,
         };
@@ -211,7 +216,9 @@ class ProductFilter extends ModelFilter
      */
     public function searchContent($search): static
     {
-        if ($this->indexedKeywords()) {
+        $search = trim((string) $search);
+        $arabic = preg_match('/\p{Arabic}/u', $search) === 1;
+        if ($this->indexedKeywords() && ! $arabic) {
             $matches = $this->query->getConnection()->table('product_translations')
                 ->select('product_id')->whereFullText(['name', 'slug', 'description'], (string) $search);
 
@@ -221,17 +228,32 @@ class ProductFilter extends ModelFilter
             });
         }
 
-        return $this->where(function ($q) use ($search) {
-            $q->whereLike('sku', "%$search%")
-                ->orWhereLike('slug', "%$search%")
-                ->orWhereTranslationLike('name', "%$search%")
-                ->orWhereTranslationLike('slug', "%$search%")
-                ->orWhereTranslationLike('description', "%$search%")
-                ->orWhereHas('tenant', function ($q) use ($search) {
-                    $q->whereTranslationLike('name', "%$search%")
-                        ->orWhereLike('code', "%$search%");
-                });
-        });
+        // An Arabic/English query can match its words across different translations.
+        $search = $arabic ? CatalogSearchText::normalize($search) : $search;
+        $words = $arabic ? preg_split('/\s+/u', trim($search), 6, PREG_SPLIT_NO_EMPTY) : [$search];
+        if (! $words || $words === ['']) {
+            return $this->whereRaw('1 = 0');
+        }
+
+        foreach ($words as $word) {
+            $term = CatalogSearchText::containsPattern($word);
+            $this->where(function (Builder $products) use ($term, $arabic): void {
+                $products->whereRaw(CatalogSearchText::column('products.sku', $arabic)." LIKE ? ESCAPE '!'", [$term])
+                    ->orWhereRaw(CatalogSearchText::column('products.slug', $arabic)." LIKE ? ESCAPE '!'", [$term])
+                    ->orWhereHas('translations', fn (Builder $translations) => $translations->where(function (Builder $fields) use ($term, $arabic): void {
+                        foreach (['name', 'slug', 'description', 'short_description'] as $column) {
+                            $fields->orWhereRaw(CatalogSearchText::column($column, $arabic)." LIKE ? ESCAPE '!'", [$term]);
+                        }
+                    }))
+                    ->orWhereHas('tenant', fn (Builder $tenant) => $tenant->where(function (Builder $fields) use ($term, $arabic): void {
+                        $fields->whereRaw(CatalogSearchText::column('code', $arabic)." LIKE ? ESCAPE '!'", [$term])
+                            ->orWhereHas('translations', fn (Builder $translations) => $translations
+                                ->whereRaw(CatalogSearchText::column('name', $arabic)." LIKE ? ESCAPE '!'", [$term]));
+                    }));
+            });
+        }
+
+        return $this;
     }
 
     /**
@@ -244,7 +266,9 @@ class ProductFilter extends ModelFilter
      */
     public function relevance($search): static
     {
-        if ($this->indexedKeywords()) {
+        $search = trim((string) $search);
+        $arabic = preg_match('/\p{Arabic}/u', $search) === 1;
+        if ($this->indexedKeywords() && ! $arabic) {
             $rank = $this->query->getConnection()->table('product_translations')
                 ->selectRaw('MATCH(name, slug, description) AGAINST (? IN NATURAL LANGUAGE MODE) AS score', [$search])
                 ->whereColumn('product_id', 'products.id')->orderByDesc('score')->limit(1);
@@ -253,29 +277,29 @@ class ProductFilter extends ModelFilter
                 ->orderByDesc($rank)->orderBy('products.id');
         }
 
-        $term = '%'.strtolower((string) $search).'%';
+        $term = CatalogSearchText::containsPattern($arabic ? CatalogSearchText::normalize($search) : $search);
+        $sku = CatalogSearchText::column('products.sku', $arabic);
+        $slug = CatalogSearchText::column('products.slug', $arabic);
+        $name = CatalogSearchText::column('pt.name', $arabic);
+        $translatedSlug = CatalogSearchText::column('pt.slug', $arabic);
+        $description = CatalogSearchText::column('pt.description', $arabic);
+        $shortDescription = CatalogSearchText::column('pt.short_description', $arabic);
 
-        return $this->orderByRaw('CASE
-            WHEN LOWER(products.sku) LIKE ? THEN 4
-            WHEN LOWER(products.slug) LIKE ? THEN 3
+        return $this->orderByRaw("CASE
+            WHEN {$sku} LIKE ? ESCAPE '!' THEN 4
+            WHEN {$slug} LIKE ? ESCAPE '!' THEN 3
             WHEN EXISTS (
                 SELECT 1 FROM product_translations pt
                 WHERE pt.product_id = products.id
-                AND (LOWER(pt.name) LIKE ? OR LOWER(pt.slug) LIKE ?)
+                AND ({$name} LIKE ? ESCAPE '!' OR {$translatedSlug} LIKE ? ESCAPE '!')
             ) THEN 3
             WHEN EXISTS (
                 SELECT 1 FROM product_translations pt
                 WHERE pt.product_id = products.id
-                AND LOWER(pt.description) LIKE ?
+                AND ({$description} LIKE ? ESCAPE '!' OR {$shortDescription} LIKE ? ESCAPE '!')
             ) THEN 1
             ELSE 0
-        END DESC', [
-            $term,
-            $term,
-            $term,
-            $term,
-            $term,
-        ]);
+        END DESC", array_fill(0, 6, $term));
     }
 
     /**

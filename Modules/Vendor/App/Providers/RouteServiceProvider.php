@@ -43,6 +43,12 @@ class RouteServiceProvider extends ServiceProvider
         $this->mapTenantApiRoutes();
         $this->mapVendorApiRoutes();
         $this->mapApiRoutes();
+        Route::prefix('api/platform/v1/seller-applications')->middleware(['api', 'throttle:5,1'])
+            ->name('platform-api.seller-applications.')->controller(\Modules\Vendor\App\Http\Controllers\SellerApplicationController::class)
+            ->group(function (): void {
+                Route::post('/', 'submit')->name('submit');
+                Route::post('/verify', 'verify')->name('verify');
+            });
     }
 
     /**

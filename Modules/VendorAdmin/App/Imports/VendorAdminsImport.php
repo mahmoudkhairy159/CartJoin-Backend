@@ -24,6 +24,8 @@ class VendorAdminsImport implements ToCollection, WithBatchInserts, WithChunkRea
         protected readonly int $chunkSize = 500,
         protected readonly bool $override = true,
         protected readonly ?int $vendorId = null,
+        protected readonly ?int $actorId = null,
+        protected readonly ?int $tenantId = null,
     ) {}
 
     protected function isDryRun(): bool

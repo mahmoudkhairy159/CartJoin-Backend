@@ -10,6 +10,12 @@ use Modules\Vendor\App\Http\Controllers\Admin\VendorDocumentController;
 use Modules\Vendor\App\Http\Controllers\Admin\VendorPayoutAccountController;
 
 Route::prefix('v1')->name('admin-api.')->group(function () {
+    Route::prefix('seller-applications')->name('seller-applications.')
+        ->middleware(['auth:admin-api', 'permission:vendors.create'])
+        ->controller(\Modules\Vendor\App\Http\Controllers\SellerApplicationController::class)->group(function (): void {
+            Route::get('/', 'index')->name('index');
+            Route::post('/{reference}/review', 'review')->whereUuid('reference')->name('review');
+        });
 
     // Vendors routes
     Route::controller(VendorController::class)->name('vendors.')->prefix('/vendors')->group(function () {

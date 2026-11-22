@@ -98,7 +98,7 @@ class VendorAdmin extends Authenticatable implements JWTSubject
      */
     protected function tokenVersionRevokingAttributes(): array
     {
-        return [...$this->baseTokenVersionRevokingAttributes(), 'role_id'];
+        return [...$this->baseTokenVersionRevokingAttributes(), 'role_id', 'is_owner', 'vendor_id'];
     }
 
     public function setPasswordAttribute($value)
@@ -148,7 +148,7 @@ class VendorAdmin extends Authenticatable implements JWTSubject
 
     public function hasPermission($permission)
     {
-        if (! $this->role) {
+        if (! $this->role || (int) $this->role->vendor_id !== (int) $this->vendor_id) {
             return false;
         }
         if ($this->role->permission_type === VendorRolePermissionType::ALL) {

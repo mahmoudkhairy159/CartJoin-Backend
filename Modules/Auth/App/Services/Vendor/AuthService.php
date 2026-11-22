@@ -10,6 +10,8 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
 use Modules\Auth\App\Contracts\Vendor\AuthServiceInterface;
 use Modules\Auth\App\Traits\IssuesJwtSessions;
+use Modules\VendorAdmin\App\Contracts\VendorAdminServiceInterface;
+use Modules\Vendor\App\Contracts\VendorWorkspaceReadInterface;
 use Modules\VendorAdmin\App\Models\VendorAdmin;
 use Modules\VendorAdmin\App\Repositories\VendorAdminRepository;
 
@@ -58,7 +60,7 @@ class AuthService implements AuthServiceInterface
             throw new Exception(__('auth::app.vendor.login.account-blocked'), 400);
         }
 
-        if (! $vendorAdmin->is_active) {
+        if (! $vendorAdmin->is_active || ! app(VendorWorkspaceReadInterface::class)->vendorActive((int) $vendorAdmin->vendor_id)) {
             Auth::guard($this->guard)->logout();
             throw new Exception(__('auth::app.vendor.login.account-inactive'), 403);
         }
@@ -134,7 +136,12 @@ class AuthService implements AuthServiceInterface
 
     public function deleteAccount(int $id): bool
     {
-        $deleted = $this->vendorAdminRepository->deleteAccount($id);
+        $actor = $this->getAuthenticatedVendorAdmin();
+        if ((int) $actor->id !== $id) {
+            return false;
+        }
+
+        $deleted = app(VendorAdminServiceInterface::class)->deleteOwnAccount($actor);
 
         if ($deleted) {
             Auth::guard($this->guard)->logout();

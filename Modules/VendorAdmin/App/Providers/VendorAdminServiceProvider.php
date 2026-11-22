@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\VendorAdmin\App\Providers;
 
+use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\ServiceProvider;
 use Modules\VendorAdmin\App\Contracts\VendorAdminInviteServiceInterface;
@@ -14,6 +15,7 @@ use Modules\VendorAdmin\App\Services\VendorAdminInviteService;
 use Modules\VendorAdmin\App\Services\VendorAdminService;
 use Modules\VendorAdmin\App\Services\VendorPermissionService;
 use Modules\VendorAdmin\App\Services\VendorRoleService;
+use Modules\VendorAdmin\App\Services\VendorStaffExportService;
 use Nwidart\Modules\Traits\PathNamespace;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
@@ -76,10 +78,14 @@ class VendorAdminServiceProvider extends ServiceProvider
      */
     protected function registerCommandSchedules(): void
     {
-        // $this->app->booted(function () {
-        //     $schedule = $this->app->make(Schedule::class);
-        //     $schedule->command('inspire')->hourly();
-        // });
+        $this->app->booted(function (): void {
+            $this->app->make(Schedule::class)
+                ->call(fn () => $this->app->make(VendorStaffExportService::class)->prune())
+                ->name('vendor-staff:prune-exports')
+                ->hourly()
+                ->onOneServer()
+                ->withoutOverlapping();
+        });
     }
 
     /**

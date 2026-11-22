@@ -21,6 +21,7 @@ class VendorResource extends JsonResource
             'logo_url' => $this->logo_url,
             'website' => $this->website,
             'description' => $this->description,
+            'fulfillment' => $this->when(isset($this->public_fulfillment), fn () => (object) $this->public_fulfillment),
         ];
     }
 }

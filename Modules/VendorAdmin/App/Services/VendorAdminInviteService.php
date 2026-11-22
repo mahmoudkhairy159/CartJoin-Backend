@@ -37,28 +37,17 @@ class VendorAdminInviteService implements VendorAdminInviteServiceInterface
         return $this->inviteRepository->getAllForVendor($vendorId, $filters)->paginate(ApiPagination::limit($perPage));
     }
 
-    public function invite(array $data, VendorAdmin $actor): VendorAdminInvite
+    public function invite(array $data, VendorAdmin $actor, int $tenantId): VendorAdminInvite
     {
         $vendorId = (int) $actor->vendor_id;
         $email = strtolower(trim($data['email']));
         $roleId = isset($data['role_id']) ? (int) $data['role_id'] : null;
 
-        if (VendorAdmin::where('vendor_id', $vendorId)->where('email', $email)->exists()) {
-            throw new Exception(__('vendoradmin::app.vendor.vendor_staff.invite.already-staff'));
-        }
-
-        $role = null;
-        if ($roleId !== null) {
-            $role = VendorRole::query()->where('vendor_id', $vendorId)->find($roleId);
-            if ($role === null) {
-                throw new Exception(__('vendoradmin::app.vendor.vendor_staff.invite.invalid-role'));
-            }
-            // SEC-001: an actor cannot invite someone into a role beyond
-            // their own grant ceiling.
-            $this->privilegePolicy->assertCanAssignRole($actor, $role);
-        }
-
-        return DB::transaction(function () use ($vendorId, $email, $roleId, $actor) {
+        return DB::transaction(function () use ($vendorId, $email, $roleId, $actor, $tenantId) {
+            $this->privilegePolicy->lockVendors($vendorId);
+            $actor = $this->inviter((int) $actor->id, $vendorId, $tenantId);
+            $this->assertEmailAvailable($email);
+            $role = $this->grantedRole($roleId, $actor);
             // Re-inviting an email with a still-pending invite refreshes it
             // in place instead of accumulating duplicate rows.
             $invite = VendorAdminInvite::query()
@@ -72,8 +61,10 @@ class VendorAdminInviteService implements VendorAdminInviteServiceInterface
 
             $payload = [
                 'vendor_id' => $vendorId,
+                'origin_tenant_id' => $tenantId,
                 'email' => $email,
                 'role_id' => $roleId,
+                'role_grant_fingerprint' => $this->grantFingerprint($role),
                 'token_hash' => $tokenHash,
                 'expires_at' => now()->addHours(self::EXPIRES_IN_HOURS),
                 'accepted_at' => null,
@@ -88,56 +79,70 @@ class VendorAdminInviteService implements VendorAdminInviteServiceInterface
                 $invite = $this->inviteRepository->createOne($payload);
             }
 
-            $this->sendInviteEmail($invite, $token, $actor);
+            DB::afterCommit(fn () => $this->sendInviteEmail($invite, $token, $actor));
+            $this->audit('issued', $invite, $actor);
 
             return $invite;
         });
     }
 
-    public function resend(int $id, VendorAdmin $actor): VendorAdminInvite
+    public function resend(int $id, VendorAdmin $actor, int $tenantId): VendorAdminInvite
     {
-        $invite = $this->findOwnedInvite($id, $actor);
-
-        if ($invite->accepted_at !== null) {
-            throw new Exception(__('vendoradmin::app.vendor.vendor_staff.invite.already-accepted'));
-        }
-
-        if ($invite->role_id !== null) {
-            $role = VendorRole::query()->find($invite->role_id);
-            if ($role !== null) {
-                $this->privilegePolicy->assertCanAssignRole($actor, $role);
+        return DB::transaction(function () use ($id, $actor, $tenantId): VendorAdminInvite {
+            $vendorId = (int) $actor->vendor_id;
+            $this->privilegePolicy->lockVendors($vendorId);
+            $actor = $this->inviter((int) $actor->id, $vendorId, $tenantId);
+            $invite = $this->findOwnedInvite($id, $actor);
+            if ($invite->accepted_at !== null) {
+                throw new Exception(__('vendoradmin::app.vendor.vendor_staff.invite.already-accepted'));
             }
-        }
+            $this->assertEmailAvailable($invite->email);
+            $role = $this->grantedRole($invite->role_id, $actor);
+            [$token, $tokenHash] = $this->generateToken();
 
-        [$token, $tokenHash] = $this->generateToken();
+            $invite->update([
+                'origin_tenant_id' => $tenantId,
+                'role_grant_fingerprint' => $this->grantFingerprint($role),
+                'token_hash' => $tokenHash,
+                'expires_at' => now()->addHours(self::EXPIRES_IN_HOURS),
+                'revoked_at' => null,
+                'invited_by_id' => $actor->id,
+                'invited_by_type' => VendorAdmin::class,
+            ]);
+            DB::afterCommit(fn () => $this->sendInviteEmail($invite, $token, $actor));
+            $this->audit('reissued', $invite, $actor);
 
-        $invite->update([
-            'token_hash' => $tokenHash,
-            'expires_at' => now()->addHours(self::EXPIRES_IN_HOURS),
-            'revoked_at' => null,
-        ]);
-
-        $this->sendInviteEmail($invite, $token, $actor);
-
-        return $invite->refresh();
+            return $invite;
+        });
     }
 
     public function revoke(int $id, VendorAdmin $actor): bool
     {
-        $invite = $this->findOwnedInvite($id, $actor);
+        return DB::transaction(function () use ($id, $actor): bool {
+            $vendorId = (int) $actor->vendor_id;
+            $this->privilegePolicy->lockVendors($vendorId);
+            $actor = $this->privilegePolicy->currentActor((int) $actor->id, $vendorId, 'vendor-staff.destroy');
+            $invite = $this->findOwnedInvite($id, $actor);
+            if ($invite->accepted_at !== null) {
+                throw new Exception(__('vendoradmin::app.vendor.vendor_staff.invite.already-accepted'));
+            }
 
-        if ($invite->accepted_at !== null) {
-            throw new Exception(__('vendoradmin::app.vendor.vendor_staff.invite.already-accepted'));
-        }
+            $updated = $invite->update(['revoked_at' => now()]);
+            if ($updated) {
+                $this->audit('revoked', $invite, $actor);
+            }
 
-        return (bool) $invite->update(['revoked_at' => now()]);
+            return $updated;
+        });
     }
 
     public function accept(string $token, array $data): VendorAdmin
     {
         $tokenHash = hash('sha256', $token);
+        $vendorId = (int) VendorAdminInvite::query()->where('token_hash', $tokenHash)->value('vendor_id');
 
-        return DB::transaction(function () use ($tokenHash, $data) {
+        return DB::transaction(function () use ($tokenHash, $vendorId, $data) {
+            $this->privilegePolicy->lockVendors($vendorId);
             // Row-locked so two concurrent acceptances of the same token
             // cannot both pass the accepted_at/revoked_at/expiry checks.
             $invite = VendorAdminInvite::query()
@@ -161,9 +166,16 @@ class VendorAdminInviteService implements VendorAdminInviteServiceInterface
                 throw new Exception(__('vendoradmin::app.vendor.vendor_staff.invite.expired'));
             }
 
-            if (VendorAdmin::where('vendor_id', $invite->vendor_id)->where('email', $invite->email)->exists()) {
-                throw new Exception(__('vendoradmin::app.vendor.vendor_staff.invite.already-staff'));
+            if ($invite->origin_tenant_id === null || $invite->role_grant_fingerprint === null
+                || $invite->invited_by_type !== VendorAdmin::class) {
+                throw new Exception(__('vendoradmin::app.vendor.vendor_staff.invite.grant-changed'));
             }
+            $inviter = $this->inviter((int) $invite->invited_by_id, $vendorId, (int) $invite->origin_tenant_id);
+            $role = $this->grantedRole($invite->role_id, $inviter);
+            if (! hash_equals($invite->role_grant_fingerprint, $this->grantFingerprint($role))) {
+                throw new Exception(__('vendoradmin::app.vendor.vendor_staff.invite.grant-changed'));
+            }
+            $this->assertEmailAvailable($invite->email);
 
             $vendorAdmin = VendorAdmin::create([
                 'vendor_id' => $invite->vendor_id,
@@ -176,6 +188,7 @@ class VendorAdminInviteService implements VendorAdminInviteServiceInterface
             ]);
 
             $invite->update(['accepted_at' => now()]);
+            $this->audit('accepted', $invite, $vendorAdmin);
 
             return $vendorAdmin;
         });
@@ -183,13 +196,57 @@ class VendorAdminInviteService implements VendorAdminInviteServiceInterface
 
     private function findOwnedInvite(int $id, VendorAdmin $actor): VendorAdminInvite
     {
-        $invite = $this->inviteRepository->getAllForVendor((int) $actor->vendor_id)->find($id);
+        $invite = $this->inviteRepository->getAllForVendor((int) $actor->vendor_id)->lockForUpdate()->find($id);
 
         if ($invite === null) {
             throw new Exception(__('basemodule::app.not-found'));
         }
 
         return $invite;
+    }
+
+    private function inviter(int $actorId, int $vendorId, int $tenantId): VendorAdmin
+    {
+        $this->privilegePolicy->lockWorkspace($vendorId, $tenantId);
+
+        return $this->privilegePolicy->currentActor($actorId, $vendorId, 'vendor-staff.create', $tenantId);
+    }
+
+    private function grantedRole(?int $id, VendorAdmin $actor): ?VendorRole
+    {
+        if ($id === null) {
+            return null;
+        }
+
+        $role = VendorRole::query()->where('vendor_id', $actor->vendor_id)->find($id);
+        if ($role === null) {
+            throw new Exception(__('vendoradmin::app.vendor.vendor_staff.invite.invalid-role'));
+        }
+        $this->privilegePolicy->assertCanAssignRole($actor, $role);
+
+        return $role;
+    }
+
+    private function grantFingerprint(?VendorRole $role): string
+    {
+        $permissions = array_values(array_unique($role?->permissions ?? []));
+        sort($permissions);
+
+        return hash('sha256', json_encode([$role?->id, $role?->permission_type->value, $permissions], JSON_THROW_ON_ERROR));
+    }
+
+    private function assertEmailAvailable(string $email): void
+    {
+        if (VendorAdmin::withRemoved()->where('email', $email)->exists()) {
+            throw new Exception(__('vendoradmin::app.vendor.vendor_staff.invite.already-staff'));
+        }
+    }
+
+    private function audit(string $event, VendorAdminInvite $invite, VendorAdmin $actor): void
+    {
+        $properties = $invite->only(['vendor_id', 'origin_tenant_id', 'role_id']);
+        DB::afterCommit(fn () => activity('vendor-staff-invite')->performedOn($invite)->causedBy($actor)
+            ->event($event)->withProperties($properties)->log('vendor-staff-invite.'.$event));
     }
 
     /**

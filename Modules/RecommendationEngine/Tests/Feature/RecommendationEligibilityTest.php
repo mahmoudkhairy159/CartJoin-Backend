@@ -6,6 +6,7 @@ namespace Modules\RecommendationEngine\Tests\Feature;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Modules\Inventory\App\Contracts\InventoryServiceInterface;
 use Modules\Product\App\Enums\ProductStatus;
 use Modules\Product\App\Models\Product;
 use Modules\RecommendationEngine\App\Enums\ProductRelationType;
@@ -132,7 +133,7 @@ final class RecommendationEligibilityTest extends TestCase
         ]);
 
         // publishability requires at least one active variant with price > 0
-        DB::table('product_variants')->insert([
+        $variantId = DB::table('product_variants')->insertGetId([
             'product_id' => $product->id,
             'tenant_id' => $tenantId,
             'sku' => 'sku-'.$product->id,
@@ -140,6 +141,10 @@ final class RecommendationEligibilityTest extends TestCase
             'is_active' => 1,
             'sort_order' => 1,
         ]);
+
+        $inventory = app(InventoryServiceInterface::class);
+        $location = $inventory->getDefaultLocation($tenantId);
+        $inventory->getOrCreateBalance($variantId, (int) $location->id, $tenantId)->update(['on_hand' => 5]);
 
         return $product->fresh();
     }

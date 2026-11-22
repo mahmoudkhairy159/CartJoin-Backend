@@ -13,7 +13,7 @@ class StoreExclusionRequest extends BaseFormRequest
     {
         return [
             // tenant_id is intentionally omitted — stamped from the guard (Banner convention).
-            'product_id' => ['required', 'integer', 'exists:products,id'],
+            'product_id' => ['required', 'integer', 'min:1'],
             'scope' => ['required', 'integer', 'in:'.implode(',', RecommendationExclusionScope::values())],
         ];
     }

@@ -10,8 +10,10 @@ use Exception;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Modules\AuditLog\App\Contracts\AuditLogServiceInterface;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\BaseModule\App\Services\BaseService;
 use Modules\Vendor\App\Contracts\VendorDocumentServiceInterface;
@@ -56,7 +58,7 @@ class VendorDocumentService extends BaseService implements VendorDocumentService
                 if (request()->hasFile('path')) {
                     $uploadedPath = $this->uploadFile(
                         request()->file('path'),
-                        VendorDocument::FILES_DIRECTORY
+                        VendorDocument::FILES_DIRECTORY.'/'.(int) $data['vendor_id']
                     );
                     $data['path'] = $uploadedPath;
                 }
@@ -66,6 +68,8 @@ class VendorDocumentService extends BaseService implements VendorDocumentService
                 if (! $document) {
                     throw new Exception(__('basemodule::app.create-failed'));
                 }
+
+                $this->audit('vendor_document.created', $document);
 
                 return $document;
             });
@@ -133,7 +137,7 @@ class VendorDocumentService extends BaseService implements VendorDocumentService
                     $oldPath = $document->path;
                     $newPath = $this->uploadFile(
                         request()->file('path'),
-                        VendorDocument::FILES_DIRECTORY
+                        VendorDocument::FILES_DIRECTORY.'/'.(int) $document->vendor_id
                     );
                     $data['path'] = $newPath;
                 }
@@ -147,6 +151,8 @@ class VendorDocumentService extends BaseService implements VendorDocumentService
                 if ($oldPath !== null) {
                     DB::afterCommit(fn () => $this->deleteFile($oldPath));
                 }
+
+                $this->audit('vendor_document.updated', $document->fresh(), ['previous_status' => $document->status->value]);
 
                 return true;
             });
@@ -185,6 +191,8 @@ class VendorDocumentService extends BaseService implements VendorDocumentService
             if (! $deleted) {
                 throw new Exception(__('basemodule::app.delete-failed'));
             }
+
+            $this->audit('vendor_document.deleted', $document);
 
             if ($path) {
                 DB::afterCommit(fn () => $this->deleteFile($path));
@@ -259,10 +267,25 @@ class VendorDocumentService extends BaseService implements VendorDocumentService
         return DB::transaction(function () use ($id, $status): VendorDocument {
             $document = $this->vendorDocumentRepository->lockForReview($id);
             $this->validateVerification(['status' => $status->value], $document);
+            $previous = $document->status;
             $document->update(['status' => $status->value]);
+            if ($previous !== $status) {
+                $this->audit('vendor_document.reviewed', $document, ['previous_status' => $previous->value]);
+            }
 
             return $document->fresh();
         });
+    }
+
+    private function audit(string $event, VendorDocument $document, array $details = []): void
+    {
+        $actor = Auth::guard('admin-api')->user() ?? Auth::guard('vendor-api')->user();
+        app(AuditLogServiceInterface::class)->recordTransactional(null, $event, $document, $details + [
+            'vendor_id' => (int) $document->vendor_id,
+            'status' => $document->status->value,
+            'type' => $document->type->value,
+            'expires_on' => $document->expires_on?->toDateString(),
+        ], $actor);
     }
 
     private function validateVerification(array $data, ?VendorDocument $document = null): void

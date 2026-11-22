@@ -6,9 +6,9 @@ namespace Modules\Storefront\App\Contracts;
 
 interface DiscoveryServiceInterface
 {
-    public function browse(int $after = 0, int $perPage = 24): array;
+    public function browse(int $after = 0, int $perPage = 24, string $keyword = ''): array;
 
-    public function browseStores(int $after = 0, int $perPage = 24): array;
+    public function browseStores(int $after = 0, int $perPage = 24, string $keyword = ''): array;
 
     public function workspace(int $tenantId, ?int $vendorId = null, int $page = 1, int $perPage = 20): array;
 

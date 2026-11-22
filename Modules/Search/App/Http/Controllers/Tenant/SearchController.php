@@ -92,10 +92,12 @@ class SearchController extends Controller
                 perPage: (int) $request->get('per_page', 15),
             );
 
-            return $this->successResponse(new SearchQueryLogCollection($data));
+            return $this->successResponse(new SearchQueryLogCollection($data))->header('Cache-Control', 'private, no-store');
         } catch (Exception $e) {
+            report($e);
+
             return $this->errorResponse(
-                [$e->getMessage()],
+                [],
                 __('basemodule::app.something-went-wrong'),
                 500
             );

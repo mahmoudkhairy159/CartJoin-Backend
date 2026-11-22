@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Illuminate\Support\Facades\Route;
 use Modules\RecommendationEngine\App\Http\Controllers\User\RecommendationEngineController;
+use Modules\Storefront\App\Http\Middleware\MaintenanceModeMiddleware;
 
 /*
     |--------------------------------------------------------------------------
@@ -17,7 +18,7 @@ use Modules\RecommendationEngine\App\Http\Controllers\User\RecommendationEngineC
     |
 */
 
-Route::prefix('v1')->name('user-api.')->group(function () {
+Route::prefix('v1')->name('user-api.')->middleware(MaintenanceModeMiddleware::class)->group(function () {
 
     // ---- Public browse + telemetry (no auth) ----
     Route::controller(RecommendationEngineController::class)->group(function () {
@@ -27,8 +28,8 @@ Route::prefix('v1')->name('user-api.')->group(function () {
         Route::get('recommendations/recently-viewed', 'recentlyViewed')->name('recommendations.recently-viewed');
 
         // Telemetry beacons — queued, never sync (REQ-070-010).
-        Route::post('products/{id}/track-view', 'trackView')->name('products.track-view');
-        Route::post('recommendations/{productId}/track', 'track')->name('recommendations.track');
+        Route::post('products/{id}/track-view', 'trackView')->whereNumber('id')->middleware('throttle:120,1')->name('products.track-view');
+        Route::post('recommendations/{productId}/track', 'track')->whereNumber('productId')->middleware('throttle:120,1')->name('recommendations.track');
     });
 
     // ---- Authenticated only ----

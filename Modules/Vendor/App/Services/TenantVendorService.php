@@ -11,6 +11,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Modules\AuditLog\App\Contracts\AuditLogServiceInterface;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\BaseModule\App\Services\BaseService;
 use Modules\Settings\App\Contracts\PlatformSettingServiceInterface;
@@ -27,6 +28,8 @@ use Modules\Vendor\App\Events\TenantVendorStatusChanged;
 use Modules\Vendor\App\Exceptions\InvalidTenantVendorTransitionException;
 use Modules\Vendor\App\Models\TenantVendor;
 use Modules\Vendor\App\Repositories\TenantVendorRepository;
+use Modules\Vendor\App\Repositories\VendorRepository;
+use Modules\VendorAdmin\App\Services\VendorAdminPrivilegePolicy;
 
 class TenantVendorService extends BaseService implements TenantVendorServiceInterface
 {
@@ -57,7 +60,13 @@ class TenantVendorService extends BaseService implements TenantVendorServiceInte
 
         try {
             return DB::transaction(function () use ($data) {
+                $this->tenantVendorRepository->lockTenant((int) $data['tenant_id']);
+                $vendor = app(VendorRepository::class)->lockById((int) $data['vendor_id']);
                 if (in_array($data['status'], [TenantVendorStatus::APPROVED, TenantVendorStatus::APPROVED->value, (string) TenantVendorStatus::APPROVED->value], true)) {
+                    if (! $vendor->is_active) {
+                        throw new InvalidTenantVendorTransitionException(__('vendor::app.admin.tenant_vendors.vendor-inactive'));
+                    }
+                    $this->assertUsableOwner((int) $vendor->id);
                     $this->checkApprovalCapacity((int) $data['tenant_id']);
                 }
 
@@ -124,12 +133,19 @@ class TenantVendorService extends BaseService implements TenantVendorServiceInte
         $notesInput = request()->filled('notes') ? request()->input('notes') : null;
 
         [$association, $previousStatus] = DB::transaction(function () use ($id, $status, $actorId, $actorType, $notesInput) {
-            // Take the tenant lock before the association row lock for approvals.
+            $association = $this->tenantVendorRepository->getOneById($id);
+            if (! $association) {
+                throw new Exception(__('basemodule::app.not-found'));
+            }
+
+            // Checkout and link changes serialize on the same store row.
+            $tenantId = (int) $association->tenant_id;
+            $this->tenantVendorRepository->lockTenant($tenantId);
             if ($status === TenantVendorStatus::APPROVED) {
-                $association = $this->tenantVendorRepository->getOneById($id);
-                if ($association !== null) {
-                    $this->checkApprovalCapacity((int) $association->tenant_id);
+                if (! app(VendorRepository::class)->lockById((int) $association->vendor_id)->is_active) {
+                    throw new InvalidTenantVendorTransitionException(__('vendor::app.admin.tenant_vendors.vendor-inactive'));
                 }
+                $this->checkApprovalCapacity($tenantId);
             }
 
             $association = $this->tenantVendorRepository->lockForUpdateById($id);
@@ -147,6 +163,9 @@ class TenantVendorService extends BaseService implements TenantVendorServiceInte
                 throw new InvalidTenantVendorTransitionException(
                     __('vendor::app.admin.tenant_vendors.invalid-transition')
                 );
+            }
+            if ($status === TenantVendorStatus::APPROVED) {
+                $this->assertUsableOwner((int) $association->vendor_id);
             }
 
             $notes = $notesInput ?? $association->notes;
@@ -183,7 +202,7 @@ class TenantVendorService extends BaseService implements TenantVendorServiceInte
             }
 
             return [$association, $current];
-        });
+        }, 3);
 
         // Dispatched only after the transaction commits, so downstream
         // listeners (e.g. Storefront cache flush) never observe an event for
@@ -197,6 +216,13 @@ class TenantVendorService extends BaseService implements TenantVendorServiceInte
         ));
 
         return $association;
+    }
+
+    private function assertUsableOwner(int $vendorId): void
+    {
+        if (! app(VendorAdminPrivilegePolicy::class)->hasUsableOwner($vendorId)) {
+            throw new InvalidTenantVendorTransitionException(__('vendor::app.admin.tenant_vendors.owner-required'));
+        }
     }
 
     /**
@@ -264,16 +290,23 @@ class TenantVendorService extends BaseService implements TenantVendorServiceInte
      *
      * @throws Exception when the association is not found
      */
-    public function updateCommission(int $id, float $commissionPercentage)
+    public function updateCommission(int $id, string $commissionPercentage)
     {
         return DB::transaction(function () use ($id, $commissionPercentage) {
-            $association = $this->tenantVendorRepository->getOneById($id);
+            $association = $this->tenantVendorRepository->lockForUpdateById($id);
 
             if (! $association) {
                 throw new Exception(__('basemodule::app.not-found'));
             }
 
-            $association->update(['commission_percentage' => $commissionPercentage]);
+            $previous = (string) $association->commission_percentage;
+            if ($previous === '' || bccomp($previous, $commissionPercentage, 2) !== 0) {
+                $association->update(['commission_percentage' => $commissionPercentage]);
+                app(AuditLogServiceInterface::class)->recordTransactional((int) $association->tenant_id, 'tenant_vendor.commission_changed', $association, [
+                    'from' => $previous === '' ? null : $previous,
+                    'to' => bcadd($commissionPercentage, '0', 2),
+                ], Auth::user());
+            }
 
             return $association->fresh();
         });

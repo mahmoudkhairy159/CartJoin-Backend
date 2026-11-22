@@ -9,6 +9,7 @@ use App\Enums\Tenancy\Origin;
 use App\Enums\Tenancy\Surface;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Collection;
+use Modules\Cart\App\Contracts\ShippingEstimatorInterface;
 use Modules\Cart\App\Models\Cart;
 use Modules\Cart\App\Models\CartItem;
 use Modules\Inventory\App\Contracts\InventoryServiceInterface;
@@ -59,7 +60,7 @@ trait BuildsMultiVendorCheckoutFixtures
 
     protected function setUpCheckoutFixtures(): void
     {
-        $this->mock(\Modules\Cart\App\Contracts\ShippingEstimatorInterface::class)
+        $this->mock(ShippingEstimatorInterface::class)
             ->shouldReceive('estimate')->andReturn([['id' => 1, 'cost' => '0.00']]);
 
         $this->tenant = Tenant::factory()->create();
@@ -94,6 +95,7 @@ trait BuildsMultiVendorCheckoutFixtures
             'tenant_id' => $this->tenantId,
             'status' => ProductStatus::ACTIVE,
             'vendor_id' => $vendorId,
+            'published_at' => now()->subMinute(),
         ]);
 
         return ProductVariant::factory()->create([
