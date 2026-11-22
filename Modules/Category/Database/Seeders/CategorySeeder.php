@@ -24,9 +24,15 @@ class CategorySeeder extends Seeder
 {
     use ReportsSeederStatistics;
 
+    private const DEMO_CATEGORY_ARTWORK = [
+        'home-appliances' => 'home-appliances.webp',
+        'home-furniture' => 'home-furniture.webp',
+        'clothing-footwear' => 'clothing-footwear.webp',
+    ];
+
     public function run(): void
     {
-        $tenants = Tenant::query()->get(['id']);
+        $tenants = Tenant::query()->get(['id', 'code']);
 
         if ($tenants->isEmpty()) {
             $this->command?->warn('CategorySeeder: no tenants found — run TenantSeeder first.');
@@ -62,6 +68,11 @@ class CategorySeeder extends Seeder
                 $category->parent_id = $parentSlug === null ? null : ($bySlug[$parentSlug] ?? null);
                 $category->sort_order = $definition['sort_order'];
                 $category->is_active = $definition['is_active'];
+
+                $artwork = self::DEMO_CATEGORY_ARTWORK[$definition['slug:en']] ?? null;
+                if ($tenant->code === 'TEN001' && $artwork !== null && blank($category->image)) {
+                    $category->image = url('seed/tawheed-w-nour/categories/'.$artwork);
+                }
 
                 $category->translateOrNew('en')->name = $definition['name:en'];
                 $category->translateOrNew('en')->slug = $definition['slug:en'];

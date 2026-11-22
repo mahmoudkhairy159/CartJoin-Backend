@@ -6,6 +6,7 @@ namespace Modules\Storefront\Database\Seeders;
 
 use Illuminate\Database\Seeder;
 use Modules\Core\Database\Seeders\Concerns\ReportsSeederStatistics;
+use Modules\Storefront\App\Models\StorefrontDesign;
 use Modules\Storefront\App\Models\StorefrontSettings;
 use Modules\Tenant\App\Models\Tenant;
 
@@ -18,7 +19,7 @@ class StorefrontSeeder extends Seeder
 
     public function run(): void
     {
-        $tenants = Tenant::query()->get(['id']);
+        $tenants = Tenant::query()->get(['id', 'code']);
 
         if ($tenants->isEmpty()) {
             $this->command?->warn('StorefrontSeeder: no tenants — run TenantSeeder first.');
@@ -52,6 +53,10 @@ class StorefrontSeeder extends Seeder
             ]);
             $settings->save();
 
+            if ($tenant->code === 'TEN001') {
+                $this->seedHomepageDesign((int) $tenant->id);
+            }
+
             if ($wasNew) {
                 $created++;
             }
@@ -62,5 +67,28 @@ class StorefrontSeeder extends Seeder
             'Settings created' => $created,
             'Settings in DB' => StorefrontSettings::withoutGlobalScopes()->count(),
         ]);
+    }
+
+    private function seedHomepageDesign(int $tenantId): void
+    {
+        $design = [
+            'hero' => [
+                'en' => [
+                    'heading' => 'Everyday finds for your home',
+                    'description' => 'Browse furniture, appliances and everyday essentials from local stores.',
+                    'primary_label' => 'Shop products',
+                ],
+                'ar' => [
+                    'heading' => 'اختيارات يومية لبيتك',
+                    'description' => 'تسوّق الأثاث والأجهزة ومستلزمات البيت من المتاجر المحلية.',
+                    'primary_label' => 'تسوّق المنتجات',
+                ],
+            ],
+        ];
+
+        StorefrontDesign::withoutGlobalScopes()->firstOrCreate(
+            ['tenant_id' => $tenantId],
+            ['revision' => 1, 'draft' => $design, 'published' => $design],
+        );
     }
 }
