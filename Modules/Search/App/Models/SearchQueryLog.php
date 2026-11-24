@@ -26,12 +26,17 @@ class SearchQueryLog extends Model
         'query',
         'result_count',
         'filters_json',
+        'event_id',
+        'occurred_at',
+        'source',
+        'click_eligible',
     ];
 
     protected $casts = [
         'tenant_id' => 'integer',
         'result_count' => 'integer',
         'filters_json' => 'array',
+        'occurred_at' => 'datetime',
     ];
 
     public function modelFilter(): string

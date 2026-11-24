@@ -11,6 +11,7 @@ use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
@@ -43,6 +44,20 @@ final class GenerateUsersImportPreviewJob implements RunsWithoutTenancy, ShouldQ
     }
 
     public function handle(): void
+    {
+        $lock = Cache::lock(static::class.':'.$this->publicId, $this->timeout + 30);
+        if (! $lock->get()) {
+            return;
+        }
+
+        try {
+            $this->generate();
+        } finally {
+            $lock->release();
+        }
+    }
+
+    private function generate(): void
     {
         $job = DB::transaction(function (): ?UserExportJob {
             $locked = UserExportJob::query()
@@ -86,28 +101,22 @@ final class GenerateUsersImportPreviewJob implements RunsWithoutTenancy, ShouldQ
                 'expires_at' => now()->addHours((int) config('user.export_job_expiry_hours', 24)),
             ]);
         } catch (Throwable $e) {
-            $job->update([
-                'status' => UserExportJobStatus::FAILED->value,
-                'failure_code' => 'preview_error',
-                'error_message' => __('basemodule::app.something-went-wrong'),
-            ]);
-
             Log::error('User import preview failed.', [
                 'public_id' => $job->public_id,
                 'exception_type' => $e::class,
             ]);
 
             throw new \RuntimeException('User import preview failed. Reference '.$job->public_id);
-        } finally {
-            Storage::disk('local')->delete($this->filePath);
         }
+
+        Storage::disk('local')->delete($this->filePath);
     }
 
     public function failed(Throwable $exception): void
     {
         UserExportJob::query()
             ->where('public_id', $this->publicId)
-            ->where('status', '!=', UserExportJobStatus::COMPLETED->value)
+            ->whereIn('status', [UserExportJobStatus::QUEUED->value, UserExportJobStatus::PROCESSING->value])
             ->update([
                 'status' => UserExportJobStatus::FAILED->value,
                 'failure_code' => 'job_failed_permanently',

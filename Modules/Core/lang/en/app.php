@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 return [
+    'queue_operations' => ['title' => 'Queue operations', 'show' => 'View queue operations'],
     'import-templates' => [
         'import-templates' => 'Import templates',
         'show' => 'View import templates',

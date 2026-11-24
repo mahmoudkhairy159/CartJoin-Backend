@@ -40,7 +40,7 @@ interface StorefrontCompositionServiceInterface
      */
     public function facets(int $tenantId, array $filters, int $currencyId = 0): array;
 
-    public function productListing(array $filters, int $tenantId, string $locale, int $currencyId, int $perPage = 12): array;
+    public function productListing(array $filters, int $tenantId, string $locale, int $currencyId, int $perPage = 12, ?int $shoppingJourneyId = null): array;
 
     /**
      * Flush every cached composed page for one tenant (called by the

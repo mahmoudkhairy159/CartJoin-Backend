@@ -28,7 +28,7 @@ final class AuditLogService implements AuditLogServiceInterface
                 'event' => $event,
                 'subject' => $model::class,
                 'subject_id' => $model->getKey(),
-                'exception' => $exception,
+                'exception_type' => $exception::class,
             ]);
         }
     }

@@ -41,6 +41,7 @@ final class NotifyReviewerOfReply implements ShouldQueue
             ['email', 'database'],
             [
                 '_notification_tenant_id' => (int) $review->tenant_id,
+                '_notification_source_key' => 'review-reply:'.$event->response->id,
                 'tenant_id' => (int) $review->tenant_id,
                 'review_id' => (int) $review->id,
                 'response_id' => (int) $event->response->id,

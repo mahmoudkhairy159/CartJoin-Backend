@@ -64,6 +64,7 @@ class SearchController extends Controller
                 query: (string) $validated['q'],
                 filters: $currency->bounds($validated),
                 perPage: (int) ($validated['per_page'] ?? 12),
+                preview: $request->boolean('preview'),
             );
 
             return $this->successResponse(new ProductCollection($paginator))->header('Cache-Control', 'private, no-store');

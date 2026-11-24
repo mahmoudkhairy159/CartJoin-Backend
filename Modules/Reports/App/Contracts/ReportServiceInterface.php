@@ -14,7 +14,17 @@ interface ReportServiceInterface
 
     public function read(string $type, ?int $tenantId, ?int $vendorId, string $granularity, string $start, string $end): array;
 
-    public function export(string $type, ?int $tenantId, ?int $vendorId, string $granularity, string $start, string $end, string $actorType, int $actorId): string;
+    public function export(string $type, ?int $tenantId, ?int $vendorId, string $granularity, string $start, string $end, string $actorType, int $actorId, ?string $retryOf = null, array $filters = []): string;
+
+    public function readExportData(string $type, ?int $tenantId, ?int $vendorId, string $granularity, string $start, string $end, array $filters = []): array;
+
+    public function artifactContents(string $type, array $data): string;
+
+    public function exportOperations(string $guard, int $actorId, ?string $status = null): \Illuminate\Contracts\Pagination\CursorPaginator;
+
+    public function exportOperation(string $id, string $guard, int $actorId): array;
+
+    public function actOnExport(string $id, string $guard, int $actorId, string $action): array;
 
     public function exportStatus(string $jobId, string $actorType, int $actorId): array;
 

@@ -4,6 +4,12 @@ declare(strict_types=1);
 
 return [
 
+    'queue-operations' => [
+        'name' => 'core::app.queue_operations.title',
+        'sort' => 71,
+        'permissions' => [['key' => 'queue-operations.show', 'name' => 'core::app.queue_operations.show']],
+    ],
+
     'configs' => [
         'name' => 'core::app.configs.configs',
         'sort' => 70,

@@ -26,6 +26,13 @@ final class PruneSearchQueryLogs implements RunsWithoutTenancy, ShouldBeUnique, 
     public function handle(): void
     {
         $cutoff = now()->subDays(30);
+        DB::table('search_result_clicks')->where('created_at', '<', $cutoff)->select(['id', 'tenant_id'])
+            ->chunkById(1000, function (Collection $rows): void {
+                foreach ($rows->groupBy('tenant_id') as $tenantId => $tenantRows) {
+                    DB::table('search_result_clicks')->where('tenant_id', $tenantId)
+                        ->whereIn('id', $tenantRows->pluck('id'))->delete();
+                }
+            });
 
         // Retention applies to suspended stores as well. Only the row IDs and tenant IDs cross scopes.
         DB::table('search_query_logs')->select('id', 'tenant_id')

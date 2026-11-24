@@ -6,6 +6,7 @@ namespace Modules\TenantAdmin\App\Jobs;
 
 use App\Jobs\Concerns\TenantAwareJob;
 use Exception;
+use Modules\Core\App\Contracts\QueueOperationReference;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -20,7 +21,7 @@ use Modules\TenantAdmin\App\Models\TenantAdmin;
 use Modules\TenantAdmin\App\Services\TenantStaffPolicy;
 use Throwable;
 
-final class ImportTenantScopedAdminsJob implements ShouldQueue
+final class ImportTenantScopedAdminsJob implements QueueOperationReference, ShouldQueue
 {
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels, TenantAwareJob;
 
@@ -39,6 +40,11 @@ final class ImportTenantScopedAdminsJob implements ShouldQueue
         private readonly ?int $platformActorId = null,
     ) {
         $this->onQueue('imports');
+    }
+
+    public function operationReference(): ?string
+    {
+        return $this->jobId;
     }
 
     public function handle(): void

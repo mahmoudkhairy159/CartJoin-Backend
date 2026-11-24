@@ -13,6 +13,7 @@ use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Maatwebsite\Excel\Facades\Excel;
@@ -44,6 +45,20 @@ final class GenerateUsersExportJob implements RunsWithoutTenancy, ShouldQueue
     }
 
     public function handle(): void
+    {
+        $lock = Cache::lock(static::class.':'.$this->publicId, $this->timeout + 30);
+        if (! $lock->get()) {
+            return;
+        }
+
+        try {
+            $this->generate();
+        } finally {
+            $lock->release();
+        }
+    }
+
+    private function generate(): void
     {
         $job = DB::transaction(function (): ?UserExportJob {
             $locked = UserExportJob::query()
@@ -94,12 +109,6 @@ final class GenerateUsersExportJob implements RunsWithoutTenancy, ShouldQueue
                 'expires_at' => now()->addHours((int) config('user.export_job_expiry_hours', 24)),
             ]);
         } catch (Throwable $e) {
-            $job->update([
-                'status' => UserExportJobStatus::FAILED->value,
-                'failure_code' => 'generation_error',
-                'error_message' => __('basemodule::app.something-went-wrong'),
-            ]);
-
             Log::error('User export generation failed.', [
                 'public_id' => $job->public_id,
                 'exception_type' => $e::class,
@@ -113,7 +122,7 @@ final class GenerateUsersExportJob implements RunsWithoutTenancy, ShouldQueue
     {
         UserExportJob::query()
             ->where('public_id', $this->publicId)
-            ->where('status', '!=', UserExportJobStatus::COMPLETED->value)
+            ->whereIn('status', [UserExportJobStatus::QUEUED->value, UserExportJobStatus::PROCESSING->value])
             ->update([
                 'status' => UserExportJobStatus::FAILED->value,
                 'failure_code' => 'job_failed_permanently',

@@ -7,6 +7,7 @@ namespace Modules\Admin\App\Services;
 use Exception;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Auth;
+use Modules\AuditLog\App\Contracts\AuditLogServiceInterface;
 use Modules\Admin\App\Contracts\RoleServiceInterface;
 use Modules\Admin\App\Exceptions\CannotDeleteSuperAdminRoleException;
 use Modules\Admin\App\Exceptions\RoleInUseException;
@@ -64,13 +65,20 @@ class RoleService extends BaseService implements RoleServiceInterface
         $this->assertGrantCeiling($data);
         $data = $this->normalizePermissions($data);
 
-        $record = $this->roleRepository->createOne($data);
+        return \Illuminate\Support\Facades\DB::transaction(function () use ($data): Role {
+            $record = $this->roleRepository->createOne($data);
 
-        if (! $record) {
-            throw new Exception(__('basemodule::app.create-failed'));
-        }
+            if (! $record) {
+                throw new Exception(__('basemodule::app.create-failed'));
+            }
 
-        return $record;
+
+            app(AuditLogServiceInterface::class)->recordTransactional(null, 'platform-role.created', $record, [
+                'attributes' => $record->only(['name', 'permission_type', 'permissions']),
+            ], $this->actor());
+
+            return $record;
+        });
     }
 
     /** @throws Exception */
@@ -88,18 +96,27 @@ class RoleService extends BaseService implements RoleServiceInterface
     /** @throws Exception */
     public function updateOne(array $data, int $id): bool
     {
-        $this->findOneById($id);
+        $role = $this->findOneById($id);
         $this->assertGrantCeiling($data);
 
         $data = $this->normalizePermissions($data);
 
-        $updated = $this->roleRepository->updateOne($data, $id);
+        return \Illuminate\Support\Facades\DB::transaction(function () use ($data, $id, $role): bool {
+            $updated = $this->roleRepository->updateOne($data, $id);
 
-        if (! $updated) {
-            throw new Exception(__('basemodule::app.update-failed'));
-        }
+            if (! $updated) {
+                throw new Exception(__('basemodule::app.update-failed'));
+            }
 
-        return (bool) $updated;
+
+            $auditedFields = ['name', 'permission_type', 'permissions'];
+            app(AuditLogServiceInterface::class)->recordTransactional(null, 'platform-role.updated', $role, [
+                'old' => $role->only($auditedFields),
+                'attributes' => $role->fresh()?->only($auditedFields),
+            ], $this->actor());
+
+            return (bool) $updated;
+        });
     }
 
     /** @throws Exception */
@@ -134,12 +151,19 @@ class RoleService extends BaseService implements RoleServiceInterface
             throw new RoleInUseException(__('admin::app.roles.cannot-delete-in-use', ['count' => $assignedCount]));
         }
 
-        $deleted = $this->roleRepository->deleteOne($id);
+        return \Illuminate\Support\Facades\DB::transaction(function () use ($id, $role): bool {
+            $deleted = $this->roleRepository->deleteOne($id);
 
-        if (! $deleted) {
-            throw new Exception(__('basemodule::app.delete-failed'));
-        }
+            if (! $deleted) {
+                throw new Exception(__('basemodule::app.delete-failed'));
+            }
 
-        return (bool) $deleted;
+
+            app(AuditLogServiceInterface::class)->recordTransactional(null, 'platform-role.deleted', $role, [
+                'old' => $role->only(['name', 'permission_type', 'permissions']),
+            ], $this->actor());
+
+            return (bool) $deleted;
+        });
     }
 }

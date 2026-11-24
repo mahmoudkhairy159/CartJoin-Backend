@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\User\App\Jobs;
 
 use App\Contracts\Tenancy\RunsWithoutTenancy;
+use Modules\Core\App\Contracts\QueueOperationReference;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
@@ -15,7 +16,7 @@ use Illuminate\Support\Str;
 use Modules\Tenant\App\Models\Tenant;
 use RuntimeException;
 
-final class ImportUsersJob implements RunsWithoutTenancy, ShouldQueue
+final class ImportUsersJob implements QueueOperationReference, RunsWithoutTenancy, ShouldQueue
 {
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
 
@@ -30,6 +31,11 @@ final class ImportUsersJob implements RunsWithoutTenancy, ShouldQueue
         private readonly bool $override = true,
     ) {
         $this->onQueue('imports');
+    }
+
+    public function operationReference(): ?string
+    {
+        return $this->jobId;
     }
 
     public function handle(): void

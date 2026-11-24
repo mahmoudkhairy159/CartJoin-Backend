@@ -28,6 +28,7 @@ class SearchProductsRequest extends BaseFormRequest
     {
         return [
             'q' => ['required', 'string', 'max:255'],
+            'preview' => ['sometimes', 'boolean'],
             // Multi-value id filters: 5 | "1,2" | [1, 2] (`brandId[]=1&brandId[]=2`).
             'categoryId' => ['sometimes', $this->idList()],
             'minRating' => ['sometimes', 'integer', 'between:1,5'],

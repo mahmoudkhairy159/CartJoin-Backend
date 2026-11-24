@@ -10,6 +10,7 @@ use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Maatwebsite\Excel\Facades\Excel;
@@ -39,6 +40,20 @@ final class GenerateAdminsExportJob implements RunsWithoutTenancy, ShouldQueue
 
     public function handle(): void
     {
+        $lock = Cache::lock('admin-export:'.$this->publicId, $this->timeout + 30);
+        if (! $lock->get()) {
+            return;
+        }
+
+        try {
+            $this->generate();
+        } finally {
+            $lock->release();
+        }
+    }
+
+    private function generate(): void
+    {
         $job = DB::transaction(function (): ?AdminExportJob {
             $locked = AdminExportJob::query()
                 ->where('public_id', $this->publicId)
@@ -64,7 +79,9 @@ final class GenerateAdminsExportJob implements RunsWithoutTenancy, ShouldQueue
             $disk = (string) config('admin.export_disk', 'local');
             $path = 'admin_exports/'.$job->public_id.'.xlsx';
 
-            Excel::store($export, $path, $disk, \Maatwebsite\Excel\Excel::XLSX);
+            if (! Excel::store($export, $path, $disk, \Maatwebsite\Excel\Excel::XLSX)) {
+                throw new \RuntimeException('Admin export file could not be stored.');
+            }
 
             $rowCount = app(AdminRepository::class)->getAdminsCountForExport($filters);
 
@@ -77,15 +94,9 @@ final class GenerateAdminsExportJob implements RunsWithoutTenancy, ShouldQueue
                 'expires_at' => now()->addHours((int) config('admin.export_job_expiry_hours', 24)),
             ]);
         } catch (Throwable $e) {
-            $job->update([
-                'status' => AdminExportJobStatus::FAILED->value,
-                'failure_code' => 'generation_error',
-                'error_message' => $e->getMessage(),
-            ]);
-
             Log::error('Admin export generation failed.', [
                 'public_id' => $job->public_id,
-                'error' => $e->getMessage(),
+                'exception_type' => $e::class,
             ]);
 
             throw $e;
@@ -96,11 +107,11 @@ final class GenerateAdminsExportJob implements RunsWithoutTenancy, ShouldQueue
     {
         AdminExportJob::query()
             ->where('public_id', $this->publicId)
-            ->where('status', '!=', AdminExportJobStatus::COMPLETED->value)
+            ->whereIn('status', [AdminExportJobStatus::QUEUED->value, AdminExportJobStatus::PROCESSING->value])
             ->update([
                 'status' => AdminExportJobStatus::FAILED->value,
                 'failure_code' => 'job_failed_permanently',
-                'error_message' => $exception->getMessage(),
+                'error_message' => null,
             ]);
     }
 }

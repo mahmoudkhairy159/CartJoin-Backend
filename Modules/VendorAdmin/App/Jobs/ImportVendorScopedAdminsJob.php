@@ -6,6 +6,7 @@ namespace Modules\VendorAdmin\App\Jobs;
 
 use App\Contracts\Tenancy\RunsWithoutTenancy;
 use Exception;
+use Modules\Core\App\Contracts\QueueOperationReference;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
@@ -24,7 +25,7 @@ use Modules\VendorAdmin\App\Imports\VendorAdminsImport;
  * column, so a vendor admin can never create, update, or move staff into
  * another vendor's organization through a bulk import.
  */
-final class ImportVendorScopedAdminsJob implements RunsWithoutTenancy, ShouldQueue
+final class ImportVendorScopedAdminsJob implements QueueOperationReference, RunsWithoutTenancy, ShouldQueue
 {
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
 
@@ -48,6 +49,11 @@ final class ImportVendorScopedAdminsJob implements RunsWithoutTenancy, ShouldQue
     ) {
         $this->tenantId = $actorWorkspaceId;
         $this->onQueue('imports');
+    }
+
+    public function operationReference(): ?string
+    {
+        return $this->jobId;
     }
 
     public function handle(): void

@@ -18,6 +18,7 @@ class AuditLog extends SpatieActivity
 
     protected $casts = [
         'properties' => 'collection',
+        'occurred_at' => 'datetime',
         'created_at' => 'datetime',
         'updated_at' => 'datetime',
     ];

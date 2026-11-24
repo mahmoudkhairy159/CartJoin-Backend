@@ -6,6 +6,7 @@ namespace Modules\User\App\Jobs;
 
 use App\Jobs\Concerns\TenantAwareJob;
 use Exception;
+use Modules\Core\App\Contracts\QueueOperationReference;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
@@ -16,7 +17,7 @@ use Illuminate\Support\Facades\Storage;
 use Maatwebsite\Excel\Facades\Excel;
 use Modules\User\App\Imports\UsersImport;
 
-final class ImportTenantUsersJob implements ShouldQueue
+final class ImportTenantUsersJob implements QueueOperationReference, ShouldQueue
 {
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels, TenantAwareJob;
 
@@ -37,6 +38,11 @@ final class ImportTenantUsersJob implements ShouldQueue
     ) {
         $this->globalIdentityImportAuthorized = $globalIdentityImportAuthorized;
         $this->onQueue('imports');
+    }
+
+    public function operationReference(): ?string
+    {
+        return $this->jobId;
     }
 
     public function handle(): void

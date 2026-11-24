@@ -27,6 +27,7 @@ Route::prefix('v1')->name('user-api.')->group(function () {
         Route::post('journeys', [$controller, 'admit'])->middleware('throttle:10,1')->name('admit');
         Route::get('journeys/current', [$controller, 'current'])->name('current');
         Route::delete('journeys/current', [$controller, 'withdraw'])->middleware('throttle:30,1')->name('withdraw');
+        Route::post('search-clicks', [$controller, 'searchClick'])->middleware([MaintenanceModeMiddleware::class, 'throttle:90,1'])->name('search-click');
         Route::post('product-views/{product}', [$controller, 'productView'])->whereNumber('product')->middleware([MaintenanceModeMiddleware::class, 'throttle:120,1'])->name('product-view');
         Route::post('banner-events/{banner}', [$controller, 'bannerEvent'])->whereNumber('banner')->middleware([MaintenanceModeMiddleware::class, 'throttle:120,1'])->name('banner-event');
     });

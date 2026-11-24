@@ -6,19 +6,20 @@ namespace Modules\AuditLog\App\Exports;
 
 use Illuminate\Database\Eloquent\Builder;
 use Modules\AuditLog\App\Contracts\AuditLogServiceInterface;
+use Modules\AuditLog\App\Support\AuditProperties;
 use Modules\BaseModule\App\Exports\BaseExportFile;
 
-/**
- * Synchronous file export for the platform-admin audit trail (C4 pattern B:
- * `GET /export` streams the workbook). Replaces the former JSON-in-envelope
- * response, which was neither a download nor a job (AUDIT-OPEN-1).
- */
 class AuditLogsExport extends BaseExportFile
 {
     public function query(): Builder
     {
+        $filters = $this->filters;
+        $ids = $filters['_snapshot_ids'] ?? [];
+        unset($filters['_snapshot_ids']);
+
         return app(AuditLogServiceInterface::class)
-            ->listForAdmin($this->filters)
+            ->listForAdmin($filters)
+            ->when($ids !== [], fn (Builder $query) => $query->whereIntegerInRaw('id', $ids))
             ->without(['subject', 'causer']);
     }
 
@@ -53,7 +54,7 @@ class AuditLogsExport extends BaseExportFile
             $log->causer_type ?? 'N/A',
             $log->causer_id ?? 'N/A',
             $log->batch_uuid ?? 'N/A',
-            $log->properties ? json_encode($log->properties, JSON_UNESCAPED_UNICODE) : 'N/A',
+            $log->properties ? json_encode(AuditProperties::forRead($log->properties), JSON_UNESCAPED_UNICODE) : 'N/A',
             $this->formatDateTime($log->created_at),
         ];
     }

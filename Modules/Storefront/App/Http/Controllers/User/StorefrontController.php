@@ -77,12 +77,14 @@ class StorefrontController extends Controller
 
         $perPage = min(48, ApiPagination::limit($request->query('per_page'), 12));
 
+        $journey = app(\Modules\Storefront\App\Contracts\ShoppingMeasurementRequestContextInterface::class)->forRequest($request);
         $payload = $this->compositionService->productListing(
             $request->only(['search', 'categoryId', 'brandId', 'minRating', 'attributeValueId', 'vendorId', 'minPrice', 'maxPrice', 'sort', 'inStock', 'page']),
             $tenantId,
             app()->getLocale(),
             $this->currencyId($request),
             $perPage,
+            $journey?->journeyId,
         );
 
         return $this->successResponse($payload)->header('Cache-Control', 'private, no-store');

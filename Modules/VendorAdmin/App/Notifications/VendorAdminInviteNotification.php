@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\VendorAdmin\App\Notifications;
 
 use Illuminate\Bus\Queueable;
+use Illuminate\Contracts\Queue\ShouldBeEncrypted;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Notifications\Notification;
@@ -15,10 +16,9 @@ use Illuminate\Notifications\Notification;
  * dispatched via Notification::route('mail', $email)->notify(...).
  *
  * The plaintext token is only ever available in-memory at invite/resend
- * time — it is embedded in this one-shot email and never logged, stored, or
- * returned by any API response.
+ * time and during delivery. The queue encrypts the notification payload.
  */
-class VendorAdminInviteNotification extends Notification implements ShouldQueue
+class VendorAdminInviteNotification extends Notification implements ShouldBeEncrypted, ShouldQueue
 {
     use Queueable;
 

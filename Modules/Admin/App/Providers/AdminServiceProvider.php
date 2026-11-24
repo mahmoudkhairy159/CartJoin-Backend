@@ -11,6 +11,7 @@ use Modules\Admin\App\Contracts\PermissionServiceInterface;
 use Modules\Admin\App\Contracts\RoleServiceInterface;
 use Modules\Admin\App\Console\Commands\BootstrapAdminCommand;
 use Modules\Admin\App\Console\Commands\PruneAdminExportJobsCommand;
+use Modules\Admin\App\Console\Commands\ReconcileAdminExportsCommand;
 use Modules\Admin\App\Models\Admin;
 use Modules\Admin\App\Observers\AdminObserver;
 use Modules\Admin\App\Services\AdminService;
@@ -87,6 +88,7 @@ class AdminServiceProvider extends ServiceProvider
         $this->commands([
             BootstrapAdminCommand::class,
             PruneAdminExportJobsCommand::class,
+            ReconcileAdminExportsCommand::class,
         ]);
     }
 
@@ -97,6 +99,7 @@ class AdminServiceProvider extends ServiceProvider
     {
         $this->app->booted(function () {
             $schedule = $this->app->make(\Illuminate\Console\Scheduling\Schedule::class);
+            $schedule->command(ReconcileAdminExportsCommand::class)->everyFiveMinutes()->onOneServer()->withoutOverlapping();
             $schedule->command(PruneAdminExportJobsCommand::class)
                 ->hourly()
                 ->onOneServer()

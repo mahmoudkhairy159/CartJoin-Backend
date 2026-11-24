@@ -157,3 +157,24 @@ A slimmed-down, public-friendly extract of the modular API patterns also lives a
 Built and maintained by [Mahmoud Khairy](https://github.com/mahmoudkhairy159) — running in production since 2025.
 
 </div>
+
+### Queue workers and export storage
+
+The scheduler can start separate fallback workers for `critical`, `default`,
+`exports`, `imports`, `webhooks`, `maintenance`, and `search-telemetry`.
+Set `QUEUE_SCHEDULED_WORKERS=false` only when supervised workers cover those
+queues. Run the scheduler in both modes. Use a shared cache for scheduler and
+job locks, and shared private storage for web and worker processes that serve
+or generate the same exports.
+
+A configured reservation window or SQS visibility timeout must exceed the
+longest job timeout on that connection. Spreadsheet jobs can run for up to
+900 seconds. Check existing environment overrides during deployment. The
+default database and Redis reservation is 960 seconds.
+
+Monitor the `queue:scheduler:last-seen` cache key externally. Queue depth
+warnings and terminal failure records are sent to the application log
+without job arguments. Set the secret deployment variable `QUEUE_ALERT_SLACK_URL`
+to deliver those records to the operations channel, with one alert per queue
+and event type every five minutes. Schedule and worker changes apply after the server reloads its
+configuration and restarts its workers.

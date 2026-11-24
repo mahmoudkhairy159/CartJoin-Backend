@@ -17,6 +17,16 @@ final class ReportExportFileRepository extends CustomBaseRepository implements R
         return ReportExportFile::class;
     }
 
+    public function operationHistory(int $actorType, int $actorId, ?int $tenantId, ?int $vendorId): \Illuminate\Database\Eloquent\Builder
+    {
+        return $this->model->newQuery()
+            ->where('actor_type', $actorType)
+            ->where('actor_id', $actorId)
+            ->when($tenantId !== null, fn ($query) => $query->where('tenant_id', $tenantId))
+            ->when($vendorId !== null, fn ($query) => $query->where('vendor_id', $vendorId))
+            ->when($tenantId !== null && $vendorId === null, fn ($query) => $query->whereNull('vendor_id'));
+    }
+
     public function byPublicIdForActor(string $publicId, int $actorType, int $actorId, ?int $tenantId, ?int $vendorId): ?ReportExportFile
     {
         return ReportExportFile::query()
@@ -80,10 +90,15 @@ final class ReportExportFileRepository extends CustomBaseRepository implements R
 
     public function failStaleProcessing(int $olderThanMinutes): void
     {
+        ReportExportFile::query()->where('status', CohortWorkStatus::PROCESSING->value)
+            ->whereNotNull('cancel_requested_at')->where('updated_at', '<', now()->subMinutes($olderThanMinutes))
+            ->update(['status' => CohortWorkStatus::FAILED->value, 'failure_reason' => 'cancelled', 'updated_at' => now()]);
+
         // Bulk maintenance: only PROCESSING rows are touched, so a published
         // result can never be demoted by a stale lease sweep.
         ReportExportFile::query()
             ->where('status', CohortWorkStatus::PROCESSING->value)
+            ->whereNull('cancel_requested_at')
             ->where('updated_at', '<', now()->subMinutes($olderThanMinutes))
             ->update(['status' => CohortWorkStatus::FAILED->value, 'error_class' => 'stale_execution_lease', 'failure_reason' => 'execution_stalled', 'updated_at' => now()]);
     }

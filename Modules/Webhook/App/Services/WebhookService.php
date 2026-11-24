@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use Modules\AuditLog\App\Contracts\AuditLogServiceInterface;
 use Modules\Settings\App\Contracts\FeaturePolicyServiceInterface;
 use Modules\Webhook\App\Contracts\WebhookDispatcherServiceInterface;
 use Modules\Webhook\App\Contracts\WebhookServiceInterface;
@@ -172,6 +173,10 @@ final class WebhookService implements WebhookServiceInterface
                 'previous_secret_expires_at' => $overlapHours > 0 ? $now->addHours($overlapHours) : null,
                 'secret_last_rotated_at' => $now,
             ]);
+            app(AuditLogServiceInterface::class)->recordTransactional($tenantId, 'webhook.signing-key-rotated', $webhook, [
+                'version' => (int) $webhook->secret_version,
+                'overlap_hours' => $overlapHours,
+            ], auth('tenant-api')->user());
 
             return ['webhook' => $webhook, 'secret' => $secret];
         });
@@ -181,7 +186,10 @@ final class WebhookService implements WebhookServiceInterface
     {
         return DB::transaction(function () use ($tenantId, $id): ?TenantWebhook {
             $webhook = $this->webhooks->queryForTenant($tenantId)->whereKey($id)->lockForUpdate()->first();
-            $webhook?->update(['previous_secret' => null, 'previous_secret_expires_at' => null]);
+            if ($webhook !== null && $webhook->previous_secret !== null) {
+                $webhook->update(['previous_secret' => null, 'previous_secret_expires_at' => null]);
+                app(AuditLogServiceInterface::class)->recordTransactional($tenantId, 'webhook.previous-signing-key-revoked', $webhook, actor: auth('tenant-api')->user());
+            }
 
             return $webhook;
         });
@@ -262,6 +270,10 @@ final class WebhookService implements WebhookServiceInterface
                 'requested_by_id' => (int) $actor->getKey(),
                 'next_dispatch_at' => now()->addSeconds(WebhookEventCatalog::DISPATCH_LEASE_SECONDS),
             ]);
+            app(AuditLogServiceInterface::class)->recordTransactional($tenantId, 'webhook.replay-requested', $delivery, [
+                'replay_id' => $request->public_id,
+                'webhook_id' => $webhookId,
+            ], $actor);
             DB::afterCommit(function () use ($delivery, $tenantId, $request): void {
                 try {
                     DeliverWebhookJob::dispatch((int) $delivery->id, $tenantId, WebhookAttemptTrigger::MANUAL->value, replayRequestId: (int) $request->id);

@@ -156,7 +156,20 @@ final class GiftCardDeliveryService implements GiftCardDeliveryInterface
             $queued = $delivery->status === GiftCardDeliveryStatus::QUEUED
                 && $delivery->available_at !== null && ! $delivery->available_at->isFuture();
             $stuck = $delivery->status === GiftCardDeliveryStatus::SENDING && $delivery->lease_until?->isPast();
-            if (! $queued && ! $stuck) {
+            if ($stuck) {
+                // The previous transport call may have succeeded before the worker died.
+                $delivery->update([
+                    'status' => GiftCardDeliveryStatus::FAILED,
+                    'available_at' => null,
+                    'lease_until' => null,
+                    'lease_token' => null,
+                    'delivery_secret' => null,
+                    'failure_code' => 'provider-outcome-unknown',
+                ]);
+
+                return null;
+            }
+            if (! $queued) {
                 return null;
             }
             if ($card->legacy_quarantined_at || $card->owner_user_id !== null || $card->expires_at?->isPast()
@@ -190,6 +203,7 @@ final class GiftCardDeliveryService implements GiftCardDeliveryInterface
         }
         [$card, $delivery] = $claimed;
         $sent = false;
+        $outcomeUnknown = false;
         try {
             $mailer = $this->assertTransport();
             $secret = $delivery->delivery_secret;
@@ -200,22 +214,22 @@ final class GiftCardDeliveryService implements GiftCardDeliveryInterface
                 );
             }
         } catch (Throwable) {
-            // A transport or encryption exception can contain message content.
+            $outcomeUnknown = true;
         }
 
-        DB::transaction(function () use ($tenantId, $card, $delivery, $lease, $sent): void {
+        DB::transaction(function () use ($tenantId, $card, $delivery, $lease, $sent, $outcomeUnknown): void {
             $locked = $this->cards->queryForTenant($tenantId)->whereKey($card->id)->lockForUpdate()->firstOrFail();
             $current = $this->deliveries($tenantId, (int) $locked->id)->whereKey($delivery->id)
                 ->where('lease_token', $lease)->lockForUpdate()->first();
             if ($current === null) {
                 return;
             }
-            $delay = self::BACKOFF_SECONDS[$current->attempts - 1] ?? null;
+            $delay = $outcomeUnknown ? null : (self::BACKOFF_SECONDS[$current->attempts - 1] ?? null);
             $status = $sent ? GiftCardDeliveryStatus::SENT : ($delay === null ? GiftCardDeliveryStatus::FAILED : GiftCardDeliveryStatus::QUEUED);
             $current->update([
                 'status' => $status, 'available_at' => $status === GiftCardDeliveryStatus::QUEUED ? now()->addSeconds($delay) : null,
                 'lease_until' => null, 'lease_token' => null,
-                'sent_at' => $sent ? now() : null, 'failure_code' => $sent ? null : 'delivery-unconfirmed',
+                'sent_at' => $sent ? now() : null, 'failure_code' => $sent ? null : ($outcomeUnknown ? 'provider-outcome-unknown' : 'delivery-unconfirmed'),
                 ...($status === GiftCardDeliveryStatus::QUEUED ? [] : ['delivery_secret' => null]),
             ]);
             if ($sent && $locked->delivered_at === null) {

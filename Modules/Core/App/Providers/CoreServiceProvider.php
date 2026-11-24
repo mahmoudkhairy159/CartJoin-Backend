@@ -4,8 +4,23 @@ declare(strict_types=1);
 
 namespace Modules\Core\App\Providers;
 
+use Illuminate\Console\Scheduling\Schedule;
+use Illuminate\Queue\Events\JobExceptionOccurred;
+use Illuminate\Queue\Events\JobFailed;
+use Illuminate\Queue\Events\JobProcessed;
+use Illuminate\Queue\Events\JobProcessing;
+use Illuminate\Queue\Events\JobQueued;
+use Illuminate\Queue\Events\QueueBusy;
 use Illuminate\Support\Facades\Blade;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\ServiceProvider;
+use Modules\Core\App\Contracts\QueueOperationServiceInterface;
+use Modules\Core\App\Repositories\QueueOperationRepository;
+use Modules\Core\App\Services\QueueOperationService;
 use Modules\Core\App\Contracts\ColorServiceInterface;
 use Modules\Core\App\Contracts\CoreConfigServiceInterface;
 use Modules\Core\App\Contracts\PresignedUploadServiceInterface;
@@ -32,6 +47,7 @@ class CoreServiceProvider extends ServiceProvider
     {
         $this->registerCommands();
         $this->registerCommandSchedules();
+        $this->registerQueueMonitoring();
         $this->registerTranslations();
         $this->registerConfig();
         $this->registerViews();
@@ -55,6 +71,7 @@ class CoreServiceProvider extends ServiceProvider
      */
     protected function registerServices(): void
     {
+        $this->app->bind(QueueOperationServiceInterface::class, QueueOperationService::class);
         $this->app->bind(ColorServiceInterface::class, ColorService::class);
         $this->app->bind(TagServiceInterface::class, TagService::class);
         $this->app->bind(CoreConfigServiceInterface::class, CoreConfigService::class);
@@ -75,10 +92,93 @@ class CoreServiceProvider extends ServiceProvider
      */
     protected function registerCommandSchedules(): void
     {
-        // $this->app->booted(function () {
-        //     $schedule = $this->app->make(Schedule::class);
-        //     $schedule->command('inspire')->hourly();
-        // });
+        $this->app->booted(function (): void {
+            $schedule = $this->app->make(Schedule::class);
+            $schedule->call(fn () => $this->app->make(QueueOperationRepository::class)->prune())
+                ->name('prune-queue-operation-history')->hourly()->onOneServer()->withoutOverlapping();
+            $schedule->call(fn () => Cache::put('queue:scheduler:last-seen', now()->toIso8601String(), now()->addMinutes(10)))
+                ->name('queue-scheduler-heartbeat')->everyMinute()->onOneServer();
+            $queues = array_map(
+                fn (string $queue): string => config('queue.default').':'.$queue,
+                ['critical', 'default', 'exports', 'imports', 'webhooks', 'maintenance', 'search-telemetry'],
+            );
+            $schedule->command('queue:monitor', [
+                'queues' => implode(',', $queues),
+                '--max' => max(1, (int) config('queue.monitor_max_depth', 500)),
+            ])->everyFiveMinutes()->onOneServer()->withoutOverlapping();
+        });
+    }
+
+    private function registerQueueMonitoring(): void
+    {
+        foreach ([JobQueued::class, JobProcessing::class, JobProcessed::class, JobFailed::class, JobExceptionOccurred::class] as $event) {
+            Event::listen($event, function ($operation): void {
+                $record = fn () => $this->app->make(QueueOperationService::class)->observe($operation);
+                if ($operation instanceof JobQueued && DB::transactionLevel() > 0) {
+                    DB::afterCommit($record);
+
+                    return;
+                }
+
+                $record();
+            });
+        }
+
+        Event::listen(QueueBusy::class, function (QueueBusy $event): void {
+            $this->queueAlert('warning', 'Queue backlog exceeded configured depth.', [
+                'connection' => $event->connection,
+                'queue' => $event->queue,
+                'size' => $event->size,
+            ]);
+        });
+
+        Event::listen(JobFailed::class, function (JobFailed $event): void {
+            $uuid = $event->job->uuid();
+            $this->queueAlert('error', 'Queued job reached terminal failure.', [
+                'uuid' => $uuid,
+                'connection' => $event->connectionName,
+                'queue' => $event->job->getQueue(),
+                'attempts' => $event->job->attempts(),
+                'exception_type' => $event->exception::class,
+            ]);
+
+            if ($uuid === null) {
+                return;
+            }
+
+            try {
+                if (Schema::hasTable('held_background_work')) {
+                    DB::table('held_background_work')->where('work_key', hash('sha256', $uuid))
+                        ->where('status', 4)->update([
+                            'status' => 3,
+                            'queue_payload' => null,
+                            'quarantined_reason' => 'Held work replay failed.',
+                            'updated_at' => now(),
+                        ]);
+                }
+            } catch (\Throwable $exception) {
+                Log::warning('Could not update held work after terminal failure.', [
+                    'uuid' => $uuid,
+                    'exception_type' => $exception::class,
+                ]);
+            }
+        });
+    }
+
+    private function queueAlert(string $level, string $message, array $context): void
+    {
+        Log::log($level, $message, $context);
+        if (! config('queue.send_operations_alerts')) {
+            return;
+        }
+
+        try {
+            if (Cache::add('queue:alert:'.sha1($message.':'.($context['queue'] ?? '')), true, now()->addMinutes(5))) {
+                Log::channel('queue_ops')->log($level, $message, $context);
+            }
+        } catch (\Throwable $exception) {
+            Log::warning('Queue operations alert delivery failed.', ['exception_type' => $exception::class]);
+        }
     }
 
     /**

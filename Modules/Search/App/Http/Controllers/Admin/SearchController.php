@@ -10,7 +10,9 @@ use Exception;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Modules\Reports\App\Contracts\ReportServiceInterface;
 use Modules\Search\App\Contracts\SearchServiceInterface;
+use Modules\Search\App\Http\Requests\SearchAnalyticsRequest;
 use Modules\Search\App\resources\Admin\SearchQueryLog\SearchQueryLogCollection;
 
 /**
@@ -32,12 +34,37 @@ class SearchController extends Controller
         Auth::setDefaultDriver($this->guard);
 
         $this->middleware('auth:'.$this->guard);
-        $this->middleware(['permission:search-query-log.show'])->only(['queryLog']);
+        $this->middleware(['permission:search-query-log.show'])->only(['queryLog', 'analytics', 'exportAnalytics']);
+        $this->middleware('permission:reports.export')->only('exportAnalytics');
     }
 
     /**
      * View search query logs across all tenants, optionally filtered.
      */
+    public function analytics(SearchAnalyticsRequest $request): JsonResponse
+    {
+        $tenantId = $request->filled('tenantId') ? $request->integer('tenantId') : null;
+
+        return $this->successResponse($this->searchService->analytics($tenantId, $request->validated()))
+            ->header('Cache-Control', 'private, no-store');
+    }
+
+    public function exportAnalytics(SearchAnalyticsRequest $request, ReportServiceInterface $reports): JsonResponse
+    {
+        $tenantId = $request->filled('tenantId') ? $request->integer('tenantId') : null;
+        $actorId = (int) $request->user($this->guard)->getAuthIdentifier();
+        abort_unless($reports->exportExecutable('search-analytics', $tenantId, null, $this->guard, $actorId), 404);
+        abort_if($request->filled('source'), 422);
+        $params = $request->validated();
+        $today = now('UTC')->startOfDay();
+        $id = $reports->export(
+            'search-analytics', $tenantId, null, 'daily', $params['from'] ?? $today->copy()->subDays(29)->toDateString(),
+            $params['to'] ?? $today->toDateString(), $this->guard, $actorId,
+        );
+
+        return $this->successResponse(['job_id' => $id], statusCode: 202)->header('Cache-Control', 'private, no-store');
+    }
+
     public function queryLog(Request $request): JsonResponse
     {
         try {

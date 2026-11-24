@@ -45,16 +45,26 @@ final class AuditLogController extends Controller
 
     public function export(Request $request): JsonResponse
     {
+        $tenantId = $this->tenantId($request);
         $rows = $this->service->listForTenant(
-            $this->tenantId($request),
+            $tenantId,
             $request->except(['tenant_id'])
-        )->limit(10000)->get();
+        )->without(['subject', 'causer'])->limit(10001)->get();
+        if ($rows->count() > 10000) {
+            return $this->errorResponse([], __('auditlog::app.export-too-large'), 422);
+        }
+
+        $actor = $request->user('tenant-api');
+        $this->service->recordTransactional($tenantId, 'audit-log.exported', $actor, ['row_count' => $rows->count()], $actor);
 
         return $this->successResponse(AuditLogResource::collection($rows));
     }
 
     private function tenantId(Request $request): int
     {
-        return (int) app(TenantContextInterface::class)->id();
+        $tenantId = app(TenantContextInterface::class)->id();
+        abort_if($tenantId === null, 404);
+
+        return $tenantId;
     }
 }

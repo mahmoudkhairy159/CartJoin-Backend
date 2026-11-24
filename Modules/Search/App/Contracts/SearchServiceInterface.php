@@ -12,7 +12,7 @@ interface SearchServiceInterface
      * Search published products by keyword with optional filters.
      * Dispatches an async log after computing results.
      */
-    public function searchProducts(int $tenantId, string $query, array $filters = [], int $perPage = 12): LengthAwarePaginator;
+    public function searchProducts(int $tenantId, string $query, array $filters = [], int $perPage = 12, bool $preview = false): LengthAwarePaginator;
 
     /**
      * Retrieve one tenant's search query log.
@@ -26,4 +26,5 @@ interface SearchServiceInterface
      * Retrieve search query logs across any/all tenants (admin surface only).
      */
     public function getQueryLog(array $filters = [], int $perPage = 15): LengthAwarePaginator;
+    public function analytics(?int $tenantId, array $filters): array;
 }

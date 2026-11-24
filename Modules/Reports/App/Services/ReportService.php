@@ -5,6 +5,9 @@ declare(strict_types=1);
 namespace Modules\Reports\App\Services;
 
 use App\Contracts\Tenancy\TenantContextInterface;
+use Illuminate\Contracts\Pagination\CursorPaginator;
+use Modules\AuditLog\App\Contracts\AuditLogServiceInterface;
+use Modules\AuditLog\App\Support\AuditProperties;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
@@ -30,6 +33,7 @@ use Modules\Reports\App\Models\CommerceReportSnapshot;
 use Modules\Reports\App\Models\ReportExportFile;
 use Modules\Reports\App\Repositories\CommerceReportSnapshotRepository;
 use Modules\Reports\App\Services\Generators\ProfitReport;
+use Modules\Search\App\Contracts\SearchServiceInterface;
 use Modules\Tenant\App\Contracts\TenantExistenceReadInterface;
 use Modules\Vendor\App\Contracts\VendorWorkspaceReadInterface;
 
@@ -103,24 +107,195 @@ class ReportService implements ReportServiceInterface
         return $snapshot?->data ?? ['report_type' => $type, 'available' => false, 'reason' => 'not_yet_available'];
     }
 
-    public function export(string $type, ?int $tenantId, ?int $vendorId, string $granularity, string $start, string $end, string $actorType, int $actorId): string
+    public function export(string $type, ?int $tenantId, ?int $vendorId, string $granularity, string $start, string $end, string $actorType, int $actorId, ?string $retryOf = null, array $filters = []): string
     {
         $jobId = (string) Str::uuid();
         // Durable ownership row: survives cache eviction and actor deletion so the
         // artifact can be downloaded while valid and deleted once expired. The
         // request tuple (identity, scope, report window, expiry) is frozen here.
-        $this->exports->createExport(['public_id' => $jobId, 'report_type' => $type, 'tenant_id' => $tenantId, 'vendor_id' => $vendorId,
+        $row = $this->exports->createExport(['public_id' => $jobId, 'report_type' => $type, 'tenant_id' => $tenantId, 'vendor_id' => $vendorId,
             'period_granularity' => ReportGranularity::fromWire($granularity)->value, 'period_start' => $start, 'period_end' => $end,
-            'status' => CohortWorkStatus::QUEUED->value, 'attempts' => 0, 'available_at' => now(), 'expires_at' => now()->addDay(),
+            'retry_of' => $retryOf, 'export_filters' => $filters ?: null, 'status' => CohortWorkStatus::QUEUED->value, 'attempts' => 0, 'available_at' => now(), 'expires_at' => now()->addDay(),
             'actor_type' => CohortActorType::fromGuard($actorType)->value, 'actor_id' => $actorId]);
+        if ($type === 'audit-log') {
+            app(AuditLogServiceInterface::class)->recordTransactional($tenantId, 'audit-log.export-requested', $row, [
+                'operation_id' => $jobId, 'from' => $start, 'to' => $end,
+            ], Auth::guard($actorType)->user());
+        }
         Cache::put(self::cacheKey($jobId), ['status' => 'queued', 'actor_type' => $actorType, 'actor_id' => $actorId, 'report_type' => $type, 'definition_version' => null], now()->addDay());
         if ($tenantId === null) {
-            ExportReportJob::dispatch($jobId, $type, $vendorId, $granularity, $start, $end, $actorType, $actorId)->onQueue('exports');
+            ExportReportJob::dispatch($jobId, $type, $vendorId, $granularity, $start, $end, $actorType, $actorId)->onQueue('exports')->afterCommit();
         } else {
-            ExportTenantReportJob::dispatch($jobId, $type, $tenantId, $vendorId, $granularity, $start, $end, $actorType, $actorId)->onQueue('exports');
+            ExportTenantReportJob::dispatch($jobId, $type, $tenantId, $vendorId, $granularity, $start, $end, $actorType, $actorId)->onQueue('exports')->afterCommit();
         }
 
         return $jobId;
+    }
+
+    public function readExportData(string $type, ?int $tenantId, ?int $vendorId, string $granularity, string $start, string $end, array $filters = []): array
+    {
+        if ($type === 'search-analytics') {
+            return app(SearchServiceInterface::class)->analytics($tenantId, ['from' => $start, 'to' => $end]);
+        }
+
+        if ($type === 'audit-log') {
+            $audit = app(AuditLogServiceInterface::class);
+            $query = $tenantId === null ? $audit->listForAdmin($filters) : $audit->listForTenant($tenantId, $filters);
+            $rows = $query->without(['causer', 'subject'])
+                ->where('created_at', '>=', $start)
+                ->where('created_at', '<', CarbonImmutable::parse($end, 'UTC')->addDay())
+                ->limit(10001)->get();
+            if ($rows->count() > 10000) {
+                throw new \RuntimeException('Audit export exceeds the allowed row count.');
+            }
+
+            return ['rows' => $rows->map(fn ($row) => [
+                $row->id, $row->original_tenant_id ?? $row->tenant_id, $row->event, $row->causer_type, $row->causer_id,
+                $row->subject_type, $row->subject_id, ($row->occurred_at ?? $row->created_at)?->toIso8601String(),
+                json_encode(AuditProperties::forRead($row->properties), JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE),
+            ])->all()];
+        }
+
+        return $this->read($type, $tenantId, $vendorId, $granularity, $start, $end);
+    }
+
+    public function artifactContents(string $type, array $data): string
+    {
+        if (! in_array($type, ['search-analytics', 'audit-log'], true)) {
+            return json_encode($data, JSON_THROW_ON_ERROR);
+        }
+
+        $output = fopen('php://temp', 'w+');
+        try {
+            if ($type === 'audit-log') {
+                fputcsv($output, ['id', 'tenant_id', 'event', 'actor_type', 'actor_id', 'subject_type', 'subject_id', 'occurred_at', 'properties'], escape: '');
+                foreach ($data['rows'] as $row) {
+                    fputcsv($output, array_map(fn ($value) => is_string($value) && preg_match('/^[[:space:]]*[=+@-]/u', $value) ? "'".$value : $value, $row), escape: '');
+                }
+                rewind($output);
+
+                return stream_get_contents($output);
+            }
+
+            fputcsv($output, ['from_utc', 'to_utc', 'searches', 'zero_results', 'measured_searches', 'clicked_searches', 'no_click_searches'], escape: '');
+            fputcsv($output, array_map(fn (string $key) => $data[$key], [
+                'from', 'to', 'searches', 'zero_results', 'measured_searches', 'clicked_searches', 'no_click_searches',
+            ]), escape: '');
+            fputcsv($output, ['term', 'searches', 'zero_results'], escape: '');
+            foreach ($data['top_terms'] as $term) {
+                $text = $term['query'];
+                if (preg_match('/^[[:space:]]*[=+@-]/u', $text)) {
+                    $text = "'".$text;
+                }
+                fputcsv($output, [$text, $term['searches'], $term['zero_results']], escape: '');
+            }
+            rewind($output);
+
+            return stream_get_contents($output);
+        } finally {
+            fclose($output);
+        }
+    }
+
+    public function exportOperations(string $guard, int $actorId, ?string $status = null): CursorPaginator
+    {
+        $query = $this->operationQuery($guard, $actorId);
+        if ($status === 'cancelled') {
+            $query->where('failure_reason', 'cancelled');
+        } elseif ($status === 'cancelling') {
+            $query->where('status', CohortWorkStatus::PROCESSING->value)->whereNotNull('cancel_requested_at')
+                ->where('expires_at', '>', now());
+        } elseif ($status === 'expired') {
+            $query->where('expires_at', '<=', now())->where(fn ($filter) => $filter->whereNull('failure_reason')->orWhere('failure_reason', '!=', 'cancelled'));
+        } elseif ($status !== null) {
+            $query->where('status', CohortWorkStatus::fromWire($status)->value)->where('expires_at', '>', now())->whereNull('cancel_requested_at')
+                ->where(fn ($filter) => $filter->whereNull('failure_reason')->orWhere('failure_reason', '!=', 'cancelled'));
+        }
+
+        return $query->orderByDesc('id')->cursorPaginate(25)
+            ->through(fn (ReportExportFile $row): array => $this->describeOperation($row));
+    }
+
+    public function exportOperation(string $id, string $guard, int $actorId): array
+    {
+        $row = $this->operationQuery($guard, $actorId)->where('public_id', $id)->firstOrFail();
+        $this->assertStoredScopeResolvable($row);
+
+        return $this->describeOperation($row);
+    }
+
+    public function actOnExport(string $id, string $guard, int $actorId, string $action): array
+    {
+        return DB::transaction(function () use ($id, $guard, $actorId, $action): array {
+            $query = $this->operationQuery($guard, $actorId);
+            $row = (clone $query)->where('public_id', $id)->lockForUpdate()->firstOrFail();
+            $this->assertStoredScopeResolvable($row);
+            abort_unless($row->expires_at->isFuture(), 409);
+
+            if ($action === 'cancel') {
+                if ($row->failure_reason === 'cancelled' || $row->cancel_requested_at !== null) {
+                    return $this->describeOperation($row);
+                }
+                abort_unless(in_array($row->status, [CohortWorkStatus::QUEUED->value, CohortWorkStatus::PROCESSING->value], true), 409);
+                if ($row->status === CohortWorkStatus::QUEUED->value) {
+                    $row->update(['status' => CohortWorkStatus::FAILED->value, 'failure_reason' => 'cancelled']);
+                } else {
+                    $row->update(['cancel_requested_at' => now()]);
+                }
+                $result = $this->describeOperation($row);
+            } else {
+                abort_unless($action === 'retry' && $row->status === CohortWorkStatus::FAILED->value, 409);
+                if ($existing = (clone $query)->where('retry_of', $id)->first()) {
+                    return $this->describeOperation($existing);
+                }
+                $childId = $this->export(
+                    $row->report_type, $row->tenant_id, $row->vendor_id, ReportGranularity::from($row->period_granularity)->wireName(),
+                    $row->period_start->toDateString(), $row->period_end->toDateString(), $guard, $actorId, $id, $row->export_filters ?? [],
+                );
+                $result = $this->describeOperation((clone $query)->where('public_id', $childId)->firstOrFail());
+            }
+
+            app(AuditLogServiceInterface::class)->recordTransactional($row->tenant_id, 'report-export.'.$action, $row, [
+                'operation_id' => $id,
+                'result_operation_id' => $result['id'],
+            ], Auth::guard($guard)->user());
+
+            return $result;
+        });
+    }
+
+    private function operationQuery(string $guard, int $actorId): \Illuminate\Database\Eloquent\Builder
+    {
+        abort_unless(in_array($guard, self::GUARDS, true), 404);
+        $this->assertCurrentActor($guard, $actorId);
+        $actor = Auth::guard($guard)->user();
+        [$tenantId, $vendorId] = $this->requestContext($guard, $actor);
+
+        return $this->exports->operationHistory(CohortActorType::fromGuard($guard)->value, $actorId, $tenantId, $vendorId)
+            ->when(! $actor->hasPermission('search-query-log.show'), fn ($query) => $query->where('report_type', '!=', 'search-analytics'))
+            ->when(! $actor->hasPermission('audit-logs.export'), fn ($query) => $query->where('report_type', '!=', 'audit-log'));
+    }
+
+    private function describeOperation(ReportExportFile $row): array
+    {
+        $status = match (true) {
+            $row->failure_reason === 'cancelled' => 'cancelled',
+            $row->expires_at->isPast() => 'expired',
+            $row->status === CohortWorkStatus::PROCESSING->value && $row->cancel_requested_at !== null => 'cancelling',
+            default => strtolower(CohortWorkStatus::from($row->status)->name),
+        };
+
+        return [
+            'id' => $row->public_id,
+            'kind' => $row->report_type,
+            'queue' => 'exports',
+            'status' => $status,
+            'attempts' => $row->attempts,
+            'retry_of' => $row->retry_of,
+            'created_at' => $row->created_at?->toIso8601String(),
+            'updated_at' => $row->updated_at?->toIso8601String(),
+            'expires_at' => $row->expires_at->toIso8601String(),
+        ];
     }
 
     public function exportStatus(string $jobId, string $actorType, int $actorId): array
@@ -132,6 +307,7 @@ class ReportService implements ReportServiceInterface
         if ($row = $this->resolveAccessibleExport($jobId, $actorType, $actorId)) {
             return $this->durableStatus($row, $actorType, $actorId);
         }
+        abort_if($this->exports->byPublicIdForWork($jobId) !== null, 404);
         $status = Cache::get(self::cacheKey($jobId));
         if (! is_array($status) || $status['actor_type'] !== $actorType || (int) $status['actor_id'] !== $actorId) {
             abort(404);
@@ -157,8 +333,16 @@ class ReportService implements ReportServiceInterface
                 && ($row->report_type !== 'profit' || (int) ($row->definition_version ?? 0) === ProfitReport::DEFINITION_VERSION)
                 && Storage::disk('local')->exists($path), 404);
 
+            if ($row->report_type === 'audit-log') {
+                app(AuditLogServiceInterface::class)->recordTransactional($row->tenant_id, 'audit-log.export-downloaded', $row, [
+                    'operation_id' => $jobId,
+                ], Auth::guard($actorType)->user());
+            }
+
             return new ReportExportDownload($this->safeArtifactLocation($path), $this->attachmentName($row->report_type));
         }
+
+        abort_if($this->exports->byPublicIdForWork($jobId) !== null, 404);
 
         return $this->legacyDownload($jobId, $actorType, $actorId);
     }
@@ -176,12 +360,18 @@ class ReportService implements ReportServiceInterface
     public function exportExecutable(string $type, ?int $tenantId, ?int $vendorId, string $actorType, int $actorId): bool
     {
         try {
-            if (! in_array($actorType, self::GUARDS, true) || ! isset($this->generators[$type])) {
+            if (! in_array($actorType, self::GUARDS, true) || (! isset($this->generators[$type]) && ! in_array($type, ['search-analytics', 'audit-log'], true))) {
                 return false;
             }
             $actor = Auth::guard($actorType)->getProvider()->retrieveById($actorId);
             if (! $actor || ($actor->is_active !== null && ! (bool) $actor->is_active) || (bool) $actor->blocked
                 || $actor->deleted_by_user_at !== null || ! $actor->hasPermission('reports.export')) {
+                return false;
+            }
+            if ($type === 'audit-log' && ($vendorId !== null || $actorType === 'vendor-api' || ! $actor->hasPermission('audit-logs.export'))) {
+                return false;
+            }
+            if ($type === 'search-analytics' && ($vendorId !== null || $actorType === 'vendor-api' || ! $actor->hasPermission('search-query-log.show'))) {
                 return false;
             }
             if ($actorType === 'tenant-api') {
@@ -215,6 +405,12 @@ class ReportService implements ReportServiceInterface
                 || (int) $lease->attempts !== $attempt || $lease->expires_at->isPast()) {
                 return false;
             }
+            if ($lease->cancel_requested_at !== null) {
+                $this->exports->markFailed($row->public_id, $attempt, 'operation_cancelled', 'cancelled');
+
+                return false;
+            }
+
             if (! Storage::disk('local')->move($tempPath, $finalPath)) {
                 throw new \RuntimeException('Private report publication failed.');
             }
@@ -242,7 +438,10 @@ class ReportService implements ReportServiceInterface
             return;
         }
         $reason = $exception instanceof ProfitDefinitionUnavailableException ? $exception->reason : null;
-        $this->exports->markFailed($jobId, $attempt, $exception::class, $reason);
+        DB::transaction(function () use ($jobId, $attempt, $exception, $reason): void {
+            $row = $this->exports->leaseForPublication($jobId);
+            $this->exports->markFailed($jobId, $attempt, $exception::class, $row?->cancel_requested_at !== null ? 'cancelled' : $reason);
+        });
     }
 
     public function repairExports(): void
@@ -321,6 +520,8 @@ class ReportService implements ReportServiceInterface
             return null;
         }
         $this->assertStoredScopeResolvable($row);
+        abort_if($row->report_type === 'search-analytics' && ! $actor->hasPermission('search-query-log.show'), 404);
+        abort_if($row->report_type === 'audit-log' && ! $actor->hasPermission('audit-logs.export'), 404);
 
         return $row;
     }
@@ -459,6 +660,10 @@ class ReportService implements ReportServiceInterface
 
     private function attachmentName(string $reportType): string
     {
+        if (in_array($reportType, ['search-analytics', 'audit-log'], true)) {
+            return $reportType.'.csv';
+        }
+
         return preg_match('/^[a-z0-9-]{1,64}$/', $reportType) === 1 ? $reportType.'.json' : 'report.json';
     }
 

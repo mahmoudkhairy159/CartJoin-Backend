@@ -6,6 +6,7 @@ namespace Modules\Tenant\App\Jobs;
 
 use App\Contracts\Tenancy\RunsWithoutTenancy;
 use Exception;
+use Modules\Core\App\Contracts\QueueOperationReference;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
@@ -17,7 +18,7 @@ use Maatwebsite\Excel\Facades\Excel;
 use Maatwebsite\Excel\Validators\ValidationException;
 use Modules\Tenant\App\Imports\TenantBranchesImport;
 
-class ImportTenantBranchesJob implements RunsWithoutTenancy, ShouldQueue
+class ImportTenantBranchesJob implements QueueOperationReference, RunsWithoutTenancy, ShouldQueue
 {
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
 
@@ -33,6 +34,11 @@ class ImportTenantBranchesJob implements RunsWithoutTenancy, ShouldQueue
         private readonly ?string $jobId = null,
         private readonly bool $override = true,
     ) {}
+
+    public function operationReference(): ?string
+    {
+        return $this->jobId;
+    }
 
     public function handle(): void
     {

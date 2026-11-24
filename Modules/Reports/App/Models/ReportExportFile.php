@@ -17,6 +17,7 @@ final class ReportExportFile extends Model
         'actor_id' => 'integer',
         'status' => 'integer',
         'attempts' => 'integer',
+        'export_filters' => 'array',
         'period_granularity' => 'integer',
         'definition_version' => 'integer',
         'period_start' => 'immutable_date',

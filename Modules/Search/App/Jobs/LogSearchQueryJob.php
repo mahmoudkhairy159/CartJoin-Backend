@@ -6,15 +6,24 @@ namespace Modules\Search\App\Jobs;
 
 use App\Jobs\Concerns\TenantAwareJob;
 use Illuminate\Bus\Queueable;
+use Illuminate\Contracts\Queue\ShouldBeEncrypted;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
 use Modules\Search\App\Models\SearchQueryLog;
 
-class LogSearchQueryJob implements ShouldQueue
+class LogSearchQueryJob implements ShouldBeEncrypted, ShouldQueue
 {
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels, TenantAwareJob;
+
+    public ?string $eventId = null;
+
+    public ?string $occurredAt = null;
+
+    public ?string $source = null;
+
+    public bool $clickEligible = false;
 
     /**
      * Create a new job instance.
@@ -28,7 +37,15 @@ class LogSearchQueryJob implements ShouldQueue
         public string $query,
         public int $resultCount,
         public array $filters = [],
+        ?string $eventId = null,
+        ?string $occurredAt = null,
+        ?string $source = null,
+        bool $clickEligible = false,
     ) {
+        $this->eventId = $eventId;
+        $this->occurredAt = $occurredAt;
+        $this->source = $source;
+        $this->clickEligible = $clickEligible;
         $this->onQueue('default');
     }
 
@@ -37,12 +54,23 @@ class LogSearchQueryJob implements ShouldQueue
      */
     public function handle(): void
     {
-        SearchQueryLog::create([
+        $attributes = [
             'tenant_id' => $this->tenantId,
             'query' => $this->query,
             'result_count' => $this->resultCount,
-            'filters_json' => ! empty($this->filters) ? $this->filters : null,
-        ]);
+            'filters_json' => $this->filters ?: null,
+        ];
+
+        if ($this->eventId === null) {
+            SearchQueryLog::create($attributes);
+
+            return;
+        }
+
+        SearchQueryLog::query()->firstOrCreate(
+            ['tenant_id' => $this->tenantId, 'event_id' => $this->eventId],
+            $attributes + ['occurred_at' => $this->occurredAt, 'source' => $this->source, 'click_eligible' => $this->clickEligible ? 1 : 0],
+        );
     }
 
     /**

@@ -14,6 +14,8 @@ interface ReportExportFileRepositoryInterface
      * context ids; central admin passes null/null (stored-scope resolvability
      * is validated separately against the owning-module ports).
      */
+    public function operationHistory(int $actorType, int $actorId, ?int $tenantId, ?int $vendorId): \Illuminate\Database\Eloquent\Builder;
+
     public function byPublicIdForActor(string $publicId, int $actorType, int $actorId, ?int $tenantId, ?int $vendorId): ?ReportExportFile;
 
     /** Explicit worker/cleanup lookup without actor or scope predicates. */

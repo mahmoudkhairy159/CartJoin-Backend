@@ -13,6 +13,7 @@ Route::prefix('v1')->name('admin-api.')->group(function (): void {
     $operationsGuard = 'admin-api';
     $operationsPermission = 'permission';
     require __DIR__.'/order-operations.php';
+    require __DIR__.'/export-operations.php';
     $lifecycleGuard = $operationsGuard;
     $lifecyclePermission = $operationsPermission;
     require __DIR__.'/merchant-lifecycle.php';

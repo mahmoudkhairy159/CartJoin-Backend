@@ -6,7 +6,9 @@ namespace Modules\AuditLog\App\Repositories;
 
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Str;
 use Modules\AuditLog\App\Models\AuditLog;
+use Modules\AuditLog\App\Support\AuditProperties;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 
 final class AuditLogRepository extends CustomBaseRepository
@@ -15,6 +17,9 @@ final class AuditLogRepository extends CustomBaseRepository
     {
         AuditLog::query()->create([
             'tenant_id' => $tenantId,
+            'original_tenant_id' => $tenantId,
+            'event_id' => (string) Str::uuid(),
+            'occurred_at' => now(),
             'log_name' => 'audit',
             'description' => $event,
             'event' => $event,
@@ -22,7 +27,7 @@ final class AuditLogRepository extends CustomBaseRepository
             'subject_id' => $subject->getKey(),
             'causer_type' => $actor?->getMorphClass(),
             'causer_id' => $actor?->getKey(),
-            'properties' => $properties,
+            'properties' => AuditProperties::sanitize($properties),
         ]);
     }
 

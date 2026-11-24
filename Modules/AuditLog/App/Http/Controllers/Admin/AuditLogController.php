@@ -29,7 +29,7 @@ final class AuditLogController extends Controller
 
     public function index(Request $request): JsonResponse
     {
-        $page = $this->service->listForAdmin($request->except(['tenant_id']));
+        $page = $this->service->listForAdmin($this->filters($request));
 
         return $this->successResponse(new AuditLogCollection($page->paginate(ApiPagination::limit((int) $request->integer('per_page', 15)))));
     }
@@ -44,23 +44,36 @@ final class AuditLogController extends Controller
         return $this->successResponse(new AuditLogResource($log));
     }
 
-    /**
-     * Synchronous file export (C4 pattern B): streams an `.xlsx` of every row
-     * matching the current filters, chunked, with no row cap. Was a JSON
-     * envelope capped at 10,000 rows (AUDIT-OPEN-1).
-     */
     public function export(Request $request): JsonResponse|BinaryFileResponse
     {
-        $filters = $request->except(['tenant_id', 'page', 'per_page']);
+        $filters = $this->filters($request);
+        $ids = $this->service->listForAdmin($filters)->limit(10001)->pluck('id');
+        if ($ids->count() > 10000) {
+            return $this->errorResponse([], __('auditlog::app.export-too-large'), 422);
+        }
 
-        if (! $this->service->listForAdmin($filters)->exists()) {
+        if ($ids->isEmpty()) {
             return $this->errorResponse([], __('auditlog::app.export-empty'), 400);
         }
 
         $fileName = 'audit_logs_export_'.now()->format('Y_m_d_H_i_s').'.xlsx';
 
-        return Excel::download(new AuditLogsExport($filters), $fileName, \Maatwebsite\Excel\Excel::XLSX, [
+        $response = Excel::download(new AuditLogsExport(['_snapshot_ids' => $ids->all()]), $fileName, \Maatwebsite\Excel\Excel::XLSX, [
             'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
         ]);
+        $actor = $request->user('admin-api');
+        $this->service->recordTransactional(null, 'audit-log.exported', $actor, ['row_count' => $ids->count()], $actor);
+
+        return $response;
+    }
+
+    private function filters(Request $request): array
+    {
+        $filters = $request->only(['search', 'event', 'subjectType', 'subjectId', 'causerType', 'causerId', 'dateRange', 'tenantId']);
+        if (! isset($filters['tenantId']) && $request->filled('tenant_id')) {
+            $filters['tenantId'] = $request->integer('tenant_id');
+        }
+
+        return $filters;
     }
 }

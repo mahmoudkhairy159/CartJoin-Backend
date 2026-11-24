@@ -10,7 +10,6 @@ use Modules\Product\App\Contracts\ProductServiceInterface;
 use Modules\Product\App\Filters\ProductFilter;
 use Modules\Product\App\Support\StorefrontProductProjection;
 use Modules\Search\App\Contracts\SearchServiceInterface;
-use Modules\Search\App\Jobs\LogSearchQueryJob;
 use Modules\Search\App\Repositories\SearchQueryLogRepository;
 
 class SearchService implements SearchServiceInterface
@@ -29,7 +28,7 @@ class SearchService implements SearchServiceInterface
      * Dispatches LogSearchQueryJob after computing the paginator so the
      * search response is never blocked by the log write.
      */
-    public function searchProducts(int $tenantId, string $query, array $filters = [], int $perPage = 12): LengthAwarePaginator
+    public function searchProducts(int $tenantId, string $query, array $filters = [], int $perPage = 12, bool $preview = false): LengthAwarePaginator
     {
         $applied = $this->normalizeFilters($filters);
 
@@ -51,15 +50,9 @@ class SearchService implements SearchServiceInterface
             perPage: $perPage,
         );
 
-        // Dispatch async log — does not block the response. Only the filters
-        // that actually reached the query are recorded, so the analytics rows
-        // describe the search that ran rather than the raw querystring.
-        LogSearchQueryJob::dispatch(
-            tenantId: $tenantId,
-            query: $query,
-            resultCount: $paginator->total(),
-            filters: $applied,
-        );
+        if ($paginator->currentPage() === 1) {
+            app(SearchQueryRecorder::class)->record($tenantId, $query, $paginator->total(), $applied, $preview ? 'palette-preview' : 'search');
+        }
 
         return $paginator;
     }
@@ -82,6 +75,11 @@ class SearchService implements SearchServiceInterface
         return $this->searchQueryLogRepository
             ->getAll($filters)
             ->paginate(ApiPagination::limit($perPage));
+    }
+
+    public function analytics(?int $tenantId, array $filters): array
+    {
+        return $this->searchQueryLogRepository->analytics($tenantId, $filters);
     }
 
     /**

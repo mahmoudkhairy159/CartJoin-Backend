@@ -11,6 +11,7 @@ use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
@@ -43,6 +44,20 @@ final class GenerateVendorsImportPreviewJob implements RunsWithoutTenancy, Shoul
     }
 
     public function handle(): void
+    {
+        $lock = Cache::lock(static::class.':'.$this->publicId, $this->timeout + 30);
+        if (! $lock->get()) {
+            return;
+        }
+
+        try {
+            $this->generate();
+        } finally {
+            $lock->release();
+        }
+    }
+
+    private function generate(): void
     {
         $job = DB::transaction(function (): ?VendorExportJob {
             $locked = VendorExportJob::query()
@@ -78,32 +93,26 @@ final class GenerateVendorsImportPreviewJob implements RunsWithoutTenancy, Shoul
                 'expires_at' => now()->addHours((int) config('vendor.export_job_expiry_hours', 24)),
             ]);
         } catch (Throwable $e) {
-            $job->update([
-                'status' => VendorExportJobStatus::FAILED->value,
-                'failure_code' => 'preview_error',
-                'error_message' => $e->getMessage(),
-            ]);
-
             Log::error('Vendor import preview failed.', [
                 'public_id' => $job->public_id,
-                'error' => $e->getMessage(),
+                'exception_type' => $e::class,
             ]);
 
             throw $e;
-        } finally {
-            Storage::disk('local')->delete($this->filePath);
         }
+
+        Storage::disk('local')->delete($this->filePath);
     }
 
     public function failed(Throwable $exception): void
     {
         VendorExportJob::query()
             ->where('public_id', $this->publicId)
-            ->where('status', '!=', VendorExportJobStatus::COMPLETED->value)
+            ->whereIn('status', [VendorExportJobStatus::QUEUED->value, VendorExportJobStatus::PROCESSING->value])
             ->update([
                 'status' => VendorExportJobStatus::FAILED->value,
                 'failure_code' => 'job_failed_permanently',
-                'error_message' => $exception->getMessage(),
+                'error_message' => null,
             ]);
 
         Storage::disk('local')->delete($this->filePath);

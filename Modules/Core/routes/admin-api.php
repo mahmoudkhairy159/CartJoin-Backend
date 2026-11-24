@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Illuminate\Support\Facades\Route;
 use Modules\Core\App\Http\Controllers\Admin\ColorController;
+use Modules\Core\App\Http\Controllers\Admin\QueueOperationController;
 use Modules\Core\App\Http\Controllers\Admin\CoreConfigController;
 use Modules\Core\App\Http\Controllers\Admin\ImportTemplateController;
 use Modules\Core\App\Http\Controllers\Admin\PresignedUploadController;
@@ -22,6 +23,9 @@ use Modules\Settings\App\Http\Controllers\SettingsHistoryController;
 */
 
 Route::prefix('v1')->name('admin-api.')->group(function () {
+
+    Route::get('queue-operations', QueueOperationController::class)
+        ->middleware(['auth:admin-api', 'permission:queue-operations.show'])->name('queue-operations.index');
 
     // config routes
     Route::controller(CoreConfigController::class)->name('configs.')->prefix('/configs')->group(function () {

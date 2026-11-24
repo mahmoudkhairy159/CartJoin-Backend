@@ -24,7 +24,10 @@ final class ResumeHeldTenantWork implements RunsWithoutTenancy, ShouldBeUnique, 
     {
         $cutoff = now()->subHours((int) config('tenancy.background_work.max_hold_hours', 168));
         DB::table('held_background_work')->where('status', 1)->where('held_at', '<=', $cutoff)
-            ->update(['status' => 3, 'quarantined_reason' => 'Maximum suspension hold elapsed.', 'updated_at' => now()]);
+            ->update(['status' => 3, 'queue_payload' => null, 'quarantined_reason' => 'Maximum suspension hold elapsed.', 'updated_at' => now()]);
+
+        DB::table('held_background_work')->where('status', 4)->where('held_at', '<=', $cutoff)
+            ->update(['status' => 3, 'queue_payload' => null, 'quarantined_reason' => 'Held work replay never completed.', 'updated_at' => now()]);
 
         $pending = DB::table('held_background_work as work')->join('tenants', 'tenants.id', '=', 'work.tenant_id')
             ->where('tenants.is_active', 1)->where('work.status', 1)->whereNotNull('work.queue_payload')
@@ -45,7 +48,7 @@ final class ResumeHeldTenantWork implements RunsWithoutTenancy, ShouldBeUnique, 
                     }
 
                     Queue::connection($job->queue_connection)->pushRaw(Crypt::decryptString($job->queue_payload), $job->queue_name);
-                    $record->update(['status' => 4, 'updated_at' => now()]);
+                    $record->update(['status' => 4, 'attempts' => DB::raw('attempts + 1'), 'updated_at' => now()]);
                 });
             } catch (Throwable $exception) {
                 report($exception);

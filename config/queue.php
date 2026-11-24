@@ -17,6 +17,11 @@ return [
 
     'default' => env('QUEUE_CONNECTION', 'database'),
 
+    'send_operations_alerts' => filled(env('QUEUE_ALERT_SLACK_URL')),
+    'monitor_max_depth' => (int) env('QUEUE_MONITOR_MAX_DEPTH', 500),
+    'scheduled_workers' => (bool) env('QUEUE_SCHEDULED_WORKERS', true),
+    'failed_retention_hours' => (int) env('QUEUE_FAILED_RETENTION_HOURS', 720),
+
     /*
     |--------------------------------------------------------------------------
     | Queue Connections
@@ -41,7 +46,7 @@ return [
             'connection' => env('DB_QUEUE_CONNECTION'),
             'table' => env('DB_QUEUE_TABLE', 'jobs'),
             'queue' => env('DB_QUEUE', 'default'),
-            'retry_after' => (int) env('DB_QUEUE_RETRY_AFTER', 90),
+            'retry_after' => (int) env('DB_QUEUE_RETRY_AFTER', 960),
             'after_commit' => false,
         ],
 
@@ -49,7 +54,7 @@ return [
             'driver' => 'beanstalkd',
             'host' => env('BEANSTALKD_QUEUE_HOST', 'localhost'),
             'queue' => env('BEANSTALKD_QUEUE', 'default'),
-            'retry_after' => (int) env('BEANSTALKD_QUEUE_RETRY_AFTER', 90),
+            'retry_after' => (int) env('BEANSTALKD_QUEUE_RETRY_AFTER', 960),
             'block_for' => 0,
             'after_commit' => false,
         ],
@@ -69,7 +74,7 @@ return [
             'driver' => 'redis',
             'connection' => env('REDIS_QUEUE_CONNECTION', 'default'),
             'queue' => env('REDIS_QUEUE', 'default'),
-            'retry_after' => (int) env('REDIS_QUEUE_RETRY_AFTER', 90),
+            'retry_after' => (int) env('REDIS_QUEUE_RETRY_AFTER', 960),
             'block_for' => null,
             'after_commit' => false,
         ],

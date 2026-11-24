@@ -86,6 +86,13 @@ return [
             'replace_placeholders' => true,
         ],
 
+        'queue_ops' => [
+            'driver' => 'slack',
+            'url' => env('QUEUE_ALERT_SLACK_URL'),
+            'username' => 'CartJoin queue operations',
+            'level' => 'warning',
+        ],
+
         'slack' => [
             'driver' => 'slack',
             'url' => env('LOG_SLACK_WEBHOOK_URL'),

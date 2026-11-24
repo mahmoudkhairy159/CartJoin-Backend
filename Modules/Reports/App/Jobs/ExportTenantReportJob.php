@@ -60,7 +60,7 @@ final class ExportTenantReportJob implements ShouldQueue
             }
             $data = in_array($this->type, ['coupons', 'profit'], true)
                 ? $service->generateSnapshot($this->type, $this->tenantId, $this->vendorId, $this->granularity, $this->start, $this->end)->data
-                : $service->read($this->type, $this->tenantId, $this->vendorId, $this->granularity, $this->start, $this->end);
+                : $service->readExportData($this->type, $this->tenantId, $this->vendorId, $this->granularity, $this->start, $this->end, $row?->export_filters ?? []);
             if ($this->type === 'profit' && ($data['available'] ?? false) !== true) {
                 throw new ProfitDefinitionUnavailableException(($data['reason'] ?? null) === 'definition_changed' ? 'definition_changed' : 'not_generated');
             }
@@ -74,7 +74,7 @@ final class ExportTenantReportJob implements ShouldQueue
                 // Attempt-owned staging path: two executions never share one file,
                 // so a stale attempt can only ever remove its own staging file.
                 $stagingPath = "reports/{$this->jobId}-a{$this->claimedAttempt}.json.part";
-                if (! Storage::disk('local')->put($stagingPath, json_encode($data, JSON_THROW_ON_ERROR))) {
+                if (! Storage::disk('local')->put($stagingPath, $service->artifactContents($this->type, $data))) {
                     throw new \RuntimeException('Private report write failed.');
                 }
                 // Publishes under the current-claim lock (move, then ready).
@@ -83,7 +83,7 @@ final class ExportTenantReportJob implements ShouldQueue
                 }
             } else {
                 $stagingPath = "reports/{$this->jobId}.json.part";
-                if (! Storage::disk('local')->put($stagingPath, json_encode($data, JSON_THROW_ON_ERROR))) {
+                if (! Storage::disk('local')->put($stagingPath, $service->artifactContents($this->type, $data))) {
                     throw new \RuntimeException('Private report write failed.');
                 }
                 if (! Storage::disk('local')->move($stagingPath, "reports/{$this->jobId}.json")) {

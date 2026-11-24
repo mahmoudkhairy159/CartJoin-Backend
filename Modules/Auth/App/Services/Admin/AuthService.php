@@ -9,6 +9,7 @@ use Exception;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
+use Modules\AuditLog\App\Contracts\AuditLogServiceInterface;
 use Modules\Admin\App\Models\Admin;
 use Modules\Admin\App\Repositories\AdminRepository;
 use Modules\Auth\App\Contracts\Admin\AuthServiceInterface;
@@ -51,6 +52,9 @@ class AuthService implements AuthServiceInterface
 
         if (! $jwtToken = Auth::guard($this->guard)->claims(['notification_session' => (string) Str::uuid()])->attempt($authCredentials)) {
             $this->handleFailedLogin($admin);
+            if ($admin !== null) {
+                app(AuditLogServiceInterface::class)->record('platform-admin.sign-in-rejected', $admin);
+            }
             throw new Exception(__('auth::app.admin.login.invalid_identity_or_password'), 401);
         }
 
@@ -60,6 +64,8 @@ class AuthService implements AuthServiceInterface
         $admin->login_attempts = 0;
         $admin->last_failed_login_at = null;
         $admin->save();
+
+        app(AuditLogServiceInterface::class)->record('platform-admin.signed-in', $admin, actor: $admin);
 
         return [
             'admin' => $admin,
@@ -113,7 +119,14 @@ class AuthService implements AuthServiceInterface
             throw new Exception(__('auth::app.admin.password.old-password-incorrect'), 401);
         }
 
-        return (bool) $this->adminRepository->updatePassword($admin->id, $data['password']);
+        return \Illuminate\Support\Facades\DB::transaction(function () use ($admin, $data): bool {
+            $updated = (bool) $this->adminRepository->updatePassword($admin->id, $data['password']);
+            if ($updated) {
+                app(AuditLogServiceInterface::class)->recordTransactional(null, 'platform-admin.password-changed', $admin, actor: $admin);
+            }
+
+            return $updated;
+        });
     }
 
     /**

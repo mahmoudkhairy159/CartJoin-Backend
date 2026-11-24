@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 return [
+    'queue_operations' => ['title' => 'عمليات قائمة الانتظار', 'show' => 'عرض عمليات قائمة الانتظار'],
     'import-templates' => [
         'import-templates' => 'قوالب الاستيراد',
         'show' => 'عرض قوالب الاستيراد',

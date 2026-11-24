@@ -8,6 +8,8 @@ use App\Support\ApiPagination;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Modules\Search\App\Services\SearchClickService;
+use Modules\Search\App\Services\SearchQueryRecorder;
 use Modules\Banner\App\Contracts\BannerServiceInterface;
 use Modules\Banner\App\Enums\BannerPlacement;
 use Modules\Banner\App\resources\User\Banner\BannerResource;
@@ -159,7 +161,7 @@ class StorefrontCompositionService implements StorefrontCompositionServiceInterf
         return ['ratings' => array_map(fn ($score) => ['score' => $score, 'count' => (int) $ratings->{'rating_'.$score}], range(1, 5)), 'attributes' => $attributes, 'min_price' => $currency->price($range?->min_price), 'max_price' => $currency->price($range?->max_price), 'currency' => $currency->code];
     }
 
-    public function productListing(array $filters, int $tenantId, string $locale, int $currencyId, int $perPage = 12): array
+    public function productListing(array $filters, int $tenantId, string $locale, int $currencyId, int $perPage = 12, ?int $shoppingJourneyId = null): array
     {
         $seoFilters = $filters;
         unset($filters['page']);
@@ -174,7 +176,23 @@ class StorefrontCompositionService implements StorefrontCompositionServiceInterf
 
         $currency = CatalogCurrency::resolve($currencyId);
 
-        $listing = $this->composeProductListing($currency->bounds($filters), $tenantId, $perPage);
+        $filters = $currency->bounds($filters);
+        $listing = $this->composeProductListing($filters, $tenantId, $perPage);
+
+        if (isset($filters['searchContent']) && $listing['pagination']['current_page'] === 1) {
+            $searchFilters = array_intersect_key($filters, array_flip([
+                'categoryId', 'brandId', 'vendorId', 'attributeValueId', 'minRating', 'minPrice', 'maxPrice', 'inStock',
+            ]));
+            $eventId = app(SearchQueryRecorder::class)->record(
+                $tenantId, $filters['searchContent'], $listing['pagination']['total'], $searchFilters, 'shop',
+                clickEligible: $shoppingJourneyId !== null,
+            );
+            if ($eventId !== null && $shoppingJourneyId !== null && $listing['data']->isNotEmpty()) {
+                $listing['search_click_proof'] = app(SearchClickService::class)->proof(
+                    $tenantId, $shoppingJourneyId, $eventId, $listing['data']->pluck('id')->map(fn ($id): int => (int) $id)->all(),
+                );
+            }
+        }
         $listing['seo'] = $this->listingSeo($seoFilters, $tenantId, $locale);
 
         return $currency->present($listing);

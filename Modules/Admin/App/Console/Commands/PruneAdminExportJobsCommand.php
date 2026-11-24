@@ -31,7 +31,10 @@ final class PruneAdminExportJobsCommand extends Command
             ->chunkById($chunkSize, function ($jobs) use (&$pruned): void {
                 foreach ($jobs as $job) {
                     if ($job->file_path !== null && $job->storage_disk !== null) {
-                        Storage::disk($job->storage_disk)->delete($job->file_path);
+                        $disk = Storage::disk($job->storage_disk);
+                        if (! $disk->delete($job->file_path) && $disk->exists($job->file_path)) {
+                            continue;
+                        }
                     }
 
                     $job->update([

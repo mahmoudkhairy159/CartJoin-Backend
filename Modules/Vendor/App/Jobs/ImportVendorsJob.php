@@ -6,6 +6,7 @@ namespace Modules\Vendor\App\Jobs;
 
 use App\Contracts\Tenancy\RunsWithoutTenancy;
 use Exception;
+use Modules\Core\App\Contracts\QueueOperationReference;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -20,7 +21,7 @@ use Maatwebsite\Excel\Validators\ValidationException;
 use Modules\AuditLog\App\Contracts\AuditLogServiceInterface;
 use Modules\Vendor\App\Imports\VendorsImport;
 
-class ImportVendorsJob implements RunsWithoutTenancy, ShouldQueue
+class ImportVendorsJob implements QueueOperationReference, RunsWithoutTenancy, ShouldQueue
 {
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
 
@@ -37,6 +38,11 @@ class ImportVendorsJob implements RunsWithoutTenancy, ShouldQueue
         private readonly bool $override = true,
         private readonly ?int $requesterId = null,
     ) {}
+
+    public function operationReference(): ?string
+    {
+        return $this->jobId;
+    }
 
     public function handle(): void
     {

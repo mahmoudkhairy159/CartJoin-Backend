@@ -11,6 +11,7 @@ use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
@@ -40,6 +41,20 @@ final class GenerateTenantAdminsImportPreviewJob implements RunsWithoutTenancy, 
     }
 
     public function handle(): void
+    {
+        $lock = Cache::lock(static::class.':'.$this->publicId, $this->timeout + 30);
+        if (! $lock->get()) {
+            return;
+        }
+
+        try {
+            $this->generate();
+        } finally {
+            $lock->release();
+        }
+    }
+
+    private function generate(): void
     {
         $job = DB::transaction(function (): ?TenantAdminExportJob {
             $locked = TenantAdminExportJob::query()
@@ -78,32 +93,26 @@ final class GenerateTenantAdminsImportPreviewJob implements RunsWithoutTenancy, 
                 'expires_at' => now()->addHours((int) config('tenantadmin.export_job_expiry_hours', 24)),
             ]);
         } catch (Throwable $e) {
-            $job->update([
-                'status' => TenantAdminExportJobStatus::FAILED->value,
-                'failure_code' => 'preview_error',
-                'error_message' => $e->getMessage(),
-            ]);
-
             Log::error('Tenant-admin import preview failed.', [
                 'public_id' => $job->public_id,
-                'error' => $e->getMessage(),
+                'exception_type' => $e::class,
             ]);
 
             throw $e;
-        } finally {
-            Storage::disk('local')->delete($this->filePath);
         }
+
+        Storage::disk('local')->delete($this->filePath);
     }
 
     public function failed(Throwable $exception): void
     {
         TenantAdminExportJob::query()
             ->where('public_id', $this->publicId)
-            ->where('status', '!=', TenantAdminExportJobStatus::COMPLETED->value)
+            ->whereIn('status', [TenantAdminExportJobStatus::QUEUED->value, TenantAdminExportJobStatus::PROCESSING->value])
             ->update([
                 'status' => TenantAdminExportJobStatus::FAILED->value,
                 'failure_code' => 'job_failed_permanently',
-                'error_message' => $exception->getMessage(),
+                'error_message' => null,
             ]);
 
         Storage::disk('local')->delete($this->filePath);

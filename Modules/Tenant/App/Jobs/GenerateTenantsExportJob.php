@@ -10,6 +10,7 @@ use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Maatwebsite\Excel\Facades\Excel;
@@ -39,6 +40,20 @@ final class GenerateTenantsExportJob implements RunsWithoutTenancy, ShouldQueue
 
     public function handle(): void
     {
+        $lock = Cache::lock(static::class.':'.$this->publicId, $this->timeout + 30);
+        if (! $lock->get()) {
+            return;
+        }
+
+        try {
+            $this->generate();
+        } finally {
+            $lock->release();
+        }
+    }
+
+    private function generate(): void
+    {
         $job = DB::transaction(function (): ?TenantExportJob {
             $locked = TenantExportJob::query()
                 ->where('public_id', $this->publicId)
@@ -64,7 +79,9 @@ final class GenerateTenantsExportJob implements RunsWithoutTenancy, ShouldQueue
             $disk = (string) config('tenant.export_disk', 'local');
             $path = 'tenant_exports/'.$job->public_id.'.xlsx';
 
-            Excel::store($export, $path, $disk, \Maatwebsite\Excel\Excel::XLSX);
+            if (! Excel::store($export, $path, $disk, \Maatwebsite\Excel\Excel::XLSX)) {
+                throw new \RuntimeException('Export file could not be stored.');
+            }
 
             $rowCount = app(TenantRepository::class)->getTenantsCountForExport($filters);
 
@@ -77,15 +94,9 @@ final class GenerateTenantsExportJob implements RunsWithoutTenancy, ShouldQueue
                 'expires_at' => now()->addHours((int) config('tenant.export_job_expiry_hours', 24)),
             ]);
         } catch (Throwable $e) {
-            $job->update([
-                'status' => TenantExportJobStatus::FAILED->value,
-                'failure_code' => 'generation_error',
-                'error_message' => $e->getMessage(),
-            ]);
-
             Log::error('Tenant export generation failed.', [
                 'public_id' => $job->public_id,
-                'error' => $e->getMessage(),
+                'exception_type' => $e::class,
             ]);
 
             throw $e;
@@ -96,11 +107,11 @@ final class GenerateTenantsExportJob implements RunsWithoutTenancy, ShouldQueue
     {
         TenantExportJob::query()
             ->where('public_id', $this->publicId)
-            ->where('status', '!=', TenantExportJobStatus::COMPLETED->value)
+            ->whereIn('status', [TenantExportJobStatus::QUEUED->value, TenantExportJobStatus::PROCESSING->value])
             ->update([
                 'status' => TenantExportJobStatus::FAILED->value,
                 'failure_code' => 'job_failed_permanently',
-                'error_message' => $exception->getMessage(),
+                'error_message' => null,
             ]);
     }
 }
