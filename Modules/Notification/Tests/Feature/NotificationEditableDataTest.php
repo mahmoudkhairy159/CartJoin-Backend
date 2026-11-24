@@ -6,6 +6,7 @@ namespace Modules\Notification\Tests\Feature;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Bus;
+use Illuminate\Support\Facades\DB;
 use Modules\Admin\App\Models\Admin;
 use Modules\Admin\App\Models\Role;
 use Modules\Notification\App\Contracts\NotificationCampaignServiceInterface;
@@ -16,6 +17,9 @@ use Modules\Notification\App\Jobs\SendNotificationJob;
 use Modules\Notification\App\Models\Notification;
 use Modules\Notification\App\Models\NotificationDelivery;
 use Modules\Notification\App\Services\NotificationDeliveryService;
+use Modules\Tenant\App\Models\Tenant;
+use Modules\TenantAdmin\App\Models\TenantAdmin;
+use Modules\TenantAdmin\App\Models\TenantRole;
 use Modules\User\App\Models\User;
 use Tests\TestCase;
 
@@ -208,6 +212,41 @@ class NotificationEditableDataTest extends TestCase
         $this->assertDatabaseCount('notification_campaign_audience', 0);
         $this->assertDatabaseCount('notification_deliveries', 0);
         $this->assertSame(NotificationCampaignStatus::FAILED, $campaign->refresh()->status);
+    }
+
+    public function test_tenant_campaign_reports_disabled_email_and_keeps_draft_and_inbox_test_available(): void
+    {
+        $tenant = Tenant::factory()->create();
+        DB::table('tenant_settings')->updateOrInsert(['tenant_id' => $tenant->id], ['timezone' => 'Asia/Riyadh']);
+        $role = TenantRole::query()->create(['tenant_id' => $tenant->id, 'permission_type' => TenantRole::PERMISSION_TYPE_ALL]);
+        $operator = TenantAdmin::factory()->forTenant($tenant->id)->create(['role_id' => $role->id]);
+        config([
+            'notification.tenant_campaigns_enabled' => true,
+            'notification.tenant_campaign_ids' => [$tenant->id],
+            'notification.live_email_enabled' => false,
+        ]);
+        Bus::fake([SendNotificationJob::class]);
+        $this->actingAs($operator, 'tenant-api');
+        $path = '/api/tenant/v1/notification-campaigns';
+        $input = [
+            'audience_mode' => 'all',
+            'user_type' => NotificationUserType::CUSTOMER->value,
+            'purpose' => 'offers',
+            'channels' => ['email'],
+            'translations' => [
+                'en' => ['title' => 'Offer', 'message' => 'An offer from the store.'],
+                'ar' => ['title' => 'عرض', 'message' => 'عرض من المتجر.'],
+            ],
+        ];
+
+        $this->postJson($path.'/preview', $input)->assertOk()->assertJsonPath('data.channel_availability.email', false);
+        $id = $this->postJson($path, $input)->assertCreated()->assertJsonPath('data.channel_availability.email', false)->json('data.id');
+        $this->getJson($path.'/'.$id)->assertOk()->assertJsonPath('data.channel_availability.email', false)
+            ->assertJsonPath('data.schedule_timezone', 'Asia/Riyadh');
+        $this->postJson("$path/$id/send")->assertUnprocessable();
+        $this->postJson("$path/$id/schedule", ['scheduled_at' => now()->addHour()->toIso8601String()])->assertUnprocessable();
+        $this->postJson($path.'/test', $input)->assertAccepted()->assertJsonPath('data.channel', 'database');
+        $this->assertDatabaseCount('notification_deliveries', 1);
     }
 
     private function admin(string $name, array $permissions): Admin

@@ -26,6 +26,8 @@ interface NotificationCampaignServiceInterface
     public function cancel(Model $operator, int $id): NotificationCampaign;
 
     public function overview(NotificationCampaign $campaign): array;
+    public function channelAvailability(NotificationCampaign $campaign): array;
+    public function scheduleTimezone(NotificationCampaign $campaign): string;
 
     public function advanceDue(): void;
 

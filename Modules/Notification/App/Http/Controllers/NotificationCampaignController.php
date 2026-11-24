@@ -17,6 +17,7 @@ use Modules\Notification\App\Http\Requests\Admin\NotificationAudienceSegmentRequ
 use Modules\Notification\App\Http\Requests\Admin\NotificationCampaignScheduleRequest;
 use Modules\Notification\App\Http\Requests\Admin\SendNotificationRequest;
 use Modules\Notification\App\Http\Resources\NotificationCampaignResource;
+use Modules\Notification\App\Models\NotificationCampaign;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 
 final class NotificationCampaignController extends Controller
@@ -40,7 +41,7 @@ final class NotificationCampaignController extends Controller
         return $this->respond(function () use ($request, $id): array {
             $campaign = $this->campaigns->find($this->operator($request), $id);
 
-            return (new NotificationCampaignResource($campaign))->resolve($request) + [
+            return $this->resource($campaign, $request) + [
                 'delivery_counts' => $this->campaigns->overview($campaign),
             ];
         });
@@ -72,35 +73,38 @@ final class NotificationCampaignController extends Controller
 
     public function store(SendNotificationRequest $request): JsonResponse
     {
-        return $this->respond(fn () => new NotificationCampaignResource(
+        return $this->respond(fn () => $this->resource(
             $this->campaigns->create($this->operator($request), $request->validated(), $this->requestKey($request)),
+            $request,
         ), 201);
     }
 
     public function update(SendNotificationRequest $request, int $id): JsonResponse
     {
-        return $this->respond(fn () => new NotificationCampaignResource(
+        return $this->respond(fn () => $this->resource(
             $this->campaigns->update($this->operator($request), $id, $request->validated()),
+            $request,
         ));
     }
 
     public function send(Request $request, int $id): JsonResponse
     {
-        return $this->respond(fn () => new NotificationCampaignResource(
+        return $this->respond(fn () => $this->resource(
             $this->campaigns->schedule($this->operator($request), $id, null),
+            $request,
         ), 202);
     }
 
     public function schedule(NotificationCampaignScheduleRequest $request, int $id): JsonResponse
     {
-        return $this->respond(fn () => new NotificationCampaignResource($this->campaigns->schedule(
+        return $this->respond(fn () => $this->resource($this->campaigns->schedule(
             $this->operator($request), $id, Carbon::parse($request->validated('scheduled_at')),
-        )));
+        ), $request));
     }
 
     public function cancel(Request $request, int $id): JsonResponse
     {
-        return $this->respond(fn () => new NotificationCampaignResource($this->campaigns->cancel($this->operator($request), $id)));
+        return $this->respond(fn () => $this->resource($this->campaigns->cancel($this->operator($request), $id), $request));
     }
 
     public function segments(Request $request): JsonResponse
@@ -118,6 +122,14 @@ final class NotificationCampaignController extends Controller
         $guard = $request->routeIs('admin-api.*') ? 'admin-api' : 'tenant-api';
 
         return $request->user($guard);
+    }
+
+    private function resource(NotificationCampaign $campaign, Request $request): array
+    {
+        return (new NotificationCampaignResource($campaign))->resolve($request) + [
+            'channel_availability' => $this->campaigns->channelAvailability($campaign),
+            'schedule_timezone' => $this->campaigns->scheduleTimezone($campaign),
+        ];
     }
 
     private function requestKey(Request $request): ?string

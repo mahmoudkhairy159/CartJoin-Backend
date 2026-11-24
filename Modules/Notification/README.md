@@ -18,4 +18,6 @@ During deployment, pause campaign scheduling until the workers have been upgrade
 
 Webhook auto-disable alerts appear in the shared Tenant inbox for active staff with webhook viewing permission. The alert links to the dashboard record and excludes the configured destination URL.
 
+Campaign preview and detail responses expose configured channel availability. The Tenant dashboard keeps drafts and inbox tests available when campaign email is disabled. Scheduling uses the store's operating timezone and sends an explicit UTC instant to the API.
+
 Signed offer email links open an unsubscribe confirmation in the recipient language. Direct SMTP mailbox-not-found rejections record address suppression for that store. Provider-side delivery and asynchronous bounce events require a provider-specific integration.

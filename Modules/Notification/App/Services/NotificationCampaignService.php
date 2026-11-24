@@ -8,6 +8,7 @@ use App\Contracts\Tenancy\TenantContextInterface;
 use App\Enums\Tenancy\Origin;
 use App\Enums\Tenancy\Surface;
 use App\Support\ApiPagination;
+use DateTimeZone;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -27,6 +28,7 @@ use Modules\Notification\App\Models\NotificationUser;
 use Modules\Notification\App\Repositories\NotificationCampaignRepository;
 use Modules\Notification\App\Repositories\NotificationRepository;
 use Modules\Notification\App\Support\InboxAction;
+use Modules\Settings\App\Contracts\TenantSettingServiceInterface;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\TenantAdmin\App\Models\TenantAdmin;
 use Modules\User\App\Enums\PreferredLanguageEnum;
@@ -85,6 +87,7 @@ final readonly class NotificationCampaignService implements NotificationCampaign
         return [
             'estimated_recipients' => $this->audience($campaign, now())->count(),
             'channels' => $campaign->channels,
+            'channel_availability' => $this->channelAvailability($campaign),
             'translations' => $campaign->copy,
             'action_url' => $campaign->data['url'] ?? null,
         ];
@@ -160,6 +163,25 @@ final readonly class NotificationCampaignService implements NotificationCampaign
             ->groupBy(fn (NotificationDelivery $entry) => $entry->channel->label())->map(fn ($entries) => $entries->mapWithKeys(
                 fn ($entry) => [$entry->status->label() => (int) $entry->total],
             )->all())->all();
+    }
+
+    /** @return array<string, bool> */
+    public function channelAvailability(Campaign $campaign): array
+    {
+        $availability = [];
+        foreach ($campaign->channels as $channel) {
+            $availability[$channel] = $this->delivery->channelAvailable($channel);
+        }
+
+        return $availability;
+    }
+
+    public function scheduleTimezone(Campaign $campaign): string
+    {
+        $timezone = $campaign->tenant_id === null ? null
+            : app(TenantSettingServiceInterface::class)->findByTenantId((int) $campaign->tenant_id)?->timezone;
+
+        return in_array($timezone, DateTimeZone::listIdentifiers(DateTimeZone::ALL_WITH_BC), true) ? $timezone : 'UTC';
     }
 
     public function advanceDue(): void
@@ -384,9 +406,7 @@ final readonly class NotificationCampaignService implements NotificationCampaign
         $allowed = (int) $campaign->purpose === Campaign::OFFERS ? ['email'] : ['database'];
         abort_unless(array_diff($campaign->channels, $allowed) === [], 422, __('notification::campaign.unsupported_channel'));
         if ($requireTransport) {
-            foreach ($campaign->channels as $channel) {
-                abort_unless($this->delivery->channelAvailable($channel), 422, __('notification::campaign.unavailable_channel'));
-            }
+            abort_if(in_array(false, $this->channelAvailability($campaign), true), 422, __('notification::campaign.unavailable_channel'));
         }
     }
 
