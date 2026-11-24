@@ -20,7 +20,7 @@ interface SeoStructuredDataServiceInterface
      *
      * @return array<string, mixed>
      */
-    public function forProductJsonLd(Product $product): array;
+    public function forProductJsonLd(Product $product, array $availableByVariant = [], ?string $locale = null): array;
 
     /**
      * schema.org `CollectionPage` / `BreadcrumbList` JSON-LD for a category.

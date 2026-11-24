@@ -15,15 +15,13 @@ use Modules\Product\App\Models\Product;
 use Modules\Seo\App\Contracts\SeoServiceInterface;
 use Modules\Seo\App\Contracts\SeoStructuredDataServiceInterface;
 use Modules\Seo\App\Enums\SeoEntityType;
+use Modules\Seo\App\Exceptions\SeoValidationException;
 use Modules\Seo\App\Http\Requests\Tenant\SeoMeta\UpdateSeoMetaRequest;
 use Modules\Seo\App\Http\Resources\Tenant\Seo\SeoEntityOptionCollection;
 use Modules\Seo\App\Http\Resources\Tenant\Seo\SeoMetaResource;
+use Modules\Seo\App\Support\StorefrontSeoUrls;
 
-/**
- * Tenant-admin SEO meta management (REQ-072-005). Returns the complete
- * override-or-default block; upserts an override per
- * `(tenant_id, entity_type, entity_id)`.
- */
+/** Tenant-admin editing and preview of localized entity metadata. */
 class SeoMetaController extends Controller
 {
     use ApiResponseTrait;
@@ -62,24 +60,14 @@ class SeoMetaController extends Controller
         return $this->successResponse(new SeoEntityOptionCollection($options));
     }
 
-    public function show(string $entityType, int $entityId): JsonResponse
+    public function show(Request $request, string $entityType, int $entityId): JsonResponse
     {
         $type = $this->resolveEntityType($entityType);
         $tenantId = $this->resolvedTenantId();
         $this->requireMetaEntity($type, $entityId, $tenantId);
 
-        $meta = $this->seoService->getMeta($type, $entityId, $tenantId);
-        $meta['entity_type'] = $entityType;
-        $meta['entity_id'] = $entityId;
-
-        // Attach JSON-LD for entity types that have a builder.
-        $jsonLd = $this->buildJsonLd($type, $entityId, $tenantId);
-        if ($jsonLd !== null) {
-            $meta['json_ld'] = $jsonLd;
-        }
-
         return $this->successResponse(
-            new SeoMetaResource($meta),
+            $this->resource($type, $entityId, $tenantId, $this->locale($request)),
             __('seo::app.meta.retrieved'),
         );
     }
@@ -90,28 +78,38 @@ class SeoMetaController extends Controller
         $tenantId = $this->resolvedTenantId();
         $this->requireMetaEntity($type, $entityId, $tenantId);
 
-        $override = $this->seoService->updateMeta(
+        $locale = $this->locale($request);
+        $this->seoService->updateMeta(
             $type,
             $entityId,
             $tenantId,
             $request->validated(),
+            $request->query->has('locale') ? $locale : null,
         );
 
         return $this->successResponse(
-            new SeoMetaResource([
-                'entity_type' => $entityType,
-                'entity_id' => $entityId,
-                'title' => $override->title,
-                'description' => $override->description,
-                'keywords' => $override->keywords,
-                'canonical_url' => $override->canonical_url,
-                'og_image' => $override->og_image,
-                'og_image_url' => $override->og_image_url,
-                'noindex' => (bool) $override->noindex,
-                'override_id' => $override->id,
-            ]),
+            $this->resource($type, $entityId, $tenantId, $locale),
             __('seo::app.meta.updated'),
         );
+    }
+
+    private function locale(Request $request): string
+    {
+        $locale = $request->query('locale', app()->getLocale());
+        if (! in_array($locale, StorefrontSeoUrls::LOCALES, true)) {
+            throw new SeoValidationException(__('seo::app.errors.invalid-locale'), 'invalid_locale');
+        }
+
+        return $locale;
+    }
+
+    private function resource(SeoEntityType $type, int $entityId, int $tenantId, string $locale): SeoMetaResource
+    {
+        return new SeoMetaResource($this->seoService->getMeta($type, $entityId, $tenantId, $locale) + [
+            'entity_type' => $type->slug(),
+            'entity_id' => $entityId,
+            'json_ld' => $this->buildJsonLd($type, $entityId, $tenantId, $locale),
+        ]);
     }
 
     protected function resolveEntityType(string $slug): SeoEntityType
@@ -133,21 +131,21 @@ class SeoMetaController extends Controller
     /**
      * @return array<string, mixed>|null
      */
-    protected function buildJsonLd(SeoEntityType $type, int $entityId, int $tenantId): ?array
+    protected function buildJsonLd(SeoEntityType $type, int $entityId, int $tenantId, string $locale): ?array
     {
         return match ($type) {
-            SeoEntityType::PRODUCT => $this->productJsonLd($entityId, $tenantId),
+            SeoEntityType::PRODUCT => $this->productJsonLd($entityId, $tenantId, $locale),
             default => null,
         };
     }
 
-    protected function productJsonLd(int $entityId, int $tenantId): ?array
+    protected function productJsonLd(int $entityId, int $tenantId, string $locale): ?array
     {
         $product = Product::where('id', $entityId)
             ->where('tenant_id', $tenantId)
             ->with('variants')
             ->first();
 
-        return $product !== null ? $this->structuredData->forProductJsonLd($product) : null;
+        return $product !== null ? $this->structuredData->forProductJsonLd($product, locale: $locale) : null;
     }
 }

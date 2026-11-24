@@ -18,9 +18,9 @@ class UpdateSeoMetaRequest extends BaseFormRequest
             'title' => ['nullable', 'string', 'max:200'],
             'description' => ['nullable', 'string', 'max:5000'],
             'keywords' => ['nullable', 'string', 'max:2000'],
-            'og_image' => ['nullable', 'string', 'max:500'],
-            'canonical_url' => ['nullable', 'string', 'max:500'],
-            'noindex' => ['sometimes', 'boolean'],
+            'og_image' => ['nullable', 'string', 'max:255'],
+            'canonical_url' => ['nullable', 'string', 'max:255'],
+            'noindex' => ['nullable', 'boolean'],
         ];
     }
 }

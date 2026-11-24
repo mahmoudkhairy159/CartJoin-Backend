@@ -41,6 +41,7 @@ return [
     'acl' => [
         'catalog' => 'Catalog',
         'products' => [
+        'invalid-slug' => 'Enter a slug without spaces or URL separators.',
             'show' => 'View products',
             'create' => 'Create products',
             'update' => 'Update products',

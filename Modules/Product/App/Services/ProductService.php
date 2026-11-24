@@ -23,10 +23,12 @@ use Modules\Product\App\Contracts\ProductReviewRepositoryInterface;
 use Modules\Product\App\Contracts\ProductReviewServiceInterface;
 use Modules\Product\App\Contracts\ProductServiceInterface;
 use Modules\Product\App\Enums\ProductStatus;
+use Modules\Product\App\Events\ProductSlugsChanged;
 use Modules\Product\App\Exports\ProductsExport;
 use Modules\Product\App\Models\Product;
 use Modules\Product\App\Repositories\ProductRepository;
 use Modules\Product\App\Services\ProductMedia\ProductMediaInputHandler;
+use Modules\Product\App\Support\ProductSlug;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 class ProductService extends BaseService implements ProductServiceInterface
@@ -70,6 +72,9 @@ class ProductService extends BaseService implements ProductServiceInterface
             }
 
             $tenantId = (int) ($data['tenant_id'] ?? 0);
+            if ($tenantId > 0) {
+                app(ProductReviewRepositoryInterface::class)->lockOwner($tenantId);
+            }
             if (in_array(Auth::getDefaultDriver(), ['tenant-api', 'vendor-api'], true)) {
                 $data = $this->generateMissingSlugs($data, $tenantId);
             }
@@ -122,7 +127,11 @@ class ProductService extends BaseService implements ProductServiceInterface
                 throw ValidationException::withMessages(['vendor_id' => __('product::app.review.errors.immutable_vendor')]);
             }
 
-            $data = $this->ensureUniqueSkuAndSlug($data, (int) $product->tenant_id, $id);
+            $tenantId = (int) $product->tenant_id;
+            $data = $this->followMirroredSlug($product, $data);
+            $data = $this->ensureUniqueSkuAndSlug($data, $tenantId, $id);
+            $slugsBefore = $this->productRepository->storedSlugs($product);
+            $wasPublic = $this->productRepository->isPublishedProduct($tenantId, $id);
 
             // `images[]` must never reach model->update() — it is not a column.
             $galleryFiles = $data['images'] ?? null;
@@ -144,6 +153,16 @@ class ProductService extends BaseService implements ProductServiceInterface
             $this->mediaInputHandler->handleGalleryUploads($product, array_filter([
                 'images' => $galleryFiles,
             ]));
+
+            if ($updated) {
+                $slugsAfter = $this->productRepository->storedSlugs($product);
+                if ($wasPublic) {
+                    $this->productRepository->recordFormerSlugs($product, array_diff_key($slugsBefore, $slugsAfter));
+                }
+                if ($slugsBefore !== $slugsAfter) {
+                    event(new ProductSlugsChanged($tenantId));
+                }
+            }
 
             return $updated;
         }, fn (Product $product): bool => $this->materiallyChanges($product, $data));
@@ -284,10 +303,50 @@ class ProductService extends BaseService implements ProductServiceInterface
         }
 
         if (filled($data['slug'] ?? null)) {
-            $data['slug'] = $this->productRepository->uniqueSlugForTenant($data['slug'], $tenantId, $ignoreId);
+            $data['slug'] = $this->validUniqueSlug($data['slug'], 'slug', $tenantId, $ignoreId);
+        }
+        foreach (core()->getSupportedLanguagesKeys() as $locale) {
+            if (filled($data[$locale]['slug'] ?? null)) {
+                $data[$locale]['slug'] = $this->validUniqueSlug($data[$locale]['slug'], $locale.'.slug', $tenantId, $ignoreId);
+            }
         }
 
         return $data;
+    }
+
+    private function followMirroredSlug(Product $product, array $data): array
+    {
+        $root = $product->getRawOriginal('slug');
+        if (! is_string($root) || array_key_exists('slug', $data)) {
+            return $data;
+        }
+
+        $changes = [];
+        foreach ($product->translations as $translation) {
+            if ($translation->slug !== $root) {
+                continue;
+            }
+            $new = $data[$translation->locale]['slug'] ?? $root;
+            if ($new === $root || ! filled($new)) {
+                return $data;
+            }
+            $changes[$translation->locale] = $new;
+        }
+        if ($changes !== []) {
+            $data['slug'] = $changes[config('app.fallback_locale')] ?? reset($changes);
+        }
+
+        return $data;
+    }
+
+    private function validUniqueSlug(string $slug, string $field, int $tenantId, ?int $ignoreId): string
+    {
+        $slug = trim($slug);
+        if (! ProductSlug::valid($slug)) {
+            throw ValidationException::withMessages([$field => __('product::app.products.invalid-slug')]);
+        }
+
+        return $this->productRepository->uniqueSlugForTenant($slug, $tenantId, $ignoreId);
     }
 
     /**

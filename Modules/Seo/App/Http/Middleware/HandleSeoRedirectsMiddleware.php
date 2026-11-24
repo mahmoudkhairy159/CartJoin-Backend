@@ -7,56 +7,39 @@ namespace Modules\Seo\App\Http\Middleware;
 use Closure;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Modules\Seo\App\Contracts\SeoServiceInterface;
+use Modules\Seo\App\Services\StorefrontRedirectResolver;
+use Modules\Seo\App\Support\RedirectUrl;
 use Modules\Seo\App\Support\SeoTenantResolver;
 
-/**
- * Applies tenant-configured URL redirects to public requests (REQ-072-004).
- *
- * On every request: resolve the tenant (host/header), look up an active
- * `seo_redirects` row matching the request path for that tenant, and — on a
- * match — atomically increment `hit_count` and return the HTTP redirect
- * (status from the row's `type`, 301/302). On no match (or no resolvable
- * tenant), pass through unaffected.
- *
- * Registered as a route-group middleware on Seo's public `web.php` routes
- * (the codebase convention — no module self-registers global middleware).
- */
-class HandleSeoRedirectsMiddleware
+final class HandleSeoRedirectsMiddleware
 {
     public function __construct(
-        protected readonly SeoTenantResolver $tenantResolver,
-        protected readonly SeoServiceInterface $seoService,
+        private readonly SeoTenantResolver $tenantResolver,
+        private readonly StorefrontRedirectResolver $redirects,
     ) {}
 
     public function handle(Request $request, Closure $next): mixed
     {
-        // Global middleware, so the API surface passes straight through: a
-        // storefront redirect must never rewrite an API call.
-        if ($request->is('api/*')) {
+        if (! in_array($request->method(), ['GET', 'HEAD'], true) || RedirectUrl::reserved($request->getPathInfo())) {
             return $next($request);
         }
 
         $tenantId = $this->tenantResolver->resolve($request);
-
         if ($tenantId === null) {
             return $next($request);
         }
-
-        $path = '/'.ltrim($request->path(), '/');
-
-        $redirect = $this->seoService->resolveRedirect($tenantId, $path);
-
+        $query = (string) $request->server('QUERY_STRING', '');
+        $path = $request->getPathInfo().($query === '' ? '' : '?'.$query);
+        $redirect = $this->redirects->resolve($tenantId, $path, track: true);
         if ($redirect === null) {
             return $next($request);
         }
+        $response = $redirect['status'] === 410
+            ? response('', 410)
+            : new RedirectResponse($redirect['to'], $redirect['status']);
+        $response->headers->set('Cache-Control', 'private, no-store');
+        $response->setVary('Accept-Language', false);
 
-        // Atomic hit tracking — concurrent crawlers must not lose increments.
-        $redirect->increment('hit_count');
-
-        $to = $redirect->to_path;
-        $to = str_starts_with($to, 'http') ? $to : '/'.ltrim($to, '/');
-
-        return $this->tenantResolver->cacheByHost($request, new RedirectResponse($to, $redirect->type->value));
+        return $this->tenantResolver->cacheByHost($request, $response);
     }
 }

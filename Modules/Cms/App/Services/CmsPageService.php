@@ -612,18 +612,13 @@ class CmsPageService extends BaseService implements CmsPageServiceInterface
             return null;
         }
 
-        $alias = $this->cmsPageRepository->historicalAlias($tenantId, $slug);
-        if ($alias !== null) {
-            $page = $this->cmsPageRepository->publishedById($tenantId, (int) $alias->cms_page_id, ['translations']);
-            if ($page === null) {
-                return null;
+        $history = $this->resolveRedirectHistory($tenantId, $slug);
+        if (($history['status'] ?? null) === 301) {
+            if (str_ends_with($history['to'], '?lang=en')) {
+                $history['to'] = substr($history['to'], 0, -strlen('?lang=en'));
             }
 
-            $locale = $alias->locale ?? app()->getLocale();
-            $translation = $page->translatedFields()[$locale] ?? null;
-            $current = $translation['slug'] ?? $page->slug;
-
-            return ['to' => CmsPageSlug::path($current, $translation === null ? null : $locale), 'status' => 301];
+            return $history;
         }
 
         $redirect = $this->seoService->resolveRedirect($tenantId, CmsPageSlug::path($slug));
@@ -634,6 +629,30 @@ class CmsPageService extends BaseService implements CmsPageServiceInterface
         }
 
         return ['to' => $destination, 'status' => $redirect->type->value];
+    }
+
+    public function resolveRedirectHistory(int $tenantId, string $slug, ?string $locale = null): ?array
+    {
+        if (! CmsPageSlug::valid($slug)) {
+            return null;
+        }
+        $alias = $this->cmsPageRepository->formerlyPublicAlias($tenantId, $slug);
+        if ($alias === null) {
+            return null;
+        }
+        $page = $this->cmsPageRepository->publishedById($tenantId, (int) $alias->cms_page_id, ['translations']);
+        if ($page === null) {
+            return ['to' => null, 'status' => 410];
+        }
+        if ($alias->is_live) {
+            return null;
+        }
+
+        $locale ??= $alias->locale ?? app()->getLocale();
+        $translation = $page->translatedFields()[$locale] ?? null;
+        $current = $translation['slug'] ?? $page->slug;
+
+        return ['to' => CmsPageSlug::path($current, $locale), 'status' => 301];
     }
 
     private function lockPage(int $id, ?int $expected = null): CmsPage

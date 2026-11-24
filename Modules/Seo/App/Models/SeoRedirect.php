@@ -26,7 +26,10 @@ class SeoRedirect extends Model
     protected $fillable = [
         'tenant_id',
         'from_path',
+        'from_path_key',
         'to_path',
+        'authored_to_path',
+        'target_product_id',
         'type',
         'is_active',
         'hit_count',
@@ -36,6 +39,7 @@ class SeoRedirect extends Model
         'type' => SeoRedirectType::class,
 
         'hit_count' => 'integer',
+        'target_product_id' => 'integer',
     ];
 
     public function modelFilter(): string

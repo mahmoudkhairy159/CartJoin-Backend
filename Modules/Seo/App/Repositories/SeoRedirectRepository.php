@@ -6,14 +6,13 @@ namespace Modules\Seo\App\Repositories;
 
 use App\Support\ApiPagination;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\Seo\App\Models\SeoRedirect;
+use Modules\Seo\App\Support\RedirectUrl;
+use Modules\Tenant\App\Models\Tenant;
 
-/**
- * Every tenant scoping rule for redirects lives here, so adopting a global
- * tenant scope later is a change to this file rather than a hunt through
- * controllers (per the constitution's tenant-isolation guidance).
- */
 class SeoRedirectRepository extends CustomBaseRepository
 {
     public function model(): string
@@ -28,93 +27,75 @@ class SeoRedirectRepository extends CustomBaseRepository
 
     public function create(array $data): SeoRedirect
     {
-        return parent::createOne($data);
+        return SeoRedirect::create($data);
     }
 
-    /**
-     * `$id` is intentionally untyped — BaseRepository::update(array, $id)
-     * declares it untyped and PHP forbids a child adding a type a concrete
-     * parent left off.
-     */
-    /**
-     * BaseRepository::updateOne() returns a bool (false when the write
-     * failed), not the model — returning it straight through from a method
-     * typed `: SeoRedirect` raised
-     * "Return value must be of type SeoRedirect, false returned" and turned
-     * every update into a 500. The row is re-read and returned; a failed
-     * write raises instead of silently reporting success.
-     */
-    public function update(array $data, $id): SeoRedirect
+    public function lockTenant(int $tenantId): void
     {
-        if (parent::updateOne($data, (int) $id) === false) {
-            throw new \RuntimeException('Failed to update SeoRedirect ['.$id.'].');
-        }
-
-        return SeoRedirect::findOrFail((int) $id);
+        Tenant::withoutActiveScope()->whereKey($tenantId)->lockForUpdate()->firstOrFail();
     }
 
-    /**
-     * The active redirect for a (tenant, path), or null. Used by the redirect
-     * middleware (REQ-072-004). `is_active = 1` only.
-     */
+    /** @return Collection<int, SeoRedirect> */
+    public function rules(int $tenantId): Collection
+    {
+        return $this->tenantQuery($tenantId)->orderBy('id')->get();
+    }
+
     public function findActiveByPath(int $tenantId, string $path): ?SeoRedirect
     {
-        return SeoRedirect::where('tenant_id', $tenantId)
-            ->where('from_path', $path)
-            ->where('is_active', 1)
-            ->first();
-    }
+        $keys = RedirectUrl::keys($path);
+        $legacyPaths = array_unique([$path, RedirectUrl::pathname($path)]);
+        $rules = $this->tenantQuery($tenantId)->where('is_active', 1)
+            ->where(fn (Builder $query) => $query->whereIn('from_path_key', $keys)
+                ->orWhere(fn (Builder $legacy) => $legacy->whereNull('from_path_key')->whereIn('from_path', $legacyPaths)))
+            ->orderBy('id')->get();
 
-    /** Any redirect (active or not) for a (tenant, path), or null. */
-    public function findByFromPath(int $tenantId, string $path): ?SeoRedirect
-    {
-        return SeoRedirect::where('tenant_id', $tenantId)
-            ->where('from_path', $path)
-            ->first();
+        foreach ($keys as $key) {
+            foreach ($rules as $rule) {
+                $source = RedirectUrl::relative($rule->from_path);
+                if ($source !== null && ($rule->from_path_key ?? RedirectUrl::keys($source)[0]) === $key) {
+                    return $rule;
+                }
+            }
+        }
+
+        return null;
     }
 
     public function listForTenant(int $tenantId, array $filters = [], int $perPage = 15): LengthAwarePaginator
     {
-        return SeoRedirect::where('tenant_id', $tenantId)
-            ->filter($filters)
-            ->latest()
-            ->paginate(ApiPagination::limit($perPage));
+        return $this->tenantQuery($tenantId)->filter($filters)->latest()->paginate(ApiPagination::limit($perPage));
+    }
+
+    /** @return iterable<SeoRedirect> */
+    public function exportForTenant(int $tenantId): iterable
+    {
+        return $this->tenantQuery($tenantId)->lazyById();
+    }
+
+    /** @return Collection<int, SeoRedirect> */
+    public function recentActiveForDiagnostics(int $tenantId): Collection
+    {
+        return $this->tenantQuery($tenantId)->where('is_active', 1)->latest('updated_at')->limit(50)->get();
     }
 
     public function findForTenant(int $tenantId, int $redirectId): ?SeoRedirect
     {
-        return SeoRedirect::where('id', $redirectId)
-            ->where('tenant_id', $tenantId)
-            ->first();
+        return $this->tenantQuery($tenantId)->find($redirectId);
     }
 
-    /**
-     * Platform-admin surface only — deliberately unscoped by tenant.
-     */
     public function listGlobal(array $filters = [], int $perPage = 15): LengthAwarePaginator
     {
-        return SeoRedirect::filter($filters)
-            ->latest()
-            ->paginate(ApiPagination::limit($perPage));
+        return SeoRedirect::withoutActiveScope()->filter($filters)->latest()->paginate(ApiPagination::limit($perPage));
     }
 
-    /**
-     * Platform-admin single-redirect lookup (cross-tenant).
-     */
     public function findGlobal(int $redirectId): ?SeoRedirect
     {
-        return SeoRedirect::where('id', $redirectId)->first();
+        return SeoRedirect::withoutActiveScope()->find($redirectId);
     }
 
-    /**
-     * All redirects whose `to_path` matches the given path within a tenant —
-     * used by chain collapse to find existing redirects that point at a newly
-     * introduced path and re-collapse them.
-     */
-    public function findPointingAt(int $tenantId, string $path): iterable
+    private function tenantQuery(int $tenantId): Builder
     {
-        return SeoRedirect::where('tenant_id', $tenantId)
-            ->where('to_path', $path)
-            ->get();
+        return SeoRedirect::withoutActiveScope()->where('tenant_id', $tenantId);
     }
 }

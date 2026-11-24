@@ -24,6 +24,8 @@ use Modules\Product\App\Support\StorefrontProductProjection;
 use Modules\Seo\App\Contracts\SeoServiceInterface;
 use Modules\Seo\App\Contracts\SeoStructuredDataServiceInterface;
 use Modules\Seo\App\Enums\SeoEntityType;
+use Modules\Seo\App\Support\ProductIndexability;
+use Modules\Seo\App\Support\StorefrontSeoUrls;
 use Modules\Storefront\App\Contracts\StorefrontCompositionServiceInterface;
 use Modules\Storefront\App\Contracts\StorefrontDesignServiceInterface;
 use Modules\Storefront\App\Contracts\StorefrontSettingsServiceInterface;
@@ -71,6 +73,11 @@ class StorefrontCompositionService implements StorefrontCompositionServiceInterf
         );
         $bundle['uses_custom_layout'] = $usesCustomLayout;
         $bundle['settings']['design'] = $design;
+        $bundle['seo'] = app(StorefrontSeoUrls::class)->present($tenantId, $locale, StorefrontSeoUrls::localizedPaths('/'), [
+            'title' => $design->site_name ?? null,
+            'description' => ($design->sections['hero'] ?? true) ? ($design->hero[$locale]['description'] ?? null) : null,
+            'og_image_url' => $design->chrome['share_image_url'] ?? null,
+        ]);
         $bundle['sponsored_products'] = app(\Modules\Vendor\App\Services\SellerPlacements::class)->visible($tenantId)
             ->map(fn (Product $product): array => ['id' => $product->id, 'name' => $product->name, 'slug' => $product->slug])->all();
 
@@ -106,7 +113,7 @@ class StorefrontCompositionService implements StorefrontCompositionServiceInterf
 
     public function productDetail(string $slug, int $tenantId, string $locale, int $currencyId): array
     {
-        $bundle = CatalogCurrency::resolve($currencyId)->present($this->composeProductDetail($slug, $tenantId));
+        $bundle = CatalogCurrency::resolve($currencyId)->present($this->composeProductDetail($slug, $tenantId, $locale));
 
         if (isset($bundle['product']['variants'])) {
             $variantIds = array_column($bundle['product']['variants'], 'id');
@@ -154,6 +161,8 @@ class StorefrontCompositionService implements StorefrontCompositionServiceInterf
 
     public function productListing(array $filters, int $tenantId, string $locale, int $currencyId, int $perPage = 12): array
     {
+        $seoFilters = $filters;
+        unset($filters['page']);
         $filters = $this->applyKeywordFilters($filters, rankByRelevance: in_array($filters['sort'] ?? null, [null, 'relevance'], true));
         // Force the publish gate + tenant scope, then layer user filters.
         $filters = array_merge($filters, [
@@ -165,7 +174,10 @@ class StorefrontCompositionService implements StorefrontCompositionServiceInterf
 
         $currency = CatalogCurrency::resolve($currencyId);
 
-        return $currency->present($this->composeProductListing($currency->bounds($filters), $tenantId, $perPage));
+        $listing = $this->composeProductListing($currency->bounds($filters), $tenantId, $perPage);
+        $listing['seo'] = $this->listingSeo($seoFilters, $tenantId, $locale);
+
+        return $currency->present($listing);
     }
 
     private function applyKeywordFilters(array $filters, bool $rankByRelevance): array
@@ -246,12 +258,12 @@ class StorefrontCompositionService implements StorefrontCompositionServiceInterf
      *
      * @return array<string, mixed>
      */
-    protected function composeProductDetail(string $slug, int $tenantId): array
+    protected function composeProductDetail(string $slug, int $tenantId, string $locale): array
     {
         $product = Product::query()
             ->select([...StorefrontProductProjection::CARD_COLUMNS, 'products.tenant_id'])
             ->with([
-                'translations:id,product_id,locale,name,slug,description,short_description',
+                'translations:id,product_id,locale,name,slug,description,short_description,meta_title,meta_description',
                 'images:id,product_id,path,image_variants,alt_text,sort_order,is_primary',
                 'variants:id,product_id,sku,price,compare_at_price,is_active',
                 'variants.attributeValues:id,color_hex',
@@ -266,6 +278,8 @@ class StorefrontCompositionService implements StorefrontCompositionServiceInterf
                     ->orWhereHas('translations', fn ($t) => $t->where('slug', $slug));
             })
             ->published()
+            ->orderByRaw('CASE WHEN products.slug = ? THEN 0 ELSE 1 END', [$slug])
+            ->orderBy('products.id')
             ->first();
 
         if (! $product instanceof Product) {
@@ -281,7 +295,7 @@ class StorefrontCompositionService implements StorefrontCompositionServiceInterf
 
         return [
             'product' => $this->serializeProduct($product, $stockStatus, $available),
-            'seo' => $this->productSeo($product, $tenantId),
+            'seo' => $this->productSeo($product, $tenantId, $locale, $available),
         ];
     }
 
@@ -305,22 +319,9 @@ class StorefrontCompositionService implements StorefrontCompositionServiceInterf
 
         $items = Collection::make($paginator->items())->map(fn ($product) => $this->serializeProduct($product))->values();
 
-        $seo = ['title' => null, 'description' => null, 'canonical_url' => null, 'json_ld' => null];
-        // Category SEO only applies when exactly one category is selected.
-        $categoryIds = ProductFilter::idList($filters['categoryId'] ?? null);
-        if (count($categoryIds) === 1) {
-            try {
-                $meta = $this->seoService->getMeta(SeoEntityType::CATEGORY, $categoryIds[0], $tenantId);
-                $seo = $this->normalizeSeo($meta, null);
-            } catch (Throwable) {
-                // Seo unavailable — degrade to empty SEO.
-            }
-        }
-
         return [
             'data' => $items,
             'pagination' => ApiPagination::metadata($paginator),
-            'seo' => $seo,
         ];
     }
 
@@ -461,6 +462,8 @@ class StorefrontCompositionService implements StorefrontCompositionServiceInterf
         ] + ($isDetail ? [
             'description' => $translation?->description,
             'short_description' => $translation?->short_description,
+            'meta_title' => $translation?->meta_title,
+            'meta_description' => $translation?->meta_description,
             'stock_status' => $stockStatus,
         ] : []);
     }
@@ -469,32 +472,42 @@ class StorefrontCompositionService implements StorefrontCompositionServiceInterf
      * @param  Product  $product
      * @return array<string, mixed>
      */
-    protected function productSeo($product, int $tenantId): array
+    protected function productSeo(Product $product, int $tenantId, string $locale, array $available): array
     {
-        try {
-            $meta = $this->seoService->getMeta(SeoEntityType::PRODUCT, (int) $product->id, $tenantId);
-            $jsonLd = $this->seoStructuredDataService->forProductJsonLd($product);
-
-            return $this->normalizeSeo($meta, $jsonLd);
-        } catch (Throwable) {
-            return ['title' => null, 'description' => null, 'canonical_url' => null, 'json_ld' => null];
+        $paths = StorefrontSeoUrls::productPaths($product);
+        $contentLocale = isset($paths[$locale]) ? $locale : (array_key_first($paths) ?? $locale);
+        $meta = $this->seoService->getMeta(SeoEntityType::PRODUCT, (int) $product->id, $tenantId, $contentLocale);
+        if ($available !== [] && max($available) === 0 && app(ProductIndexability::class)->hidesOutOfStock($tenantId)) {
+            $meta['noindex'] = true;
         }
+        $jsonLd = $this->seoStructuredDataService->forProductJsonLd($product, $available, $contentLocale);
+
+        return app(StorefrontSeoUrls::class)->present($tenantId, $contentLocale, $paths, $meta, $jsonLd)
+            + ['content_locale' => $contentLocale];
     }
 
-    /**
-     * @param  array<string, mixed>  $meta
-     * @return array<string, mixed>
-     */
-    protected function normalizeSeo(array $meta, mixed $jsonLd): array
+    private function listingSeo(array $filters, int $tenantId, string $locale): array
     {
-        return [
-            'title' => $meta['title'] ?? null,
-            'description' => $meta['description'] ?? null,
-            'canonical_url' => $meta['canonical_url'] ?? null,
-            'og_image' => $meta['og_image_url'] ?? $meta['og_image'] ?? null,
-            'noindex' => (bool) ($meta['noindex'] ?? false),
-            'json_ld' => $jsonLd,
-        ];
+        $categories = ProductFilter::idList($filters['categoryId'] ?? null);
+        $brands = ProductFilter::idList($filters['brandId'] ?? null);
+        $type = count($categories) === 1 && $brands === [] ? SeoEntityType::CATEGORY
+            : (count($brands) === 1 && $categories === [] ? SeoEntityType::BRAND : null);
+        $id = $categories[0] ?? $brands[0] ?? null;
+        $query = $type === null ? [] : [($type === SeoEntityType::CATEGORY ? 'categoryId' : 'brandId') => $id];
+        $otherFilters = array_filter(
+            array_diff_key($filters, array_flip(['categoryId', 'brandId', 'page'])),
+            static fn ($value): bool => $value !== null && $value !== '' && $value !== [],
+        );
+        $clean = $otherFilters === [] && (int) ($filters['page'] ?? 1) <= 1
+            && ($type !== null || ($categories === [] && $brands === []));
+        $meta = [];
+        if ($clean && $type !== null && $this->seoService->hasMetaEntity($type, $id, $tenantId)) {
+            $meta = $this->seoService->getMeta($type, $id, $tenantId, $locale);
+        } elseif (! $clean || $type !== null) {
+            $meta['noindex'] = true;
+        }
+
+        return app(StorefrontSeoUrls::class)->present($tenantId, $locale, StorefrontSeoUrls::localizedPaths('/shop', $query), $meta);
     }
 
     /**

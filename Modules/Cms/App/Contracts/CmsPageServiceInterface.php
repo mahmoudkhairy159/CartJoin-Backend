@@ -53,6 +53,9 @@ interface CmsPageServiceInterface extends BaseServiceInterface
 
     public function resolveRedirect(int $tenantId, string $slug): ?array;
 
+    /** Published slug history, or 410 for a known page that has been retired. */
+    public function resolveRedirectHistory(int $tenantId, string $slug, ?string $locale = null): ?array;
+
     /**
      * Published page of a tenant by canonical or translated slug, for the
      * guest storefront surface. Null when absent, unpublished, or owned by a

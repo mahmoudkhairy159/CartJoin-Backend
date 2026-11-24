@@ -12,8 +12,9 @@ class UpdateSeoRedirectRequest extends BaseFormRequest
     public function rules(): array
     {
         return [
-            'from_path' => ['sometimes', 'string', 'max:500'],
-            'to_path' => ['sometimes', 'string', 'max:500'],
+            'from_path' => ['sometimes', 'string', 'max:255'],
+            'to_path' => ['sometimes', 'nullable', 'string', 'max:255'],
+            'target_product_id' => ['sometimes', 'nullable', 'integer', 'min:1'],
             'type' => ['sometimes', 'integer', 'in:'.implode(',', SeoRedirectType::getValues())],
             'is_active' => ['sometimes', 'boolean'],
         ];

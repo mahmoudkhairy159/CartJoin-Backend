@@ -24,6 +24,8 @@ class UpdateProductRequest extends BaseFormRequest
             $rules[$locale.'.name'] = ['sometimes', 'string', 'max:255'];
             $rules[$locale.'.slug'] = ['nullable', 'string', 'max:255'];
             $rules[$locale.'.description'] = ['nullable', 'string'];
+            $rules[$locale.'.meta_title'] = ['nullable', 'string', 'max:255'];
+            $rules[$locale.'.meta_description'] = ['nullable', 'string'];
         }
 
         $rules['type'] = ['sometimes', 'integer', 'in:'.implode(',', ProductType::values())];

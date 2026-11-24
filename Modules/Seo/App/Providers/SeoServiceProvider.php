@@ -11,6 +11,7 @@ use Modules\Seo\App\Contracts\SeoSettingsServiceInterface;
 use Modules\Seo\App\Contracts\SeoStructuredDataServiceInterface;
 use Modules\Seo\App\Contracts\SitemapGeneratorServiceInterface;
 use Modules\Seo\App\Jobs\GenerateSitemapJob;
+use Modules\Seo\App\Jobs\PurgeSeoRedirectMissesJob;
 use Modules\Seo\App\Services\SeoService;
 use Modules\Seo\App\Services\SeoSettingsService;
 use Modules\Seo\App\Services\SeoStructuredDataService;
@@ -81,6 +82,7 @@ class SeoServiceProvider extends ModuleServiceProvider
     {
         $this->app->booted(function (): void {
             $schedule = $this->app->make(Schedule::class);
+            $schedule->job(new PurgeSeoRedirectMissesJob, 'maintenance')->dailyAt('02:45')->onOneServer();
             $schedule->job(new FanOutTenantsJob(GenerateSitemapJob::class))->dailyAt('02:30');
         });
     }

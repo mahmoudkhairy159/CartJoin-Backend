@@ -50,7 +50,7 @@ final class SitemapGenerationTest extends TestCase
 
         $this->generator->generateSitemap((int) $tenant->id);
 
-        $productsXml = Storage::disk('local')->get("sitemaps/{$tenant->code}/sitemap-products.xml");
+        $productsXml = $this->generator->read((int) $tenant->id, 'products');
 
         $this->assertStringContainsString('/product/'.$included->slug, $productsXml);
         $this->assertStringNotContainsString('/product/'.$excluded->slug, $productsXml);
@@ -78,8 +78,8 @@ final class SitemapGenerationTest extends TestCase
         $this->generator->generateSitemap((int) $tenantA->id);
         $this->generator->generateSitemap((int) $tenantB->id);
 
-        $xmlA = Storage::disk('local')->get("sitemaps/{$tenantA->code}/sitemap-products.xml");
-        $xmlB = Storage::disk('local')->get("sitemaps/{$tenantB->code}/sitemap-products.xml");
+        $xmlA = $this->generator->read((int) $tenantA->id, 'products');
+        $xmlB = $this->generator->read((int) $tenantB->id, 'products');
 
         // The vendor is APPROVED on A → product appears in A's sitemap.
         $this->assertStringContainsString('/product/'.$productOnA->slug, $xmlA);
@@ -94,11 +94,14 @@ final class SitemapGenerationTest extends TestCase
         $this->generator->generateSitemap((int) $tenant->id);
 
         $disk = Storage::disk('local');
-        $this->assertTrue($disk->exists("sitemaps/{$tenant->code}/sitemap.xml"));
-        $this->assertTrue($disk->exists("sitemaps/{$tenant->code}/sitemap-products.xml"));
-        $this->assertTrue($disk->exists("sitemaps/{$tenant->code}/sitemap-categories.xml"));
-        $this->assertTrue($disk->exists("sitemaps/{$tenant->code}/sitemap-pages.xml"));
-        $this->assertTrue($disk->exists("sitemaps/{$tenant->code}/sitemap-brands.xml"));
+        $directory = "sitemaps/{$tenant->code}";
+        $version = json_decode($disk->get($directory.'/current.json'), true, flags: JSON_THROW_ON_ERROR)['version'];
+        $generation = $directory.'/versions/'.$version;
+        $this->assertTrue($disk->exists($generation.'/sitemap.xml'));
+        $this->assertTrue($disk->exists($generation.'/sitemap-products.xml'));
+        $this->assertTrue($disk->exists($generation.'/sitemap-categories.xml'));
+        $this->assertTrue($disk->exists($generation.'/sitemap-pages.xml'));
+        $this->assertTrue($disk->exists($generation.'/sitemap-brands.xml'));
     }
 
     public function test_robots_uses_custom_override_when_present(): void

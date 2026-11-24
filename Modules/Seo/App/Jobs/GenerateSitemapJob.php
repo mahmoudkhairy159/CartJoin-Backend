@@ -32,7 +32,7 @@ class GenerateSitemapJob implements ShouldBeUniqueUntilProcessing, ShouldQueue
 
     public int $uniqueFor = 120;
 
-    public int $timeout = 120;
+    public int $timeout = 75;
 
     public function __construct(public readonly int $tenantId) {}
 
@@ -45,7 +45,7 @@ class GenerateSitemapJob implements ShouldBeUniqueUntilProcessing, ShouldQueue
     {
         return [
             ...$this->initializeTenant(),
-            (new WithoutOverlapping('seo-sitemap:'.$this->tenantId))->releaseAfter(15)->expireAfter(130),
+            (new WithoutOverlapping('seo-sitemap:'.$this->tenantId))->releaseAfter(15)->expireAfter(85),
         ];
     }
 

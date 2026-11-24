@@ -86,6 +86,39 @@ final class SeoControllerTest extends TestCase
         $this->getJson('/api/admin/v1/seo/redirects')->assertUnauthorized();
     }
 
+    public function test_localized_meta_overrides_can_be_saved_and_cleared_independently(): void
+    {
+        $tenant = TenantFactory::new()->create();
+        $role = TenantRole::create([
+            'tenant_id' => $tenant->id,
+            'permission_type' => TenantRole::PERMISSION_TYPE_CUSTOM,
+            'permissions' => ['seo.meta.manage'],
+        ]);
+        $editor = TenantAdminFactory::new()->forTenant($tenant->id)->create(['role_id' => $role->id]);
+        $category = $this->createCategory($tenant->id, 'Accessories');
+        CategoryTranslation::create([
+            'category_id' => $category->id,
+            'locale' => 'ar',
+            'name' => 'إكسسوارات',
+            'slug' => 'seo-category-ar-'.$category->id,
+        ]);
+        $url = '/api/tenant/v1/seo/meta/category/'.$category->id;
+        $this->actingAs($editor, 'tenant-api');
+
+        $this->putJson($url.'?locale=en', ['title' => 'English SEO title'])
+            ->assertOk()->assertJsonPath('data.title', 'English SEO title');
+        $this->putJson($url.'?locale=ar', ['title' => 'عنوان البحث العربي'])
+            ->assertOk()->assertJsonPath('data.title', 'عنوان البحث العربي');
+        $this->getJson($url.'?locale=en')
+            ->assertOk()->assertJsonPath('data.overrides.title', 'English SEO title');
+        $this->putJson($url.'?locale=ar', ['title' => null])
+            ->assertOk()
+            ->assertJsonPath('data.overrides.title', null)
+            ->assertJsonPath('data.title', 'إكسسوارات');
+        $this->getJson($url.'?locale=en')
+            ->assertOk()->assertJsonPath('data.title', 'English SEO title');
+    }
+
     public function test_tenant_settings_store_requires_authentication(): void
     {
         $this->putJson('/api/tenant/v1/seo/settings', [])->assertUnauthorized();
@@ -116,7 +149,6 @@ final class SeoControllerTest extends TestCase
                 'seo_google_analytics_id',
                 'seo_google_tag_manager_id',
                 'seo_facebook_pixel_id',
-                'seo_noindex_out_of_stock',
                 'seo_sitemap_change_frequency',
             ]);
         $this->putJson($url, ['seo_sitemap_change_frequency' => null])

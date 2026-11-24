@@ -2,7 +2,8 @@
 
 declare(strict_types=1);
 
-// No User-surface SEO capability exists — `documentation/modules/seo.md`'s
-// own "Route files" declaration lists only `admin-api.php` and
-// `tenant-api.php`, plus the public web routes. This file is intentionally
-// empty (the stray `seos` apiResource stub was removed in 072-seo).
+use Illuminate\Support\Facades\Route;
+use Modules\Seo\App\Http\Controllers\User\SeoRedirectResolveController;
+
+Route::get('v1/seo/redirects/resolve', SeoRedirectResolveController::class)
+    ->name('user-api.seo.redirects.resolve');

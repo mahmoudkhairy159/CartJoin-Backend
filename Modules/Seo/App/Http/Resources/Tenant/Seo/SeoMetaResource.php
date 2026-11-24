@@ -6,11 +6,7 @@ namespace Modules\Seo\App\Http\Resources\Tenant\Seo;
 
 use Illuminate\Http\Resources\Json\JsonResource;
 
-/**
- * Exposes the complete meta block (override-or-default, REQ-072-005). The
- * `json_ld` key is added by the controller when the caller asked for
- * structured data alongside the meta.
- */
+/** Effective metadata and editable overrides for one locale. */
 class SeoMetaResource extends JsonResource
 {
     public function toArray($request): array
@@ -26,6 +22,9 @@ class SeoMetaResource extends JsonResource
             'og_image_url' => $this->resource['og_image_url'] ?? null,
             'noindex' => (bool) ($this->resource['noindex'] ?? false),
             'override_id' => $this->resource['override_id'] ?? null,
+            'locale' => $this->resource['locale'] ?? null,
+            'overrides' => $this->resource['overrides'] ?? [],
+            'json_ld' => $this->resource['json_ld'] ?? null,
         ];
     }
 }

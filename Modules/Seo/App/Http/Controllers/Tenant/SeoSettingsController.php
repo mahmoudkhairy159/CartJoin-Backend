@@ -60,4 +60,9 @@ class SeoSettingsController extends Controller
             __('seo::app.settings.updated'),
         );
     }
+
+    public function validateRobots(UpdateSeoSettingsRequest $request): JsonResponse
+    {
+        return $this->successResponse($this->settings->validateRobots($request->validated('seo_robots_custom')));
+    }
 }

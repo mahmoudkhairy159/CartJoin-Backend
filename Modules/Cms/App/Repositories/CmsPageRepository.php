@@ -82,10 +82,11 @@ class CmsPageRepository extends CustomBaseRepository
         return $this->applyTenantPredicate($this->model->newQuery())->with($with)->lockForUpdate()->findOrFail($id);
     }
 
-    public function historicalAlias(int $tenantId, string $slug): ?object
+    public function formerlyPublicAlias(int $tenantId, string $slug): ?object
     {
         return $this->aliases($tenantId)->where('path_key', CmsPageSlug::key($slug))
-            ->where('is_historical', 1)->where('is_live', 0)->first();
+            ->where(fn (QueryBuilder $query) => $query->where('is_live', 1)->orWhere('is_historical', 1))
+            ->first();
     }
 
     public function publishedById(int $tenantId, int $id, array $with = []): ?CmsPage

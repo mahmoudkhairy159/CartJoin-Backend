@@ -32,7 +32,9 @@ class SeoRedirectFilter extends ModelFilter
 
     public function isActive($value)
     {
-        return $this->where('is_active', (bool) $value);
+        $active = filter_var($value, FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE);
+
+        return $active === null ? $this : $this->where('is_active', $active ? 1 : 0);
     }
 
     public function dateRange($dates): static

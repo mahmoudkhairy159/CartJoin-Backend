@@ -55,6 +55,22 @@ Single shared database — isolation is enforced in three layers:
 
 Auth runs on four JWT guards (`admin-api`, `tenant-api`, `vendor-api`, `user-api`), each with its own config-driven RBAC catalogue.
 
+## Storefront SEO
+
+Publish the SEO and Product module migrations before releasing the matching
+storefront and dashboards. Existing redirect rows keep their currently stored
+destinations. The resolver checks those rules against the same URL and cycle
+rules as new redirects, and the Tenant Dashboard can test and repair legacy
+paths. Existing metadata remains the shared fallback for Arabic and English.
+
+Serve storefront HTML through its renderer and send `/robots.txt` and
+`/sitemap*.xml` to Laravel. Set `SEO_STOREFRONT_BASE_URL` to the storefront
+base used when a tenant has no verified primary domain. The API and
+`maintenance` queue workers must use the same durable private storage for
+sitemaps. Configure `SEO_SITEMAP_DISK` if the default local disk is not shared.
+Sitemap shards are versioned and the public index switches after a complete
+generation. The Tenant Dashboard shows the last successful publish time.
+
 ## Repository layout
 
 ```text

@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 use Illuminate\Support\Facades\Route;
 use Modules\Seo\App\Http\Controllers\User\SeoPublicController;
-use Modules\Seo\App\Http\Middleware\HandleSeoRedirectsMiddleware;
 
 /*
     |--------------------------------------------------------------------------
@@ -13,17 +12,14 @@ use Modules\Seo\App\Http\Middleware\HandleSeoRedirectsMiddleware;
     |
     | Guest-accessible, tenant-resolved (host subdomain → tenants.code, or
     | X-Tenant-Id header) endpoints: the sitemap index, sub-sitemaps, and
-    | robots.txt. The redirect middleware runs on this group so any path that
-    | matches a tenant redirect short-circuits to its destination before the
-    | sitemap/robots handlers run.
+    | robots.txt. These routes are reserved and always serve discovery data.
     |
     | No auth middleware here by design — these are the public discovery
     | endpoints crawlers hit.
     |
 */
 
-Route::middleware([HandleSeoRedirectsMiddleware::class])->group(function (): void {
-    Route::get('/sitemap.xml', [SeoPublicController::class, 'sitemapIndex'])->name('seo.sitemap.index');
-    Route::get('/sitemap-{type}.xml', [SeoPublicController::class, 'sitemapType'])->where('type', 'products|categories|pages|brands')->name('seo.sitemap.type');
-    Route::get('/robots.txt', [SeoPublicController::class, 'robots'])->name('seo.robots');
-});
+Route::get('/sitemap.xml', [SeoPublicController::class, 'sitemapIndex'])->name('seo.sitemap.index');
+Route::get('/sitemap-{type}.xml', [SeoPublicController::class, 'sitemapType'])
+    ->where('type', '(products|categories|pages|brands)(-[0-9]+)?')->name('seo.sitemap.type');
+Route::get('/robots.txt', [SeoPublicController::class, 'robots'])->name('seo.robots');

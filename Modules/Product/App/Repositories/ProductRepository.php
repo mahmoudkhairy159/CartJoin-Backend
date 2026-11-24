@@ -6,8 +6,10 @@ namespace Modules\Product\App\Repositories;
 
 use App\Support\AdminDropdown;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\DB;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\Product\App\Models\Product;
+use Modules\Product\App\Support\ProductSlug;
 
 class ProductRepository extends CustomBaseRepository
 {
@@ -71,15 +73,89 @@ class ProductRepository extends CustomBaseRepository
 
         while ($this->slugExistsInTenant($slug, $tenantId, $ignoreId)) {
             $counter++;
-            $slug = $base.'-'.$counter;
+            $suffix = '-'.$counter;
+            $slug = mb_substr($base, 0, 255 - strlen($suffix)).$suffix;
         }
 
         return $slug;
     }
 
+    public function hasPublishedSlug(int $tenantId, string $slug): bool
+    {
+        return $this->model->newQuery()
+            ->where('tenant_id', $tenantId)->published()
+            ->where(fn ($query) => $query->where('slug', $slug)
+                ->orWhereHas('translations', fn ($translation) => $translation->where('slug', $slug)))
+            ->exists();
+    }
+
+    public function existsForRedirectTarget(int $tenantId, int $productId): bool
+    {
+        return $this->model->newQuery()->where('tenant_id', $tenantId)->whereKey($productId)->exists();
+    }
+
+    public function findRedirectTarget(int $tenantId, int $productId, bool $published): ?Product
+    {
+        return $this->model->newQuery()->where('tenant_id', $tenantId)->with('translations')
+            ->when($published, fn (Builder $query) => $query->published())->find($productId);
+    }
+
+    public function isPublishedProduct(int $tenantId, int $productId): bool
+    {
+        return $this->model->newQuery()->where('tenant_id', $tenantId)->whereKey($productId)->published()->exists();
+    }
+
+    /** @return array<string, array{slug: string, locale: ?string}> */
+    public function storedSlugs(Product $product): array
+    {
+        $slugs = [];
+        $root = $product->getRawOriginal('slug');
+        if (is_string($root) && ProductSlug::valid($root)) {
+            $slugs[ProductSlug::key($root)] = ['slug' => $root, 'locale' => null];
+        }
+        foreach ($product->load('translations')->translations as $translation) {
+            if (is_string($translation->slug) && ProductSlug::valid($translation->slug)) {
+                $slugs[ProductSlug::key($translation->slug)] ??= ['slug' => $translation->slug, 'locale' => $translation->locale];
+            }
+        }
+
+        return $slugs;
+    }
+
+    public function recordFormerSlugs(Product $product, array $slugs): void
+    {
+        foreach ($slugs as $key => $path) {
+            DB::table('product_slug_history')->insertOrIgnore([
+                'tenant_id' => (int) $product->tenant_id,
+                'product_id' => (int) $product->id,
+                'path_key' => $key,
+            ] + $path);
+        }
+    }
+
+    /** @return array{product: Product, locale: ?string}|null */
+    public function findPublishedSlugHistory(int $tenantId, string $slug): ?array
+    {
+        if (! ProductSlug::valid($slug)) {
+            return null;
+        }
+        $alias = DB::table('product_slug_history')->where('tenant_id', $tenantId)
+            ->where('path_key', ProductSlug::key($slug))->first(['product_id', 'locale']);
+        if ($alias === null) {
+            return null;
+        }
+        $product = $this->model->newQuery()->where('tenant_id', $tenantId)
+            ->with('translations')->published()->find($alias->product_id);
+
+        return $product === null ? null : ['product' => $product, 'locale' => $alias->locale];
+    }
+
     protected function slugExistsInTenant(string $slug, int $tenantId, ?int $ignoreId): bool
     {
-        return $this->model
+        return DB::table('product_slug_history')->where('tenant_id', $tenantId)
+            ->where('path_key', ProductSlug::key($slug))
+            ->when($ignoreId, fn ($query) => $query->where('product_id', '!=', $ignoreId))
+            ->exists() || $this->model
             ->where('tenant_id', $tenantId)
             ->where(function ($q) use ($slug) {
                 $q->where('slug', $slug)

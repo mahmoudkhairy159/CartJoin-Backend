@@ -57,6 +57,7 @@ return [
     // -----------------------------------------------------------------
 
     'public' => [
+        'page-retired' => 'This page has been retired.',
         'sitemap-not-generated' => 'Sitemap has not been generated yet.',
         'tenant-not-resolved' => 'Store could not be resolved.',
     ],
@@ -65,11 +66,29 @@ return [
     // Validation errors
     // -----------------------------------------------------------------
 
+    'robots' => [
+        'invalid' => 'Fix the robots.txt rules before saving.',
+        'syntax' => 'Line :line must contain a directive and a colon.',
+        'agent' => 'Line :line must name a crawler or use *.',
+        'rule' => 'Line :line must follow a User-agent and use a path starting with /.',
+        'noindex-blocked' => 'Line :line can prevent crawlers from seeing noindex on covered pages.',
+        'sitemap' => 'Line :line must use an absolute HTTP or HTTPS sitemap URL.',
+        'unsupported' => 'Line :line uses :directive, which some search engines may ignore.',
+    ],
+
     'errors' => [
+        'invalid-redirect-product' => 'Select a product belonging to this store.',
+        'invalid-redirect-row' => 'Each row must contain a source, destination, 301 or 302 status, and an active value of 1 or 0.',
+        'invalid-redirect-csv' => 'Use the export column names and include at most 100 data rows.',
+        'invalid-redirect-source' => 'Enter a valid storefront path that is not reserved.',
+        'invalid-redirect-target' => 'Enter a valid storefront path or an absolute HTTP(S) URL within the allowed length.',
         'not-found' => 'SEO resource not found.',
         'loop-detected' => 'This redirect would create a loop.',
         'duplicate-from-path' => 'A redirect from this path already exists.',
         'invalid-entity-type' => 'Unsupported SEO entity type.',
+        'invalid-locale' => 'Choose English or Arabic.',
+        'invalid-canonical' => 'Enter a storefront path or a URL on the primary storefront domain.',
+        'invalid-og-image' => 'Enter a public image URL or an image path belonging to this storefront.',
         'invalid-redirect-type' => 'Redirect type must be 301 or 302.',
     ],
 

@@ -20,24 +20,25 @@ use Modules\Seo\App\Contracts\SeoStructuredDataServiceInterface;
  */
 class SeoStructuredDataService implements SeoStructuredDataServiceInterface
 {
-    public function forProductJsonLd(Product $product): array
+    public function forProductJsonLd(Product $product, array $availableByVariant = [], ?string $locale = null): array
     {
+        $translation = $product->translate($locale ?? app()->getLocale(), true);
         $ld = [
             '@context' => 'https://schema.org/',
             '@type' => 'Product',
-            'name' => (string) ($product->name ?: $product->slug),
+            'name' => (string) ($translation?->name ?: $product->slug),
             'sku' => (string) $product->sku,
         ];
 
-        if ($product->description) {
-            $ld['description'] = (string) $product->description;
+        if ($translation?->description) {
+            $ld['description'] = (string) $translation->description;
         }
 
         if ($product->image_url) {
             $ld['image'] = [$product->image_url];
         }
 
-        $offers = $this->productOffers($product);
+        $offers = $this->productOffers($product, $availableByVariant);
         if ($offers !== null) {
             $ld['offers'] = $offers;
         }
@@ -108,7 +109,7 @@ class SeoStructuredDataService implements SeoStructuredDataServiceInterface
      *
      * @return array<string, mixed>|null
      */
-    protected function productOffers(Product $product): ?array
+    protected function productOffers(Product $product, array $availableByVariant): ?array
     {
         $cheapest = $product->variants
             ->where('is_active', 1)
@@ -120,11 +121,16 @@ class SeoStructuredDataService implements SeoStructuredDataServiceInterface
             return null;
         }
 
-        return [
+        $offer = [
             '@type' => 'Offer',
             'price' => (string) $cheapest->price,
             'priceCurrency' => CatalogCurrency::resolve(0)->code,
-            'availability' => 'https://schema.org/InStock',
         ];
+        if (array_key_exists($cheapest->id, $availableByVariant)) {
+            $offer['availability'] = $availableByVariant[$cheapest->id] > 0
+                ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock';
+        }
+
+        return $offer;
     }
 }

@@ -14,6 +14,8 @@ class SeoRedirectResource extends JsonResource
             'id' => $this->id,
             'from_path' => $this->from_path,
             'to_path' => $this->to_path,
+            'authored_to_path' => $this->authored_to_path ?? ($this->target_product_id === null ? $this->to_path : null),
+            'target_product_id' => $this->target_product_id,
             'type' => $this->type?->value,
             'type_label' => $this->type?->label(),
             'is_active' => (bool) $this->is_active,

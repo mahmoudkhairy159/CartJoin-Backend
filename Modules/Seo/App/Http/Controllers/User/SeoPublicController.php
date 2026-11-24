@@ -37,7 +37,7 @@ class SeoPublicController extends Controller
     {
         $tenantId = $this->resolveTenantOr404($request);
 
-        return $this->serveXml($request, $this->generator->indexPath($tenantId));
+        return $this->serveXml($request, $this->generator->read($tenantId));
     }
 
     /**
@@ -47,12 +47,10 @@ class SeoPublicController extends Controller
     {
         $tenantId = $this->resolveTenantOr404($request);
 
-        $allowed = ['products', 'categories', 'pages', 'brands'];
-        if (! in_array($type, $allowed, true)) {
-            abort(404, __('seo::app.errors.not-found'));
-        }
+        $version = $request->query('v');
+        abort_if($version !== null && ! is_string($version), 404);
 
-        return $this->serveXml($request, $this->generator->subPath($tenantId, $type));
+        return $this->serveXml($request, $this->generator->read($tenantId, $type, $version));
     }
 
     /**
@@ -95,16 +93,15 @@ class SeoPublicController extends Controller
     }
 
     /**
-     * Stream a generated XML file from storage with a 1-hour cache header,
-     * or 404 when the file does not exist (sitemap not generated yet).
+     * Serve the current index or a complete versioned sitemap document.
      */
-    protected function serveXml(Request $request, string $absolutePath): mixed
+    protected function serveXml(Request $request, ?string $xml): mixed
     {
-        if (! file_exists($absolutePath)) {
+        if ($xml === null) {
             abort(404, __('seo::app.public.sitemap-not-generated'));
         }
 
-        return $this->tenantResolver->cacheByHost($request, Response::make(file_get_contents($absolutePath), 200, [
+        return $this->tenantResolver->cacheByHost($request, Response::make($xml, 200, [
             'Content-Type' => 'application/xml; charset=UTF-8',
             'Cache-Control' => 'public, max-age=300',
         ]));

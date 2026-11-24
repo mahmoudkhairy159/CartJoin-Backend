@@ -8,6 +8,7 @@ use App\Support\ApiPagination;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Collection;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\Brand\App\Models\Brand;
 use Modules\Category\App\Models\Category;
@@ -48,12 +49,31 @@ class SeoMetaOverrideRepository extends CustomBaseRepository
         return parent::updateOne($data, (int) $id);
     }
 
-    public function findOverride(int $tenantId, SeoEntityType $entityType, int $entityId): ?SeoMetaOverride
+    public function findOverride(int $tenantId, SeoEntityType $entityType, int $entityId, string $locale = SeoMetaOverride::SHARED_LOCALE): ?SeoMetaOverride
     {
         return SeoMetaOverride::where('tenant_id', $tenantId)
             ->where('entity_type', $entityType->value)
             ->where('entity_id', $entityId)
+            ->where('locale', $locale)
             ->first();
+    }
+
+    public function forEntity(int $tenantId, SeoEntityType $entityType, int $entityId): Collection
+    {
+        return SeoMetaOverride::where('tenant_id', $tenantId)
+            ->where('entity_type', $entityType->value)
+            ->where('entity_id', $entityId)
+            ->get()
+            ->keyBy('locale');
+    }
+
+    public function overridesForType(int $tenantId, SeoEntityType $entityType): Collection
+    {
+        return SeoMetaOverride::where('tenant_id', $tenantId)
+            ->where('entity_type', $entityType->value)
+            ->get()
+            ->groupBy('entity_id')
+            ->map(fn ($overrides) => $overrides->keyBy('locale'));
     }
 
     public function listEntities(SeoEntityType $type, int $tenantId, string $search, int $perPage): LengthAwarePaginator
@@ -90,34 +110,19 @@ class SeoMetaOverrideRepository extends CustomBaseRepository
     }
 
     /**
-     * Upsert by `(tenant_id, entity_type, entity_id)` — one row per entity,
-     * updated in place, never duplicated.
+     * Legacy shared metadata and locale-specific overrides have separate rows.
      */
-    public function upsert(int $tenantId, SeoEntityType $entityType, int $entityId, array $data): SeoMetaOverride
+    public function upsert(int $tenantId, SeoEntityType $entityType, int $entityId, array $data, string $locale = SeoMetaOverride::SHARED_LOCALE): SeoMetaOverride
     {
         return SeoMetaOverride::updateOrCreate(
             [
                 'tenant_id' => $tenantId,
                 'entity_type' => $entityType->value,
                 'entity_id' => $entityId,
+                'locale' => $locale,
             ],
             $data,
         );
-    }
-
-    /**
-     * Entity ids of a given type flagged `noindex` for a tenant — used by the
-     * sitemap generator to exclude them (REQ-072-002).
-     *
-     * @return array<int, int>
-     */
-    public function noindexEntityIds(int $tenantId, SeoEntityType $entityType): array
-    {
-        return SeoMetaOverride::where('tenant_id', $tenantId)
-            ->where('entity_type', $entityType->value)
-            ->where('noindex', 1)
-            ->pluck('entity_id')
-            ->all();
     }
 
     public function listForTenant(int $tenantId, array $filters = [], int $perPage = 15): LengthAwarePaginator

@@ -67,6 +67,7 @@ class SeoRedirectController extends Controller
             [
                 'from_path' => $request->input('from_path'),
                 'to_path' => $request->input('to_path'),
+                'target_product_id' => $request->input('target_product_id'),
                 'type' => SeoRedirectType::from((int) $request->input('type')),
                 'is_active' => (bool) $request->input('is_active', true),
             ],
@@ -84,7 +85,7 @@ class SeoRedirectController extends Controller
     {
         $found = $this->findOr404($redirect);
 
-        $data = $request->only(['from_path', 'to_path', 'is_active']);
+        $data = $request->only(['from_path', 'to_path', 'target_product_id', 'is_active']);
         if ($request->has('type')) {
             $data['type'] = SeoRedirectType::from((int) $request->input('type'));
         }

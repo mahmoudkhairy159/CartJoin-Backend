@@ -17,8 +17,9 @@ class StoreSeoRedirectRequest extends BaseFormRequest
     public function rules(): array
     {
         return [
-            'from_path' => ['required', 'string', 'max:500'],
-            'to_path' => ['required', 'string', 'max:500'],
+            'from_path' => ['required', 'string', 'max:255'],
+            'to_path' => ['required_without:target_product_id', 'nullable', 'string', 'max:255'],
+            'target_product_id' => ['sometimes', 'nullable', 'integer', 'min:1'],
             'type' => ['required', 'integer', 'in:'.implode(',', SeoRedirectType::getValues())],
             'is_active' => ['sometimes', 'boolean'],
         ];

@@ -78,7 +78,7 @@ class StorefrontController extends Controller
         $perPage = min(48, ApiPagination::limit($request->query('per_page'), 12));
 
         $payload = $this->compositionService->productListing(
-            $request->only(['search', 'categoryId', 'brandId', 'minRating', 'attributeValueId', 'vendorId', 'minPrice', 'maxPrice', 'sort', 'inStock']),
+            $request->only(['search', 'categoryId', 'brandId', 'minRating', 'attributeValueId', 'vendorId', 'minPrice', 'maxPrice', 'sort', 'inStock', 'page']),
             $tenantId,
             app()->getLocale(),
             $this->currencyId($request),

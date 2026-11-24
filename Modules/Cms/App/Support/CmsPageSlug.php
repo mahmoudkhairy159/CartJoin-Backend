@@ -35,7 +35,7 @@ final class CmsPageSlug
 
     public static function path(string $slug, ?string $locale = null): string
     {
-        return '/page/'.rawurlencode($slug).($locale === 'ar' ? '?lang=ar' : '');
+        return '/page/'.rawurlencode($slug).(in_array($locale, ['en', 'ar'], true) ? '?lang='.$locale : '');
     }
 
     public static function localizedPaths(array $translations): array

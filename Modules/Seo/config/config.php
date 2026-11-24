@@ -18,6 +18,9 @@ return [
 
     'storefront_base_url' => env('SEO_STOREFRONT_BASE_URL', config('app.url')),
 
+    // Use the same private shared disk on the queue worker and public API.
+    'sitemap_disk' => env('SEO_SITEMAP_DISK', 'local'),
+
     /*
     |--------------------------------------------------------------------------
     | Fallback currency
