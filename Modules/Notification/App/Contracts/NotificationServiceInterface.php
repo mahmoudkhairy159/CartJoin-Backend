@@ -12,6 +12,8 @@ use Modules\User\App\Models\User;
 
 interface NotificationServiceInterface
 {
+    public function storeSupportTicketInbox(?int $tenantId, string $recipientType, int $recipientId, int $ticketId, string $event, array $translations): void;
+
     /*
     |--------------------------------------------------------------------------
     | Read / management surface (consumed by the controllers)

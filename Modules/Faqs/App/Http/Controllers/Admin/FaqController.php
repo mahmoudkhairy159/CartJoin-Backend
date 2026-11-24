@@ -11,6 +11,7 @@ use Modules\BaseModule\App\Http\Controllers\BaseController;
 use Modules\Faqs\App\Contracts\FaqServiceInterface;
 use Modules\Faqs\App\Http\Requests\Admin\Faq\ReorderFaqsRequest;
 use Modules\Faqs\App\Http\Requests\Admin\Faq\StoreFaqRequest;
+use Modules\Faqs\App\Http\Requests\SetFaqPublicationRequest;
 use Modules\Faqs\App\Http\Requests\Admin\Faq\UpdateFaqRequest;
 use Modules\Faqs\App\resources\Admin\Faq\FaqCollection;
 use Modules\Faqs\App\resources\Admin\Faq\FaqResource;
@@ -33,7 +34,7 @@ class FaqController extends BaseController
         $this->middleware('auth:'.$this->guard);
         $this->middleware(['permission:faqs.show'])->only(['index', 'show']);
         $this->middleware(['permission:faqs.create'])->only(['store']);
-        $this->middleware(['permission:faqs.update'])->only(['update', 'toggleIsActive', 'reorder']);
+        $this->middleware(['permission:faqs.update'])->only(['update', 'toggleIsActive', 'setPublication', 'reorder']);
         $this->middleware(['permission:faqs.destroy'])->only(['destroy']);
         $this->middleware(['permission:faqs.export'])->only(['exportFaqs']);
     }
@@ -150,6 +151,18 @@ class FaqController extends BaseController
                 true,
                 200
             );
+        } catch (\Exception $e) {
+            return $this->handleNotFoundException($e);
+        }
+    }
+
+    public function setPublication(SetFaqPublicationRequest $request, int $id): JsonResponse
+    {
+        try {
+            $tenantId = (int) $this->faqService->findOneById($id)->tenant_id;
+            $faq = $this->faqService->setPublication($id, $tenantId, (bool) $request->validated('is_active'));
+
+            return $this->successResponse(['id' => $faq->id, 'is_active' => (int) $faq->is_active]);
         } catch (\Exception $e) {
             return $this->handleNotFoundException($e);
         }

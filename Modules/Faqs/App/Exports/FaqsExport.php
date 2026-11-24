@@ -5,10 +5,9 @@ declare(strict_types=1);
 namespace Modules\Faqs\App\Exports;
 
 use Illuminate\Database\Eloquent\Builder;
-use Modules\BaseModule\App\Exports\BaseExportFile;
 use Modules\Faqs\App\Repositories\FaqRepository;
 
-class FaqsExport extends BaseExportFile
+class FaqsExport extends FaqExportFile
 {
     public function query(): Builder
     {

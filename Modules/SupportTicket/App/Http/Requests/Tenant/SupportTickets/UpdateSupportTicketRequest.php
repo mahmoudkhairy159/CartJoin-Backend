@@ -20,6 +20,9 @@ class UpdateSupportTicketRequest extends BaseFormRequest
             'response' => ['sometimes', 'string', 'max:5000'],
             'status' => ['sometimes', Rule::in(SupportTicketStatus::values())],
             'priority' => ['sometimes', Rule::in(SupportTicketPriority::values())],
+            'version' => ['sometimes', 'integer', 'min:1'],
+            'image' => ['prohibited'],
+            'attachments' => ['prohibited'],
         ];
     }
 }

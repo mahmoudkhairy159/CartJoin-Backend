@@ -8,10 +8,12 @@ use App\Contracts\Tenancy\TenantContextInterface;
 use App\Exceptions\Tenancy\TenantContextMissing;
 use App\Http\Controllers\Controller;
 use App\Traits\ApiResponseTrait;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Modules\Faqs\App\Contracts\FaqServiceInterface;
+use Modules\Faqs\App\Http\Requests\SaveFaqHelpfulnessRequest;
 use Modules\Faqs\App\resources\User\Faq\FaqCollection;
 use Modules\Faqs\App\resources\User\Faq\FaqResource;
 
@@ -49,36 +51,72 @@ class FaqController extends Controller
     public function index(Request $request): JsonResponse
     {
         try {
-            $data = $this->faqService->getAll(
+            $data = $this->faqService->publicList(
+                $this->resolvedTenantId(),
                 [
-                    'isActive' => 1,
-                    'tenantId' => $this->resolvedTenantId(),
                     'faqCategoryId' => $request->integer('category_id') ?: null,
+                    'localizedSearch' => $request->string('search')->trim()->limit(150, '')->toString(),
                 ],
-                with: ['translations', 'faqCategory.translations'],
-                sortBy: 'sort_order',
-                sortDirection: 'asc',
-                perPage: (int) $request->get('per_page', config('app.pagination.per_page'))
+                (int) $request->get('per_page', config('app.pagination.per_page')),
             );
 
             return $this->successResponse(new FaqCollection($data));
+        } catch (TenantContextMissing $e) {
+            throw $e;
         } catch (\Exception $e) {
+            report($e);
+
             return $this->errorResponse([], __('basemodule::app.something-went-wrong'), 500);
         }
     }
 
-    public function show(int $id): JsonResponse
+    public function show(Request $request, int $id): JsonResponse
     {
         try {
-            $faq = $this->faqService->findOneById($id, with: ['translations', 'faqCategory.translations']);
+            $tenantId = $this->resolvedTenantId();
+            $faq = $this->faqService->publicDetail($id, $tenantId);
 
-            if (! $faq->is_active || (int) $faq->tenant_id !== $this->resolvedTenantId()) {
-                return $this->errorResponse([], __('faqs::app.faqs.not-found'), 404);
-            }
-
-            return $this->successResponse(new FaqResource($faq));
+            return $this->successResponse([
+                ...(new FaqResource($faq))->resolve($request),
+                ...$this->faqService->helpfulness($faq, $this->viewerHash($request, $tenantId)),
+            ])->header('Cache-Control', 'private, no-store');
+        } catch (TenantContextMissing $e) {
+            throw $e;
+        } catch (ModelNotFoundException) {
+            return $this->errorResponse([], __('faqs::app.faqs.not-found'), 404);
         } catch (\Exception $e) {
+            report($e);
+
+            return $this->errorResponse([], __('basemodule::app.something-went-wrong'), 500);
+        }
+    }
+
+    public function saveHelpfulness(SaveFaqHelpfulnessRequest $request, int $id): JsonResponse
+    {
+        $tenantId = $this->resolvedTenantId();
+        $viewer = $this->viewerHash($request, $tenantId);
+        if ($viewer === null) {
+            return $this->errorResponse([], __('faqs::app.helpfulness.session-required'), 422);
+        }
+
+        try {
+            return $this->successResponse($this->faqService->saveHelpfulness($id, $tenantId, $viewer, (bool) $request->validated('helpful')))
+                ->header('Cache-Control', 'private, no-store');
+        } catch (ModelNotFoundException) {
             return $this->errorResponse([], __('faqs::app.faqs.not-found'), 404);
         }
+    }
+
+    private function viewerHash(Request $request, int $tenantId): ?string
+    {
+        $userId = Auth::guard($this->guard)->id();
+        $sessionId = $request->header('X-Session-Id');
+        if ($userId === null && (! is_string($sessionId) || ! preg_match('/\A[A-Za-z0-9_-]{8,128}\z/', $sessionId))) {
+            return null;
+        }
+
+        $identity = $userId === null ? 'guest:'.$sessionId : 'user:'.$userId;
+
+        return hash_hmac('sha256', $tenantId.':'.$identity, (string) config('app.key'));
     }
 }

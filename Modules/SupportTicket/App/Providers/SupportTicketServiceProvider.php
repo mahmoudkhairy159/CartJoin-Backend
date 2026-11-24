@@ -4,9 +4,13 @@ declare(strict_types=1);
 
 namespace Modules\SupportTicket\App\Providers;
 
+use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\ServiceProvider;
+use Modules\SupportTicket\App\Console\BackfillSupportTicketSla;
+use Modules\SupportTicket\App\Console\RecoverSupportTicketRouting;
 use Modules\SupportTicket\App\Contracts\SupportTicketServiceInterface;
+use Modules\SupportTicket\App\Jobs\ProcessSupportTicketQueue;
 use Modules\SupportTicket\App\Services\SupportTicketService;
 use Nwidart\Modules\Traits\PathNamespace;
 use RecursiveDirectoryIterator;
@@ -59,7 +63,7 @@ class SupportTicketServiceProvider extends ServiceProvider
      */
     protected function registerCommands(): void
     {
-        // $this->commands([]);
+        $this->commands([RecoverSupportTicketRouting::class, BackfillSupportTicketSla::class]);
     }
 
     /**
@@ -67,10 +71,10 @@ class SupportTicketServiceProvider extends ServiceProvider
      */
     protected function registerCommandSchedules(): void
     {
-        // $this->app->booted(function () {
-        //     $schedule = $this->app->make(Schedule::class);
-        //     $schedule->command('inspire')->hourly();
-        // });
+        $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
+            $schedule->job(new ProcessSupportTicketQueue, 'maintenance')->everyMinute()
+                ->name('support-ticket-queue')->withoutOverlapping();
+        });
     }
 
     /**

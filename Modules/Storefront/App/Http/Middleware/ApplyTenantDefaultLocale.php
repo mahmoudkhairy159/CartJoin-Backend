@@ -18,8 +18,11 @@ final readonly class ApplyTenantDefaultLocale
     public function handle(Request $request, Closure $next): Response
     {
         $tenantId = $this->context->id();
+        $hasLocaleOverride = $request->routeIs('user-api.faqs.*', 'user-api.faq-categories.*')
+            ? in_array($request->query('locale'), ['en', 'ar'], true)
+            : $request->query->has('locale');
         if ($tenantId === null || ! $request->routeIs('user-api.*') || $request->headers->has('Accept-Language')
-            || $request->query->has('locale') || ! app()->bound(TenantSettingServiceInterface::class)) {
+            || $hasLocaleOverride || ! app()->bound(TenantSettingServiceInterface::class)) {
             return $next($request);
         }
 

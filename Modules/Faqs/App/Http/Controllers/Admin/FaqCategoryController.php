@@ -11,6 +11,7 @@ use Illuminate\Support\Facades\Auth;
 use Modules\BaseModule\App\Http\Controllers\BaseController;
 use Modules\Faqs\App\Contracts\FaqCategoryServiceInterface;
 use Modules\Faqs\App\Http\Requests\Admin\FaqCategory\StoreFaqCategoryRequest;
+use Modules\Faqs\App\Http\Requests\SetFaqPublicationRequest;
 use Modules\Faqs\App\Http\Requests\Admin\FaqCategory\UpdateFaqCategoryRequest;
 use Modules\Faqs\App\resources\Admin\FaqCategory\FaqCategoryCollection;
 use Modules\Faqs\App\resources\Admin\FaqCategory\FaqCategoryDropdownCollection;
@@ -34,7 +35,7 @@ class FaqCategoryController extends BaseController
         $this->middleware('auth:'.$this->guard);
         $this->middleware(['permission:faq-categories.show'])->only(['index', 'show', 'listDropdown']);
         $this->middleware(['permission:faq-categories.create'])->only(['store']);
-        $this->middleware(['permission:faq-categories.update'])->only(['update', 'toggleIsActive']);
+        $this->middleware(['permission:faq-categories.update'])->only(['update', 'toggleIsActive', 'setPublication']);
         $this->middleware(['permission:faq-categories.destroy'])->only(['destroy']);
         $this->middleware(['permission:faq-categories.export'])->only(['exportFaqCategories']);
     }
@@ -166,6 +167,18 @@ class FaqCategoryController extends BaseController
                 true,
                 200
             );
+        } catch (\Exception $e) {
+            return $this->handleNotFoundException($e);
+        }
+    }
+
+    public function setPublication(SetFaqPublicationRequest $request, int $id): JsonResponse
+    {
+        try {
+            $tenantId = (int) $this->faqCategoryService->findOneById($id)->tenant_id;
+            $category = $this->faqCategoryService->setPublication($id, $tenantId, (bool) $request->validated('is_active'));
+
+            return $this->successResponse(['id' => $category->id, 'is_active' => (int) $category->is_active]);
         } catch (\Exception $e) {
             return $this->handleNotFoundException($e);
         }

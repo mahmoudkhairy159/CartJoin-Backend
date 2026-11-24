@@ -11,6 +11,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\Dashboard\App\Models\DashboardWidgetSnapshot;
+use Modules\SupportTicket\App\Enums\SupportTicketStatus;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\Vendor\App\Models\Vendor;
 
@@ -36,7 +37,7 @@ class DashboardRepository extends CustomBaseRepository
             'open_orders' => DB::table('orders')->where('tenant_id', $tenantId)->whereIn('status', [OrderStatusCode::PENDING->value, OrderStatusCode::CONFIRMED->value, OrderStatusCode::PROCESSING->value])->count(),
             'low_stock' => DB::table('inventory_balances')->where('tenant_id', $tenantId)->whereNotNull('low_stock_threshold')->whereRaw('(on_hand - reserved) <= low_stock_threshold')->count(),
             'products' => DB::table('products')->where('tenant_id', $tenantId)->count(),
-            'open_support_tickets' => DB::table('support_tickets')->where('tenant_id', $tenantId)->whereIn('status', [1, 2])->count(),
+            'open_support_tickets' => DB::table('support_tickets')->where('tenant_id', $tenantId)->whereIn('status', SupportTicketStatus::openValues())->count(),
         ];
     }
 
@@ -478,7 +479,7 @@ class DashboardRepository extends CustomBaseRepository
                 : DB::table('tenant_vendors')->where('tenant_id', $tenantId)->distinct()->count('vendor_id'),
             'failed_payments' => DB::table('payments')->tap($scope)->where('status', PaymentStatusCode::FAILED->value)->where('created_at', '>=', $from)->count(),
             'pending_vendor_approvals' => DB::table('tenant_vendors')->tap($scope)->where('status', 1)->count(),
-            'open_support_tickets' => DB::table('support_tickets')->tap($scope)->whereIn('status', [1, 2])->count(),
+            'open_support_tickets' => DB::table('support_tickets')->tap($scope)->whereIn('status', SupportTicketStatus::openValues())->count(),
         ];
     }
 

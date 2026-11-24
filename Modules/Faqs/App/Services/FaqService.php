@@ -5,21 +5,30 @@ declare(strict_types=1);
 namespace Modules\Faqs\App\Services;
 
 use App\Contracts\Tenancy\TenantContextInterface;
+use App\Support\ApiPagination;
 use Exception;
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Maatwebsite\Excel\Facades\Excel;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\BaseModule\App\Services\BaseService;
 use Modules\Faqs\App\Contracts\FaqServiceInterface;
 use Modules\Faqs\App\Exports\FaqsExport;
+use Modules\Faqs\App\Models\Faq;
+use Modules\Faqs\App\Repositories\FaqCategoryRepository;
 use Modules\Faqs\App\Repositories\FaqRepository;
+use Modules\Faqs\App\Support\FaqContent;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 class FaqService extends BaseService implements FaqServiceInterface
 {
     public function __construct(
-        protected FaqRepository $faqRepository
+        protected FaqRepository $faqRepository,
+        private readonly FaqCategoryRepository $categoryRepository,
     ) {}
 
     protected function getRepository(): CustomBaseRepository
@@ -33,22 +42,13 @@ class FaqService extends BaseService implements FaqServiceInterface
      */
     public function createOne(array $data): Model
     {
-        if ($this->currentGuardIsAdmin()) {
-            // Admin is global; the request must supply a validated tenant_id.
-            return parent::createOne($data);
-        }
+        $tenantId = $this->currentGuardIsAdmin() ? (int) ($data['tenant_id'] ?? 0) : $this->requireTenantId();
 
-        // Tenant/User surface: strip any client-supplied tenant_id and stamp from guard.
-        unset($data['tenant_id']);
+        return DB::transaction(function () use ($data, $tenantId): Model {
+            $data['tenant_id'] = $tenantId;
 
-        $tenantId = $this->resolvedTenantId();
-        if ($tenantId === null) {
-            throw new Exception(__('basemodule::app.unauthenticated'));
-        }
-
-        $data['tenant_id'] = $tenantId;
-
-        return parent::createOne($data);
+            return parent::createOne($this->prepareWrite(new Faq, $data, $tenantId));
+        });
     }
 
     /**
@@ -57,11 +57,20 @@ class FaqService extends BaseService implements FaqServiceInterface
      */
     public function updateOne(array $data, int $id): bool
     {
-        if (! $this->currentGuardIsAdmin()) {
+        $tenantScope = $this->currentGuardIsAdmin() ? null : $this->requireTenantId();
+        if ($tenantScope !== null) {
             unset($data['tenant_id']);
         }
 
-        return parent::updateOne($data, $id);
+        return DB::transaction(function () use ($data, $id, $tenantScope): bool {
+            $faq = $this->faqRepository->lockForWrite($id, $tenantScope);
+            $tenantId = (int) ($data['tenant_id'] ?? $faq->tenant_id);
+            if ($tenantId !== (int) $faq->tenant_id && $faq->faq_category_id !== null && ! array_key_exists('faq_category_id', $data)) {
+                throw ValidationException::withMessages(['faq_category_id' => __('faqs::app.publication.move-category-required')]);
+            }
+
+            return parent::updateOne($this->prepareWrite($faq, $data, $tenantId), $id);
+        });
     }
 
     /**
@@ -76,7 +85,85 @@ class FaqService extends BaseService implements FaqServiceInterface
 
     public function toggleIsActive(int $id, int $tenantId): bool
     {
-        return $this->faqRepository->toggleIsActive($id, $tenantId);
+        $this->changePublication($id, $tenantId, null);
+
+        return true;
+    }
+
+    public function setPublication(int $id, int $tenantId, bool $active): Faq
+    {
+        return $this->changePublication($id, $tenantId, $active);
+    }
+
+    private function changePublication(int $id, int $tenantId, ?bool $active): Faq
+    {
+        return DB::transaction(function () use ($id, $tenantId, $active): Faq {
+            $faq = $this->faqRepository->lockForWrite($id, $tenantId);
+            $active ??= ! (bool) $faq->is_active;
+            $faq->update($active
+                ? $this->prepareWrite($faq, ['is_active' => 1], $tenantId)
+                : ['is_active' => 0]);
+
+            return $faq;
+        });
+    }
+
+    private function prepareWrite(Faq $faq, array $data, int $tenantId): array
+    {
+        if (($data['sort_order'] ?? null) === null) {
+            unset($data['sort_order']);
+        }
+
+        $data = FaqContent::prepareTranslations($faq, $data);
+        $active = (bool) ($data['is_active'] ?? $faq->is_active ?? Faq::IS_ACTIVE);
+        $categoryId = array_key_exists('faq_category_id', $data) ? $data['faq_category_id'] : $faq->faq_category_id;
+        if ($active) {
+            FaqContent::requireCompleteTranslations($faq, $data);
+        }
+        if ($categoryId === null && $active) {
+            $data['faq_category_id'] = $this->categoryRepository->generalForTenant($tenantId)->id;
+
+            return $data;
+        }
+        if ($categoryId === null) {
+            return $data;
+        }
+
+        try {
+            $category = $this->categoryRepository->lockForWrite((int) $categoryId, $tenantId);
+        } catch (ModelNotFoundException) {
+            throw ValidationException::withMessages(['faq_category_id' => __('faqs::app.publication.category-required')]);
+        }
+        if ($active && ! $category->is_active) {
+            throw ValidationException::withMessages(['faq_category_id' => __('faqs::app.publication.category-required')]);
+        }
+
+        return $data;
+    }
+
+    public function publicList(int $tenantId, array $filters, int $perPage): LengthAwarePaginator
+    {
+        return $this->faqRepository->publicQuery($tenantId, $filters)->paginate(ApiPagination::limit($perPage));
+    }
+
+    public function publicDetail(int $id, int $tenantId): Faq
+    {
+        return $this->faqRepository->publicQuery($tenantId)->whereKey($id)->firstOrFail();
+    }
+
+    public function helpfulness(Faq $faq, ?string $viewer): array
+    {
+        return $this->faqRepository->helpfulness($faq, $viewer);
+    }
+
+    public function saveHelpfulness(int $id, int $tenantId, string $viewer, bool $helpful): array
+    {
+        return DB::transaction(function () use ($id, $tenantId, $viewer, $helpful): array {
+            $faq = $this->faqRepository->publicQuery($tenantId)->whereKey($id)->lockForUpdate()->firstOrFail();
+            $this->faqRepository->recordHelpfulness($faq, $viewer, $helpful);
+
+            return $this->faqRepository->helpfulness($faq, $viewer);
+        });
     }
 
     public function reorder(array $orderedIds, int $tenantId): void
@@ -117,7 +204,7 @@ class FaqService extends BaseService implements FaqServiceInterface
      */
     protected function currentGuardIsAdmin(): bool
     {
-        return Auth::getDefaultDriver() === 'admin-api' || Auth::guard('admin-api')->check();
+        return Auth::getDefaultDriver() === 'admin-api';
     }
 
     /**
@@ -127,8 +214,8 @@ class FaqService extends BaseService implements FaqServiceInterface
      * so looping it would stamp 0. The vendor surface is read-only and resolves
      * its tenant via ResolveVendorTenantMiddleware + X-Tenant-ID.
      */
-    protected function resolvedTenantId(): ?int
+    private function requireTenantId(): int
     {
-        return app(TenantContextInterface::class)->id();
+        return app(TenantContextInterface::class)->id() ?? throw new Exception(__('basemodule::app.unauthenticated'));
     }
 }

@@ -35,7 +35,7 @@ class NotificationRepository extends CustomBaseRepository
 
     private const PRIVATE_CUSTOMER_TYPES = [Notification::PRIVATE_ORDER_DRAFT_TYPE, Notification::PRIVATE_REVIEW_INVITATION_TYPE];
 
-    private const PRIVATE_TYPES = [Notification::PRIVATE_BILLING_TYPE, ...self::PRIVATE_CUSTOMER_TYPES];
+    private const PRIVATE_TYPES = [Notification::PRIVATE_BILLING_TYPE, Notification::PRIVATE_SUPPORT_TYPE, ...self::PRIVATE_CUSTOMER_TYPES];
 
     /**
      * Constitution Principle II: every repository MUST extend the project's

@@ -57,16 +57,10 @@ class FaqCategoryController extends Controller
                 return $this->errorResponse([], __('basemodule::app.not-found'), 404);
             }
 
-            $data = $this->faqCategoryService->getAll(
-                [
-                    'isActive' => 1,
-                    'tenantId' => $tenantId,
-                    'search' => $request->string('search')->trim()->limit(150, '')->toString(),
-                ],
-                with: ['translations'],
-                sortBy: 'sort_order',
-                sortDirection: 'asc',
-                perPage: (int) $request->get('per_page', config('app.pagination.per_page'))
+            $data = $this->faqCategoryService->publicList(
+                $tenantId,
+                (int) $request->get('per_page', config('app.pagination.per_page')),
+                ['search' => $request->string('search')->trim()->limit(150, '')->toString()],
             );
 
             return $this->successResponse(new FaqCategoryCollection($data));
@@ -80,15 +74,13 @@ class FaqCategoryController extends Controller
     public function show(int $id): JsonResponse
     {
         try {
-            $category = $this->faqCategoryService->findOneById($id, with: ['translations']);
-
             $tenantId = $this->tenantId();
 
-            if ($tenantId === null || (int) $category->tenant_id !== $tenantId) {
+            if ($tenantId === null) {
                 return $this->errorResponse([], __('faqs::app.faq-categories.not-found'), 404);
             }
 
-            return $this->successResponse(new FaqCategoryResource($category));
+            return $this->successResponse(new FaqCategoryResource($this->faqCategoryService->publicDetail($id, $tenantId)));
         } catch (ModelNotFoundException $e) {
             return $this->errorResponse([], __('faqs::app.faq-categories.not-found'), 404);
         } catch (\Exception $e) {

@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Modules\SupportTicket\App\Models;
 
-use App\Traits\UploadFileTrait;
 use EloquentFilter\Filterable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -15,9 +14,7 @@ use Modules\Tenant\App\Models\Tenant;
 
 class SupportTicketAttachment extends Model
 {
-    use Filterable,
-        HasFactory,
-        UploadFileTrait;
+    use Filterable, HasFactory;
 
     public const FILES_DIRECTORY = 'support-ticket-attachments';
 
@@ -40,16 +37,11 @@ class SupportTicketAttachment extends Model
         'visibility' => SupportTicketVisibility::class,
     ];
 
-    protected $appends = ['url'];
+    protected $hidden = ['disk', 'path'];
 
     public function modelFilter(): string
     {
         return $this->provideFilter(SupportTicketAttachmentFilter::class);
-    }
-
-    protected function getUrlAttribute()
-    {
-        return $this->path ? $this->getFileUrl($this->path) : null;
     }
 
     public function tenant(): BelongsTo

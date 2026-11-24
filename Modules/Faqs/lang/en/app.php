@@ -36,6 +36,17 @@ return [
         'updated-failed' => 'FAQ category update failed',
         'deleted-failed' => 'FAQ category deletion failed',
     ],
+    'publication' => [
+        'translation-required' => 'Complete the English and Arabic translations before publishing.',
+        'category-required' => 'Select an active FAQ category from this store.',
+        'move-category-required' => 'Choose a category for the destination store when moving this FAQ.',
+        'category-in-use' => 'Move or delete the FAQs in this category before deleting it.',
+        'category-tenant-immutable' => 'An FAQ category belongs to its original store.',
+        'general-must-stay-active' => 'This store’s General FAQ category must stay active.',
+    ],
+    'helpfulness' => [
+        'session-required' => 'A browsing session is required to submit feedback.',
+    ],
     'export' => [
         'no_faqs_found' => 'No FAQs found matching the specified criteria.',
         'no_faq_categories_found' => 'No FAQ categories found matching the specified criteria.',

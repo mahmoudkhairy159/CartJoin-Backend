@@ -195,6 +195,21 @@ class NotificationService implements NotificationServiceInterface
         ]);
     }
 
+    public function storeSupportTicketInbox(?int $tenantId, string $recipientType, int $recipientId, int $ticketId, string $event, array $translations): void
+    {
+        $this->repository->create([
+            'tenant_id' => $tenantId,
+            'user_id' => $recipientId,
+            'user_type' => $recipientType,
+            'channel' => 'database',
+            'status' => 'sent',
+            'sent_at' => now(),
+            'type' => Notification::PRIVATE_SUPPORT_TYPE,
+            'data' => ['type' => Notification::PRIVATE_SUPPORT_TYPE, 'support_ticket_id' => $ticketId, 'event' => $event],
+            'translations' => $translations,
+        ]);
+    }
+
     /**
      * Recipient-scoped inbox listing.
      */

@@ -10,6 +10,6 @@ class GeneratePresignedUploadRequest extends BaseGeneratePresignedUploadRequest
 {
     protected function allowedModels(): array
     {
-        return ['User', 'SupportTicket'];
+        return ['User'];
     }
 }

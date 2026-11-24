@@ -13,6 +13,7 @@ class ShortFaqCategoryResource extends BaseFaqCategoryResource
         return array_merge($this->baseFields(), [
             'sort_order' => $this->sort_order,
             'is_active' => $this->is_active,
+            'is_general' => (bool) $this->is_general,
             'faqs_count' => $this->when(isset($this->faqs_count), $this->faqs_count),
             'updated_at' => $this->updated_at?->toISO8601String(),
             'created_at' => $this->created_at?->toISO8601String(),

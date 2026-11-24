@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Faqs\App\Providers;
 
+use Modules\Faqs\App\Console\Commands\RepairFaqContentCommand;
 use Modules\Faqs\App\Contracts\FaqCategoryServiceInterface;
 use Modules\Faqs\App\Contracts\FaqServiceInterface;
 use Modules\Faqs\App\Services\FaqCategoryService;
@@ -21,6 +22,8 @@ class FaqsServiceProvider extends ModuleServiceProvider
      * The lowercase version of the module name.
      */
     protected string $nameLower = 'faqs';
+
+    protected array $commands = [RepairFaqContentCommand::class];
 
     /**
      * Provider classes to register.

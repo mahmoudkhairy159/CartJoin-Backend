@@ -14,6 +14,7 @@ use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\User\App\Contracts\TenantCustomerServiceInterface;
 use Symfony\Component\HttpFoundation\Response;
@@ -34,10 +35,11 @@ final readonly class InitializeCurrentTenant
             return $next($request);
         }
 
-        // Explicitly scoped staff APIs still need their verified tenant when
-        // the package switch bypasses legacy storefront initialization.
+        // Scoped APIs and the public help center still need a verified tenant
+        // when the package switch bypasses legacy storefront initialization.
         if (! (bool) config('tenancy.enabled', false)
-            && ! in_array($surface, [Surface::CUSTOMER, Surface::TENANT_ADMIN, Surface::VENDOR_ADMIN], true)) {
+            && ! in_array($surface, [Surface::CUSTOMER, Surface::TENANT_ADMIN, Surface::VENDOR_ADMIN], true)
+            && ! Str::is(['user-api.faqs.*', 'user-api.faq-categories.*'], (string) $request->route()?->getName())) {
             return $next($request);
         }
 

@@ -192,7 +192,7 @@ return [
             'ShippingProvider', // -> Tenant, Currency
             'GiftCard',         // -> Tenant, Currency
             'PriceList',        // -> Tenant, Currency
-            'SupportTicket',    // -> Tenant
+            'SupportTicket',    // -> Tenant, User, Order, Notification
             'Webhook',          // -> Tenant
 
             // ---- Layer 12: analytics & aggregates ----

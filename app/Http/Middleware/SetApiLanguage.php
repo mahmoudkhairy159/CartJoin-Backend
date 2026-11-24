@@ -27,7 +27,13 @@ class SetApiLanguage
 
         if (in_array($queryLocale, self::SUPPORTED_LOCALES, true)) {
             $editorPreview = $request->routeIs('admin-api.content-blocks.show', 'admin-api.navigation-menus.show', 'tenant-api.cms-pages.preview');
-            $storefrontFallback = $header === null && $request->routeIs('user-api.storefront.*', 'user-api.banners.*', 'user-api.cms.*');
+            $storefrontFallback = $header === null && $request->routeIs(
+                'user-api.storefront.*',
+                'user-api.banners.*',
+                'user-api.cms.*',
+                'user-api.faqs.*',
+                'user-api.faq-categories.*',
+            );
             if ($editorPreview || $storefrontFallback) {
                 $locale = $queryLocale;
             }

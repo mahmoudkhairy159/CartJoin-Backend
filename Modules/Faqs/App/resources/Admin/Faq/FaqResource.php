@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Faqs\App\resources\Admin\Faq;
 
 use Modules\Faqs\App\resources\BaseFaqResource;
+use Modules\Faqs\App\Support\FaqContent;
 
 class FaqResource extends BaseFaqResource
 {
@@ -33,7 +34,8 @@ class FaqResource extends BaseFaqResource
                 'image_url' => $this->updatedBy->image_url,
             ]),
 
-            'translations' => $this->getTranslationsArray(),
+            'translations' => FaqContent::prepareAnswers($this->getTranslationsArray()),
+            'translation_status' => FaqContent::translationStatus($this->resource),
         ]);
     }
 }

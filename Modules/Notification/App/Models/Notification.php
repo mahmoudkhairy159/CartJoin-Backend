@@ -19,6 +19,8 @@ use Modules\Notification\App\Filters\NotificationFilter;
 
 class Notification extends Model
 {
+    public const PRIVATE_SUPPORT_TYPE = 'support_ticket';
+
     use Filterable, HasFactory, Prunable, Translatable;
 
     public const PRIVATE_BILLING_TYPE = 'subscription_update';

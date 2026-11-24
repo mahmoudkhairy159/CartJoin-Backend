@@ -21,6 +21,8 @@ Route::prefix('v1')->name('tenant-api.')->group(function () {
 
     // FAQs routes
     Route::controller(FaqController::class)->prefix('faqs')->name('faqs.')->group(function () {
+        Route::get('/{id}/preview', 'show')->whereNumber('id')->name('preview');
+        Route::patch('/{id}/publication', 'setPublication')->whereNumber('id')->name('publication');
         Route::put('/reorder', 'reorder')->name('reorder');
         Route::patch('/{id}/toggle-is-active', 'toggleIsActive')->name('toggleIsActive');
     });
@@ -34,6 +36,8 @@ Route::prefix('v1')->name('tenant-api.')->group(function () {
 
     // FAQ Categories routes
     Route::controller(FaqCategoryController::class)->prefix('faq-categories')->name('faq-categories.')->group(function () {
+        Route::get('/{id}/preview', 'show')->whereNumber('id')->name('preview');
+        Route::patch('/{id}/publication', 'setPublication')->whereNumber('id')->name('publication');
         Route::patch('/{id}/toggle-is-active', 'toggleIsActive')->name('toggleIsActive');
     });
     Route::apiResource('faq-categories', FaqCategoryController::class)->only(['index', 'show', 'store', 'update', 'destroy'])->names([

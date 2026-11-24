@@ -121,8 +121,10 @@ class FaqVendorPermissionTest extends TestCase
 
     private function createFaq(int $tenantId, string $question, string $answer): Faq
     {
+        $category = $this->createCategory($tenantId, 'Help');
         $faq = Faq::create([
             'tenant_id' => $tenantId,
+            'faq_category_id' => $category->id,
             'is_active' => 1,
             'sort_order' => 0,
         ]);

@@ -81,8 +81,15 @@ class FaqConsolidatedTest extends TestCase
 
     private function createFaq(int $tenantId, string $question, string $answer, bool $isActive = true, int $sortOrder = 0): Faq
     {
+        $category = FaqCategory::create([
+            'tenant_id' => $tenantId,
+            'is_active' => 1,
+            'en' => ['name' => 'Help'],
+            'ar' => ['name' => 'المساعدة'],
+        ]);
         $faq = Faq::create([
             'tenant_id' => $tenantId,
+            'faq_category_id' => $category->id,
             'is_active' => $isActive ? 1 : 0,
             'sort_order' => $sortOrder,
         ]);
@@ -162,6 +169,39 @@ class FaqConsolidatedTest extends TestCase
 
         $response->assertOk();
         $response->assertJsonPath('data.id', $faq->id);
+    }
+
+    public function test_inactive_category_hides_its_active_faq_from_guest_list_and_detail(): void
+    {
+        $faq = $this->createFaq($this->tenantA->id, 'Hidden answer', 'Answer');
+        FaqCategory::withoutActiveScope()->whereKey($faq->faq_category_id)->update(['is_active' => 0]);
+        $this->withHeader('X-Tenant-ID', (string) $this->tenantA->id);
+
+        $this->getJson('/api/user/v1/faqs')->assertOk()->assertJsonCount(0, 'data.data');
+        $this->getJson('/api/user/v1/faqs/'.$faq->id)->assertNotFound();
+    }
+
+    public function test_guest_can_search_in_arabic_and_change_one_helpfulness_vote(): void
+    {
+        $faq = $this->createFaq($this->tenantA->id, 'Delivery', 'Answer');
+        $faq->translateOrNew('ar')->fill(['question' => 'الشحن', 'answer' => 'الإجابة']);
+        $faq->save();
+        config(['tenancy.enabled' => false]);
+        $this->withServerVariables(['HTTP_ACCEPT_LANGUAGE' => null]);
+        $this->withHeaders([
+            'X-Tenant-ID' => (string) $this->tenantA->id,
+            'X-Session-Id' => 'faq-session-one',
+        ]);
+
+        $this->getJson('/api/user/v1/faqs?'.http_build_query(['locale' => 'ar', 'search' => 'الشحن']))
+            ->assertOk()->assertHeader('Content-Language', 'ar')
+            ->assertJsonPath('data.data.0.question', 'الشحن');
+
+        $url = '/api/user/v1/faqs/'.$faq->id;
+        $this->putJson($url.'/helpfulness', ['helpful' => 1])->assertOk()->assertJsonPath('data.helpful_count', 1);
+        $this->putJson($url.'/helpfulness', ['helpful' => 1])->assertOk()->assertJsonPath('data.helpful_count', 1);
+        $this->putJson($url.'/helpfulness', ['helpful' => 0])->assertOk()->assertJsonPath('data.not_helpful_count', 1);
+        $this->getJson($url)->assertOk()->assertJsonPath('data.viewer_vote', 0)->assertJsonPath('data.helpful_count', 0);
     }
 
     public function test_user_category_filter_paginates_only_matching_faqs(): void

@@ -34,15 +34,19 @@ final class ImportVendorScopedAdminsJob implements RunsWithoutTenancy, ShouldQue
 
     public int $maxExceptions = 3;
 
+    // Audit metadata only. The authenticated vendor always scopes the import.
+    private readonly ?int $tenantId;
+
     public function __construct(
         private readonly string $filePath,
         private readonly int $chunkSize,
         private readonly ?string $jobId,
         public readonly int $vendorId,
-        private readonly bool $override = true,
-        private readonly ?int $actorId = null,
-        private readonly ?int $tenantId = null,
+        private readonly bool $override,
+        private readonly ?int $actorId,
+        private readonly ?int $tenantId,
     ) {
+        $this->tenantId = $actorWorkspaceId;
         $this->onQueue('imports');
     }
 

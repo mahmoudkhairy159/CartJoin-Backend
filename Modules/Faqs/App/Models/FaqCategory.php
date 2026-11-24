@@ -14,6 +14,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Validation\ValidationException;
 use Modules\Core\App\Traits\TracksUserActionsTrait;
 use Modules\Faqs\App\Filters\FaqCategoryFilter;
 use Modules\Tenant\App\Models\Tenant;
@@ -40,6 +41,7 @@ class FaqCategory extends Model implements TranslatableContract
         'tenant_id',
         'sort_order',
         'is_active',
+        'is_general',
         'created_by_id',
         'created_by_type',
         'updated_by_id',
@@ -54,6 +56,15 @@ class FaqCategory extends Model implements TranslatableContract
     const IS_INACTIVE = 0;
 
     const IS_ACTIVE = 1;
+
+    protected static function booted(): void
+    {
+        static::updating(function (FaqCategory $category): void {
+            if ($category->isDirty('tenant_id')) {
+                throw ValidationException::withMessages(['tenant_id' => __('faqs::app.publication.category-tenant-immutable')]);
+            }
+        });
+    }
 
     /************************************* Query Scopes ***************************************************/
 

@@ -178,6 +178,47 @@ class FaqBusinessFixesTest extends TestCase
         );
     }
 
+    public function test_admin_update_does_not_leave_a_faq_linked_to_its_old_tenant_category(): void
+    {
+        $category = $this->createCategory($this->tenantA->id, 'Original category');
+        $faq = $this->createFaq($this->tenantA->id, 'Move Q', 'Move A', $category->id);
+        $this->actingAs($this->admin, 'admin-api')->putJson('/api/admin/v1/faqs/'.$faq->id, [
+            ...$this->faqUpdatePayload(),
+            'tenant_id' => $this->tenantB->id,
+        ])->assertUnprocessable()->assertJsonValidationErrors(['faq_category_id']);
+
+        $this->assertDatabaseHas('faqs', ['id' => $faq->id, 'tenant_id' => $this->tenantA->id, 'faq_category_id' => $category->id]);
+    }
+
+    public function test_faq_publication_requires_both_translations_and_is_idempotent(): void
+    {
+        $faq = $this->createFaq($this->tenantA->id, 'Publish Q', 'Publish A');
+        $faq->update(['is_active' => 0]);
+        $url = '/api/admin/v1/faqs/'.$faq->id;
+        $this->actingAs($this->admin, 'admin-api');
+
+        $this->getJson($url.'/preview')->assertOk()->assertJsonPath('data.translation_status.ar', false);
+        $this->patchJson($url.'/publication', ['is_active' => 1])->assertUnprocessable()->assertJsonValidationErrors(['ar']);
+        $this->putJson($url, [...$this->faqUpdatePayload(), 'is_active' => 0, 'sort_order' => null])->assertOk();
+        $this->patchJson($url.'/publication', ['is_active' => 1])->assertOk()->assertJsonPath('data.is_active', 1);
+        $this->patchJson($url.'/publication', ['is_active' => 1])->assertOk()->assertJsonPath('data.is_active', 1);
+
+        $categoryId = $faq->fresh()->faq_category_id;
+        $this->assertDatabaseHas('faq_categories', ['id' => $categoryId, 'tenant_id' => $this->tenantA->id, 'is_general' => 1]);
+    }
+
+    public function test_category_cannot_be_deleted_while_any_faq_is_linked(): void
+    {
+        $category = $this->createCategory($this->tenantA->id, 'Still in use');
+        $faq = $this->createFaq($this->tenantA->id, 'Draft Q', 'Draft A', $category->id);
+        $faq->update(['is_active' => 0]);
+
+        $this->actingAs($this->admin, 'admin-api')
+            ->deleteJson('/api/admin/v1/faq-categories/'.$category->id)->assertConflict();
+
+        $this->assertDatabaseHas('faqs', ['id' => $faq->id, 'faq_category_id' => $category->id]);
+    }
+
     // ─── Gap 1+4: Collection resource fields ─────────────────────────────
 
     /**

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Faqs\App\resources\Tenant\Faq;
 
 use Modules\Faqs\App\resources\BaseFaqResource;
+use Modules\Faqs\App\Support\FaqContent;
 
 class FaqResource extends BaseFaqResource
 {
@@ -15,7 +16,8 @@ class FaqResource extends BaseFaqResource
             'updated_at' => $this->updated_at?->toISO8601String(),
             'created_at' => $this->created_at?->toISO8601String(),
 
-            'translations' => $this->getTranslationsArray(),
+            'translations' => FaqContent::prepareAnswers($this->getTranslationsArray()),
+            'translation_status' => FaqContent::translationStatus($this->resource),
         ]);
     }
 }

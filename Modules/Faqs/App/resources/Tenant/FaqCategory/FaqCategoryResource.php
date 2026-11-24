@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Faqs\App\resources\Tenant\FaqCategory;
 
 use Modules\Faqs\App\resources\BaseFaqCategoryResource;
+use Modules\Faqs\App\Support\FaqContent;
 
 class FaqCategoryResource extends BaseFaqCategoryResource
 {
@@ -18,6 +19,8 @@ class FaqCategoryResource extends BaseFaqCategoryResource
             'created_at' => $this->created_at?->toISO8601String(),
 
             'translations' => $this->getTranslationsArray(),
+            'translation_status' => FaqContent::translationStatus($this->resource),
+            'is_general' => (bool) $this->is_general,
         ]);
     }
 }

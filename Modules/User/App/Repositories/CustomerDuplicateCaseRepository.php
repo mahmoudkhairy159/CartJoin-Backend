@@ -86,7 +86,7 @@ final class CustomerDuplicateCaseRepository extends CustomBaseRepository
 
         $openSupport = DB::table('support_tickets')->where('creator_id', $userId)
             ->whereIn('creator_type', array_unique([User::class, (new User)->getMorphClass()]))
-            ->whereIn('status', [SupportTicketStatus::SUBMITTED->value, SupportTicketStatus::REVIEWING->value])->count();
+            ->whereIn('status', SupportTicketStatus::openValues())->count();
         $openPayments = DB::table('payment_intents as intent')
             ->whereIn('intent.status', [PaymentIntentStatusCode::PENDING->value, PaymentIntentStatusCode::REQUIRES_ACTION->value,
                 PaymentIntentStatusCode::PROCESSING->value])

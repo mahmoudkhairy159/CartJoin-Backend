@@ -7,12 +7,17 @@ namespace Modules\Faqs\App\Repositories;
 use App\Contracts\Tenancy\TenantContextInterface;
 use App\Support\AdminDropdown;
 use Illuminate\Contracts\Foundation\Application;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\DB;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\Faqs\App\Models\FaqCategory;
+use Modules\Faqs\App\Support\FaqContent;
 
 class FaqCategoryRepository extends CustomBaseRepository
 {
+    private const GENERAL_NAMES = ['en' => 'General', 'ar' => 'عام'];
+
     public function __construct(
         Application $app,
         private readonly TenantContextInterface $tenantContext,
@@ -52,18 +57,57 @@ class FaqCategoryRepository extends CustomBaseRepository
         return $query->firstOrFail();
     }
 
-    /**
-     * Toggle the is_active status of a FAQ category.
-     *
-     * When $tenantId is provided (scoped guards), the lookup is tenant-scoped
-     * so a cross-tenant toggle throws ModelNotFoundException (→ 404).
-     * When null (Admin), the current unscoped behavior is preserved.
-     */
-    public function toggleIsActive(int $id, int $tenantId): bool
+    public function lockForWrite(int $id, ?int $tenantId): FaqCategory
     {
-        $category = $this->findOneByIdForTenant($id, $tenantId);
+        return FaqCategory::withoutActiveScope()->whereKey($id)
+            ->when($tenantId !== null, fn (Builder $query) => $query->where('tenant_id', $tenantId))
+            ->lockForUpdate()
+            ->firstOrFail();
+    }
 
-        return $category->update(['is_active' => ! $category->is_active]);
+    public function generalForTenant(int $tenantId): FaqCategory
+    {
+        $categories = FaqCategory::withoutActiveScope()->where('tenant_id', $tenantId);
+        $general = (clone $categories)->where('is_general', 1)->first();
+        if ($general !== null) {
+            return $this->ensureGeneralPublication($this->lockForWrite((int) $general->id, $tenantId));
+        }
+
+        // Serialize the first creation when no category row exists to lock.
+        DB::table('tenants')->where('id', $tenantId)->lockForUpdate()->first();
+        $general = (clone $categories)->where('is_general', 1)->lockForUpdate()->first();
+        if ($general !== null) {
+            return $this->ensureGeneralPublication($general);
+        }
+
+        return $categories->create([
+            'tenant_id' => $tenantId,
+            'is_active' => FaqCategory::IS_ACTIVE,
+            'is_general' => 1,
+            'sort_order' => min(2147483647, (int) $categories->max('sort_order') + 1),
+            'en' => ['name' => self::GENERAL_NAMES['en']],
+            'ar' => ['name' => self::GENERAL_NAMES['ar']],
+        ]);
+    }
+
+    private function ensureGeneralPublication(FaqCategory $category): FaqCategory
+    {
+        $changes = ['is_active' => 1];
+        foreach (FaqContent::translationStatus($category) as $locale => $complete) {
+            if (! $complete) {
+                $changes[$locale] = ['name' => self::GENERAL_NAMES[$locale]];
+            }
+        }
+
+        $category->update($changes);
+
+        return $category;
+    }
+
+    public function publicQuery(int $tenantId, array $filters = []): Builder
+    {
+        return $this->getAll($filters, with: ['translations'], sortBy: 'sort_order', sortDirection: 'asc')
+            ->where('faq_categories.tenant_id', $tenantId)->active();
     }
 
     /**

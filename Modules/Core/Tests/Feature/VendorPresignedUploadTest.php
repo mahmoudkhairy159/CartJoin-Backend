@@ -28,10 +28,8 @@ class VendorPresignedUploadTest extends TestCase
     {
         return [
             'upload_group_uuid' => '11111111-1111-1111-1111-111111111111',
-            // The vendor surface allows Vendor / VendorDocument /
-            // SupportTicket only — CoreConfig is an admin model and never
-            // passed the `in:` rule. `file_size` is required alongside a
-            // single file.
+            // The vendor surface allows Vendor and VendorDocument. A single
+            // file needs its exact size for the upload signature.
             'model' => 'Vendor',
             'file_name' => 'logo.png',
             'file_type' => 'image/png',

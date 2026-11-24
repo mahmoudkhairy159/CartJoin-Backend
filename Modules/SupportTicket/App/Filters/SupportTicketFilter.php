@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\SupportTicket\App\Filters;
 
 use EloquentFilter\ModelFilter;
+use Modules\SupportTicket\App\Enums\SupportTicketStatus;
 
 class SupportTicketFilter extends ModelFilter
 {
@@ -29,6 +30,16 @@ class SupportTicketFilter extends ModelFilter
     public function priority($priority)
     {
         return $this->where('priority', (int) $priority);
+    }
+
+    public function topic($topic)
+    {
+        return $this->where('topic', (int) $topic);
+    }
+
+    public function orderId($id)
+    {
+        return $this->where('order_id', (int) $id);
     }
 
     public function tenantId($id)
@@ -59,6 +70,30 @@ class SupportTicketFilter extends ModelFilter
     public function reviewedBy($id)
     {
         return $this->where('reviewed_by', $id);
+    }
+
+    public function unassigned($value)
+    {
+        return filter_var($value, FILTER_VALIDATE_BOOLEAN) ? $this->whereNull('assigned_id') : $this;
+    }
+
+    public function unrouted($value)
+    {
+        return filter_var($value, FILTER_VALIDATE_BOOLEAN) ? $this->whereNull('tenant_id') : $this;
+    }
+
+    public function slaOverdue($value)
+    {
+        if (! filter_var($value, FILTER_VALIDATE_BOOLEAN)) {
+            return $this;
+        }
+
+        return $this->whereIn('status', SupportTicketStatus::openValues())
+            ->where(function ($query): void {
+                $query->where('resolution_due_at', '<=', now())->orWhere(function ($query): void {
+                    $query->whereNull('first_responded_at')->where('first_response_due_at', '<=', now());
+                });
+            });
     }
 
     public function dateRange($dates): static

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Faqs\App\Models;
 
+use App\Contracts\Tenancy\TenantContextInterface;
 use App\Models\Concerns\BelongsToCurrentTenant;
 use App\Traits\HasActiveScope;
 use Astrotomic\Translatable\Contracts\Translatable as TranslatableContract;
@@ -14,6 +15,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Validation\ValidationException;
 use Modules\Core\App\Traits\TracksUserActionsTrait;
 use Modules\Faqs\App\Filters\FaqFilter;
 use Modules\Tenant\App\Models\Tenant;
@@ -56,6 +58,22 @@ class Faq extends Model implements TranslatableContract
 
     const IS_ACTIVE = 1;
 
+    protected static function booted(): void
+    {
+        static::saving(function (Faq $faq): void {
+            if ($faq->faq_category_id === null || ! $faq->isDirty(['tenant_id', 'faq_category_id'])) {
+                return;
+            }
+
+            $tenantId = $faq->tenant_id ?? app(TenantContextInterface::class)->id();
+            $categoryMatches = FaqCategory::withoutGlobalScopes()->whereKey($faq->faq_category_id)
+                ->where('tenant_id', $tenantId)->exists();
+            if (! $categoryMatches) {
+                throw ValidationException::withMessages(['faq_category_id' => __('faqs::app.publication.category-required')]);
+            }
+        });
+    }
+
     /************************************* Query Scopes ***************************************************/
 
     /**
@@ -67,6 +85,15 @@ class Faq extends Model implements TranslatableContract
     public function scopeActive($query)
     {
         return $query->where('is_active', self::IS_ACTIVE);
+    }
+
+    public function scopeVisibleInHelpCenter(Builder $query): Builder
+    {
+        return $query->where('faqs.is_active', self::IS_ACTIVE)
+            ->whereHas('faqCategory', static function (Builder $category): void {
+                $category->whereColumn('faq_categories.tenant_id', 'faqs.tenant_id')
+                    ->where('faq_categories.is_active', FaqCategory::IS_ACTIVE);
+            });
     }
 
     /************************************* End Query Scopes ***********************************************/

@@ -19,13 +19,14 @@ class StoreFaqRequest extends BaseFormRequest
     public function rules(): array
     {
         $supportedLocales = core()->getSupportedLanguagesKeys();
+        $presence = in_array($this->input('is_active'), [0, '0'], true) ? 'nullable' : 'required';
         $rules = [];
 
         $tenantId = $this->resolvedTenantId();
 
         foreach ($supportedLocales as $locale) {
-            $rules[$locale.'.question'] = ['required', 'string', 'max:500'];
-            $rules[$locale.'.answer'] = ['required', 'string'];
+            $rules[$locale.'.question'] = [$presence, 'string', 'max:500'];
+            $rules[$locale.'.answer'] = [$presence, 'string', 'max:50000'];
         }
 
         $rules['faq_category_id'] = [
@@ -35,7 +36,7 @@ class StoreFaqRequest extends BaseFormRequest
                 $query->where('tenant_id', $tenantId);
             }),
         ];
-        $rules['sort_order'] = ['nullable', 'integer', 'min:1'];
+        $rules['sort_order'] = ['nullable', 'integer', 'min:1', 'max:2147483647'];
         $rules['is_active'] = ['required', 'in:0,1'];
 
         return $rules;

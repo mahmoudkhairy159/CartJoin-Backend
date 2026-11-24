@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Faqs\App\resources;
 
 use Illuminate\Http\Resources\Json\JsonResource;
+use Modules\Faqs\App\Support\FaqContent;
 
 /**
  * Shared base resource for Faq across all four surfaces (Admin, Tenant,
@@ -28,7 +29,7 @@ class BaseFaqResource extends JsonResource
             'id' => $this->id,
             'faq_category_id' => $this->faq_category_id,
             'question' => $this->question,
-            'answer' => $this->answer,
+            'answer' => FaqContent::answerHtml($this->answer),
             'sort_order' => $this->sort_order,
 
             'faq_category' => $this->whenLoaded('faqCategory', fn () => $this->faqCategory ? [

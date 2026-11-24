@@ -8,6 +8,7 @@ use App\Contracts\Tenancy\TenantContextInterface;
 use App\Exceptions\Tenancy\TenantContextMissing;
 use App\Http\Controllers\Controller;
 use App\Traits\ApiResponseTrait;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -46,16 +47,17 @@ class FaqCategoryController extends Controller
     public function index(Request $request): JsonResponse
     {
         try {
-            $data = $this->faqCategoryService->getAll(
-                ['isActive' => 1, 'tenantId' => $this->resolvedTenantId()],
-                with: ['translations'],
-                sortBy: 'sort_order',
-                sortDirection: 'asc',
-                perPage: (int) $request->get('per_page', config('app.pagination.per_page'))
+            $data = $this->faqCategoryService->publicList(
+                $this->resolvedTenantId(),
+                (int) $request->get('per_page', config('app.pagination.per_page')),
             );
 
             return $this->successResponse(new FaqCategoryCollection($data));
+        } catch (TenantContextMissing $e) {
+            throw $e;
         } catch (\Exception $e) {
+            report($e);
+
             return $this->errorResponse([], __('basemodule::app.something-went-wrong'), 500);
         }
     }
@@ -63,15 +65,17 @@ class FaqCategoryController extends Controller
     public function show(int $id): JsonResponse
     {
         try {
-            $category = $this->faqCategoryService->findOneById($id, with: ['translations']);
-
-            if (! $category->is_active || (int) $category->tenant_id !== $this->resolvedTenantId()) {
-                return $this->errorResponse([], __('faqs::app.faq-categories.not-found'), 404);
-            }
+            $category = $this->faqCategoryService->publicDetail($id, $this->resolvedTenantId());
 
             return $this->successResponse(new FaqCategoryResource($category));
-        } catch (\Exception $e) {
+        } catch (TenantContextMissing $e) {
+            throw $e;
+        } catch (ModelNotFoundException) {
             return $this->errorResponse([], __('faqs::app.faq-categories.not-found'), 404);
+        } catch (\Exception $e) {
+            report($e);
+
+            return $this->errorResponse([], __('basemodule::app.something-went-wrong'), 500);
         }
     }
 }

@@ -6,7 +6,10 @@ namespace Modules\Notification\App\resources\Shared\Notification;
 
 use Illuminate\Http\Resources\Json\JsonResource;
 use Illuminate\Support\Carbon;
+use Modules\Admin\App\Models\Admin;
 use Modules\Notification\App\Models\Notification;
+use Modules\TenantAdmin\App\Models\TenantAdmin;
+use Modules\User\App\Models\User;
 
 class NotificationResource extends JsonResource
 {
@@ -30,8 +33,12 @@ class NotificationResource extends JsonResource
                 ? ['type' => Notification::PRIVATE_BILLING_TYPE, 'url' => '/subscription']
                 : ($this->data ?? []),
             'action_url' => $this->when(
-                in_array($this->type, [Notification::PRIVATE_ORDER_DRAFT_TYPE, Notification::PRIVATE_REVIEW_INVITATION_TYPE], true),
-                fn () => $this->type === Notification::PRIVATE_REVIEW_INVITATION_TYPE ? '/account/reviews' : ($this->data['url'] ?? null),
+                in_array($this->type, [Notification::PRIVATE_ORDER_DRAFT_TYPE, Notification::PRIVATE_REVIEW_INVITATION_TYPE, Notification::PRIVATE_SUPPORT_TYPE], true),
+                fn () => match ($this->type) {
+                    Notification::PRIVATE_REVIEW_INVITATION_TYPE => '/account/reviews',
+                    Notification::PRIVATE_SUPPORT_TYPE => $this->supportTicketUrl(),
+                    default => $this->data['url'] ?? null,
+                },
             ),
             'is_read' => $readAt !== null,
             'read_at' => $readAt,
@@ -46,5 +53,19 @@ class NotificationResource extends JsonResource
                 ];
             }),
         ];
+    }
+
+    private function supportTicketUrl(): ?string
+    {
+        $id = (int) ($this->data['support_ticket_id'] ?? 0);
+        if ($id < 1) {
+            return null;
+        }
+
+        return match ($this->user_type) {
+            User::class => '/account/support?ticket='.$id,
+            Admin::class, TenantAdmin::class => '/support-tickets/'.$id,
+            default => null,
+        };
     }
 }

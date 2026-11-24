@@ -25,6 +25,19 @@ class FaqFilter extends ModelFilter
         return $this->where('tenant_id', $id);
     }
 
+    public function localizedSearch(string $search): static
+    {
+        $locale = app()->getLocale();
+        $term = '%'.str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $search).'%';
+
+        return $this->whereHas('translations', static function ($query) use ($locale, $term): void {
+            $query->where('locale', $locale)->where(static function ($fields) use ($term): void {
+                $fields->whereRaw("LOWER(question) LIKE LOWER(?) ESCAPE '!'", [$term])
+                    ->orWhereRaw("LOWER(answer) LIKE LOWER(?) ESCAPE '!'", [$term]);
+            });
+        });
+    }
+
     public function faqCategoryId($id): static
     {
         return $this->where('faq_category_id', $id);

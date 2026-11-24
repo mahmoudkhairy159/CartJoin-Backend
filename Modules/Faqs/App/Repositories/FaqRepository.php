@@ -6,6 +6,7 @@ namespace Modules\Faqs\App\Repositories;
 
 use App\Contracts\Tenancy\TenantContextInterface;
 use Illuminate\Contracts\Foundation\Application;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
@@ -53,18 +54,52 @@ class FaqRepository extends CustomBaseRepository
         return $this->model->newQuery()->filter($filters)->count();
     }
 
-    /**
-     * Toggle the is_active status of a FAQ.
-     *
-     * When $tenantId is provided (scoped guards), the lookup is tenant-scoped
-     * so a cross-tenant toggle throws ModelNotFoundException (→ 404).
-     * When null (Admin), the current unscoped behavior is preserved.
-     */
-    public function toggleIsActive(int $id, int $tenantId): bool
+    public function lockForWrite(int $id, ?int $tenantId): Faq
     {
-        $faq = $this->findOneByIdForTenant($id, $tenantId);
+        return Faq::withoutActiveScope()->whereKey($id)
+            ->when($tenantId !== null, fn (Builder $query) => $query->where('tenant_id', $tenantId))
+            ->lockForUpdate()
+            ->firstOrFail();
+    }
 
-        return $faq->update(['is_active' => ! $faq->is_active]);
+    public function publicQuery(int $tenantId, array $filters = []): Builder
+    {
+        return $this->getAll(
+            $filters,
+            with: ['translations', 'faqCategory.translations'],
+            sortBy: 'sort_order',
+            sortDirection: 'asc',
+        )->where('faqs.tenant_id', $tenantId)->visibleInHelpCenter();
+    }
+
+    public function recordHelpfulness(Faq $faq, string $viewer, bool $helpful): void
+    {
+        $now = now();
+        DB::table('faq_helpfulness_votes')->upsert([
+            'tenant_id' => (int) $faq->tenant_id,
+            'faq_id' => $faq->id,
+            'viewer_hash' => $viewer,
+            'helpful' => (int) $helpful,
+            'created_at' => $now,
+            'updated_at' => $now,
+        ], ['tenant_id', 'faq_id', 'viewer_hash'], ['helpful', 'updated_at']);
+    }
+
+    /** @return array{helpful_count:int,not_helpful_count:int,viewer_vote:?int} */
+    public function helpfulness(Faq $faq, ?string $viewer): array
+    {
+        $votes = DB::table('faq_helpfulness_votes')
+            ->where('tenant_id', $faq->tenant_id)
+            ->where('faq_id', $faq->id);
+        $counts = (clone $votes)->select('helpful')->selectRaw('COUNT(*) AS total')
+            ->groupBy('helpful')->pluck('total', 'helpful');
+        $vote = $viewer === null ? null : $votes->where('viewer_hash', $viewer)->value('helpful');
+
+        return [
+            'helpful_count' => (int) ($counts[1] ?? 0),
+            'not_helpful_count' => (int) ($counts[0] ?? 0),
+            'viewer_vote' => $vote === null ? null : (int) $vote,
+        ];
     }
 
     /**
@@ -122,9 +157,10 @@ class FaqRepository extends CustomBaseRepository
             // Positions the submitted rows hold today, ascending. Writing the new
             // order back into exactly these slots is what leaves everything else
             // untouched on a filtered reorder.
+            $submitted = array_fill_keys($orderedIds, true);
             $slots = [];
             foreach ($current as $position => $id) {
-                if (in_array($id, $orderedIds, true)) {
+                if (isset($submitted[$id])) {
                     $slots[] = $position;
                 }
             }
@@ -133,25 +169,22 @@ class FaqRepository extends CustomBaseRepository
                 $current[$position] = $orderedIds[$slotIndex];
             }
 
-            $caseClauses = [];
-            $bindings = [];
+            foreach (array_chunk($current, 250, true) as $rows) {
+                $caseClauses = [];
+                $bindings = [];
+                foreach ($rows as $position => $id) {
+                    $caseClauses[] = 'WHEN ? THEN ?';
+                    $bindings[] = $id;
+                    $bindings[] = $position + 1;
+                }
 
-            foreach ($current as $position => $id) {
-                $caseClauses[] = 'WHEN ? THEN ?';
-                $bindings[] = $id;
-                $bindings[] = $position + 1;
+                $placeholders = implode(',', array_fill(0, count($rows), '?'));
+                DB::update(
+                    'UPDATE '.$table.' SET sort_order = CASE id '.implode(' ', $caseClauses)
+                        ." ELSE sort_order END WHERE id IN ({$placeholders}) AND tenant_id = ?",
+                    [...$bindings, ...array_values($rows), $tenantId],
+                );
             }
-
-            $placeholders = implode(',', array_fill(0, count($current), '?'));
-            $bindings = array_merge($bindings, $current);
-            $bindings[] = $tenantId;
-
-            DB::update(
-                'UPDATE '.$table." SET sort_order = CASE id \n"
-                .implode(' ', $caseClauses)
-                ." ELSE sort_order END WHERE id IN ({$placeholders}) AND tenant_id = ?",
-                $bindings
-            );
         });
     }
 }
