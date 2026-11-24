@@ -58,9 +58,25 @@ final class NotificationDeliveryService
         ?int $campaignId = null,
     ): NotificationDelivery {
         $type = Recipient::fromClass($recipient::class) ?? throw new \InvalidArgumentException('Unsupported notification recipient');
+        $recipientId = $recipient->getKey() ?? throw new \InvalidArgumentException('Missing notification recipient ID');
+
+        return $this->recordForRecipient($notification, $channel, $type, (int) $recipientId,
+            $notificationUserId, $purpose, $sourceKey, $campaignId);
+    }
+
+    public function recordForRecipient(
+        Notification $notification,
+        string $channel,
+        Recipient $type,
+        int $recipientId,
+        ?int $notificationUserId,
+        ?string $purpose,
+        ?string $sourceKey,
+        ?int $campaignId,
+    ): NotificationDelivery {
         $channel = Channel::named($channel) ?? throw new \InvalidArgumentException('Unsupported notification channel');
         $key = hash('sha256', json_encode([
-            $notification->tenant_id, $type->value, $recipient->getKey(), $channel->value,
+            $notification->tenant_id, $type->value, $recipientId, $channel->value,
             $campaignId, $purpose, $sourceKey ?? "notification:{$notification->id}",
         ], JSON_THROW_ON_ERROR));
 
@@ -69,7 +85,7 @@ final class NotificationDeliveryService
             'system_notification_id' => $notification->id,
             'system_notification_user_id' => $notificationUserId,
             'campaign_id' => $campaignId,
-            'recipient_id' => $recipient->getKey(),
+            'recipient_id' => $recipientId,
             'recipient_type' => $type,
             'channel' => $channel,
             'purpose' => $purpose,
@@ -484,6 +500,10 @@ final class NotificationDeliveryService
     {
         if (! $notification || ! $actor || (int) $notification->tenant_id !== (int) $delivery->tenant_id) {
             return 'recipient_or_notification_unavailable';
+        }
+        if ($notification->type === 'webhook_disabled'
+            && $delivery->recipient_type === Recipient::TENANT_ADMIN && ! $actor->hasPermission('webhooks.show')) {
+            return 'recipient_permission_revoked';
         }
         $channel = $delivery->channel->label();
         if ($notification->topic_id !== null && ! NotificationSubscription::query()

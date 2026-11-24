@@ -34,6 +34,8 @@ use Modules\User\App\Models\User;
 
 final readonly class NotificationCampaignService implements NotificationCampaignServiceInterface
 {
+    private const AUDIENCE_BATCH_SIZE = 100;
+
     public function __construct(
         private NotificationCampaignRepository $campaigns,
         private NotificationRepository $notifications,
@@ -223,19 +225,20 @@ final readonly class NotificationCampaignService implements NotificationCampaign
 
             if ($campaign->status === Status::SCHEDULED) {
                 $start = now();
-                $maxId = (int) $this->audience($campaign, $start)->max('id');
+                $this->campaigns->snapshotAudience($campaign, $this->audience($campaign, $start));
                 $campaign->update([
                     'status' => Status::PROCESSING,
                     'started_at' => $start,
-                    'audience_max_id' => $maxId,
+                    'audience_max_id' => null,
                 ]);
             }
 
-            $actors = $this->audience($campaign, $campaign->started_at)
-                ->where('id', '>', $campaign->audience_cursor)
-                ->where('id', '<=', $campaign->audience_max_id)
-                ->orderBy('id')->limit(100)->get();
-            if ($actors->isEmpty()) {
+            // Older in-progress campaigns never captured the remaining audience.
+            // Their existing delivery rows can settle without admitting any new recipients.
+            $recipientIds = $campaign->audience_max_id === null
+                ? $this->campaigns->nextAudienceIds($campaign, self::AUDIENCE_BATCH_SIZE)
+                : [];
+            if ($recipientIds === []) {
                 $campaign->update(['audience_completed_at' => now()]);
                 $this->finish($campaign);
 
@@ -244,26 +247,28 @@ final readonly class NotificationCampaignService implements NotificationCampaign
 
             $parent = $this->parent($campaign);
             $purpose = (int) $campaign->purpose === Campaign::OFFERS ? 'offers' : null;
-            foreach ($actors as $actor) {
+            $recipientType = NotificationUserType::from((int) $campaign->user_type);
+            $recipientClass = NotificationUserType::getClass($recipientType->value);
+            foreach ($recipientIds as $recipientId) {
                 foreach ($campaign->channels as $channel) {
                     $recipient = NotificationUser::create([
                         'system_notification_id' => $parent->id,
-                        'user_id' => $actor->id,
-                        'user_type' => $actor::class,
+                        'user_id' => $recipientId,
+                        'user_type' => $recipientClass,
                         'channel' => $channel,
                         'status' => 'pending',
                     ]);
-                    $this->delivery->record(
-                        $parent, $channel, $actor, (int) $recipient->id, $purpose,
+                    $this->delivery->recordForRecipient(
+                        $parent, $channel, $recipientType, $recipientId, (int) $recipient->id, $purpose,
                         'campaign:'.$id, $id,
                     );
                 }
             }
 
             $campaign->update([
-                'audience_cursor' => $actors->last()->getKey(),
-                'recipient_count' => (int) $campaign->recipient_count + $actors->count(),
-                'audience_completed_at' => $actors->count() < 100 ? now() : null,
+                'audience_cursor' => end($recipientIds),
+                'recipient_count' => (int) $campaign->recipient_count + count($recipientIds),
+                'audience_completed_at' => count($recipientIds) < self::AUDIENCE_BATCH_SIZE ? now() : null,
             ]);
             $parent->update(['recipients_count' => $campaign->recipient_count]);
         }, 3);
@@ -276,7 +281,7 @@ final readonly class NotificationCampaignService implements NotificationCampaign
             return;
         }
         $accepted = (clone $deliveries)->whereIn('status', [DeliveryStatus::ACCEPTED->value, DeliveryStatus::PARTIAL->value])->count();
-        $failed = (clone $deliveries)->whereIn('status', [
+        $failed = (int) $campaign->audience_max_id > (int) $campaign->audience_cursor || (clone $deliveries)->whereIn('status', [
             DeliveryStatus::FAILED->value, DeliveryStatus::PARTIAL->value, DeliveryStatus::UNKNOWN->value,
         ])->exists();
 
@@ -404,8 +409,7 @@ final readonly class NotificationCampaignService implements NotificationCampaign
             $query->where('is_guest', 0);
             if ($campaign->tenant_id !== null) {
                 $query->whereHas('tenantCustomers', fn (Builder $membership) => $membership
-                    ->where('tenant_customers.tenant_id', $campaign->tenant_id)->where('is_active', 1)->where('blocked', 0)
-                    ->when($campaign->started_at, fn (Builder $query, $started) => $query->where('tenant_customers.created_at', '<=', $started)));
+                    ->where('tenant_customers.tenant_id', $campaign->tenant_id)->where('is_active', 1)->where('blocked', 0));
             }
         }
 

@@ -11,7 +11,12 @@ use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
+use Modules\Notification\App\Enums\NotificationDeliveryStatus;
+use Modules\Notification\App\Jobs\SendNotificationJob;
+use Modules\Notification\App\Models\NotificationDelivery;
+use Modules\Notification\App\Services\NotificationDeliveryService;
 use Modules\TenantAdmin\App\Models\TenantAdmin;
+use Modules\TenantAdmin\App\Models\TenantRole;
 use Modules\User\App\Events\UserRegistered;
 use Modules\User\App\Models\User;
 use Modules\Webhook\App\Enums\TenantWebhookDeliveryStatus;
@@ -104,6 +109,47 @@ final class WebhookDurableRecoveryTest extends TestCase
         self::assertSame(TenantWebhookDeliveryStatus::CANCELLED, $delivery->refresh()->status);
         self::assertSame('destination_changed', $delivery->cancellation_reason);
         self::assertSame(0, $delivery->attempts()->count());
+        Http::assertNothingSent();
+    }
+
+    public function test_auto_disable_records_one_bilingual_shared_inbox_notice_for_eligible_staff(): void
+    {
+        Http::fake();
+        Bus::fake([SendNotificationJob::class]);
+        $tenant = $this->webhookTenant();
+        $otherTenant = $this->webhookTenant();
+        $role = TenantRole::query()->create(['tenant_id' => $tenant->id,
+            'permission_type' => TenantRole::PERMISSION_TYPE_CUSTOM, 'permissions' => ['webhooks.show']]);
+        $owner = TenantAdmin::factory()->forTenant($tenant->id)->owner()->create(['role_id' => $role->id]);
+        $revocable = TenantAdmin::factory()->forTenant($tenant->id)->create(['role_id' => $role->id]);
+        $unprivileged = TenantAdmin::factory()->forTenant($tenant->id)->create();
+        $otherOwner = TenantAdmin::factory()->forTenant($otherTenant->id)->owner()->create();
+        $failures = ['failure_started_at' => now()->subDays(4), 'last_triggered_at' => now()->subHour(),
+            'consecutive_failures' => 2];
+        $webhook = $this->webhookFor($tenant, $failures);
+        $otherWebhook = $this->webhookFor($otherTenant, $failures);
+
+        RetryFailedWebhookDeliveriesJob::dispatchSync($tenant->id);
+        RetryFailedWebhookDeliveriesJob::dispatchSync($tenant->id);
+
+        $this->assertNotNull($webhook->refresh()->disabled_at);
+        $this->assertNull($otherWebhook->refresh()->disabled_at);
+        $deliveries = NotificationDelivery::query()->where('tenant_id', $tenant->id)->get()->keyBy('recipient_id');
+        $this->assertCount(2, $deliveries);
+        $revocable->update(['role_id' => null]);
+        $deliveryService = app(NotificationDeliveryService::class);
+        $deliveryService->deliver($deliveries[$revocable->id]->id);
+        $this->assertSame(NotificationDeliveryStatus::SUPPRESSED, $deliveries[$revocable->id]->refresh()->status);
+        $deliveryService->deliver($deliveries[$owner->id]->id);
+        $this->actingAs($owner, 'tenant-api')->getJson('/api/tenant/v1/notifications', ['Accept-Language' => 'ar'])
+            ->assertOk()->assertJsonCount(1, 'data.items')
+            ->assertJsonPath('data.items.0.title', trans('notification::commerce.webhook_disabled.title', [], 'ar'))
+            ->assertJsonPath('data.items.0.action_url', '/webhooks/'.$webhook->id)
+            ->assertDontSee($webhook->url, false);
+        $this->actingAs($unprivileged, 'tenant-api')->getJson('/api/tenant/v1/notifications')
+            ->assertOk()->assertJsonCount(0, 'data.items');
+        $this->actingAs($otherOwner, 'tenant-api')->getJson('/api/tenant/v1/notifications')
+            ->assertOk()->assertJsonCount(0, 'data.items');
         Http::assertNothingSent();
     }
 

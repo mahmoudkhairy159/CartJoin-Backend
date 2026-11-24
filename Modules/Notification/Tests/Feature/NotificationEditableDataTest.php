@@ -5,11 +5,17 @@ declare(strict_types=1);
 namespace Modules\Notification\Tests\Feature;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Bus;
 use Modules\Admin\App\Models\Admin;
 use Modules\Admin\App\Models\Role;
 use Modules\Notification\App\Contracts\NotificationCampaignServiceInterface;
+use Modules\Notification\App\Enums\NotificationCampaignStatus;
+use Modules\Notification\App\Enums\NotificationDeliveryStatus;
 use Modules\Notification\App\Enums\NotificationUserType;
+use Modules\Notification\App\Jobs\SendNotificationJob;
 use Modules\Notification\App\Models\Notification;
+use Modules\Notification\App\Models\NotificationDelivery;
+use Modules\Notification\App\Services\NotificationDeliveryService;
 use Modules\User\App\Models\User;
 use Tests\TestCase;
 
@@ -139,6 +145,69 @@ class NotificationEditableDataTest extends TestCase
         $this->assertSame('', $reloaded->note);
         $this->assertSame([3, null], $reloaded->targets);
         $this->assertInstanceOf(\stdClass::class, $reloaded->details);
+    }
+
+    public function test_campaign_freezes_audience_across_batches_but_rechecks_account_eligibility(): void
+    {
+        config(['notification.live_email_enabled' => false, 'notification.live_push_enabled' => false]);
+        Bus::fake([SendNotificationJob::class]);
+        $sender = $this->admin('editor', ['notification-campaigns.send', 'notifications.broadcast-all']);
+        Admin::factory()->count(99)->create();
+        $laterEligible = Admin::factory()->create(['is_active' => 0]);
+        $deactivated = Admin::factory()->create();
+        $service = app(NotificationCampaignServiceInterface::class);
+        $campaign = $service->create($sender, [
+            'audience_mode' => 'all',
+            'user_type' => NotificationUserType::ADMIN->value,
+            'purpose' => 'operational',
+            'type' => 'system_announcement',
+            'channels' => ['database'],
+            'translations' => ['en' => ['title' => 'Notice', 'message' => 'Maintenance']],
+        ], null);
+        $service->schedule($sender, $campaign->id, now()->addMinute());
+        $this->travel(2)->minutes();
+
+        $service->advanceCampaign($campaign->id);
+        $this->assertDatabaseCount('notification_campaign_audience', 101);
+        $this->assertDatabaseCount('notification_deliveries', 100);
+        $laterEligible->update(['is_active' => 1]);
+        $deactivated->update(['is_active' => 0]);
+
+        $service->advanceCampaign($campaign->id);
+        $service->advanceCampaign($campaign->id);
+        $this->assertDatabaseMissing('notification_deliveries', ['campaign_id' => $campaign->id, 'recipient_id' => $laterEligible->id]);
+        $this->assertDatabaseCount('notification_deliveries', 101);
+        $delivery = NotificationDelivery::query()->where('campaign_id', $campaign->id)
+            ->where('recipient_id', $deactivated->id)->sole();
+        app(NotificationDeliveryService::class)->deliver($delivery->id);
+        $this->assertSame(NotificationDeliveryStatus::SUPPRESSED, $delivery->refresh()->status);
+    }
+
+    public function test_campaign_started_before_snapshots_does_not_expand_its_unrecorded_audience(): void
+    {
+        $sender = $this->admin('editor', ['notification-campaigns.send']);
+        $recipient = $this->admin('reader', []);
+        $service = app(NotificationCampaignServiceInterface::class);
+        $campaign = $service->create($sender, [
+            'audience_mode' => 'selected',
+            'user_ids' => [$recipient->id],
+            'user_type' => NotificationUserType::ADMIN->value,
+            'purpose' => 'operational',
+            'channels' => ['database'],
+            'translations' => ['en' => ['title' => 'Notice', 'message' => 'Maintenance']],
+        ], null);
+        $campaign->update([
+            'status' => NotificationCampaignStatus::PROCESSING,
+            'started_at' => now()->subMinute(),
+            'scheduled_by' => $sender->id,
+            'audience_max_id' => $recipient->id,
+        ]);
+
+        $service->advanceCampaign($campaign->id);
+
+        $this->assertDatabaseCount('notification_campaign_audience', 0);
+        $this->assertDatabaseCount('notification_deliveries', 0);
+        $this->assertSame(NotificationCampaignStatus::FAILED, $campaign->refresh()->status);
     }
 
     private function admin(string $name, array $permissions): Admin

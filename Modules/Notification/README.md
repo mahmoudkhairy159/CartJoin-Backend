@@ -12,4 +12,10 @@ The Notification module records delivery work in the same transaction as the not
 
 Campaign sends recheck the sender's permission, store membership, verified email, current marketing consent, suppression and frequency before provider handoff. Cancellation stops unreserved work. A reserved external handoff can still reach the provider. Accepted means the provider accepted the handoff or an in-app entry became visible. It is separate from reading the entry.
 
+The campaign worker captures recipient IDs when a scheduled campaign starts, then queues those recipients in batches. Account, workspace and consent checks still run before delivery. During upgrade, campaigns already processing under the previous audience logic finish their recorded deliveries. Any unrecorded recipients are skipped. Operators can review the outcome before starting a new campaign.
+
+During deployment, pause campaign scheduling until the workers have been upgraded. Before rolling back the audience migration, pause scheduling and let processing campaigns settle.
+
+Webhook auto-disable alerts appear in the shared Tenant inbox for active staff with webhook viewing permission. The alert links to the dashboard record and excludes the configured destination URL.
+
 Signed offer email links open an unsubscribe confirmation in the recipient language. Direct SMTP mailbox-not-found rejections record address suppression for that store. Provider-side delivery and asynchronous bounce events require a provider-specific integration.
