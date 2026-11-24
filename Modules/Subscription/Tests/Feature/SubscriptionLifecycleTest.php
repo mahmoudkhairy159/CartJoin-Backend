@@ -32,6 +32,7 @@ use Modules\Subscription\App\Models\SubscriptionPlan;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\TenantAdmin\App\Contracts\TenantAdminServiceInterface;
 use Modules\TenantAdmin\App\Models\TenantAdmin;
+use Modules\TenantAdmin\App\Models\TenantRole;
 use Modules\Vendor\App\Models\TenantVendor;
 use Modules\Vendor\App\Models\Vendor;
 use Tests\TestCase;
@@ -306,6 +307,28 @@ final class SubscriptionLifecycleTest extends TestCase
         self::assertSame('invoice_expired', $audit->data['reason']);
         self::assertSame($replacementQuote['quote_id'], $audit->data['replacement_quote_id']);
         self::assertSame(BillingInvoiceStatus::PAID, $this->billing->testPayment($tenantId, $replacement['invoice_id'], (string) Str::uuid(), true)->status);
+    }
+
+    public function test_fresh_activation_replaces_an_unpaid_live_invoice_at_its_checkout_deadline(): void
+    {
+        config(['subscription.tax.version' => 'test-policy', 'subscription.tax.mode' => 'zero', 'subscription.tax.rate' => '0']);
+        $this->travelTo(Carbon::parse('2026-01-01 10:00:00'));
+        $tenantId = (int) Tenant::factory()->create()->id;
+        $plan = $this->plan(['is_test' => 0, 'trial_days' => 0]);
+        $this->billing->enroll($tenantId, (int) $plan->id);
+        $quote = $this->billing->quote($tenantId, (int) $plan->id);
+        $change = $this->billing->requestChange($tenantId, $quote['quote_id'], (string) Str::uuid());
+        $invoice = $this->billing->invoice($tenantId, $change['invoice_id']);
+
+        self::assertTrue($this->billing->canCollectInvoice($tenantId, $invoice));
+        $this->travelTo(Carbon::parse($quote['payment_deadline']));
+        self::assertFalse($this->billing->canCollectInvoice($tenantId, $invoice));
+
+        $newQuote = $this->billing->quote($tenantId, (int) $plan->id);
+        $replacement = $this->billing->requestChange($tenantId, $newQuote['quote_id'], (string) Str::uuid());
+        self::assertNotSame($invoice->id, $replacement['invoice_id']);
+        self::assertSame(BillingInvoiceStatus::VOID, $invoice->fresh()->status);
+        self::assertSame('invoice_expired', $invoice->fresh()->failure_code);
     }
 
     public function test_a_legacy_unpaid_status_cannot_hide_captured_evidence_from_invoice_recovery(): void
@@ -648,11 +671,14 @@ final class SubscriptionLifecycleTest extends TestCase
     public function test_staff_reactivation_and_restoration_cannot_bypass_seat_limits(): void
     {
         $tenant = Tenant::factory()->create();
+        $role = TenantRole::create(['tenant_id' => $tenant->id, 'permission_type' => TenantRole::PERMISSION_TYPE_ALL]);
+        $owner = TenantAdmin::factory()->owner()->create(['tenant_id' => $tenant->id, 'role_id' => $role->id]);
         $active = TenantAdmin::factory()->create(['tenant_id' => $tenant->id]);
         $inactive = TenantAdmin::factory()->inactive()->create(['tenant_id' => $tenant->id]);
         $removed = TenantAdmin::factory()->create(['tenant_id' => $tenant->id, 'deleted_by_user_at' => now()]);
-        $this->billing->enroll((int) $tenant->id, (int) $this->plan(['max_staff' => 1])->id);
+        $this->billing->enroll((int) $tenant->id, (int) $this->plan(['max_staff' => 2])->id);
         app(TenantContextInterface::class)->initialize($tenant, Surface::TENANT_ADMIN, Origin::AUTH_CLAIM);
+        $this->actingAs($owner, 'tenant-api');
         $staff = app(TenantAdminServiceInterface::class);
         foreach ([fn () => $staff->toggleIsActive((int) $inactive->id, (int) $tenant->id), fn () => $staff->restoreTenantAdminAccount((int) $removed->id, (int) $tenant->id)] as $operation) {
             try {

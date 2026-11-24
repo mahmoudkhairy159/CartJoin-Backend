@@ -300,7 +300,7 @@ final readonly class SubscriptionService implements SubscriptionServiceInterface
             if ($activation) {
                 $snapshot['period_starts_on_settlement'] = true;
             }
-            if (! $downgrade) {
+            if (! $plan->is_test && ! $downgrade) {
                 $snapshot['payment_deadline'] = now()->addMinutes(15)->min($ends)->toIso8601String();
             }
             $quote = $this->repository->saveQuote(['reference' => (string) Str::uuid(), 'tenant_id' => $tenantId, 'plan_id' => $plan->id, 'snapshot' => $snapshot, 'expires_at' => now()->addMinutes(15)]);
@@ -424,11 +424,7 @@ final readonly class SubscriptionService implements SubscriptionServiceInterface
             if ($this->hasCapturedPayment($invoice)) {
                 $this->invalid('invoice', __('subscription::billing.reconcile_provisioning_first'), 'reconciliation_required');
             }
-            $deadline = $invoice->request_snapshot['payment_deadline'] ?? null;
-        if (! $invoice->is_test && SubscriptionAmounts::policy() !== null && ! isset($invoice->request_snapshot['tax_policy'])) {
-            return self::INVOICE_SUPERSEDED;
-        }
-        if ($invoice->period_ends_at->lte(now()) || ($deadline !== null && now()->gte($deadline))) {
+            if ($invoice->period_ends_at->lte(now())) {
                 $this->invalid('invoice', __('subscription::billing.invoice_stale'), 'invoice_stale');
             }
             $this->repository->createEvent($evidence);
@@ -821,6 +817,17 @@ final readonly class SubscriptionService implements SubscriptionServiceInterface
     {
         if ($invoice->period_ends_at->lte(now())) {
             return self::INVOICE_EXPIRED;
+        }
+
+        if (! $invoice->is_test) {
+            $deadline = $invoice->request_snapshot['payment_deadline'] ?? null;
+            if ($deadline !== null && now()->gte($deadline)) {
+                return self::INVOICE_EXPIRED;
+            }
+
+            if (SubscriptionAmounts::policy() !== null && ! isset($invoice->request_snapshot['tax_policy'])) {
+                return self::INVOICE_SUPERSEDED;
+            }
         }
 
         return $this->matchesInvoiceTerms($subscription, $invoice) ? null : self::INVOICE_SUPERSEDED;
