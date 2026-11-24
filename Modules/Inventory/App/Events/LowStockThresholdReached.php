@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Inventory\App\Events;
 
+use Carbon\CarbonImmutable;
 use Illuminate\Broadcasting\InteractsWithSockets;
 use Illuminate\Foundation\Events\Dispatchable;
 use Illuminate\Queue\SerializesModels;
@@ -15,5 +16,7 @@ class LowStockThresholdReached
 
     public function __construct(
         public readonly InventoryBalance $balance,
+        public readonly ?string $operation = null,
+        public readonly ?CarbonImmutable $occurredAt = null,
     ) {}
 }

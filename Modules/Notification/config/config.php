@@ -12,10 +12,20 @@ use Modules\User\App\Models\User;
 use Modules\VendorAdmin\App\Models\VendorAdmin;
 
 return [
+    'tenant_campaigns_enabled' => env('NOTIFICATION_TENANT_CAMPAIGNS_ENABLED', false),
+    'tenant_campaign_ids' => array_values(array_filter(array_map(
+        static fn (string $tenant): int => ctype_digit(trim($tenant)) ? (int) trim($tenant) : 0,
+        explode(',', (string) env('NOTIFICATION_TENANT_CAMPAIGN_IDS', '')),
+    ))),
+
     'name' => 'Notification',
     'review_reminder_test_enabled' => env('NOTIFICATION_REVIEW_REMINDER_TEST_ENABLED', false),
     'marketing_test_enabled' => env('NOTIFICATION_MARKETING_TEST_ENABLED', false),
     'test_sms_enabled' => env('NOTIFICATION_TEST_SMS_ENABLED', env('APP_ENV') === 'local'),
+    'live_email_enabled' => env('NOTIFICATION_LIVE_EMAIL_ENABLED', false),
+    'live_push_enabled' => env('NOTIFICATION_LIVE_PUSH_ENABLED', false),
+    'push_endpoint_ttl_days' => env('NOTIFICATION_PUSH_ENDPOINT_TTL_DAYS', 60),
+    'delivery_ttl_days' => env('NOTIFICATION_DELIVERY_TTL_DAYS', 1),
     'user_model' => User::class,
 
     /*
@@ -47,37 +57,6 @@ return [
         'email' => EmailDriver::class,
         'sms' => SmsDriver::class,
         'fcm' => FcmDriver::class,
-    ],
-
-    /*
-    |--------------------------------------------------------------------------
-    | Queue Configuration
-    |--------------------------------------------------------------------------
-    |
-    | Configure queue names for notifications. You can use priority-based
-    | queues or channel-based queues for better organization.
-    |
-    */
-    // 'queue' => env('NOTIFICATION_QUEUE', 'notifications'),
-    'queue' => env('NOTIFICATION_QUEUE', 'default'),
-
-    /*
-    |--------------------------------------------------------------------------
-    | Channel-based Queues
-    |--------------------------------------------------------------------------
-    |
-    | Map specific channels to dedicated queues for better load distribution.
-    |
-    */
-    'channel_queues' => [
-        'fcm' => env('NOTIFICATION_FCM_QUEUE', 'notifications-fcm'),
-        'email' => env('NOTIFICATION_EMAIL_QUEUE', 'notifications-email'),
-        'sms' => env('NOTIFICATION_SMS_QUEUE', 'notifications-sms'),
-        'database' => env('NOTIFICATION_DATABASE_QUEUE', 'notifications-database'),
-        // 'fcm' => env('NOTIFICATION_FCM_QUEUE', 'default'),
-        // 'email' => env('NOTIFICATION_EMAIL_QUEUE', 'default'),
-        // 'sms' => env('NOTIFICATION_SMS_QUEUE', 'default'),
-        // 'database' => env('NOTIFICATION_DATABASE_QUEUE', 'default'),
     ],
 
     /*

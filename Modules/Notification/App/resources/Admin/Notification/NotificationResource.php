@@ -15,6 +15,15 @@ class NotificationResource extends JsonResource
 {
     private bool $includeData = false;
 
+    private ?array $deliverySummary = null;
+
+    public function withDeliverySummary(array $summary): self
+    {
+        $this->deliverySummary = $summary;
+
+        return $this;
+    }
+
     public function withEditableData(): self
     {
         $this->includeData = true;
@@ -50,6 +59,7 @@ class NotificationResource extends JsonResource
                 ),
             'channel' => $this->channel,
             'status' => $this->status,
+            'delivery_summary' => $this->when($this->deliverySummary !== null, $this->deliverySummary),
             'data' => $this->when($this->includeData, function () {
                 $stored = $this->resource->getRawOriginal('data');
 

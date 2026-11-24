@@ -16,6 +16,7 @@ use Modules\Notification\App\Http\Requests\User\TopicSubscriptionRequest;
 use Modules\Notification\App\Http\Requests\User\TopicUnsubscriptionRequest;
 use Modules\Notification\App\resources\Shared\Notification\NotificationCollection;
 use Modules\Notification\App\resources\Shared\Notification\NotificationResource;
+use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 
 /**
  * Shared notification inbox + topic-subscription surface for the Tenant Admin
@@ -45,16 +46,20 @@ abstract class BaseUserNotificationController extends Controller
             $user = $this->user();
             $validated = $request->validated();
 
-            $filters = array_intersect_key($validated, array_flip(['read', 'channel', 'status', 'search']));
+            $filters = array_intersect_key($validated, array_flip(['read', 'channel', 'status', 'category', 'search']));
+            $userType = get_class($user);
 
             $notifications = $this->notificationService->getInbox(
                 $user->id,
-                get_class($user),
+                $userType,
                 $filters,
                 (int) ($validated['per_page'] ?? 15)
             );
 
-            return $this->successResponse(new NotificationCollection($notifications));
+            return $this->successResponse(new NotificationCollection(
+                $notifications,
+                $this->notificationService->getInboxUnreadCount($user->id, $userType),
+            ));
         } catch (Exception $e) {
             return $this->serverError($e, 'index');
         }
@@ -114,7 +119,9 @@ abstract class BaseUserNotificationController extends Controller
             }
 
             return $this->successResponse(
-                (new NotificationResource($notification))->resolve(request()),
+                (new NotificationResource($notification))->resolve(request()) + [
+                    'unread_count' => $this->notificationService->getInboxUnreadCount($user->id, $userType),
+                ],
                 __('notification::app.notifications.marked-as-read')
             );
         } catch (Exception $e) {
@@ -126,18 +133,54 @@ abstract class BaseUserNotificationController extends Controller
     {
         try {
             $user = $this->user();
+            $userType = get_class($user);
 
             $count = $this->notificationService->markInboxAsRead(
                 $user->id,
-                get_class($user)
+                $userType
             );
 
             return $this->successResponse(
-                ['count' => $count],
+                [
+                    'count' => $count,
+                    'unread_count' => $this->notificationService->getInboxUnreadCount($user->id, $userType),
+                ],
                 __('notification::app.notifications.all-marked-as-read', ['count' => $count])
             );
         } catch (Exception $e) {
             return $this->serverError($e, 'markAllAsRead');
+        }
+    }
+
+    public function unreadCount()
+    {
+        try {
+            $user = $this->user();
+
+            return $this->successResponse([
+                'unread_count' => $this->notificationService->getInboxUnreadCount($user->id, get_class($user)),
+            ]);
+        } catch (Exception $e) {
+            return $this->serverError($e, 'unreadCount');
+        }
+    }
+
+    public function dismiss(int $id)
+    {
+        try {
+            $user = $this->user();
+            $userType = get_class($user);
+
+            if (! $this->notificationService->dismissInboxNotification($id, $user->id, $userType)) {
+                return $this->errorResponse([], __('notification::app.notifications.not-found'), 404);
+            }
+
+            return $this->successResponse(
+                ['unread_count' => $this->notificationService->getInboxUnreadCount($user->id, $userType)],
+                __('notification::app.notifications.dismissed'),
+            );
+        } catch (Exception $e) {
+            return $this->serverError($e, 'dismiss');
         }
     }
 
@@ -158,6 +201,8 @@ abstract class BaseUserNotificationController extends Controller
                     ? __('notification::app.topics.already-subscribed')
                     : __('notification::app.topics.subscribed-successfully')
             );
+        } catch (HttpExceptionInterface $e) {
+            return $this->errorResponse([], __('notification::app.topics.not-found'), $e->getStatusCode());
         } catch (Exception $e) {
             return $this->serverError($e, 'subscribe');
         }
@@ -177,6 +222,8 @@ abstract class BaseUserNotificationController extends Controller
                     ? __('notification::app.topics.unsubscribed-successfully')
                     : __('notification::app.topics.already-unsubscribed')
             );
+        } catch (HttpExceptionInterface $e) {
+            return $this->errorResponse([], __('notification::app.topics.not-found'), $e->getStatusCode());
         } catch (Exception $e) {
             return $this->serverError($e, 'unsubscribe');
         }

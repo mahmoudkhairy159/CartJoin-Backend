@@ -12,6 +12,7 @@ Route::prefix('v1')->name('tenant-api.')->group(function () {
             // never be swallowed by it.
             Route::get('/topics', 'topics')->name('topics');
             Route::get('/subscriptions', 'subscriptions')->name('subscriptions');
+            Route::get('/unread-count', 'unreadCount')->name('unread-count');
             Route::post('/topics/subscribe', 'subscribe')->name('topics.subscribe');
             Route::post('/topics/unsubscribe', 'unsubscribe')->name('topics.unsubscribe');
             Route::post('/mark-all-as-read', 'markAllAsRead')->name('mark-all-as-read');
@@ -19,6 +20,10 @@ Route::prefix('v1')->name('tenant-api.')->group(function () {
             Route::get('/', 'index')->name('index');
             Route::get('/{id}', 'show')->name('show')->whereNumber('id');
             Route::post('/{id}/mark-as-read', 'markAsRead')->name('mark-as-read')->whereNumber('id');
+            Route::post('/{id}/dismiss', 'dismiss')->name('dismiss')->whereNumber('id');
         });
     });
 });
+
+require __DIR__.'/campaigns.php';
+$registerCampaigns('tenant-api', 'tenantPermission');

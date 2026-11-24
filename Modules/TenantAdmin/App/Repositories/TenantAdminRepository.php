@@ -7,8 +7,8 @@ namespace Modules\TenantAdmin\App\Repositories;
 use App\Support\PhoneNormalizer;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
-use Illuminate\Support\Facades\DB;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
+use Modules\Notification\App\Repositories\NotificationPushEndpointRepository;
 use Modules\TenantAdmin\App\Models\TenantAdmin;
 
 class TenantAdminRepository extends CustomBaseRepository
@@ -69,15 +69,10 @@ class TenantAdminRepository extends CustomBaseRepository
 
     public function setTenantAdminFcmToken(array $data)
     {
-        return DB::transaction(function () use ($data) {
-            $tenantAdmin = $this->model->findOrFail($data['tenant_admin_id'] ?? auth()->guard('tenant-api')->user()->id);
+        $tenantAdmin = $this->model->findOrFail(auth()->guard('tenant-api')->id());
+        $endpoints = app(NotificationPushEndpointRepository::class);
 
-            // Delete existing token for this device if exists
-            $tenantAdmin->fcmTokens()->where('device_id', $data['device_id'])->delete();
-
-            // Create new token
-            return $tenantAdmin->fcmTokens()->create($data);
-        });
+        return $endpoints->register($tenantAdmin, $data, staffSession: $endpoints->staffSession('tenant-api'));
     }
 
     /**

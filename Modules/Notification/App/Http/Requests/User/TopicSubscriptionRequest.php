@@ -18,14 +18,12 @@ class TopicSubscriptionRequest extends BaseFormRequest
 
     public function rules(): array
     {
-        $channels = array_keys(config('notification.drivers', []));
-
         return [
             'topic_key' => ['required', 'string', 'max:191'],
             'channels' => ['nullable', 'array', 'min:1'],
             'channels.*' => [
                 'string',
-                Rule::in($channels),
+                Rule::in(['database']),
             ],
         ];
     }

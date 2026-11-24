@@ -12,8 +12,6 @@ use Modules\User\App\Models\User;
 
 interface NotificationServiceInterface
 {
-    public function storeSupportTicketInbox(?int $tenantId, string $recipientType, int $recipientId, int $ticketId, string $event, array $translations): void;
-
     /*
     |--------------------------------------------------------------------------
     | Read / management surface (consumed by the controllers)
@@ -53,6 +51,8 @@ interface NotificationServiceInterface
      */
     public function getStatistics(): array;
 
+    public function getDeliverySummary(int $notificationId): array;
+
     /**
      * Recipient-scoped inbox listing.
      */
@@ -67,9 +67,15 @@ interface NotificationServiceInterface
 
     public function markInboxAsRead(int|string $userId, ?string $userType = null): int;
 
+    public function getInboxUnreadCount(int|string $userId, ?string $userType = null): int;
+
+    public function dismissInboxNotification(int $id, int|string $userId, ?string $userType = null): bool;
+
     public function storeBillingInbox(int $tenantId, int $recipientId, array $translations, string $locale): void;
 
     public function storeOrderDraftInbox(int $tenantId, User $recipient, array $translations, string $locale, string $url): void;
+
+    public function storeSupportTicketInbox(?int $tenantId, string $recipientType, int $recipientId, int $ticketId, string $event, array $translations): void;
 
     public function storeFlashSaleInbox(int $tenantId, Model $recipient, int $campaignId, array $translations, string $url): void;
 
@@ -90,11 +96,11 @@ interface NotificationServiceInterface
 
     public function sendToUsers(array $users, string $title, string $message, array $channels = ['database'], array $data = [], ?string $target = null, bool $useBroadcast = false): void;
 
-    public function sendToTopic(string $topic, string $title, string $message, array $channels = ['fcm'], array $data = []);
+    public function sendToTopic(string $topic, string $title, string $message, array $channels = ['database'], array $data = []);
 
     public function sendToRole(string $role, string $title, string $message, array $channels = ['database'], array $data = []);
 
-    public function broadcast(string $title, string $message, array $channels = ['fcm'], array $data = []);
+    public function broadcast(string $title, string $message, array $channels = ['database'], array $data = []);
 
     public function sendToTenant(int $tenantId, string $title, string $message, array $channels = ['database'], array $data = [], ?string $target = null): void;
 

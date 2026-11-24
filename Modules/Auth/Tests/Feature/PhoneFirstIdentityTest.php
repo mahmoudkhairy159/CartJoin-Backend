@@ -8,6 +8,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Modules\Admin\App\Models\Admin;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\TenantAdmin\App\Models\TenantAdmin;
+use Modules\Vendor\App\Models\TenantVendor;
 use Modules\Vendor\App\Models\Vendor;
 use Modules\VendorAdmin\App\Imports\VendorAdminsImport;
 use Modules\VendorAdmin\App\Models\VendorAdmin;
@@ -42,7 +43,8 @@ class PhoneFirstIdentityTest extends TestCase
 
     public function test_vendor_admin_can_sign_in_by_phone_without_email(): void
     {
-        VendorAdmin::factory()->create(['email' => null, 'phone' => '201012345673', 'password' => 'PhoneFirst@123', 'is_active' => 1, 'blocked' => 0]);
+        $vendor = Vendor::factory()->create();
+        VendorAdmin::factory()->forVendor($vendor->id)->create(['email' => null, 'phone' => '201012345673', 'password' => 'PhoneFirst@123', 'is_active' => 1, 'blocked' => 0]);
         $this->postJson('/api/vendor/v1/auth/login', ['identity' => '+201012345673', 'password' => 'PhoneFirst@123'])->assertOk()->assertJsonStructure(['data' => ['token']]);
     }
 
@@ -50,12 +52,15 @@ class PhoneFirstIdentityTest extends TestCase
     {
         $vendor = Vendor::factory()->create();
         $other = Vendor::factory()->create();
-        $import = new VendorAdminsImport(vendorId: (int) $vendor->id);
+        $tenant = Tenant::factory()->create();
+        TenantVendor::factory()->create(['tenant_id' => $tenant->id, 'vendor_id' => $vendor->id]);
+        $actor = VendorAdmin::factory()->forVendor($vendor->id)->owner()->create();
+        $import = new VendorAdminsImport(vendorId: $vendor->id, actorId: $actor->id, tenantId: $tenant->id);
         $import->collection(collect([collect([
             'vendor_id' => $other->id, 'name' => 'Phone Only Staff', 'email' => '',
             'phone' => '01000002222', 'password' => 'PhoneFirst@123', 'status' => '1',
         ])]));
-        $this->assertSame(0, $import->getStats()['failed']);
+        $this->assertSame(0, $import->getStats()['failed'], json_encode($import->getStats()['errors'], JSON_THROW_ON_ERROR));
         $this->assertDatabaseHas('vendor_admins', ['vendor_id' => $vendor->id, 'phone' => '201000002222', 'email' => null]);
     }
 }

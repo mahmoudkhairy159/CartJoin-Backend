@@ -4,63 +4,62 @@ declare(strict_types=1);
 
 namespace Modules\Notification\App\Services\Drivers;
 
-use Illuminate\Support\Facades\Log;
+use Illuminate\Mail\Message;
 use Illuminate\Support\Facades\Mail;
 use Modules\Notification\App\Contracts\NotificationDriverInterface;
+use Modules\Notification\App\Enums\NotificationDeliveryStatus as Status;
+use Symfony\Component\Mailer\Exception\UnexpectedResponseException;
 
-class EmailDriver implements NotificationDriverInterface
+final class EmailDriver implements NotificationDriverInterface
 {
-    /**
-     * Send notification via email
-     *
-     * @param  string|array  $to  Email address(es) - accepts string for compatibility
-     * @param  string  $title  Email subject
-     * @param  string  $message  Email body
-     * @param  array  $data  Additional data including notification_id, user_id, etc.
-     */
     public function send(string|array $to, string $title, string $message, array $data = []): bool
     {
+        return is_string($to) && $this->deliver($to, $title, $message, $data)[0] === Status::ACCEPTED;
+    }
+
+    /** @return array{Status, ?string, ?string} */
+    public function deliver(#[\SensitiveParameter] string $to, string $title, string $message, array $data): array
+    {
+        if (filter_var($to, FILTER_VALIDATE_EMAIL) === false) {
+            return [Status::FAILED, 'invalid_email_address', null];
+        }
+
+        $unsubscribe = $data['list_unsubscribe'] ?? null;
         try {
-            // Normalize to string (email channel uses single email address)
-            $to = is_array($to) ? ($to[0] ?? '') : $to;
-
-            // Validate email address
-            if (empty($to) || ! filter_var($to, FILTER_VALIDATE_EMAIL)) {
-                Log::warning('Invalid email address for notification', [
-                    'to' => $to,
-                    'notification_id' => $data['notification_id'] ?? null,
-                ]);
-
-                return false;
+            if (isset($data['action_url'])) {
+                $message .= "\n\n".$data['action_url'];
+            }
+            if ($unsubscribe !== null) {
+                $message .= "\n\n".__('notification::campaign.unsubscribe_title', [], $data['locale'] ?? null)."\n".$unsubscribe;
             }
 
-            // You can create a dedicated Mailable class for notifications
-            // For now, using a simple email
-            Mail::raw($message, function ($mail) use ($to, $title, $data) {
-                $mail->to($to)
-                    ->subject($title);
-
-                // Add reply-to if provided
-                if (isset($data['reply_to'])) {
-                    $mail->replyTo($data['reply_to']);
+            $sent = Mail::raw($message, function (Message $mail) use ($to, $title, $unsubscribe): void {
+                $mail->to($to)->subject($title);
+                if ($unsubscribe !== null) {
+                    $headers = $mail->getSymfonyMessage()->getHeaders();
+                    $headers->addTextHeader('List-Unsubscribe', '<'.$unsubscribe.'>');
                 }
             });
+        } catch (UnexpectedResponseException $error) {
+            $code = (int) $error->getCode();
+            if ($code >= 400 && $code < 500) {
+                return [Status::RETRY, 'smtp_temporary_rejection', null];
+            }
+            if ($code >= 500 && $code < 600) {
+                $reason = preg_match('/\b5\.1\.1\b/', $error->getMessage())
+                    ? 'mailbox_does_not_exist'
+                    : 'smtp_permanent_rejection';
 
-            Log::debug('Email notification sent', [
-                'to' => $to,
-                'notification_id' => $data['notification_id'] ?? null,
-            ]);
+                return [Status::FAILED, $reason, null];
+            }
 
-            return true;
-        } catch (\Exception $e) {
-            Log::error("Email notification failed: {$e->getMessage()}", [
-                'to' => $to,
-                'notification_id' => $data['notification_id'] ?? null,
-                'error' => $e->getMessage(),
-                'trace' => $e->getTraceAsString(),
-            ]);
-
-            return false;
+            throw $error;
         }
+
+        if ($sent === null) {
+            return [Status::FAILED, 'transport_rejected', null];
+        }
+
+        return [Status::ACCEPTED, null, substr($sent->getMessageId(), 0, 255)];
     }
 }

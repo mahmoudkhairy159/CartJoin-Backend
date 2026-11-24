@@ -9,10 +9,13 @@ use App\Enums\Tenancy\Surface;
 use App\Support\ApiPagination;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
+use Modules\Notification\App\Enums\NotificationUserType;
 use Modules\Notification\App\Models\Notification;
 use Modules\Notification\App\Models\NotificationUser;
+use Modules\Notification\App\Support\InboxCategory;
 use Modules\Subscription\App\Contracts\BillingNoticeSettingsServiceInterface;
 use Modules\TenantAdmin\App\Models\TenantAdmin;
 use Modules\User\App\Models\User;
@@ -32,6 +35,8 @@ class NotificationRepository extends CustomBaseRepository
      * In-app notification list uses the database channel pivot only (not fcm/email/sms rows).
      */
     private const IN_APP_CHANNEL = 'database';
+
+    private const INBOX_READ_AT = 'CASE WHEN system_notifications.is_broadcast = 1 THEN snu.read_at ELSE system_notifications.read_at END';
 
     private const PRIVATE_CUSTOMER_TYPES = [Notification::PRIVATE_ORDER_DRAFT_TYPE, Notification::PRIVATE_REVIEW_INVITATION_TYPE];
 
@@ -126,172 +131,90 @@ class NotificationRepository extends CustomBaseRepository
 
     public function getUserNotifications(int|string $userId, ?string $userType = null, array $filters = [], int $perPage = 15): LengthAwarePaginator
     {
-        $normalizedUserTypes = $this->normalizeUserTypeIdentifiers($userType);
+        $query = $this->inboxRows($userId, $userType);
 
-        $query = Notification::query()
-            ->select('system_notifications.*', 'snu.read_at as pivot_read_at')
-            ->leftJoin('system_notification_users as snu', function ($join) use ($userId, $normalizedUserTypes) {
-                $join->on('snu.system_notification_id', '=', 'system_notifications.id')
-                    ->where('snu.user_id', '=', $userId)
-                    ->where('snu.channel', '=', self::IN_APP_CHANNEL);
-                if ($normalizedUserTypes) {
-                    $join->whereIn('snu.user_type', $normalizedUserTypes);
-                }
-            });
-
-        $query = $this->applyUserScope($query, $userId, $normalizedUserTypes);
-
-        $query->where(function (Builder $q) {
-            $q->where('system_notifications.channel', self::IN_APP_CHANNEL)
-                ->orWhereNotNull('snu.id');
-        });
-
-        if (array_key_exists('read', $filters)) {
-            if ($filters['read']) {
-                $query->where(function ($q) {
-                    $q->whereNotNull('system_notifications.read_at')->orWhereNotNull('snu.read_at');
-                });
-            } else {
-                $query->whereNull('system_notifications.read_at')->whereNull('snu.read_at');
-            }
+        if (isset($filters['read'])) {
+            $query->whereRaw(self::INBOX_READ_AT.($filters['read'] ? ' IS NOT NULL' : ' IS NULL'));
         }
-
-        if (! empty($filters['channel'])) {
-            $query->where('system_notifications.channel', $filters['channel']);
+        // Inbox always represents available in-app deliveries, including when
+        // the broadcast parent summarizes several channels.
+        if ((! empty($filters['channel']) && $filters['channel'] !== self::IN_APP_CHANNEL)
+            || (! empty($filters['status']) && $filters['status'] !== 'sent')) {
+            $query->whereKey([]);
         }
-        if (! empty($filters['status'])) {
-            $query->where('system_notifications.status', $filters['status']);
+        if (! empty($filters['category'])) {
+            InboxCategory::filter($query, $filters['category']);
         }
-        if (! empty($filters['search'])) {
+        if (isset($filters['search']) && $filters['search'] !== '') {
             $term = '%'.mb_strtolower($filters['search']).'%';
-            $query->where(function ($q) use ($term) {
-                $q->whereRaw('LOWER(system_notifications.title) LIKE ?', [$term])
-                    ->orWhereRaw('LOWER(system_notifications.message) LIKE ?', [$term]);
+            $query->whereHas('translations', function (Builder $translation) use ($term): void {
+                $translation->whereRaw('LOWER(title) LIKE ?', [$term])
+                    ->orWhereRaw('LOWER(message) LIKE ?', [$term]);
             });
         }
 
-        $query->with(['topic', 'translations'])->orderByDesc('system_notifications.created_at');
+        return $query->orderByDesc('system_notifications.created_at')
+            ->orderByDesc('system_notifications.id')
+            ->paginate(ApiPagination::limit($perPage));
+    }
 
-        return $query->paginate(ApiPagination::limit($perPage));
+    public function unreadCount(int|string $userId, ?string $userType = null): int
+    {
+        return $this->visibleInbox($userId, $userType)->whereRaw(self::INBOX_READ_AT.' IS NULL')->count();
     }
 
     public function markAsRead(int $notificationId): bool
     {
-        $notification = $this->excludePrivateNotices(Notification::query())->find($notificationId);
+        $notification = $this->excludePrivateNotices(Notification::query())
+            ->where('is_broadcast', 0)
+            ->where('channel', self::IN_APP_CHANNEL)
+            ->find($notificationId);
 
-        if (! $notification) {
-            return false;
-        }
-
-        return $notification->markAsRead();
-    }
-
-    public function markAsReadForUser(int $notificationId, int|string $userId, ?string $userType = null): bool
-    {
-        if (($this->isStoreInbox() || $this->isPrivateNotice($notificationId))
-            && $this->findForUser($notificationId, $userId, $userType) === null) {
-            return false;
-        }
-
-        $normalizedUserTypes = $this->normalizeUserTypeIdentifiers($userType);
-
-        $directNotificationQuery = Notification::query()
-            ->where('id', $notificationId)
-            ->where('user_id', $userId);
-
-        $this->applyUserTypeFilter($directNotificationQuery, 'user_type', $normalizedUserTypes);
-
-        $directNotification = $directNotificationQuery->first();
-
-        if ($directNotification) {
-            if ($directNotification->read_at) {
-                return true;
-            }
-
-            return $directNotification->markAsRead();
-        }
-
-        $pivotQuery = NotificationUser::query()
-            ->where('system_notification_id', $notificationId)
-            ->where('user_id', $userId)
-            ->where('channel', self::IN_APP_CHANNEL);
-
-        $this->applyUserTypeFilter($pivotQuery, 'user_type', $normalizedUserTypes);
-
-        $pivotNotification = $pivotQuery->first();
-
-        if (! $pivotNotification) {
-            return false;
-        }
-
-        $pivotNotification->read_at = $pivotNotification->read_at ?? now();
-
-        if ($pivotNotification->status !== 'sent') {
-            $pivotNotification->status = 'sent';
-        }
-
-        return $pivotNotification->save();
+        return $notification !== null && ($notification->read_at !== null || $notification->markAsRead());
     }
 
     public function findForUser(int $notificationId, int|string $userId, ?string $userType = null): ?Notification
     {
-        $normalizedUserTypes = $this->normalizeUserTypeIdentifiers($userType);
+        return $this->inboxRows($userId, $userType)->whereKey($notificationId)->first();
+    }
 
-        $query = Notification::query()
-            ->select('system_notifications.*', 'snu.read_at as pivot_read_at')
-            ->leftJoin('system_notification_users as snu', function ($join) use ($userId, $normalizedUserTypes) {
-                $join->on('snu.system_notification_id', '=', 'system_notifications.id')
-                    ->where('snu.user_id', '=', $userId)
-                    ->where('snu.channel', '=', self::IN_APP_CHANNEL);
-                if ($normalizedUserTypes) {
-                    $join->whereIn('snu.user_type', $normalizedUserTypes);
-                }
-            })
-            ->where('system_notifications.id', $notificationId);
+    public function markAsReadForUser(int $notificationId, int|string $userId, ?string $userType = null): bool
+    {
+        $types = $this->normalizeUserTypeIdentifiers($userType);
+        $direct = $this->directInbox($userId, $types)->whereKey($notificationId);
+        $pivot = $this->pivotInbox($userId, $types)->where('system_notification_id', $notificationId);
+        $now = now();
 
-        $query = $this->applyUserScope($query, $userId, $normalizedUserTypes)
-            ->with(['topic', 'translations']);
-
-        $notification = $query->first();
-
-        return $notification;
+        return (clone $direct)->whereNull('read_at')->update(['read_at' => $now]) > 0
+            || (clone $pivot)->whereNull('read_at')->update(['read_at' => $now]) > 0
+            || $direct->exists()
+            || $pivot->exists();
     }
 
     public function markAllAsRead(int|string $userId, ?string $userType = null): int
     {
+        $types = $this->normalizeUserTypeIdentifiers($userType);
         $now = now();
 
-        $normalizedUserTypes = $this->normalizeUserTypeIdentifiers($userType);
+        return DB::transaction(function () use ($userId, $types, $now): int {
+            $direct = $this->directInbox($userId, $types)->whereNull('read_at')->update(['read_at' => $now]);
+            $pivot = $this->pivotInbox($userId, $types)->whereNull('read_at')->update(['read_at' => $now]);
 
-        $directQuery = Notification::query()
-            ->where('user_id', $userId)
-            ->whereNull('read_at')
-            ->where('channel', self::IN_APP_CHANNEL);
+            return $direct + $pivot;
+        });
+    }
 
-        $this->applyUserTypeFilter($directQuery, 'user_type', $normalizedUserTypes);
+    public function dismissForUser(int $notificationId, int|string $userId, ?string $userType = null): bool
+    {
+        $types = $this->normalizeUserTypeIdentifiers($userType);
+        $direct = $this->directInbox($userId, $types, true)->whereKey($notificationId);
+        $pivot = $this->pivotInbox($userId, $types, true)->where('system_notification_id', $notificationId);
+        $now = now();
 
-        if ($this->isStoreInbox()) {
-            $this->applyCustomerStore($directQuery);
-        }
-        $this->applyBillingInboxAccess($directQuery, $userId, $normalizedUserTypes);
-        $this->applyOrderDraftInboxAccess($directQuery, $userId, $normalizedUserTypes);
-        $affectedDirect = $directQuery->update(['read_at' => $now]);
-
-        $pivotQuery = NotificationUser::query()
-            ->where('user_id', $userId)
-            ->whereNull('read_at')
-            ->where('channel', self::IN_APP_CHANNEL);
-
-        $this->applyUserTypeFilter($pivotQuery, 'user_type', $normalizedUserTypes);
-
-        $allowed = Notification::query()->select('id');
-        if ($this->isStoreInbox()) {
-            $this->applyCustomerStore($allowed);
-        }
-        $pivotQuery->whereIn('system_notification_id', $this->excludePrivateNotices($allowed));
-        $affectedPivot = $pivotQuery->update(['read_at' => $now, 'status' => 'sent']);
-
-        return $affectedDirect + $affectedPivot;
+        return (clone $direct)->whereNull('dismissed_at')->update(['dismissed_at' => $now]) > 0
+            || (clone $pivot)->whereNull('dismissed_at')->update(['dismissed_at' => $now]) > 0
+            || $direct->exists()
+            || $pivot->exists();
     }
 
     /**
@@ -450,87 +373,86 @@ class NotificationRepository extends CustomBaseRepository
         return $notification->save();
     }
 
-    /**
-     * Apply combined direct/pivot user scope to the base query.
-     */
-    protected function applyUserScope(Builder $query, int|string $userId, array $userTypes): Builder
+    private function inboxRows(int|string $userId, ?string $userType): Builder
     {
-        if ($this->isStoreInbox()) {
-            $this->applyCustomerStore($query);
+        return $this->visibleInbox($userId, $userType)
+            ->select('system_notifications.*', 'snu.sent_at as pivot_sent_at')
+            ->selectRaw(self::INBOX_READ_AT.' AS inbox_read_at')
+            ->selectRaw('? AS inbox_user_type', [$userType])
+            ->with(['topic', 'translations']);
+    }
+
+    private function visibleInbox(int|string $userId, ?string $userType): Builder
+    {
+        $types = $this->normalizeUserTypeIdentifiers($userType);
+        $direct = $this->directInbox($userId, $types)->select('system_notifications.id');
+        $pivot = $this->pivotInbox($userId, $types)
+            ->selectRaw('system_notification_id AS parent_id, MAX(read_at) AS read_at, MAX(sent_at) AS sent_at')
+            ->groupBy('system_notification_id');
+
+        return Notification::query()
+            ->leftJoinSub($pivot, 'snu', 'snu.parent_id', '=', 'system_notifications.id')
+            ->where(fn (Builder $visible) => $visible->whereIn('system_notifications.id', $direct)->orWhereNotNull('snu.parent_id'));
+    }
+
+    private function directInbox(int|string $userId, array $userTypes, bool $includeDismissed = false): Builder
+    {
+        $query = Notification::query()
+            ->where('system_notifications.is_broadcast', 0)
+            ->where('system_notifications.user_id', $userId)
+            ->whereIn('system_notifications.user_type', $userTypes)
+            ->where('system_notifications.channel', self::IN_APP_CHANNEL)
+            ->where('system_notifications.status', 'sent');
+        if (! $includeDismissed) {
+            $query->whereNull('system_notifications.dismissed_at');
         }
+
+        $this->applyStoreInboxScope($query);
         $this->applyBillingInboxAccess($query, $userId, $userTypes);
         $this->applyOrderDraftInboxAccess($query, $userId, $userTypes);
 
-        return $query->where(function (Builder $userQuery) use ($userId, $userTypes) {
-            $userQuery->where(function (Builder $direct) use ($userId, $userTypes) {
-                $direct->where('system_notifications.user_id', $userId);
-                $this->applyUserTypeFilter($direct, 'system_notifications.user_type', $userTypes);
-            })->orWhere(function (Builder $pivot) use ($userId, $userTypes) {
-                $pivot->where('snu.user_id', $userId);
-                $this->applyUserTypeFilter($pivot, 'snu.user_type', $userTypes);
+        return $query;
+    }
+
+    private function pivotInbox(int|string $userId, array $userTypes, bool $includeDismissed = false): Builder
+    {
+        $query = NotificationUser::query()
+            ->where('user_id', $userId)
+            ->whereIn('user_type', $userTypes)
+            ->where('channel', self::IN_APP_CHANNEL)
+            ->where('status', 'sent')
+            ->whereHas('notification', function (Builder $parent): void {
+                $parent->where('system_notifications.is_broadcast', 1);
+                $this->applyStoreInboxScope($parent);
+                $this->excludePrivateNotices($parent);
             });
-        });
+
+        return $includeDismissed ? $query : $query->whereNull('dismissed_at');
     }
 
     /**
-     * Normalize the various representations of a user type.
+     * Retain typed legacy spellings. Rows with no recorded actor kind cannot
+     * safely be attributed because numeric IDs overlap across guards.
      */
-    protected function normalizeUserTypeIdentifiers(?string $userType): array
+    private function normalizeUserTypeIdentifiers(?string $userType): array
     {
-        if ($userType === null) {
+        if (NotificationUserType::fromClass($userType) === null) {
             return [];
         }
 
         $baseName = class_basename($userType);
+        $slashName = str_replace('\\', '/', $userType);
 
-        $candidates = [
+        return array_unique([
             $userType,
             Str::lower($userType),
-            str_replace('\\', '/', $userType),
-            Str::lower(str_replace('\\', '/', $userType)),
-        ];
-
-        if ($baseName && $baseName !== $userType) {
-            $candidates[] = $baseName;
-        }
-
-        if ($baseName) {
-            $candidates[] = Str::lower($baseName);
-            $candidates[] = Str::snake($baseName);
-            $candidates[] = Str::kebab($baseName);
-        }
-
-        $candidates = array_filter($candidates, static fn ($value) => $value !== '');
-        $candidates[] = null;
-
-        return array_values(array_unique($candidates, SORT_REGULAR));
-    }
-
-    /**
-     * Apply user type filtering across stored representations.
-     */
-    protected function applyUserTypeFilter(Builder $query, string $column, array $userTypes): void
-    {
-        if (empty($userTypes)) {
-            return;
-        }
-
-        $nonNullTypes = array_filter($userTypes, static fn ($type) => $type !== null);
-        $includeNull = in_array(null, $userTypes, true);
-
-        $query->where(function (Builder $typeQuery) use ($column, $nonNullTypes, $includeNull) {
-            if (! empty($nonNullTypes)) {
-                $typeQuery->whereIn($column, $nonNullTypes);
-            }
-
-            if ($includeNull) {
-                if (! empty($nonNullTypes)) {
-                    $typeQuery->orWhereNull($column);
-                } else {
-                    $typeQuery->whereNull($column);
-                }
-            }
-        });
+            $slashName,
+            Str::lower($slashName),
+            $baseName,
+            Str::lower($baseName),
+            Str::snake($baseName),
+            Str::kebab($baseName),
+        ]);
     }
 
     /**
@@ -551,15 +473,14 @@ class NotificationRepository extends CustomBaseRepository
         return app()->getLocale() ?? config('app.locale', 'en');
     }
 
-    private function isStoreInbox(): bool
+    private function applyStoreInboxScope(Builder $query): void
     {
-        return in_array(app(TenantContextInterface::class)->surface(), [Surface::CUSTOMER, Surface::TENANT_ADMIN, Surface::VENDOR_ADMIN], true);
-    }
+        $context = app(TenantContextInterface::class);
 
-    private function applyCustomerStore(Builder $query): void
-    {
-        $tenantId = app(TenantContextInterface::class)->id();
-        $query->where(fn ($q) => $q->where('system_notifications.tenant_id', $tenantId)->orWhereNull('system_notifications.tenant_id'));
+        if (in_array($context->surface(), [Surface::CUSTOMER, Surface::TENANT_ADMIN, Surface::VENDOR_ADMIN], true)) {
+            $query->where(fn (Builder $scope) => $scope->where('system_notifications.tenant_id', $context->id())
+                ->orWhereNull('system_notifications.tenant_id'));
+        }
     }
 
     private function applyBillingInboxAccess(Builder $query, int|string $userId, array $userTypes): void

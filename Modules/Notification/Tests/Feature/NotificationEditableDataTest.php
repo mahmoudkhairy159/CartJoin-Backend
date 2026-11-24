@@ -7,6 +7,7 @@ namespace Modules\Notification\Tests\Feature;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Modules\Admin\App\Models\Admin;
 use Modules\Admin\App\Models\Role;
+use Modules\Notification\App\Contracts\NotificationCampaignServiceInterface;
 use Modules\Notification\App\Enums\NotificationUserType;
 use Modules\Notification\App\Models\Notification;
 use Modules\User\App\Models\User;
@@ -41,32 +42,97 @@ class NotificationEditableDataTest extends TestCase
             ->assertJsonPath('data.data.active', false);
     }
 
-    public function test_broadcast_and_edit_payloads_reload_with_their_json_types(): void
+    public function test_campaign_send_requires_explicit_audience_and_rejects_delivery_directives(): void
     {
-        $admin = $this->admin('editor', ['notifications.show', 'notifications.send', 'notifications.update']);
+        $admin = $this->admin('editor', ['notifications.send']);
         $this->actingAs($admin, 'admin-api');
-        $data = ['reference' => '0012', 'enabled' => false, 'details' => (object) [], 'note' => '', 7 => 'key seven'];
-
-        $this->postJson('/api/admin/v1/notifications/send-notification', [
+        $url = '/api/admin/v1/notifications/send-notification';
+        $input = [
             'user_type' => NotificationUserType::ADMIN->value,
-            'user_ids' => [$admin->id],
-            'title' => 'Saved payload',
+            'title' => 'Operational notice',
             'message' => 'Database-only notification',
             'channels' => ['database'],
-            'data' => $data,
-        ])->assertOk();
+            'purpose' => 'operational',
+        ];
 
-        $id = Notification::query()->where('user_id', $admin->id)->sole()->id;
-        $url = '/api/admin/v1/notifications/'.$id;
-        $created = json_decode($this->getJson($url.'?include_data=1')->assertOk()->getContent(), flags: JSON_THROW_ON_ERROR)->data->data;
-        $this->assertSame('0012', $created->reference);
-        $this->assertSame(false, $created->enabled);
-        $this->assertSame('key seven', $created->{'7'});
-        $this->assertSame('', $created->note);
-        $this->assertInstanceOf(\stdClass::class, $created->details);
+        $this->postJson($url, $input)->assertUnprocessable();
+        $this->postJson($url, $input + ['audience_mode' => 'selected', 'user_ids' => []])->assertUnprocessable();
+        $this->postJson($url, $input + [
+            'audience_mode' => 'selected', 'user_ids' => [$admin->id], 'data' => ['to' => 'other@example.test'],
+        ], ['Idempotency-Key' => 'ops-notice-001'])->assertUnprocessable();
 
-        $data['reference'] = '0013';
-        $data['targets'] = [3, null];
+        $selected = $input + ['audience_mode' => 'selected', 'user_ids' => [$admin->id]];
+        $headers = ['Idempotency-Key' => 'ops-notice-001'];
+        $campaignId = $this->postJson($url, $selected, $headers)->assertAccepted()->json('data.id');
+        $this->postJson($url, $selected, $headers)->assertAccepted()->assertJsonPath('data.id', $campaignId);
+        $this->postJson($url, array_replace($selected, ['title' => 'Different copy']), $headers)->assertConflict();
+        $this->assertDatabaseCount('notification_campaigns', 1);
+    }
+
+    public function test_campaign_reaches_only_the_selected_inbox_and_can_be_cancelled_before_dispatch(): void
+    {
+        config([
+            'notification.live_email_enabled' => false,
+            'notification.live_push_enabled' => false,
+            'queue.default' => 'database',
+        ]);
+        $sender = $this->admin('editor', ['notification-campaigns.manage', 'notification-campaigns.send',
+            'notification-campaigns.show', 'notification-campaigns.cancel']);
+        $recipient = $this->admin('reader', []);
+        $this->actingAs($sender, 'admin-api');
+        $path = '/api/admin/v1/notification-campaigns';
+        $payload = [
+            'user_type' => NotificationUserType::ADMIN->value,
+            'audience_mode' => 'selected',
+            'user_ids' => [$recipient->id],
+            'purpose' => 'operational',
+            'channels' => ['database'],
+            'translations' => [
+                'en' => ['title' => 'Maintenance', 'message' => 'Planned maintenance.'],
+                'ar' => ['title' => 'صيانة', 'message' => 'صيانة مجدولة.'],
+            ],
+        ];
+
+        $this->postJson($path.'/preview', $payload)->assertOk()->assertJsonPath('data.estimated_recipients', 1);
+        $campaign = $this->postJson($path, $payload)->assertCreated()->json('data.id');
+        $scheduledAt = now()->addMinute()->toIso8601String();
+        $this->postJson("$path/$campaign/schedule", ['scheduled_at' => $scheduledAt])->assertOk();
+        $cancelled = $this->postJson($path, $payload)->assertCreated()->json('data.id');
+        $this->postJson("$path/$cancelled/schedule", ['scheduled_at' => $scheduledAt])->assertOk();
+        $this->postJson("$path/$cancelled/cancel")->assertOk()->assertJsonPath('data.status', 'cancelled');
+
+        $inbox = '/api/admin/v1/me/notifications';
+        $this->getJson($inbox.'/unread-count')->assertOk()->assertJsonPath('data.unread_count', 0);
+        $this->travel(2)->minutes();
+        $service = app(NotificationCampaignServiceInterface::class);
+        $service->advanceCampaign($campaign);
+        $this->assertDatabaseCount('jobs', 1);
+        $this->artisan('queue:work', ['connection' => 'database', '--queue' => 'default', '--once' => true])
+            ->assertSuccessful();
+        $this->assertDatabaseCount('jobs', 0);
+        $service->advanceCampaign($campaign);
+        $service->advanceCampaign($cancelled);
+        $this->getJson("$path/$campaign")->assertOk()->assertJsonPath('data.status', 'completed')
+            ->assertJsonPath('data.delivery_counts.database.accepted', 1);
+        $this->getJson($inbox.'/unread-count')->assertOk()->assertJsonPath('data.unread_count', 0);
+
+        $this->actingAs($recipient, 'admin-api');
+        $item = $this->getJson($inbox, ['Accept-Language' => 'ar'])->assertOk()
+            ->assertJsonPath('data.unread_count', 1)->assertJsonCount(1, 'data.items')
+            ->assertJsonPath('data.items.0.title', 'صيانة')->json('data.items.0.id');
+        $this->postJson("$inbox/$item/mark-as-read")->assertOk()->assertJsonPath('data.unread_count', 0);
+        $this->postJson("$inbox/$item/dismiss")->assertOk()->assertJsonPath('data.unread_count', 0);
+        $this->getJson($inbox)->assertOk()->assertJsonCount(0, 'data.items');
+    }
+
+    public function test_legacy_edit_payload_preserves_json_types(): void
+    {
+        $admin = $this->admin('editor', ['notifications.show', 'notifications.update']);
+        $this->actingAs($admin, 'admin-api');
+        $notice = $this->notification('Legacy');
+        $url = '/api/admin/v1/notifications/'.$notice->id;
+        $data = ['reference' => '0013', 'enabled' => false, 'details' => (object) [], 'note' => '', 'targets' => [3, null]];
+
         $this->putJson($url, ['data' => $data])->assertOk();
         $reloaded = json_decode($this->getJson($url.'?include_data=1')->assertOk()->getContent(), flags: JSON_THROW_ON_ERROR)->data->data;
         $this->assertSame('0013', $reloaded->reference);

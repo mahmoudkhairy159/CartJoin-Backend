@@ -8,8 +8,10 @@ use Carbon\Carbon;
 use Exception;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Str;
 use Modules\Auth\App\Contracts\Vendor\AuthServiceInterface;
 use Modules\Auth\App\Traits\IssuesJwtSessions;
+use Modules\Notification\App\Repositories\NotificationPushEndpointRepository;
 use Modules\VendorAdmin\App\Contracts\VendorAdminServiceInterface;
 use Modules\Vendor\App\Contracts\VendorWorkspaceReadInterface;
 use Modules\VendorAdmin\App\Models\VendorAdmin;
@@ -49,7 +51,7 @@ class AuthService implements AuthServiceInterface
             'password' => $credentials['password'],
         ];
 
-        if (! $jwtToken = Auth::guard($this->guard)->attempt($authCredentials)) {
+        if (! $jwtToken = Auth::guard($this->guard)->claims(['notification_session' => (string) Str::uuid()])->attempt($authCredentials)) {
             $this->handleFailedLogin($vendorAdmin);
 
             throw new Exception(__('auth::app.vendor.login.invalid-credentials'), 401);
@@ -116,6 +118,8 @@ class AuthService implements AuthServiceInterface
 
     public function logout(): void
     {
+        $endpoints = app(NotificationPushEndpointRepository::class);
+        $endpoints->revoke($this->getAuthenticatedVendorAdmin(), staffSession: $endpoints->staffSession($this->guard));
         Auth::guard($this->guard)->logout();
     }
 

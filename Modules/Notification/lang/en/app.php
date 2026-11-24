@@ -19,10 +19,12 @@ return [
         'deleted-failed' => 'Notification deletion failed',
         'not-found' => 'Notification not found',
         'marked-as-read' => 'Notification marked as read',
+        'dismissed' => 'Notification dismissed',
         'all-marked-as-read' => ':count notifications marked as read',
         'resent-successfully' => 'Notification resent successfully',
     ],
     'topics' => [
+        'not-found' => 'Notification topic not found',
         'subscribed-successfully' => 'Topic subscription created successfully',
         'already-subscribed' => 'Already subscribed to this topic',
         'unsubscribed-successfully' => 'Topic subscription removed successfully',

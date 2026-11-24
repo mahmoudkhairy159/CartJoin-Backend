@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Modules\User\App\Repositories;
 
+use Modules\Notification\App\Repositories\NotificationPushEndpointRepository;
+
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
@@ -77,6 +79,7 @@ final class CustomerSessionRepository extends CustomBaseRepository
     {
         $session->update(['revoked_at' => now()]);
         $user->fcmTokens()->where('customer_session_id', $session->id)->delete();
+        app(NotificationPushEndpointRepository::class)->revoke($user, sessionId: (int) $session->id);
     }
 
     private function currentForUser(User $user): Builder

@@ -21,7 +21,7 @@ class MarkAllAsReadRequest extends BaseFormRequest
             // repository's polymorphic scoping, so an arbitrary string here
             // would let a caller probe for rows under any class name.
             'user_type' => [
-                'nullable',
+                'required',
                 'string',
                 Rule::in([User::class, TenantAdmin::class, Admin::class, VendorAdmin::class]),
             ],

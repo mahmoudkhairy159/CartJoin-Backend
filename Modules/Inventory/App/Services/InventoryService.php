@@ -182,6 +182,7 @@ class InventoryService implements InventoryServiceInterface
             ]);
 
             event(new StockReserved($reservation));
+            $this->publishLowStockCrossing($balance->refresh(), $qty, 'reservation:'.$reservation->id);
 
             return $reservation;
         });
@@ -308,11 +309,6 @@ class InventoryService implements InventoryServiceInterface
 
             event(new StockConfirmed($locked));
 
-            // A confirmed sale is the most common low-stock trigger — evaluate after commit.
-            $balance = $this->getBalance($locked->variant_id, $locked->tenant_id, $locked->location_id);
-            if ($balance && $balance->isLowStock()) {
-                event(new LowStockThresholdReached($balance));
-            }
         });
     }
 
@@ -476,9 +472,7 @@ class InventoryService implements InventoryServiceInterface
                 }
 
                 $balance->refresh();
-                if ($balance->isLowStock()) {
-                    event(new LowStockThresholdReached($balance));
-                }
+                $this->publishLowStockCrossing($balance, -$realDelta, 'adjustment:'.$locked->id.':'.$item->id);
             }
 
             $locked->update(['status' => InventoryAdjustmentStatus::APPLIED]);
@@ -531,7 +525,7 @@ class InventoryService implements InventoryServiceInterface
                     'on_hand' => DB::raw('on_hand + '.$qty),
                 ]);
 
-            InventoryMovement::create([
+            $movement = InventoryMovement::create([
                 'tenant_id' => $tenantId,
                 'variant_id' => $variantId,
                 'location_id' => $from->id,
@@ -549,7 +543,16 @@ class InventoryService implements InventoryServiceInterface
                 'quantity' => InventoryMovementType::TRANSFER_IN->sign($qty),
                 'reason' => 'transfer_in',
             ]);
+
+            $this->publishLowStockCrossing($source->refresh(), $qty, 'movement:'.$movement->id);
         });
+    }
+
+    private function publishLowStockCrossing(InventoryBalance $balance, int $decrease, string $operation): void
+    {
+        if ($decrease > 0 && $balance->isLowStock() && $balance->available + $decrease > $balance->low_stock_threshold) {
+            event(new LowStockThresholdReached($balance, $operation, now()->toImmutable()));
+        }
     }
 
     public function releaseExpiredReservations(): void

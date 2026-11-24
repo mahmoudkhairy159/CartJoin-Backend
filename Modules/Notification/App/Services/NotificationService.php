@@ -6,58 +6,37 @@ namespace Modules\Notification\App\Services;
 
 use App\Contracts\Tenancy\TenantContextInterface;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
-use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\App;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Lang;
-use Illuminate\Support\Facades\Log;
 use Modules\Admin\App\Models\Admin;
 use Modules\Notification\App\Contracts\NotificationServiceInterface;
 use Modules\Notification\App\Contracts\SmsTransportInterface;
+use Modules\Notification\App\Enums\NotificationDeliveryStatus;
 use Modules\Notification\App\Enums\NotificationTarget;
-use Modules\Notification\App\Enums\NotificationTopic;
 use Modules\Notification\App\Enums\NotificationType;
 use Modules\Notification\App\Enums\NotificationUserType;
-use Modules\Notification\App\Jobs\SendNotificationJob;
 use Modules\Notification\App\Models\Notification;
+use Modules\Notification\App\Models\NotificationCampaign;
+use Modules\Notification\App\Models\NotificationDelivery;
 use Modules\Notification\App\Models\NotificationSubscription;
 use Modules\Notification\App\Models\NotificationTopic as ModelsNotificationTopic;
 use Modules\Notification\App\Models\NotificationUser;
 use Modules\Notification\App\Repositories\NotificationRepository;
-use Modules\Notification\App\Services\Drivers\DatabaseDriver;
-use Modules\Notification\App\Services\Drivers\EmailDriver;
-use Modules\Notification\App\Services\Drivers\FcmDriver;
-use Modules\Notification\App\Services\Drivers\SmsDriver;
 use Modules\TenantAdmin\App\Models\TenantAdmin;
 use Modules\User\App\Models\User;
 use Modules\VendorAdmin\App\Models\VendorAdmin;
+use Modules\Vendor\App\Enums\TenantVendorStatus;
+use Modules\Vendor\App\Models\TenantVendor;
 
 class NotificationService implements NotificationServiceInterface
 {
-    protected NotificationRepository $repository;
-
-    protected array $drivers;
-
-    public function __construct(NotificationRepository $repository)
-    {
-        $this->repository = $repository;
-        // Get drivers config - try multiple possible config keys
-        $drivers = config('notification.drivers')
-            ?? config('notification.config.drivers')
-            ?? config('notification::config.drivers');
-
-        // Fallback to default drivers if config is not found
-        $defaultDrivers = [
-            'database' => DatabaseDriver::class,
-            'email' => EmailDriver::class,
-            'sms' => SmsDriver::class,
-            'fcm' => FcmDriver::class,
-        ];
-
-        // Ensure drivers is always an array
-        $this->drivers = is_array($drivers) ? $drivers : $defaultDrivers;
-    }
+    public function __construct(
+        protected NotificationRepository $repository,
+        protected NotificationDeliveryService $delivery,
+    ) {}
 
     /*
     |--------------------------------------------------------------------------
@@ -101,7 +80,7 @@ class NotificationService implements NotificationServiceInterface
      */
     public function updateNotification(int $id, array $attributes, array $translations = [], array $with = []): ?Notification
     {
-        if ($this->repository->isPrivateNotice($id)) {
+        if ($this->repository->isPrivateNotice($id) || $this->isManagedDelivery($id)) {
             return null;
         }
         $updated = DB::transaction(function () use ($id, $attributes, $translations) {
@@ -121,7 +100,15 @@ class NotificationService implements NotificationServiceInterface
 
     public function deleteNotification(int $id): bool
     {
-        return ! $this->repository->isPrivateNotice($id) && (bool) $this->repository->deleteOne($id);
+        return ! $this->repository->isPrivateNotice($id) && ! $this->isManagedDelivery($id)
+            && (bool) $this->repository->deleteOne($id);
+    }
+
+    private function isManagedDelivery(int $id): bool
+    {
+        return NotificationCampaign::query()->where('system_notification_id', $id)->exists()
+            || NotificationDelivery::query()->where('system_notification_id', $id)
+                ->whereIn('status', NotificationDeliveryStatus::openValues())->exists();
     }
 
     /**
@@ -146,6 +133,21 @@ class NotificationService implements NotificationServiceInterface
     public function getStatistics(): array
     {
         return $this->repository->statistics();
+    }
+
+    public function getDeliverySummary(int $notificationId): array
+    {
+        $rows = NotificationDelivery::query()->where('system_notification_id', $notificationId)
+            ->selectRaw('channel, status, COUNT(*) as total')
+            ->groupBy('channel', 'status')->get();
+        $overdue = NotificationDelivery::query()->where('system_notification_id', $notificationId)
+            ->whereIn('status', NotificationDeliveryStatus::openValues())->where('available_at', '<', now()->subMinutes(5))->count();
+
+        return [
+            'channels' => $rows->groupBy(fn (NotificationDelivery $row) => $row->channel->label())
+                ->map(fn ($entries) => $entries->mapWithKeys(fn ($entry) => [$entry->status->label() => (int) $entry->total])->all())->all(),
+            'overdue' => $overdue,
+        ];
     }
 
     public function storeBillingInbox(int $tenantId, int $recipientId, array $translations, string $locale): void
@@ -238,6 +240,16 @@ class NotificationService implements NotificationServiceInterface
         return $this->repository->markAllAsRead($userId, $userType);
     }
 
+    public function getInboxUnreadCount(int|string $userId, ?string $userType = null): int
+    {
+        return $this->repository->unreadCount($userId, $userType);
+    }
+
+    public function dismissInboxNotification(int $id, int|string $userId, ?string $userType = null): bool
+    {
+        return $this->repository->dismissForUser($id, $userId, $userType);
+    }
+
     /**
      * Active, subscribable topics for the tenant/user surfaces.
      *
@@ -246,7 +258,7 @@ class NotificationService implements NotificationServiceInterface
      */
     public function getActiveTopics(array $filters = []): array
     {
-        $query = ModelsNotificationTopic::query()->where('is_active', true);
+        $query = $this->visibleTopics();
 
         if (! empty($filters['type'])) {
             $query->where('type', $filters['type']);
@@ -269,6 +281,7 @@ class NotificationService implements NotificationServiceInterface
                 'identifier' => $topic->identifier,
                 'is_system' => (bool) $topic->is_system,
                 'metadata' => $topic->metadata ?? [],
+                'channels' => ['database'],
             ])
             ->values()
             ->all();
@@ -285,112 +298,18 @@ class NotificationService implements NotificationServiceInterface
      */
     public function send(string $channel, string|array $to, string $title, string $message, array $data = [], ?string $target = null): void
     {
-        // Prepare translations if provided
-        $translations = $data['translations'] ?? [];
-
-        // If translations provided but title/message are empty, extract from translations
-        if (! empty($translations) && empty($title) && empty($message)) {
-            // Get user's preferred locale if user_id is provided
-            $userLocale = null;
-            if (! empty($data['user_id']) && ! empty($data['user_type'])) {
-                $userClass = $data['user_type'];
-                if (class_exists($userClass)) {
-                    try {
-                        $user = $userClass::find($data['user_id']);
-                        if ($user && isset($user->preferable_language)) {
-                            $userLocale = $user->preferable_language;
-                        }
-                    } catch (\Exception $e) {
-                        // Continue with fallback
-                    }
-                }
-            }
-
-            // Fallback to app locale
-            $locale = $userLocale ?? app()->getLocale() ?? config('app.locale', 'en');
-            $fallbackLocale = config('app.fallback_locale', 'en');
-
-            // Extract title and message from translations
-            $title = $translations[$locale]['title']
-                ?? $translations[$fallbackLocale]['title']
-                ?? (reset($translations)['title'] ?? '');
-            $message = $translations[$locale]['message']
-                ?? $translations[$fallbackLocale]['message']
-                ?? (reset($translations)['message'] ?? '');
+        // This compatibility entry point accepts a destination, but delivery
+        // resolves it from a current actor instead of trusting the supplied value.
+        $class = $data['user_type'] ?? null;
+        $id = $data['user_id'] ?? null;
+        if (! is_string($class) || NotificationUserType::fromClass($class) === null || ! $id) {
+            throw new \InvalidArgumentException('A typed notification recipient is required.');
         }
 
-        // If translations not provided, use current locale with provided title/message
-        if (empty($translations)) {
-            $locale = app()->getLocale() ?? 'en';
-            $translations[$locale] = [
-                'title' => $title,
-                'message' => $message,
-            ];
+        $actor = $class::query()->find($id);
+        if ($actor) {
+            $this->sendToUser($actor, $title, $message, [$channel], $data, $target);
         }
-
-        if ($channel === 'sms' && app(SmsTransportInterface::class)->isTest()) {
-            $data['delivery_mode'] = 'test_local_outbox';
-        }
-
-        // Set title and message in data
-        if (! empty($title)) {
-            $data['title'] = $title;
-        }
-        if (! empty($message)) {
-            $data['message'] = $message;
-        }
-
-        // For FCM channel, if $to is an array, treat all tokens as a single recipient
-        // For other channels, loop through each recipient
-        if ($channel === 'fcm' && is_array($to)) {
-            // FCM: All tokens should be sent together in one notification
-            $notification = $this->repository->create([
-                'tenant_id' => $data['_notification_tenant_id'] ?? app(TenantContextInterface::class)->id(),
-                'topic_id' => $data['topic_id'] ?? null,
-                'user_id' => $data['user_id'] ?? null,
-                'user_type' => $data['user_type'] ?? null,
-                'channel' => $channel,
-                'type' => $data['type'] ?? 'custom',
-                'title' => ! empty($data['title']) ? $data['title'] : (! empty($title) ? $title : null),
-                'message' => ! empty($data['message']) ? $data['message'] : (! empty($message) ? $message : null),
-                'data' => $data,
-                'status' => 'pending',
-                'translations' => $translations,
-                'target' => $target,
-            ]);
-
-            // Dispatch job to queue with all tokens together
-            SendNotificationJob::dispatch($channel, $to, $title, $message, array_merge($data, [
-                'translations' => $translations,
-            ]), $notification->id);
-        } else {
-            // For non-FCM channels, loop through recipients (email, sms, etc.)
-            $recipients = is_array($to) ? $to : [$to];
-
-            foreach ($recipients as $recipient) {
-                // Create notification record first
-                $notification = $this->repository->create([
-                    'tenant_id' => $data['_notification_tenant_id'] ?? app(TenantContextInterface::class)->id(),
-                    'topic_id' => $data['topic_id'] ?? null,
-                    'user_id' => $data['user_id'] ?? null,
-                    'user_type' => $data['user_type'] ?? null,
-                    'channel' => $channel,
-                    'type' => $data['type'] ?? 'custom',
-                    'title' => ! empty($data['title']) ? $data['title'] : (! empty($title) ? $title : null),
-                    'message' => ! empty($data['message']) ? $data['message'] : (! empty($message) ? $message : null),
-                    'data' => $data,
-                    'status' => 'pending',
-                    'translations' => $translations,
-                    'target' => $target,
-                ]);
-
-                // Dispatch job to queue - job will resolve title/message from translations based on user's language
-                SendNotificationJob::dispatch($channel, $recipient, $title, $message, array_merge($data, [
-                    'translations' => $translations,
-                ]), $notification->id)->afterCommit();
-            }
-        }
-
     }
 
     /**
@@ -457,41 +376,77 @@ class NotificationService implements NotificationServiceInterface
     /**
      * Send to a single user across multiple channels
      */
-    public function sendToUser(Model $user, string $title, string $message, array $channels = ['database'], array $data = [], ?string $target = null)
+    public function sendToUser(Model $user, string $title, string $message, array $channels = ['database'], array $data = [], ?string $target = null): void
     {
-        // Get user's preferred locale
-        $userLocale = $user->preferable_language ?? app()->getLocale() ?? 'en';
-
-        // Prepare translations if not already provided
-        $translations = $data['translations'] ?? [];
-        if (empty($translations)) {
-            // For now, save in user's preferred locale
-            // You can extend this to save in multiple locales
-            $translations[$userLocale] = [
-                'title' => $title,
-                'message' => $message,
-            ];
+        if (NotificationUserType::fromClass($user::class) === null) {
+            throw new \InvalidArgumentException('Unsupported notification recipient.');
         }
 
-        foreach ($channels as $channel) {
-            $to = match ($channel) {
-                'sms' => $user->phone ?? null,
-                'email' => $user->email ?? null,
-                'fcm' => $this->getUserFcmTokens($user),
-                'database' => (string) $user->id,
-                default => null,
-            };
+        if (in_array('database', $channels, true) && in_array('fcm', $channels, true)) {
+            $this->sendBroadcast([$user], $title, $message, $channels, $data, $target);
 
-            // Skip if no recipient (for FCM, check if array is not empty)
-            if ($to === null || ($channel === 'fcm' && (is_array($to) && empty($to)))) {
-                continue;
+            return;
+        }
+
+        DB::transaction(function () use ($user, $title, $message, $channels, $data, $target): void {
+            foreach (array_unique($channels) as $channel) {
+                $notification = $this->createDeliveryNotice($user, $title, $message, $channel, $data, $target);
+                $delivery = $this->delivery->record(
+                    $notification,
+                    $channel,
+                    $user,
+                    purpose: $data['_notification_purpose'] ?? null,
+                    sourceKey: $data['_notification_source_key'] ?? null,
+                );
+                if ((int) $delivery->system_notification_id !== (int) $notification->id) {
+                    $notification->delete();
+                }
             }
-            $this->send($channel, $to, $title, $message, array_replace($data, [
-                'user_id' => $user->id,
-                'user_type' => get_class($user),
-                'translations' => $translations,
-            ]), $target);
+        });
+    }
+
+    private function createDeliveryNotice(
+        Model $actor,
+        string $title,
+        string $message,
+        string $channel,
+        array $data,
+        ?string $target,
+        bool $broadcast = false,
+    ): Notification {
+        $tenantId = app(TenantContextInterface::class)->id();
+        $requestedScope = isset($data['_notification_tenant_id']) ? (int) $data['_notification_tenant_id'] : null;
+        if ($tenantId !== null && $requestedScope !== null && $tenantId !== $requestedScope) {
+            throw new \DomainException('Notification intent does not match the current store.');
         }
+        $tenantId ??= $requestedScope;
+        $translations = $data['translations'] ?? [];
+        $type = $data['type'] ?? NotificationType::CUSTOM->value;
+        $topicId = $data['topic_id'] ?? null;
+        $data = array_diff_key($data, array_flip([
+            '_notification_tenant_id', '_notification_purpose', '_notification_source_key',
+            '_original_fcm_tokens', 'translations', 'to', 'user_id', 'user_type', 'is_broadcast',
+            'title', 'message', 'topic_id', 'type', 'notification_id',
+        ]));
+        if ($channel === 'sms' && app(SmsTransportInterface::class)->isTest()) {
+            $data['delivery_mode'] = 'test_local_outbox';
+        }
+
+        return $this->repository->create([
+            'tenant_id' => $tenantId,
+            'topic_id' => $topicId,
+            'user_id' => $broadcast ? null : $actor->getKey(),
+            'user_type' => $actor::class,
+            'type' => $type,
+            'target' => $target,
+            'channel' => $channel,
+            'data' => $data,
+            'status' => 'pending',
+            'is_broadcast' => $broadcast,
+            'title' => $title,
+            'message' => $message,
+            'translations' => $translations,
+        ]);
     }
 
     /**
@@ -529,135 +484,54 @@ class NotificationService implements NotificationServiceInterface
      */
     protected function sendBroadcast(array $users, string $title, string $message, array $channels = ['database'], array $data = [], ?string $target = null): void
     {
-        $userClass = config('notification.user_model', User::class);
-
-        // Prepare user models
-        $userModels = [];
-        foreach ($users as $user) {
-            if (is_numeric($user)) {
-                $user = $userClass::find($user);
-            }
-            if ($user instanceof Model) {
-                $userModels[] = $user;
-            }
-        }
-
-        if (empty($userModels)) {
+        $actors = collect($users)->map(fn ($user) => $user instanceof Model
+            ? $user
+            : User::query()->find($user))
+            ->filter(fn ($actor) => $actor && NotificationUserType::fromClass($actor::class) !== null)
+            ->unique(fn (Model $actor) => $actor::class.':'.$actor->getKey())
+            ->values();
+        $channels = array_values(array_unique($channels));
+        if ($actors->isEmpty() || $channels === []) {
             return;
         }
 
-        // Get user's preferred locale for translations
-        $locale = app()->getLocale() ?? 'en';
-        $translations = $data['translations'] ?? [];
-        if (empty($translations)) {
-            $translations[$locale] = [
-                'title' => $title,
-                'message' => $message,
-            ];
-        }
-
-        // Add title and message to data based on first user's language preference
-        if (! empty($translations) && ! empty($userModels)) {
-            $firstUser = $userModels[0];
-            $userLocale = $firstUser->preferable_language ?? app()->getLocale() ?? 'en';
-            $fallbackLocale = config('app.fallback_locale', 'en');
-
-            $localizedTitle = $translations[$userLocale]['title']
-                ?? $translations[$fallbackLocale]['title']
-                ?? (reset($translations)['title'] ?? $title);
-            $localizedMessage = $translations[$userLocale]['message']
-                ?? $translations[$fallbackLocale]['message']
-                ?? (reset($translations)['message'] ?? $message);
-
-            // Add to data
-            $data['title'] = $localizedTitle;
-            $data['message'] = $localizedMessage;
-        } elseif (empty($translations)) {
-            // If no translations, use the provided title/message
-            $data['title'] = $title;
-            $data['message'] = $message;
-        }
-
-        // Create single broadcast notification + all per-recipient pivot rows
-        // inside ONE transaction, then dispatch jobs after commit.
-        //
-        // REQ-024-002: the parent-notification creation and EVERY pivot-row
-        // write are wrapped in a single DB::transaction() so a mid-loop failure
-        // rolls back the whole write phase (all-or-nothing, including the parent
-        // notification). The per-recipient SendNotificationJob dispatches are
-        // collected and run ONLY after the transaction commits — dispatching
-        // inside an open transaction risks the queue worker seeing uncommitted
-        // rows (especially under the `sync` queue driver used in tests).
-        [$notification, $dispatches] = DB::transaction(function () use ($userModels, $channels, $data, $target, $translations) {
-            $notification = $this->repository->create([
-                'tenant_id' => $data['_notification_tenant_id'] ?? app(TenantContextInterface::class)->id(),
-                'topic_id' => $data['topic_id'] ?? null,
-                'user_id' => null, // No single user for broadcasts
-                'user_type' => get_class($userModels[0]),
-                'channel' => $channels[0] ?? 'database', // Default channel
-                'type' => $data['type'] ?? 'custom',
-                'target' => $target,
-                'data' => $data,
-                'status' => 'pending',
-                'is_broadcast' => true,
-                'recipients_count' => count($userModels),
-                'translations' => $translations,
-            ]);
-
-            $pending = [];
-
-            foreach ($userModels as $user) {
+        DB::transaction(function () use ($actors, $title, $message, $channels, $data, $target): void {
+            $notification = $this->createDeliveryNotice(
+                $actors->first(), $title, $message, in_array('database', $channels, true) ? 'database' : $channels[0], $data, $target, true,
+            );
+            $recordedActors = 0;
+            foreach ($actors as $actor) {
+                $recorded = false;
                 foreach ($channels as $channel) {
-                    $to = match ($channel) {
-                        'sms' => $user->phone ?? null,
-                        'email' => $user->email ?? null,
-                        'fcm' => $this->getUserFcmTokens($user),
-                        'database' => (string) $user->id,
-                        default => null,
-                    };
-
-                    if ($to === null || ($channel === 'fcm' && (is_array($to) && empty($to)))) {
-                        continue;
-                    }
-
-                    // Create pivot table entry (inside the transaction).
-                    NotificationUser::create([
+                    $recipient = NotificationUser::create([
                         'system_notification_id' => $notification->id,
-                        'user_id' => $user->id,
-                        'user_type' => get_class($user),
+                        'user_id' => $actor->getKey(),
+                        'user_type' => $actor::class,
                         'channel' => $channel,
                         'status' => 'pending',
                     ]);
-
-                    // Stage the dispatch; it runs only after commit.
-                    $pending[] = [
-                        'channel' => $channel,
-                        'to' => $to,
-                        'data' => array_replace($data, [
-                            'user_id' => $user->id,
-                            'user_type' => get_class($user),
-                            'notification_id' => $notification->id,
-                            'is_broadcast' => true,
-                        ]),
-                    ];
+                    $delivery = $this->delivery->record(
+                        $notification,
+                        $channel,
+                        $actor,
+                        (int) $recipient->id,
+                        $data['_notification_purpose'] ?? null,
+                        $data['_notification_source_key'] ?? null,
+                    );
+                    if ((int) $delivery->system_notification_id === (int) $notification->id) {
+                        $recorded = true;
+                    } else {
+                        $recipient->delete();
+                    }
                 }
+                $recordedActors += (int) $recorded;
             }
-
-            return [$notification, $pending];
+            if ($recordedActors > 0) {
+                $notification->update(['recipients_count' => $recordedActors]);
+            } else {
+                $notification->delete();
+            }
         });
-
-        // Dispatch one job per recipient/channel — strictly AFTER the write
-        // transaction has committed, so workers only ever see committed rows.
-        foreach ($dispatches as $dispatch) {
-            SendNotificationJob::dispatch(
-                $dispatch['channel'],
-                $dispatch['to'],
-                $title,
-                $message,
-                $dispatch['data'],
-                $notification->id
-            );
-        }
     }
 
     /**
@@ -694,64 +568,27 @@ class NotificationService implements NotificationServiceInterface
     /**
      * Send to all users subscribed to a topic (enhanced with dynamic topic resolution + database subscriptions)
      */
-    public function sendToTopic(string $topic, string $title, string $message, array $channels = ['fcm'], array $data = [])
+    public function sendToTopic(string $topic, string $title, string $message, array $channels = ['database'], array $data = [])
     {
-        $parsed = NotificationTopic::parse($topic);
-        $topicType = $parsed['type'] ?? null;
-        $identifier = $parsed['identifier'] ?? null;
-        if ($topicType === 'tenant' && ctype_digit((string) $identifier) && (int) $identifier > 0) {
-            $data['_notification_tenant_id'] = (int) $identifier;
-        }
+        $catalogue = $this->visibleTopics()->where('key', $topic)->firstOrFail();
+        $tenantId = app(TenantContextInterface::class)->id();
+        $channels = array_intersect($channels, ['database']);
 
-        $users = collect();
-
-        // First, try to get topic from database (for custom topics or overrides)
-        $topicModel = ModelsNotificationTopic::where('key', $topic)
-            ->where('is_active', true)
-            ->first();
-
-        if ($topicModel && ! $topicModel->is_system) {
-            // Custom topic - get subscribers from database
-            $users = $this->getCustomTopicSubscribers($topic);
-        } else {
-            // System topic - use dynamic resolution
-            match ($topicType) {
-                NotificationTopic::TENANT->value => $users = $this->getTenantSubscribers((int) $identifier),
-                NotificationTopic::ROLE->value => $users = $this->getRoleSubscribers($identifier),
-                NotificationTopic::USER_TYPE->value => $users = $this->getUserTypeSubscribers((int) $identifier),
-                NotificationTopic::ALL_USERS->value, NotificationTopic::SYSTEM->value => $users = $this->getAllSystemUsers(),
-                default => $users = $this->getCustomTopicSubscribers($topic),
-            };
-
-            // If topic exists in DB, also include database subscribers (for hybrid approach)
-            if ($topicModel) {
-                $dbSubscribers = $this->getCustomTopicSubscribers($topic);
-                $users = $users->merge($dbSubscribers)->unique('id');
-            }
-        }
-
-        foreach ($users as $user) {
-            // Get preferred channels from subscription if available
-            $preferredChannels = $channels;
-            if ($topicModel) {
-                $subscription = NotificationSubscription::where('topic_id', $topicModel->id)
-                    ->where('subscriber_id', $user->id)
-                    ->where('subscriber_type', get_class($user))
-                    ->where('is_active', true)
-                    ->first();
-
-                if ($subscription && $subscription->channels) {
-                    $preferredChannels = $subscription->channels;
+        $catalogue->activeSubscriptions()->with('subscriber')->chunkById(200, function ($subscriptions) use (
+            $catalogue, $tenantId, $channels, $title, $message, $data
+        ): void {
+            foreach ($subscriptions as $subscription) {
+                $actor = $subscription->subscriber;
+                if (! $actor || ! $this->canUseTopic($catalogue, $actor)) {
+                    continue;
                 }
+                $selected = array_intersect($channels, $subscription->channels ?? ['database']);
+                $this->sendToUser($actor, $title, $message, $selected, array_replace($data, [
+                    '_notification_tenant_id' => $tenantId,
+                    'topic_id' => $catalogue->id,
+                ]));
             }
-
-            // Prepare data with topic_id
-            $notificationData = array_replace($data, [
-                'topic_id' => $topicModel?->id,
-            ]);
-
-            $this->sendToUser($user, $title, $message, $preferredChannels, $notificationData);
-        }
+        });
     }
 
     /**
@@ -777,7 +614,7 @@ class NotificationService implements NotificationServiceInterface
     /**
      * Broadcast to all users in the system
      */
-    public function broadcast(string $title, string $message, array $channels = ['fcm'], array $data = [])
+    public function broadcast(string $title, string $message, array $channels = ['database'], array $data = [])
     {
         $this->sendToAllSystemUsers($title, $message, $channels, $data);
     }
@@ -796,75 +633,6 @@ class NotificationService implements NotificationServiceInterface
         });
     }
 
-    /**
-     * Get subscribers for a tenant.
-     */
-    protected function getTenantSubscribers(int $tenantId): Collection
-    {
-        $userClass = config('notification.user_model', User::class);
-
-        return $userClass::whereHas('tenantCustomers', fn ($q) => $q->where('tenant_customers.tenant_id', $tenantId)->where('tenant_customers.is_active', 1)->where('tenant_customers.blocked', 0))->get();
-    }
-
-    /**
-     * Get subscribers for a role
-     */
-    protected function getRoleSubscribers(string $role): Collection
-    {
-        $userClass = config('notification.user_model', User::class);
-
-        if (method_exists($userClass, 'role')) {
-            return $userClass::role($role)->get();
-        }
-
-        return $userClass::whereHas('roles', fn ($q) => $q->where('name', $role))->get();
-    }
-
-    /**
-     * Get subscribers for a user type
-     */
-    protected function getUserTypeSubscribers(int $userType): Collection
-    {
-        $userClass = config('notification.user_model', User::class);
-
-        return $userClass::where('type', $userType)->get();
-    }
-
-    /**
-     * Get all system users
-     */
-    protected function getAllSystemUsers(): Collection
-    {
-        $userClass = config('notification.user_model', User::class);
-
-        return $userClass::all();
-    }
-
-    /**
-     * Get subscribers for custom topic (from database subscriptions)
-     */
-    protected function getCustomTopicSubscribers(string $topic): Collection
-    {
-        $topicModel = ModelsNotificationTopic::where('key', $topic)
-            ->where('is_active', true)
-            ->first();
-
-        if (! $topicModel) {
-            return collect();
-        }
-
-        $subscriptions = $topicModel->activeSubscriptions()
-            ->with('subscriber')
-            ->get();
-
-        return $subscriptions->map(function ($subscription) {
-            return $subscription->subscriber;
-        })->filter();
-    }
-
-    /**
-     * Get system notification title (fallback)
-     */
     protected function getSystemNotificationTitle(NotificationType $type, array $replacements = []): string
     {
         $titles = [
@@ -922,7 +690,7 @@ class NotificationService implements NotificationServiceInterface
 
         $this->subscribeToTopic($subscriber, $topicKey, $channels);
 
-        $topic = ModelsNotificationTopic::where('key', $topicKey)->first();
+        $topic = $this->visibleTopics()->where('key', $topicKey)->first();
         $subscription = NotificationSubscription::where('subscriber_id', $subscriber->id)
             ->where('subscriber_type', get_class($subscriber))
             ->where('topic_id', $topic?->id)
@@ -957,12 +725,13 @@ class NotificationService implements NotificationServiceInterface
      */
     public function subscribeToTopic($subscriber, string $topicKey, ?array $channels = null): void
     {
-        $topic = ModelsNotificationTopic::findOrCreateByKey($topicKey);
+        $topic = $this->visibleTopics()->where('key', $topicKey)->first();
+        abort_unless($topic && $this->canUseTopic($topic, $subscriber), 404);
 
         NotificationSubscription::subscribe(
             $subscriber,
             $topic->id,
-            $channels
+            $channels === null ? ['database'] : array_values(array_intersect($channels, ['database']))
         );
     }
 
@@ -971,11 +740,10 @@ class NotificationService implements NotificationServiceInterface
      */
     public function unsubscribeFromTopic($subscriber, string $topicKey): void
     {
-        $topic = ModelsNotificationTopic::where('key', $topicKey)->first();
+        $topic = $this->visibleTopics()->where('key', $topicKey)->first();
 
-        if ($topic) {
-            NotificationSubscription::unsubscribe($subscriber, $topic->id);
-        }
+        abort_unless($topic && $this->canUseTopic($topic, $subscriber), 404);
+        NotificationSubscription::unsubscribe($subscriber, $topic->id);
     }
 
     /**
@@ -983,9 +751,9 @@ class NotificationService implements NotificationServiceInterface
      */
     public function isSubscribedToTopic($subscriber, string $topicKey): bool
     {
-        $topic = ModelsNotificationTopic::where('key', $topicKey)->first();
+        $topic = $this->visibleTopics()->where('key', $topicKey)->first();
 
-        if (! $topic) {
+        if (! $topic || ! $this->canUseTopic($topic, $subscriber)) {
             return false;
         }
 
@@ -1000,10 +768,13 @@ class NotificationService implements NotificationServiceInterface
         $subscriptions = NotificationSubscription::where('subscriber_id', $subscriber->id)
             ->where('subscriber_type', get_class($subscriber))
             ->where('is_active', true)
+            ->whereIn('topic_id', $this->visibleTopics()->select('id'))
             ->with('topic')
             ->get();
 
-        return $subscriptions->map(function ($subscription) {
+        return $subscriptions->filter(fn ($subscription) => $subscription->topic
+            && $this->canUseTopic($subscription->topic, $subscriber)
+        )->values()->map(function ($subscription) {
             return [
                 'topic_key' => $subscription->topic->key,
                 'topic_name' => $subscription->topic->name,
@@ -1013,116 +784,54 @@ class NotificationService implements NotificationServiceInterface
         })->toArray();
     }
 
-    /**
-     * Get all FCM tokens for a user (supports User, Admin, and TenantAdmin)
-     *
-     * @return array Array of FCM tokens
-     */
-    protected function getUserFcmTokens(Model $user): array
+    private function visibleTopics(): Builder
     {
-        $userClass = get_class($user);
-
-        // Determine which table/model to use based on user type
-        try {
-            // Check if user has routeNotificationForFcm method (Laravel Notifiable trait)
-            // This is the preferred method as it uses the model's relationship
-            if (method_exists($user, 'routeNotificationForFcm')) {
-                $tokens = $user->routeNotificationForFcm();
-                if (! empty($tokens)) {
-                    return is_array($tokens) ? $tokens : [$tokens];
-                }
-            }
-
-            // Fallback: Use direct model relationships based on user type
-            if (method_exists($user, 'fcmTokens')) {
-                $tokens = $user->fcmTokens()
-                    ->where('is_active', true)
-                    ->pluck('token')
-                    ->filter()
-                    ->toArray();
-
-                if (! empty($tokens)) {
-                    return $tokens;
-                }
-            }
-
-            // Direct table access based on user type
-            $tokens = $this->getFcmTokensFromTable($user, $userClass);
-            if (! empty($tokens)) {
-                return $tokens;
-            }
-        } catch (\Exception $e) {
-            // Log error but continue with fallback
-            Log::warning("Error getting FCM tokens for user: {$e->getMessage()}", [
-                'user_id' => $user->id,
-                'user_type' => $userClass,
-            ]);
+        $context = app(TenantContextInterface::class);
+        $tenantId = $context->id();
+        $canUseTenantTopics = $tenantId !== null;
+        $guard = match ($context->surface()) {
+            \App\Enums\Tenancy\Surface::CUSTOMER => 'user-api',
+            \App\Enums\Tenancy\Surface::TENANT_ADMIN => 'tenant-api',
+            \App\Enums\Tenancy\Surface::VENDOR_ADMIN => 'vendor-api',
+            default => null,
+        };
+        if ($guard !== null) {
+            $actor = auth($guard)->user();
+            $canUseTenantTopics = $actor instanceof Model && $tenantId !== null && $this->hasTopicWorkspace($actor, $tenantId);
         }
 
-        // Final fallback: Check for single fcm_token attribute
-        if (isset($user->fcm_token) && ! empty($user->fcm_token)) {
-            return [$user->fcm_token];
-        }
-
-        return [];
+        return ModelsNotificationTopic::query()->where('is_active', 1)
+            ->where(function (Builder $query) use ($tenantId, $canUseTenantTopics): void {
+                $query->where(fn (Builder $global) => $global->whereIn('type', ['custom', 'system', 'all_users'])
+                    ->whereNull('identifier')->where('key', 'not like', 'tenant:%')
+                    ->where('key', 'not like', 'role:%')->where('key', 'not like', 'user_type:%'));
+                if ($canUseTenantTopics) {
+                    $query->orWhere(fn (Builder $scoped) => $scoped->where('type', 'tenant')->where('identifier', (string) $tenantId));
+                }
+            });
     }
 
-    /**
-     * Get FCM tokens directly from the appropriate table based on user type
-     */
-    protected function getFcmTokensFromTable(Model $user, string $userClass): array
+    private function canUseTopic(ModelsNotificationTopic $topic, Model $actor): bool
     {
-        $userId = $user->id;
-
-        // Map user classes to their respective FCM token tables
-        $tableMap = [
-            User::class => 'fcm_tokens',
-            Admin::class => 'admin_fcm_tokens',
-            TenantAdmin::class => 'tenant_admin_fcm_tokens',
-        ];
-
-        // Find matching table
-        $table = null;
-        $foreignKey = null;
-
-        foreach ($tableMap as $class => $tableName) {
-            if ($userClass === $class || is_subclass_of($userClass, $class)) {
-                $table = $tableName;
-                // Determine foreign key column name
-                switch ($tableName) {
-                    case 'fcm_tokens':
-                        $foreignKey = 'user_id';
-                        break;
-                    case 'admin_fcm_tokens':
-                        $foreignKey = 'admin_id';
-                        break;
-                    case 'tenant_admin_fcm_tokens':
-                        $foreignKey = 'tenant_admin_id';
-                        break;
-                }
-                break;
-            }
+        if (NotificationUserType::fromClass($actor::class) === null || ! $actor->is_active || $actor->blocked) {
+            return false;
         }
+        $tenantId = app(TenantContextInterface::class)->id();
 
-        if ($table && $foreignKey) {
-            try {
-                // Actor-token tables are identity-owned rather than tenant-owned;
-                // actor primary keys are global and the target is explicit.
-                return DB::table($table)
-                    ->where($foreignKey, $userId)
-                    ->where('is_active', true)
-                    ->pluck('token')
-                    ->filter()
-                    ->toArray();
-            } catch (\Exception $e) {
-                // Table might not exist yet or column might not exist
-                Log::debug("Could not query FCM tokens from table: {$table}", [
-                    'error' => $e->getMessage(),
-                ]);
-            }
-        }
+        return $topic->type !== 'tenant' || ($tenantId !== null
+            && (string) $tenantId === $topic->identifier && $this->hasTopicWorkspace($actor, $tenantId));
+    }
 
-        return [];
+    private function hasTopicWorkspace(Model $actor, int $tenantId): bool
+    {
+        return match ($actor::class) {
+            User::class => ! $actor->is_guest && $actor->tenantCustomers()
+                ->where('tenant_id', $tenantId)->where('is_active', 1)->where('blocked', 0)->exists(),
+            TenantAdmin::class => (int) $actor->tenant_id === $tenantId,
+            VendorAdmin::class => TenantVendor::query()->where('tenant_id', $tenantId)->where('vendor_id', $actor->vendor_id)
+                ->where('status', TenantVendorStatus::APPROVED->value)->exists(),
+            default => false,
+        };
     }
 
     /**
@@ -1346,354 +1055,11 @@ class NotificationService implements NotificationServiceInterface
 
     public function reSendNotification(Notification $notification, ?string $locale = null): array
     {
-        // Only allow resending failed or pending notifications
-        if (! in_array($notification->status, ['failed', 'pending'])) {
-            throw new \Exception("Cannot resend notification with status: {$notification->status}. Only 'failed' or 'pending' notifications can be resent.");
+        $queued = $this->delivery->retryNotification((int) $notification->id);
+        if ($queued === 0) {
+            throw new \DomainException('No eligible failed deliveries are available to retry.');
         }
 
-        // Determine locale
-        $locale = $locale ?? app()->getLocale() ?? config('app.locale', 'en');
-        $fallbackLocale = config('app.fallback_locale', 'en');
-
-        // Get title and message from translations
-        $title = $this->getNotificationTitle($notification, $locale, $fallbackLocale);
-        $message = $this->getNotificationMessage($notification, $locale, $fallbackLocale);
-
-        if (empty($title) || empty($message)) {
-            throw new \Exception('Notification title or message is missing. Cannot resend notification.');
-        }
-
-        // Handle broadcast notifications
-        if ($notification->is_broadcast) {
-            return $this->resendBroadcastNotification($notification, $title, $message, $locale);
-        }
-
-        // Handle single-user notification
-        return $this->resendSingleNotification($notification, $title, $message, $locale);
-    }
-
-    /**
-     * Get notification title from translations
-     */
-    protected function getNotificationTitle(Notification $notification, string $locale, string $fallbackLocale): string
-    {
-        // Try to get from translations
-        if (method_exists($notification, 'translate')) {
-            $translation = $notification->translate($locale);
-            if ($translation && ! empty($translation->title)) {
-                return $translation->title;
-            }
-
-            // Try fallback locale
-            $translation = $notification->translate($fallbackLocale);
-            if ($translation && ! empty($translation->title)) {
-                return $translation->title;
-            }
-
-            // Try any available translation
-            $translations = $notification->translations;
-            if ($translations && $translations->isNotEmpty()) {
-                $firstTranslation = $translations->first();
-                if ($firstTranslation && ! empty($firstTranslation->title)) {
-                    return $firstTranslation->title;
-                }
-            }
-        }
-
-        // Fallback: try to get from data
-        $data = $notification->data ?? [];
-        if (isset($data['translations'][$locale]['title'])) {
-            return $data['translations'][$locale]['title'];
-        }
-        if (isset($data['translations'][$fallbackLocale]['title'])) {
-            return $data['translations'][$fallbackLocale]['title'];
-        }
-
-        // Last resort: use system notification title if type is set
-        if (isset($data['type'])) {
-            try {
-                $type = NotificationType::from($data['type']);
-
-                return $this->getSystemNotificationTitle($type, $data['replacements'] ?? []);
-            } catch (\Exception $e) {
-                // Type not found, continue
-            }
-        }
-
-        return '';
-    }
-
-    /**
-     * Get notification message from translations
-     */
-    protected function getNotificationMessage(Notification $notification, string $locale, string $fallbackLocale): string
-    {
-        // Try to get from translations
-        if (method_exists($notification, 'translate')) {
-            $translation = $notification->translate($locale);
-            if ($translation && ! empty($translation->message)) {
-                return $translation->message;
-            }
-
-            // Try fallback locale
-            $translation = $notification->translate($fallbackLocale);
-            if ($translation && ! empty($translation->message)) {
-                return $translation->message;
-            }
-
-            // Try any available translation
-            $translations = $notification->translations;
-            if ($translations && $translations->isNotEmpty()) {
-                $firstTranslation = $translations->first();
-                if ($firstTranslation && ! empty($firstTranslation->message)) {
-                    return $firstTranslation->message;
-                }
-            }
-        }
-
-        // Fallback: try to get from data
-        $data = $notification->data ?? [];
-        if (isset($data['translations'][$locale]['message'])) {
-            return $data['translations'][$locale]['message'];
-        }
-        if (isset($data['translations'][$fallbackLocale]['message'])) {
-            return $data['translations'][$fallbackLocale]['message'];
-        }
-
-        // Last resort: use system notification message if type is set
-        if (isset($data['type'])) {
-            try {
-                $type = NotificationType::from($data['type']);
-
-                return $this->getSystemNotificationMessage($type, $data['replacements'] ?? []);
-            } catch (\Exception $e) {
-                // Type not found, continue
-            }
-        }
-
-        return '';
-    }
-
-    /**
-     * Resend a single-user notification
-     */
-    protected function resendSingleNotification(Notification $notification, string $title, string $message, string $locale): array
-    {
-        // Get recipient information
-        $to = $this->getNotificationRecipient($notification);
-
-        if (empty($to)) {
-            throw new \Exception('Cannot determine notification recipient. User information is missing.');
-        }
-
-        // Prepare notification data
-        $data = $notification->data ?? [];
-        $data['type'] = $notification->type ?? 'custom';
-        $data['user_id'] = $notification->user_id;
-        $data['user_type'] = $notification->user_type;
-        $data['topic_id'] = $notification->topic_id;
-        $data['resend_from_notification_id'] = $notification->id; // Track original notification
-
-        // Get translations from notification
-        $translations = $this->getNotificationTranslations($notification);
-
-        // Reset notification status to pending
-        $notification->update([
-            'status' => 'pending',
-            'sent_at' => null,
-        ]);
-
-        // Dispatch job directly with existing notification ID (don't create a new notification)
-        SendNotificationJob::dispatch(
-            $notification->channel,
-            $to,
-            $title,
-            $message,
-            array_merge($data, ['translations' => $translations]),
-            $notification->id // Pass existing notification ID instead of creating new one
-        );
-
-        return [
-            'notification_id' => $notification->id,
-            'status' => 'pending',
-            'channel' => $notification->channel,
-            'resend_at' => now()->toIso8601String(),
-        ];
-    }
-
-    /**
-     * Resend a broadcast notification
-     */
-    protected function resendBroadcastNotification(Notification $notification, string $title, string $message, string $locale): array
-    {
-        // Get all failed or pending recipients
-        $failedRecipients = $notification->users()
-            ->whereIn('status', ['failed', 'pending'])
-            ->get();
-
-        if ($failedRecipients->isEmpty()) {
-            throw new \Exception('No failed or pending recipients found for this broadcast notification.');
-        }
-
-        // Prepare notification data
-        $data = $notification->data ?? [];
-        $data['type'] = $notification->type ?? 'custom';
-        $data['topic_id'] = $notification->topic_id;
-        $data['resend_from_notification_id'] = $notification->id; // Track original notification
-
-        // Get translations from notification
-        $translations = $this->getNotificationTranslations($notification);
-
-        // Reset notification status to pending
-        $notification->update([
-            'status' => 'pending',
-            'sent_at' => null,
-        ]);
-
-        // Resend to each failed recipient
-        $resendCount = 0;
-        foreach ($failedRecipients as $notificationUser) {
-            try {
-                // Get the user model
-                $userClass = $notificationUser->user_type;
-                if (! class_exists($userClass)) {
-                    Log::warning("User class not found for resend: {$userClass}", [
-                        'notification_user_id' => $notificationUser->id,
-                    ]);
-
-                    continue;
-                }
-
-                $user = $userClass::find($notificationUser->user_id);
-                if (! $user) {
-                    Log::warning('User not found for resend', [
-                        'notification_user_id' => $notificationUser->id,
-                        'user_id' => $notificationUser->user_id,
-                        'user_type' => $userClass,
-                    ]);
-
-                    continue;
-                }
-
-                // Get recipient address for the channel
-                $to = match ($notificationUser->channel) {
-                    'sms' => $user->phone ?? null,
-                    'email' => $user->email ?? null,
-                    'fcm' => $this->getUserFcmTokens($user),
-                    'database' => (string) $user->id,
-                    default => null,
-                };
-
-                if ($to === null || ($notificationUser->channel === 'fcm' && (is_array($to) && empty($to)))) {
-                    Log::warning('No recipient address found for channel', [
-                        'notification_user_id' => $notificationUser->id,
-                        'channel' => $notificationUser->channel,
-                    ]);
-
-                    continue;
-                }
-
-                // Reset notification user status
-                $notificationUser->update([
-                    'status' => 'pending',
-                    'sent_at' => null,
-                ]);
-
-                // Dispatch job to resend
-                SendNotificationJob::dispatch(
-                    $notificationUser->channel,
-                    $to,
-                    $title,
-                    $message,
-                    array_merge($data, [
-                        'user_id' => $user->id,
-                        'user_type' => get_class($user),
-                        'notification_id' => $notification->id,
-                        'is_broadcast' => true,
-                        'notification_user_id' => $notificationUser->id,
-                        'translations' => $translations,
-                    ]),
-                    $notification->id
-                );
-
-                $resendCount++;
-            } catch (\Exception $e) {
-                Log::error('Failed to resend notification to user', [
-                    'notification_user_id' => $notificationUser->id,
-                    'error' => $e->getMessage(),
-                ]);
-            }
-        }
-
-        return [
-            'notification_id' => $notification->id,
-            'status' => 'pending',
-            'is_broadcast' => true,
-            'recipients_resent' => $resendCount,
-            'total_failed_recipients' => $failedRecipients->count(),
-            'resend_at' => now()->toIso8601String(),
-        ];
-    }
-
-    /**
-     * Get recipient address for a notification
-     */
-    protected function getNotificationRecipient(Notification $notification): string|array|null
-    {
-        // If user relationship exists, get recipient from user
-        if ($notification->user_id && $notification->user_type) {
-            $userClass = $notification->user_type;
-            if (class_exists($userClass)) {
-                $user = $userClass::find($notification->user_id);
-                if ($user) {
-                    return match ($notification->channel) {
-                        'sms' => $user->phone ?? null,
-                        'email' => $user->email ?? null,
-                        'fcm' => $this->getUserFcmTokens($user),
-                        'database' => (string) $user->id,
-                        default => null,
-                    };
-                }
-            }
-        }
-
-        // Fallback: try to get from data
-        $data = $notification->data ?? [];
-        if (isset($data['to'])) {
-            return $data['to'];
-        }
-
-        return null;
-    }
-
-    /**
-     * Get all translations for a notification
-     */
-    protected function getNotificationTranslations(Notification $notification): array
-    {
-        $translations = [];
-
-        // Get from translation relationship
-        if (method_exists($notification, 'translations')) {
-            $notification->load('translations');
-            if ($notification->translations) {
-                foreach ($notification->translations as $translation) {
-                    $translations[$translation->locale] = [
-                        'title' => $translation->title,
-                        'message' => $translation->message,
-                    ];
-                }
-            }
-        }
-
-        // Fallback: get from data
-        if (empty($translations)) {
-            $data = $notification->data ?? [];
-            if (isset($data['translations']) && is_array($data['translations'])) {
-                $translations = $data['translations'];
-            }
-        }
-
-        return $translations;
+        return ['notification_id' => (int) $notification->id, 'queued' => $queued, 'recipients_count' => $queued];
     }
 }

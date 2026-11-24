@@ -49,6 +49,8 @@ class VendorNotificationSurfaceTest extends TestCase
             'show' => ['vendor-api.notifications.show', '/api/vendor/v1/notifications/{id}'],
             'mark as read' => ['vendor-api.notifications.mark-as-read', '/api/vendor/v1/notifications/{id}/mark-as-read'],
             'mark all as read' => ['vendor-api.notifications.mark-all-as-read', '/api/vendor/v1/notifications/mark-all-as-read'],
+            'unread count' => ['vendor-api.notifications.unread-count', '/api/vendor/v1/notifications/unread-count'],
+            'dismiss' => ['vendor-api.notifications.dismiss', '/api/vendor/v1/notifications/{id}/dismiss'],
             'topics' => ['vendor-api.notifications.topics', '/api/vendor/v1/notifications/topics'],
             'subscriptions' => ['vendor-api.notifications.subscriptions', '/api/vendor/v1/notifications/subscriptions'],
             'subscribe' => ['vendor-api.notifications.topics.subscribe', '/api/vendor/v1/notifications/topics/subscribe'],
@@ -112,7 +114,7 @@ class VendorNotificationSurfaceTest extends TestCase
             'user_id' => 21,
             'user_type' => VendorAdmin::class,
             'channel' => 'database',
-            'status' => 'pending',
+            'status' => 'sent',
         ]);
 
         $mine = $this->repository()->getUserNotifications(21, VendorAdmin::class);

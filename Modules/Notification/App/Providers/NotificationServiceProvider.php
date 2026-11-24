@@ -10,12 +10,17 @@ use Illuminate\Support\ServiceProvider;
 use Modules\Notification\App\Console\ReadTestSmsCommand;
 use Modules\Notification\App\Contracts\CustomerMarketingConsentInterface;
 use Modules\Notification\App\Contracts\MarketingTestTransportInterface;
+use Modules\Notification\App\Contracts\NotificationCampaignServiceInterface;
+use Modules\Notification\App\Contracts\NotificationPushEndpointInterface;
 use Modules\Notification\App\Contracts\NotificationServiceInterface;
 use Modules\Notification\App\Contracts\ReviewReminderTransportInterface;
 use Modules\Notification\App\Contracts\SmsTransportInterface;
 use Modules\Notification\App\Jobs\ExpireMarketingTestPayloads;
+use Modules\Notification\App\Jobs\ReconcileNotificationDeliveries;
 use Modules\Notification\App\Models\Notification;
 use Modules\Notification\App\Services\CustomerMarketingConsentService;
+use Modules\Notification\App\Services\NotificationCampaignService;
+use Modules\Notification\App\Services\NotificationPushEndpointService;
 use Modules\Notification\App\Services\NotificationService;
 use Modules\Notification\App\Services\Transports\MarketingTestTransport;
 use Modules\Notification\App\Services\Transports\ReviewReminderTestTransport;
@@ -54,6 +59,8 @@ class NotificationServiceProvider extends ServiceProvider
         $this->app->bind(ReviewReminderTransportInterface::class, ReviewReminderTestTransport::class);
         $this->app->bind(MarketingTestTransportInterface::class, MarketingTestTransport::class);
         $this->app->bind(CustomerMarketingConsentInterface::class, CustomerMarketingConsentService::class);
+        $this->app->bind(NotificationCampaignServiceInterface::class, NotificationCampaignService::class);
+        $this->app->bind(NotificationPushEndpointInterface::class, NotificationPushEndpointService::class);
         $this->app->register(EventServiceProvider::class);
         $this->app->register(RouteServiceProvider::class);
 
@@ -85,6 +92,9 @@ class NotificationServiceProvider extends ServiceProvider
     {
         $this->callAfterResolving(Schedule::class, static function (Schedule $schedule): void {
             $schedule->job(new ExpireMarketingTestPayloads)->hourly();
+            $schedule->call(static fn () => app(NotificationCampaignServiceInterface::class)->advanceDue())
+                ->name('notification-campaigns:advance')->everyMinute()->withoutOverlapping();
+            $schedule->job(new ReconcileNotificationDeliveries, 'maintenance')->everyMinute()->onOneServer();
             $schedule->command('model:prune', ['--model' => [Notification::class]])
                 ->daily()
                 ->withoutOverlapping();
@@ -112,6 +122,7 @@ class NotificationServiceProvider extends ServiceProvider
      */
     protected function registerConfig(): void
     {
+        $this->mergeConfigFrom(module_path($this->name, 'config/tenant_acl.php'), 'tenant_acl');
         $configPath = module_path($this->name, config('modules.paths.generator.config.path'));
 
         if (is_dir($configPath)) {

@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Illuminate\Support\Facades\Route;
+use Modules\Notification\App\Http\Controllers\PushEndpointController;
 use Modules\Auth\App\Http\Controllers\Vendor\AuthController;
 use Modules\Auth\App\Http\Controllers\Vendor\ForgotPasswordController;
 use Modules\Auth\App\Http\Controllers\Vendor\ResetPasswordController;
@@ -14,6 +15,10 @@ use Modules\Auth\App\Http\Controllers\Vendor\ResetPasswordController;
 */
 
 Route::prefix('v1')->name('vendor-api.')->group(function () {
+    Route::delete('/me/fcm-token', [PushEndpointController::class, 'destroy'])
+        ->middleware(['auth:vendor-api', 'throttle:30,1'])
+        ->defaults('push_guard', 'vendor-api')
+        ->name('auth.remove-fcm-token');
 
     // ----- Session -----
     Route::controller(AuthController::class)->name('auth.')->prefix('/auth')->group(function () {

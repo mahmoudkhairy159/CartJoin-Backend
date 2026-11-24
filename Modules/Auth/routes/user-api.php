@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Illuminate\Support\Facades\Route;
+use Modules\Notification\App\Http\Controllers\PushEndpointController;
 use Modules\Auth\App\Http\Controllers\Platform\CustomerSessionController;
 use Modules\Auth\App\Http\Controllers\User\CustomerSocialLinkController;
 use Modules\Auth\App\Http\Controllers\User\AuthController;
@@ -21,6 +22,10 @@ use Modules\Auth\App\Http\Controllers\User\VerificationController;
 */
 
 Route::prefix('v1')->name('user-api.')->group(function () {
+    Route::delete('/me/fcm-token', [PushEndpointController::class, 'destroy'])
+        ->middleware(['auth:user-api', 'throttle:30,1'])
+        ->defaults('push_guard', 'user-api')
+        ->name('auth.remove-fcm-token');
     Route::get('customer/auth-capabilities', CustomerAuthCapabilitiesController::class)->name('customer.auth-capabilities');
 
     Route::controller(CustomerSocialLinkController::class)->prefix('me/social-links/google')

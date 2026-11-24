@@ -10,10 +10,12 @@ use Exception;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Str;
 use Modules\AuditLog\App\Contracts\AuditLogServiceInterface;
 use Modules\Auth\App\Contracts\Tenant\AuthServiceInterface;
 use Modules\Auth\App\Traits\IssuesJwtSessions;
 use Modules\Auth\App\Traits\ResolvesTenantAuthContext;
+use Modules\Notification\App\Repositories\NotificationPushEndpointRepository;
 use Modules\Tenant\App\Contracts\MerchantLifecycleWriteInterface;
 use Modules\TenantAdmin\App\Contracts\TenantAdminServiceInterface;
 use Modules\TenantAdmin\App\Models\TenantAdmin;
@@ -58,7 +60,7 @@ class AuthService implements AuthServiceInterface
             'password' => $credentials['password'],
         ];
 
-        if (! $jwtToken = auth()->guard($this->guard)->attempt($authCredentials)) {
+        if (! $jwtToken = auth()->guard($this->guard)->claims(['notification_session' => (string) Str::uuid()])->attempt($authCredentials)) {
             $this->handleFailedLogin($tenantAdmin);
 
             throw new Exception(__('auth::app.tenant.login.invalid-credentials'), 401);
@@ -170,6 +172,8 @@ class AuthService implements AuthServiceInterface
 
     public function logout(): void
     {
+        $endpoints = app(NotificationPushEndpointRepository::class);
+        $endpoints->revoke($this->getAuthenticatedTenantAdmin(), staffSession: $endpoints->staffSession($this->guard));
         auth()->guard($this->guard)->logout();
     }
 

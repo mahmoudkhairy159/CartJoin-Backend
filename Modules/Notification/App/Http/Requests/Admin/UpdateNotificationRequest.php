@@ -15,8 +15,7 @@ class UpdateNotificationRequest extends BaseFormRequest
         return [
             'topic_id' => ['sometimes', 'nullable', 'integer', 'exists:notification_topics,id'],
             'type' => ['sometimes', 'string', 'max:191', Rule::notIn([
-                Notification::PRIVATE_BILLING_TYPE, Notification::PRIVATE_ORDER_DRAFT_TYPE,
-                Notification::PRIVATE_SUPPORT_TYPE,
+                Notification::PRIVATE_BILLING_TYPE, Notification::PRIVATE_ORDER_DRAFT_TYPE, Notification::PRIVATE_REVIEW_INVITATION_TYPE, Notification::PRIVATE_SUPPORT_TYPE,
             ])],
             'channel' => ['sometimes', 'string', Rule::in(['database', 'email', 'sms', 'fcm'])],
             'status' => ['sometimes', 'string', Rule::in(['pending', 'sent', 'failed'])],

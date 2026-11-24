@@ -140,7 +140,7 @@ class BuyerDisplayQuoteTest extends TestCase
             ->assertJsonPath('data.display_currency', null);
     }
 
-    public function test_existing_cart_with_an_inactive_currency_uses_the_cart_fallback(): void
+    public function test_existing_cart_keeps_its_payable_currency_after_deactivation(): void
     {
         $tenant = Tenant::factory()->create();
         $buyer = User::factory()->create(['tenant_id' => $tenant->id]);
@@ -154,7 +154,7 @@ class BuyerDisplayQuoteTest extends TestCase
         $quote = $this->actingAs($buyer, 'user-api')->getJson(
             $this->endpoint($variant).'?mode=display',
             $this->tenantHeader($tenant),
-        )->assertOk()->assertJsonPath('data.payable_currency', 'USD');
+        )->assertOk()->assertJsonPath('data.payable_currency', 'EUR');
 
         $cartQuote = app(CartQuoteInterface::class)->priceLines($cart)[(int) $item->id]['quote'];
         $this->assertSame($quote->json('data.payable_currency'), $cartQuote->currency);

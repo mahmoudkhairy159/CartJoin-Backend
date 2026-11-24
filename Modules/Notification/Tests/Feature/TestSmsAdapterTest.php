@@ -8,10 +8,14 @@ use App\Services\SmsMisrOtpSender;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
 use Modules\Notification\App\Contracts\NotificationServiceInterface;
 use Modules\Notification\App\Contracts\SmsTransportInterface;
+use Modules\Notification\App\Enums\NotificationDeliveryStatus;
 use Modules\Notification\App\Models\Notification;
+use Modules\Notification\App\Models\NotificationDelivery;
 use Modules\Notification\App\Services\Drivers\SmsDriver;
+use Modules\Notification\App\Services\NotificationDeliveryService;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\User\App\Models\User;
 use Tests\TestCase;
@@ -74,6 +78,27 @@ final class TestSmsAdapterTest extends TestCase
         self::assertSame('test_local_outbox', $notification->data['delivery_mode']);
         self::assertSame((int) $tenant->id, (int) $notification->tenant_id);
         self::assertNotNull(app(SmsTransportInterface::class)->readTestMessage('+201099880013'));
+        Http::assertNothingSent();
+    }
+
+    public function test_replayed_delivery_job_does_not_resend_an_accepted_test_message(): void
+    {
+        Queue::fake();
+        $tenant = Tenant::factory()->create();
+        $buyer = User::factory()->create(['tenant_id' => $tenant->id, 'phone' => '+201099880014']);
+        $transport = $this->mock(SmsTransportInterface::class);
+        $transport->shouldReceive('isTest')->andReturnTrue();
+        $transport->shouldReceive('send')->once()->andReturnTrue();
+
+        app(NotificationServiceInterface::class)->sendToUser($buyer, 'Test notice', 'Simulated only', ['sms'], ['_notification_tenant_id' => $tenant->id]);
+        $delivery = NotificationDelivery::query()->firstOrFail();
+        $service = app(NotificationDeliveryService::class);
+
+        $service->deliver($delivery->id);
+        $service->deliver($delivery->id);
+
+        self::assertSame(NotificationDeliveryStatus::ACCEPTED_TEST, $delivery->fresh()->status);
+        $this->assertDatabaseCount('notification_delivery_attempts', 1);
         Http::assertNothingSent();
     }
 }

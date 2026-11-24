@@ -23,6 +23,7 @@ use Laravel\Socialite\Facades\Socialite;
 use Modules\Auth\App\Contracts\User\AuthServiceInterface;
 use Modules\Auth\App\Traits\IssuesJwtSessions;
 use Modules\AuditLog\App\Contracts\AuditLogServiceInterface;
+use Modules\Notification\App\Repositories\NotificationPushEndpointRepository;
 use Modules\User\App\Contracts\TenantCustomerServiceInterface;
 use Modules\User\App\Enums\CustomerSessionSurface;
 use Modules\User\App\Models\User;
@@ -156,8 +157,13 @@ class AuthService implements AuthServiceInterface
     public function logout(): void
     {
         $guard = Auth::guard($this->guard);
-        if (($user = $guard->user()) && ($identifier = $this->currentSessionIdentifier()) !== null) {
-            DB::transaction(fn () => $this->sessions->revokeByIdentifier($user, $identifier), 3);
+        if ($user = $guard->user()) {
+            $identifier = $this->currentSessionIdentifier();
+            if ($identifier !== null) {
+                DB::transaction(fn () => $this->sessions->revokeByIdentifier($user, $identifier), 3);
+            } else {
+                app(NotificationPushEndpointRepository::class)->revoke($user);
+            }
         }
         $guard->logout();
     }

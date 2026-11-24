@@ -13,6 +13,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
+use Modules\Notification\App\Repositories\NotificationPushEndpointRepository;
 use Modules\User\App\Models\TenantCustomer;
 use Modules\User\App\Models\User;
 
@@ -162,10 +163,7 @@ class UserRepository extends CustomBaseRepository
     {
         $user = $this->model->findOrFail(Auth::guard('user-api')->id());
 
-        return $user->fcmTokens()->updateOrCreate(
-            ['token' => $data['token']],
-            ['device_id' => $data['device_id'] ?? null, 'customer_session_id' => $sessionId]
-        );
+        return app(NotificationPushEndpointRepository::class)->register($user, $data, $sessionId);
     }
 
     /**

@@ -250,7 +250,7 @@ class NotificationRepositoryComplianceTest extends TestCase
             'channel' => 'database',
             'title' => 'Direct',
             'message' => 'M',
-            'status' => 'pending',
+            'status' => 'sent',
         ]);
 
         $found = $this->repository->findForUser($notification->id, 42, self::USER_CLASS);
@@ -267,7 +267,7 @@ class NotificationRepositoryComplianceTest extends TestCase
             'channel' => 'database',
             'title' => 'Direct',
             'message' => 'M',
-            'status' => 'pending',
+            'status' => 'sent',
         ]);
 
         $this->assertNull($this->repository->findForUser($notification->id, 99, self::USER_CLASS));
@@ -291,7 +291,7 @@ class NotificationRepositoryComplianceTest extends TestCase
             'user_id' => 7,
             'user_type' => self::TENANT_ADMIN_CLASS,
             'channel' => 'database',
-            'status' => 'pending',
+            'status' => 'sent',
         ]);
 
         $marked = $this->repository->markAsReadForUser($notification->id, 7, self::TENANT_ADMIN_CLASS);
@@ -317,12 +317,59 @@ class NotificationRepositoryComplianceTest extends TestCase
             'user_id' => 5,
             'user_type' => self::USER_CLASS,
             'channel' => 'database',
-            'status' => 'pending',
+            'status' => 'sent',
         ]);
 
         $list = $this->repository->getUserNotifications(5, self::USER_CLASS);
 
         $this->assertSame(1, $list->total());
         $this->assertSame($notification->id, $list->items()[0]->id);
+    }
+
+    public function test_inbox_visibility_read_count_and_dismissal_use_the_recipient_database_delivery(): void
+    {
+        $broadcast = $this->repository->create([
+            'channel' => 'fcm',
+            'status' => 'pending',
+            'is_broadcast' => true,
+            'read_at' => now(),
+            'translations' => ['ar' => ['title' => 'تم شحن طلبك', 'message' => 'تفاصيل الشحنة']],
+            'data' => ['order_id' => 12],
+        ]);
+        foreach ([42, 43, 44] as $recipient) {
+            NotificationUser::create([
+                'system_notification_id' => $broadcast->id,
+                'user_id' => $recipient,
+                'user_type' => self::USER_CLASS,
+                'channel' => 'database',
+                'status' => $recipient === 44 ? 'pending' : 'sent',
+            ]);
+        }
+        foreach ([
+            ['user_type' => null, 'channel' => 'database', 'status' => 'sent'],
+            ['user_type' => self::USER_CLASS, 'channel' => 'fcm', 'status' => 'sent'],
+            ['user_type' => self::USER_CLASS, 'channel' => 'database', 'status' => 'pending'],
+        ] as $hidden) {
+            $notification = $this->repository->create($hidden + ['user_id' => 42]);
+            $this->assertNull($this->repository->findForUser($notification->id, 42, self::USER_CLASS));
+            $this->assertFalse($this->repository->markAsReadForUser($notification->id, 42, self::USER_CLASS));
+            $this->assertFalse($this->repository->dismissForUser($notification->id, 42, self::USER_CLASS));
+        }
+
+        $query = ['read' => false, 'category' => 'orders', 'search' => 'الشحنة'];
+        $list = $this->repository->getUserNotifications(42, self::USER_CLASS, $query);
+        $this->assertSame([$broadcast->id], $list->getCollection()->pluck('id')->all());
+        $this->assertSame(1, $this->repository->unreadCount(42, self::USER_CLASS));
+        $this->assertSame(0, $this->repository->unreadCount(44, self::USER_CLASS));
+        $this->assertFalse($this->repository->markAsRead($broadcast->id));
+
+        $this->assertTrue($this->repository->markAsReadForUser($broadcast->id, 42, self::USER_CLASS));
+        $this->assertSame(0, $this->repository->unreadCount(42, self::USER_CLASS));
+        $this->assertSame(1, $this->repository->unreadCount(43, self::USER_CLASS));
+        $this->assertTrue($this->repository->dismissForUser($broadcast->id, 42, self::USER_CLASS));
+        $this->assertTrue($this->repository->dismissForUser($broadcast->id, 42, self::USER_CLASS));
+        $this->assertNull($this->repository->findForUser($broadcast->id, 42, self::USER_CLASS));
+        $this->assertNotNull($this->repository->findForUser($broadcast->id, 43, self::USER_CLASS));
+        $this->assertSame('pending', $broadcast->fresh()->status);
     }
 }

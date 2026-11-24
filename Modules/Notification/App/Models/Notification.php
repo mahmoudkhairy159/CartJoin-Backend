@@ -19,8 +19,6 @@ use Modules\Notification\App\Filters\NotificationFilter;
 
 class Notification extends Model
 {
-    public const PRIVATE_SUPPORT_TYPE = 'support_ticket';
-
     use Filterable, HasFactory, Prunable, Translatable;
 
     public const PRIVATE_BILLING_TYPE = 'subscription_update';
@@ -28,6 +26,8 @@ class Notification extends Model
     public const PRIVATE_ORDER_DRAFT_TYPE = 'order_draft_reminder';
 
     public const PRIVATE_REVIEW_INVITATION_TYPE = 'review_invitation';
+
+    public const PRIVATE_SUPPORT_TYPE = 'support_ticket';
 
     private const AUTO_DELETE_ENABLED_KEY = 'auto_delete_notifications';
 
@@ -200,6 +200,12 @@ class Notification extends Model
         }
 
         return static::query()
-            ->where('created_at', '<', now()->subDays($days));
+            ->where('created_at', '<', now()->subDays($days))
+            ->whereIn('status', ['sent', 'failed'])
+            ->whereNotExists(fn ($query) => $query->selectRaw('1')->from('notification_campaigns')
+                ->whereColumn('notification_campaigns.system_notification_id', 'system_notifications.id'))
+            ->whereNotExists(fn ($query) => $query->selectRaw('1')->from('notification_deliveries')
+                ->whereColumn('notification_deliveries.system_notification_id', 'system_notifications.id')
+                ->whereIn('notification_deliveries.status', \Modules\Notification\App\Enums\NotificationDeliveryStatus::openValues()));
     }
 }

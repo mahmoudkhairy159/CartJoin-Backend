@@ -109,9 +109,11 @@ class AuthController extends Controller
     public function setFcmToken(UpdateFcmTokenRequest $request): JsonResponse
     {
         try {
-            $this->authService->setFcmToken($request->validated());
+            $updated = $this->authService->setFcmToken($request->validated());
 
-            return $this->messageResponse(__('auth::app.user.fcm-token.updated-successfully'), true, 201);
+            return $updated
+                ? $this->messageResponse(__('auth::app.user.fcm-token.updated-successfully'), true, 201)
+                : $this->messageResponse(__('auth::app.user.fcm-token.updated-failed'), false, 400);
         } catch (TenantNotResolvable $e) {
             throw $e;
         } catch (Exception $e) {

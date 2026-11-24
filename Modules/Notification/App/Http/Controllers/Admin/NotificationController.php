@@ -12,26 +12,22 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Log;
 use Modules\Admin\App\Models\Admin;
+use Modules\Notification\App\Contracts\NotificationCampaignServiceInterface;
 use Modules\Notification\App\Contracts\NotificationServiceInterface;
-use Modules\Notification\App\Enums\NotificationType;
-use Modules\Notification\App\Enums\NotificationUserType;
 use Modules\Notification\App\Http\Requests\Admin\MarkAllAsReadRequest;
 use Modules\Notification\App\Http\Requests\Admin\SendNotificationRequest;
 use Modules\Notification\App\Http\Requests\Admin\UpdateNotificationRequest;
+use Modules\Notification\App\Http\Requests\User\NotificationIndexRequest;
+use Modules\Notification\App\Http\Resources\NotificationCampaignResource;
 use Modules\Notification\App\resources\Admin\Notification\NotificationCollection;
 use Modules\Notification\App\resources\Admin\Notification\NotificationResource;
 use Modules\Notification\App\resources\Shared\Notification\NotificationCollection as SharedNotificationCollection;
 use Modules\User\App\Models\User;
+use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 
 class NotificationController extends Controller
 {
     use ApiResponseTrait;
-
-    /**
-     * The admin listing only surfaces in-app notifications; email/sms/fcm rows
-     * are delivery artefacts of the same message, not separate list entries.
-     */
-    private const IN_APP_CHANNEL = 'database';
 
     /** Delivery directives retain the existing request normalization. */
     private const DELIVERY_KEYS = [
@@ -43,8 +39,10 @@ class NotificationController extends Controller
 
     protected string $guard;
 
-    public function __construct(protected NotificationServiceInterface $notificationService)
-    {
+    public function __construct(
+        protected NotificationServiceInterface $notificationService,
+        private readonly NotificationCampaignServiceInterface $campaigns,
+    ) {
         $this->guard = 'admin-api';
 
         Auth::setDefaultDriver($this->guard);
@@ -63,7 +61,7 @@ class NotificationController extends Controller
     public function index(Request $request)
     {
         try {
-            $filters = array_merge($request->all(), ['channel' => self::IN_APP_CHANNEL]);
+            $filters = $request->all();
 
             $with = ['translations', 'user', 'topic', 'users', 'users.user'];
 
@@ -110,6 +108,8 @@ class NotificationController extends Controller
                 && $admin->hasPermission('notifications.update')) {
                 $resource->withEditableData();
             }
+
+            $resource->withDeliverySummary($this->notificationService->getDeliverySummary($id));
 
             return $this->successResponse($resource);
         } catch (Exception $e) {
@@ -231,48 +231,15 @@ class NotificationController extends Controller
     public function sendNotification(SendNotificationRequest $request)
     {
         try {
-            $validated = $request->validated();
+            $key = $request->header('Idempotency-Key');
+            abort_unless(is_string($key) && preg_match('/^[a-zA-Z0-9_.:-]{8,120}$/D', $key), 422, __('notification::campaign.invalid_key'));
+            $campaign = $this->campaigns->create($request->user($this->guard), $request->validated(), $key, immediate: true);
 
-            $notificationType = isset($validated['type'])
-                ? NotificationType::tryFrom($validated['type'])
-                : null;
-
-            $translations = $validated['translations'] ?? [];
-            [$title, $message] = $this->resolveTitleAndMessage(
-                $validated['title'] ?? '',
-                $validated['message'] ?? '',
-                $translations
-            );
-
-            $data = (array) $this->restorePayload($request, $validated['data'] ?? []);
-            if (! empty($translations)) {
-                $data['translations'] = $translations;
-            }
-
-            $result = $this->notificationService->sendNotificationByUserType(
-                (string) $validated['user_type'],
-                $validated['user_ids'] ?? null,
-                $title,
-                $message,
-                $validated['channels'] ?? [self::IN_APP_CHANNEL, 'fcm'],
-                $notificationType,
-                $data
-            );
-
-            return $this->successResponse(
-                $result,
-                __('notification::app.notifications.sent-successfully', ['count' => $result['recipients_count']])
-            );
-        } catch (\InvalidArgumentException $e) {
-            return $this->errorResponse(
-                ['user_type' => NotificationUserType::label((int) $request->input('user_type'))],
-                __('notification::app.notifications.invalid-user-type'),
-                400
-            );
-        } catch (\RuntimeException $e) {
-            return $this->handleSendRuntimeError($e, (int) $request->input('user_type'));
-        } catch (Exception $e) {
-            return $this->serverError($e, 'sendNotification');
+            return $this->successResponse(new NotificationCampaignResource($campaign), __('notification::campaign.queued'), 202);
+        } catch (HttpExceptionInterface $error) {
+            return $this->errorResponse([], $error->getMessage() ?: __('notification::app.notifications.not-found'), $error->getStatusCode());
+        } catch (Exception $error) {
+            return $this->serverError($error, 'sendNotification');
         }
     }
 
@@ -293,135 +260,82 @@ class NotificationController extends Controller
 
             return $this->successResponse(
                 $result,
-                __('notification::app.notifications.resent-successfully')
+                __('notification::campaign.retry_queued')
             );
-        } catch (Exception $e) {
-            // The service throws with an actionable, non-sensitive reason
-            // (wrong status, missing title/message, no failed recipients).
-            return $this->errorResponse([], $e->getMessage(), 422);
+        } catch (\DomainException) {
+            return $this->errorResponse([], __('notification::campaign.no_retry'), 422);
+        } catch (Exception $error) {
+            return $this->serverError($error, 'reSendNotification');
         }
     }
 
     /**
      * The authenticated admin's own notification inbox.
      */
-    public function myIndex(Request $request)
+    public function myIndex(NotificationIndexRequest $request)
     {
-        try {
-            $notifications = $this->notificationService->getInbox(
-                Auth::guard($this->guard)->id(),
-                Admin::class,
-                ['channel' => self::IN_APP_CHANNEL],
-                (int) $request->get('per_page', 15)
-            );
+        $userId = Auth::guard($this->guard)->id();
+        $filters = $request->safe()->only(['read', 'channel', 'status', 'search', 'category']);
+        $notifications = $this->notificationService->getInbox(
+            $userId,
+            Admin::class,
+            $filters,
+            (int) $request->validated('per_page', 15),
+        );
 
-            return $this->successResponse(new SharedNotificationCollection($notifications));
-        } catch (Exception $e) {
-            return $this->serverError($e, 'myIndex');
-        }
+        return $this->successResponse(new SharedNotificationCollection(
+            $notifications,
+            $this->notificationService->getInboxUnreadCount($userId, Admin::class),
+        ));
+    }
+
+    public function myUnreadCount()
+    {
+        return $this->successResponse([
+            'unread_count' => $this->notificationService->getInboxUnreadCount(Auth::guard($this->guard)->id(), Admin::class),
+        ]);
     }
 
     public function myMarkAsRead(int $id)
     {
-        try {
-            $marked = $this->notificationService->markInboxNotificationAsRead(
-                $id,
-                Auth::guard($this->guard)->id(),
-                Admin::class
-            );
-
-            if (! $marked) {
-                return $this->errorResponse([], __('notification::app.notifications.not-found'), 404);
-            }
-
-            return $this->successResponse([], __('notification::app.notifications.marked-as-read'));
-        } catch (Exception $e) {
-            return $this->serverError($e, 'myMarkAsRead');
+        $userId = Auth::guard($this->guard)->id();
+        if (! $this->notificationService->markInboxNotificationAsRead($id, $userId, Admin::class)) {
+            return $this->errorResponse([], __('notification::app.notifications.not-found'), 404);
         }
+
+        return $this->successResponse([
+            'unread_count' => $this->notificationService->getInboxUnreadCount($userId, Admin::class),
+        ], __('notification::app.notifications.marked-as-read'));
     }
 
     public function myMarkAllAsRead()
     {
-        try {
-            $count = $this->notificationService->markInboxAsRead(
-                Auth::guard($this->guard)->id(),
-                Admin::class
-            );
+        $userId = Auth::guard($this->guard)->id();
+        $count = $this->notificationService->markInboxAsRead($userId, Admin::class);
 
-            return $this->successResponse(
-                ['count' => $count],
-                __('notification::app.notifications.all-marked-as-read', ['count' => $count])
-            );
-        } catch (Exception $e) {
-            return $this->serverError($e, 'myMarkAllAsRead');
-        }
+        return $this->successResponse([
+            'count' => $count,
+            'unread_count' => $this->notificationService->getInboxUnreadCount($userId, Admin::class),
+        ], __('notification::app.notifications.all-marked-as-read', ['count' => $count]));
     }
 
-    /**
-     * Fall back to the locale-appropriate translation when the caller sent
-     * only a `translations` map and no top-level title/message.
-     *
-     * @param  array<string, array{title?: string, message?: string}>  $translations
-     * @return array{0: string, 1: string}
-     */
-    private function resolveTitleAndMessage(string $title, string $message, array $translations): array
+    public function myDismiss(int $id)
     {
-        if ((! empty($title) && ! empty($message)) || empty($translations)) {
-            return [$title, $message];
+        $userId = Auth::guard($this->guard)->id();
+        if (! $this->notificationService->dismissInboxNotification($id, $userId, Admin::class)) {
+            return $this->errorResponse([], __('notification::app.notifications.not-found'), 404);
         }
 
-        $locale = app()->getLocale() ?: config('app.locale', 'en');
-        $fallbackLocale = config('app.fallback_locale', 'en');
-
-        $resolved = $translations[$locale] ?? $translations[$fallbackLocale] ?? reset($translations);
-
-        if (! is_array($resolved)) {
-            return [$title, $message];
-        }
-
-        return [
-            $title !== '' ? $title : ($resolved['title'] ?? ''),
-            $message !== '' ? $message : ($resolved['message'] ?? ''),
-        ];
+        return $this->successResponse([
+            'unread_count' => $this->notificationService->getInboxUnreadCount($userId, Admin::class),
+        ]);
     }
 
-    /**
-     * Translate the service's "no users"/"user not found" runtime errors into
-     * 404s without echoing the raw exception message back to the client.
-     */
-    private function handleSendRuntimeError(\RuntimeException $e, int $userType)
-    {
-        if (str_contains($e->getMessage(), 'No users found')) {
-            return $this->errorResponse(
-                ['user_type' => NotificationUserType::label($userType)],
-                __('notification::app.notifications.no-users-found'),
-                404
-            );
-        }
-
-        if (str_contains($e->getMessage(), 'User not found')) {
-            preg_match('/User not found: (\d+)/', $e->getMessage(), $matches);
-
-            return $this->errorResponse(
-                [
-                    'user_id' => $matches[1] ?? null,
-                    'user_type' => NotificationUserType::label($userType),
-                ],
-                __('basemodule::app.not-found'),
-                404
-            );
-        }
-
-        return $this->serverError($e, 'sendNotification');
-    }
-
-    /**
-     * Log the failure server-side and return a generic 500. Exception
-     * messages, file paths and stack traces are never sent to the client.
-     */
     private function restorePayload(Request $request, array $data): array|\stdClass
     {
-        return JsonFormData::restore($data, JsonFormData::original($request)->data ?? null, self::DELIVERY_KEYS);
+        $clean = array_diff_key($data, array_flip(self::DELIVERY_KEYS));
+
+        return JsonFormData::restore($clean, JsonFormData::original($request)->data ?? null, self::DELIVERY_KEYS);
     }
 
     private function serverError(\Throwable $e, string $action)

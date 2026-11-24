@@ -12,10 +12,12 @@ use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Modules\Invoice\App\Models\Invoice;
-use Modules\Invoice\App\Notifications\InvoiceAvailableNotification;
+use Modules\Notification\App\Contracts\NotificationServiceInterface;
+use Modules\Notification\App\Support\NotificationCopy;
 use Throwable;
 
 /**
@@ -114,11 +116,20 @@ class RenderInvoicePdfJob implements ShouldBeUnique, ShouldQueue
                 throw new \RuntimeException('Invoice PDF storage write did not complete.');
             }
 
-            $invoice->forceFill(['pdf_path' => $path])->save();
+            DB::transaction(function () use ($invoice, $path): void {
+                $invoice->forceFill(['pdf_path' => $path])->save();
 
-            if ($invoice->user !== null) {
-                $invoice->user->notify(new InvoiceAvailableNotification($invoice));
-            }
+                if ($invoice->user !== null) {
+                    app(NotificationServiceInterface::class)->sendToUser($invoice->user, '', '', ['database', 'email'], [
+                        '_notification_tenant_id' => $this->tenantId,
+                        '_notification_source_key' => "invoice:{$invoice->id}:pdf-ready",
+                        'type' => 'invoice_available',
+                        'invoice_id' => $invoice->id,
+                        'url' => '/account/invoices/'.$invoice->id,
+                        'translations' => NotificationCopy::commerce('invoice_available', ['number' => $invoice->invoice_number]),
+                    ]);
+                }
+            });
         } catch (Throwable $e) {
             Log::error('RenderInvoicePdfJob: failed to render invoice PDF.', [
                 'invoice_id' => $invoice->id,

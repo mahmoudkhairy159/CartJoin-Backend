@@ -7,6 +7,7 @@ namespace Modules\VendorAdmin\App\Repositories;
 use App\Support\PhoneNormalizer;
 use Illuminate\Database\Eloquent\Builder;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
+use Modules\Notification\App\Repositories\NotificationPushEndpointRepository;
 use Modules\VendorAdmin\App\Models\VendorAdmin;
 
 class VendorAdminRepository extends CustomBaseRepository
@@ -86,20 +87,12 @@ class VendorAdminRepository extends CustomBaseRepository
         return $vendorAdmin->update(['password' => $password]);
     }
 
-    /**
-     * Persist an FCM token for the authenticated vendor admin, in the
-     * dedicated `vendor_admin_fcm_tokens` table (one row per device) —
-     * matching the Admin/TenantAdmin/User pattern rather than a single
-     * inline column on the vendor_admins table.
-     */
     public function setFcmToken(array $data): bool
     {
-        $vendorAdmin = $this->model->findOrFail($data['vendor_admin_id'] ?? auth()->guard('vendor-api')->user()->id);
+        $vendorAdmin = $this->model->findOrFail(auth()->guard('vendor-api')->id());
+        $endpoints = app(NotificationPushEndpointRepository::class);
 
-        return (bool) $vendorAdmin->fcmTokens()->updateOrCreate(
-            ['token' => $data['token']],
-            ['device_id' => $data['device_id'] ?? null]
-        );
+        return $endpoints->register($vendorAdmin, $data, staffSession: $endpoints->staffSession('vendor-api'));
     }
 
     /**

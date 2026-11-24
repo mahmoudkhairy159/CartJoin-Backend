@@ -171,6 +171,7 @@ return [
         'prv',
         'tkv',
         'cjs',
+        'notification_session',
     ],
 
     /*

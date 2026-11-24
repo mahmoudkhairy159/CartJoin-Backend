@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Modules\Admin\App\Models\Admin;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
+use Modules\Notification\App\Repositories\NotificationPushEndpointRepository;
 
 class AdminRepository extends CustomBaseRepository
 {
@@ -173,18 +174,16 @@ class AdminRepository extends CustomBaseRepository
 
     public function setFcmToken(array $data)
     {
-        $admin = $this->model->findOrFail(Auth::id());
+        $admin = $this->model->findOrFail(Auth::guard('admin-api')->id());
+        $endpoints = app(NotificationPushEndpointRepository::class);
 
-        return $admin->fcmTokens()->updateOrCreate(
-            ['token' => $data['token']],
-            ['device_id' => $data['device_id']]
-        );
+        return $endpoints->register($admin, $data, staffSession: $endpoints->staffSession('admin-api'));
     }
 
     public function getFcmToken()
     {
-        $admin = $this->model->findOrFail(Auth::id());
+        $admin = $this->model->findOrFail(Auth::guard('admin-api')->id());
 
-        return $admin->fcmTokens()->pluck('token')->toArray() ?? '';
+        return app(NotificationPushEndpointRepository::class)->active($admin)->pluck('token')->all();
     }
 }

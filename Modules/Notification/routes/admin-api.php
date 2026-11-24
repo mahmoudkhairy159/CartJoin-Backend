@@ -24,7 +24,12 @@ Route::middleware(['auth:admin-api'])->prefix('v1')->name('admin-api.')->group(f
     // The authenticated admin's own inbox.
     Route::controller(NotificationController::class)->name('notifications.')->prefix('me/notifications')->group(function () {
         Route::get('/', 'myIndex')->name('myIndex');
+        Route::get('/unread-count', 'myUnreadCount')->name('myUnreadCount');
+        Route::post('/{id}/dismiss', 'myDismiss')->name('myDismiss')->whereNumber('id');
         Route::post('/mark-all-as-read', 'myMarkAllAsRead')->name('myMarkAllAsRead');
         Route::post('/{id}/mark-as-read', 'myMarkAsRead')->name('myMarkAsRead')->whereNumber('id');
     });
 });
+
+require __DIR__.'/campaigns.php';
+$registerCampaigns('admin-api', 'permission');

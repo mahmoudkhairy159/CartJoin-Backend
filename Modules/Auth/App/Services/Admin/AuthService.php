@@ -8,10 +8,12 @@ use Carbon\Carbon;
 use Exception;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Str;
 use Modules\Admin\App\Models\Admin;
 use Modules\Admin\App\Repositories\AdminRepository;
 use Modules\Auth\App\Contracts\Admin\AuthServiceInterface;
 use Modules\Auth\App\Traits\IssuesJwtSessions;
+use Modules\Notification\App\Repositories\NotificationPushEndpointRepository;
 
 class AuthService implements AuthServiceInterface
 {
@@ -47,7 +49,7 @@ class AuthService implements AuthServiceInterface
             'password' => $credentials['password'],
         ];
 
-        if (! $jwtToken = Auth::guard($this->guard)->attempt($authCredentials)) {
+        if (! $jwtToken = Auth::guard($this->guard)->claims(['notification_session' => (string) Str::uuid()])->attempt($authCredentials)) {
             $this->handleFailedLogin($admin);
             throw new Exception(__('auth::app.admin.login.invalid_identity_or_password'), 401);
         }
@@ -95,6 +97,8 @@ class AuthService implements AuthServiceInterface
 
     public function logout(): void
     {
+        $endpoints = app(NotificationPushEndpointRepository::class);
+        $endpoints->revoke($this->getAuthenticatedAdmin(), staffSession: $endpoints->staffSession($this->guard));
         Auth::guard($this->guard)->logout();
     }
 

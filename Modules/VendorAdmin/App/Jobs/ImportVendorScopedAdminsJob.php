@@ -42,9 +42,9 @@ final class ImportVendorScopedAdminsJob implements RunsWithoutTenancy, ShouldQue
         private readonly int $chunkSize,
         private readonly ?string $jobId,
         public readonly int $vendorId,
-        private readonly bool $override,
-        private readonly ?int $actorId,
-        private readonly ?int $tenantId,
+        private readonly bool $override = true,
+        private readonly ?int $actorId = null,
+        ?int $actorWorkspaceId = null,
     ) {
         $this->tenantId = $actorWorkspaceId;
         $this->onQueue('imports');
