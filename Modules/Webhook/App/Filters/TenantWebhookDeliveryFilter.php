@@ -14,7 +14,7 @@ class TenantWebhookDeliveryFilter extends ModelFilter
         return $this->where(function ($q) use ($search) {
             $q->whereLike('event_type', "%$search%")
                 ->orWhereHas('webhook', function ($q) use ($search) {
-                    $q->whereLike('url', "%$search%");
+                    $q->whereLike('url_origin', "%$search%");
                 })
                 ->orWhereHas('tenant', function ($q) use ($search) {
                     $q->whereTranslationLike('name', "%$search%")

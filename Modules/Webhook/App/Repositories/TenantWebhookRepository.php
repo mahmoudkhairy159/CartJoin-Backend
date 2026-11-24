@@ -19,12 +19,12 @@ final class TenantWebhookRepository extends CustomBaseRepository
     {
         unset($filters['tenant_id']);
 
-        return $this->model->newQuery()->where('tenant_id', $tenantId)->filter($filters)->latest();
+        return $this->model->newQuery()->where('tenant_id', $tenantId)->whereNull('removed_at')->filter($filters)->latest();
     }
 
     public function findForTenant(int $tenantId, int|string $id): ?TenantWebhook
     {
-        return $this->model->newQuery()->where('tenant_id', $tenantId)->whereKey($id)->first();
+        return $this->model->newQuery()->where('tenant_id', $tenantId)->whereNull('removed_at')->whereKey($id)->first();
     }
 
     public function queryForAdmin(array $filters = []): Builder
@@ -32,9 +32,14 @@ final class TenantWebhookRepository extends CustomBaseRepository
         return $this->model->newQuery()->with('tenant')->filter($filters)->latest();
     }
 
-    public function findForAdmin(int|string $id): ?TenantWebhook
+    public function findForAdmin(int|string $id, bool $lock = false): ?TenantWebhook
     {
-        return $this->model->newQuery()->find($id);
+        $query = $this->model->newQuery();
+        if ($lock) {
+            $query->lockForUpdate();
+        }
+
+        return $query->whereNull('removed_at')->find($id);
     }
 
     public function activeForEvent(int $tenantId, string $eventType): Builder
@@ -42,6 +47,7 @@ final class TenantWebhookRepository extends CustomBaseRepository
         return $this->model->newQuery()
             ->where('tenant_id', $tenantId)
             ->where('is_active', 1)
+            ->whereNull('removed_at')
             ->whereNull('blocked_at')
             ->whereJsonContains('events', $eventType);
     }

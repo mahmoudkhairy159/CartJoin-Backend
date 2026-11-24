@@ -10,9 +10,11 @@ use Illuminate\Validation\ValidationException;
 use Modules\Order\App\Enums\OrderStatus;
 use Modules\Shipping\App\Contracts\CarrierBookingEvidenceInterface;
 use Modules\Shipping\App\Enums\ShipmentStatus;
+use Modules\Shipping\App\Events\ShipmentMilestoneRecorded;
 use Modules\Shipping\App\Events\ShipmentStatusChanged;
 use Modules\Shipping\App\Models\Shipment;
 use Modules\Shipping\App\Models\ShipmentFulfillmentEvidence;
+use Modules\Webhook\App\Contracts\WebhookPublicationInterface;
 
 final class ShipmentLifecycleService
 {
@@ -105,8 +107,16 @@ final class ShipmentLifecycleService
             $changes['delivered_at'] = $at;
         }
 
-        if ($changes !== []) {
-            $this->persistStatus($shipment, $changes);
+        if ($changes === []) {
+            return;
+        }
+
+        $firstDispatchAt = $shipment->shipped_at === null ? ($changes['shipped_at'] ?? null) : null;
+        $this->persistStatus($shipment, $changes);
+        if ($firstDispatchAt !== null && $shipment->status !== ShipmentStatus::DISPATCHED) {
+            app(WebhookPublicationInterface::class)->record(new ShipmentMilestoneRecorded(
+                $shipment, ShipmentStatus::DISPATCHED, CarbonImmutable::parse($firstDispatchAt),
+            ));
         }
     }
 
@@ -116,7 +126,7 @@ final class ShipmentLifecycleService
         $shipment->forceFill($changes)->save();
         $to = $shipment->status;
         if ($from !== $to) {
-            DB::afterCommit(fn () => ShipmentStatusChanged::dispatch($shipment->fresh(), $from, $to));
+            app(WebhookPublicationInterface::class)->publishAfterCommit(new ShipmentStatusChanged($shipment->fresh(), $from, $to));
         }
     }
 }

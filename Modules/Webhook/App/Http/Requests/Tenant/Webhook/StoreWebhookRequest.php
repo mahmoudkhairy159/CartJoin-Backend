@@ -18,6 +18,7 @@ final class StoreWebhookRequest extends FormRequest
     {
         return [
             'tenant_id' => ['prohibited'],
+            'name' => ['sometimes', 'nullable', 'string', 'max:120'],
             'url' => ['required', 'string', 'max:2048', 'url:https'],
             'events' => ['required', 'array', 'min:1'],
             'events.*' => ['required', 'string', 'distinct', Rule::in(WebhookEventCatalog::SUBSCRIBABLE)],

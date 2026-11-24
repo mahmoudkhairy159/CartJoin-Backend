@@ -300,6 +300,8 @@ class AuthService implements AuthServiceInterface
                     'password' => Str::random(24),
                     'is_active' => 1,
                 ]);
+                app(\Modules\Webhook\App\Contracts\WebhookPublicationInterface::class)
+                    ->record(new \Modules\User\App\Events\UserRegistered($user));
             }
 
             // SEC-003 — the provider bearer token is never persisted; nothing

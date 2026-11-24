@@ -182,9 +182,13 @@ return Application::configure(basePath: dirname(__DIR__))
     )->withSchedule(function (Schedule $schedule) {
 
         // A bounded background worker leaves the scheduler free to dispatch maintenance jobs.
-        $schedule->command('queue:work --queue=critical,default,maintenance,exports,imports --sleep=2 --tries=3 --max-time=55')
+        $schedule->command('queue:work --queue=critical,default,exports,imports --sleep=2 --tries=3 --max-time=55')
             ->everyMinute()->runInBackground()->withoutOverlapping();
         // Schedule the queue restart command to run daily
+        $schedule->command('queue:work --queue=webhooks --sleep=1 --tries=1 --timeout=30 --max-time=55')
+            ->everyMinute()->runInBackground()->withoutOverlapping();
+        $schedule->command('queue:work --queue=maintenance --sleep=1 --tries=3 --max-time=55')
+            ->everyMinute()->runInBackground()->withoutOverlapping();
         $schedule->command('queue:restart')->everyTwoHours();
 
         $schedule

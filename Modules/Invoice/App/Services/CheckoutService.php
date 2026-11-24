@@ -68,6 +68,7 @@ use Modules\Wallet\App\DTOs\Checkout\WalletAttachOrdersData;
 use Modules\Wallet\App\DTOs\Checkout\WalletOrderTenderLeg;
 use Modules\Wallet\App\Exceptions\WalletStateConflictException;
 use Modules\Wallet\App\Support\SourceEventKeyBuilder;
+use Modules\Webhook\App\Contracts\WebhookPublicationInterface;
 
 class CheckoutService extends BaseService implements CheckoutServiceInterface
 {
@@ -375,7 +376,7 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
             // without a fresh() per order.
             foreach ($orders as $order) {
                 $order->forceFill(['invoice_id' => $invoice->id])->syncOriginal();
-                DB::afterCommit(fn () => OrderPlaced::dispatch($order));
+                app(WebhookPublicationInterface::class)->publishAfterCommit(new OrderPlaced($order));
             }
 
             // Step 9: the cart's lines are now immutable order snapshots â€”

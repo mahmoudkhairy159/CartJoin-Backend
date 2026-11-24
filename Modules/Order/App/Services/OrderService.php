@@ -700,6 +700,8 @@ class OrderService extends BaseService implements OrderServiceInterface
                 'created_at' => now(),
             ]));
 
+            app(\Modules\Webhook\App\Contracts\WebhookPublicationInterface::class)
+                ->record(new OrderStatusChanged($order, OrderStatus::PENDING, OrderStatus::CONFIRMED, null));
             OrderConfirmed::dispatch($order);
         }
 
@@ -757,6 +759,8 @@ class OrderService extends BaseService implements OrderServiceInterface
                 'created_at' => now(),
             ])));
 
+            app(\Modules\Webhook\App\Contracts\WebhookPublicationInterface::class)
+                ->record(new OrderStatusChanged($order, $from, OrderStatus::CANCELLED, null));
             $this->handleCancellation($order, $reason);
 
             return $order->fresh(['items', 'addresses', 'statusHistory']);

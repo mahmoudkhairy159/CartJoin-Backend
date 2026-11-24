@@ -9,6 +9,7 @@ use Modules\Review\App\Enums\ReviewStatus;
 use Modules\Review\App\Events\ReviewPublished;
 use Modules\Review\App\Models\Review;
 use Modules\Review\App\Repositories\ProductRatingSummaryRepository;
+use Modules\Webhook\App\Contracts\WebhookPublicationInterface;
 
 /**
  * Keeps `product_rating_summaries` reconciled with the approved-review ground
@@ -26,7 +27,7 @@ final class ReviewObserver
         if ($review->status === ReviewStatus::APPROVED) {
             $this->summaryRepository->recompute((int) $review->tenant_id, (int) $review->product_id);
             $published = clone $review;
-            DB::afterCommit(fn () => ReviewPublished::dispatch($published));
+            app(WebhookPublicationInterface::class)->publishAfterCommit(new ReviewPublished($published));
         }
     }
 
@@ -49,7 +50,7 @@ final class ReviewObserver
 
         if ($statusChanged && $review->status === ReviewStatus::APPROVED) {
             $published = clone $review;
-            DB::afterCommit(fn () => ReviewPublished::dispatch($published));
+            app(WebhookPublicationInterface::class)->publishAfterCommit(new ReviewPublished($published));
         }
     }
 

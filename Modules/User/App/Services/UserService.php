@@ -37,6 +37,7 @@ use Modules\User\App\Models\User;
 use Modules\User\App\Models\UserExportJob;
 use Modules\User\App\Repositories\UserRepository;
 use Modules\User\App\Repositories\CustomerDuplicateCaseRepository;
+use Modules\Webhook\App\Contracts\WebhookPublicationInterface;
 
 class UserService extends BaseService implements UserServiceInterface
 {
@@ -75,7 +76,7 @@ class UserService extends BaseService implements UserServiceInterface
             if ($localState !== null) {
                 $this->localRelationship((int) $user->id)->update($localState);
             }
-            DB::afterCommit(fn () => UserRegistered::dispatch($user->fresh()));
+            app(WebhookPublicationInterface::class)->publishAfterCommit(new UserRegistered($user->fresh()));
 
             return $user;
         });

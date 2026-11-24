@@ -10,6 +10,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\Webhook\App\Enums\TenantWebhookDeliveryStatus;
 use Modules\Webhook\App\Filters\TenantWebhookDeliveryFilter;
@@ -28,11 +29,14 @@ class TenantWebhookDelivery extends Model
         'public_id',
         'tenant_webhook_id',
         'event_key',
+        'destination_generation',
+        'cancellation_reason',
         'event_type',
         'schema_version',
         'occurred_at',
         'payload',
         'payload_body',
+        'payload_purged_at',
         'signature_timestamp',
         'status',
         'http_status_code',
@@ -48,6 +52,8 @@ class TenantWebhookDelivery extends Model
 
     protected $casts = [
         'payload' => 'array',
+        'payload_purged_at' => 'immutable_datetime',
+        'destination_generation' => 'integer',
         'status' => TenantWebhookDeliveryStatus::class,
         'schema_version' => 'integer',
         'occurred_at' => 'datetime',
@@ -72,6 +78,34 @@ class TenantWebhookDelivery extends Model
             && $this->schema_version < WebhookEventCatalog::REVIEW_PUBLICATION_VERSION;
     }
 
+    public function replayUntil(): \Carbon\CarbonImmutable
+    {
+        return $this->created_at->toImmutable()->addDays((int) config('webhook.replay_retention_days', 30));
+    }
+
+    public function isReplayExpired(): bool
+    {
+        return $this->payload_purged_at !== null || $this->replayUntil()->lte(now());
+    }
+
+    public function canReplayTo(?TenantWebhook $webhook): bool
+    {
+        return $webhook?->isDeliverable() && $this->targets($webhook)
+            && ! $this->isReplayExpired() && ! $this->isRetiredReviewPublication()
+            && in_array($this->status, [
+                TenantWebhookDeliveryStatus::FAILED,
+                TenantWebhookDeliveryStatus::EXHAUSTED,
+                TenantWebhookDeliveryStatus::DELIVERED,
+            ], true);
+    }
+
+    public function targets(TenantWebhook $webhook): bool
+    {
+        return $this->destination_generation !== null
+            && (int) $this->tenant_id === (int) $webhook->tenant_id
+            && $this->destination_generation === $webhook->destination_generation;
+    }
+
     public function tenant(): BelongsTo
     {
         return $this->belongsTo(Tenant::class);
@@ -80,6 +114,11 @@ class TenantWebhookDelivery extends Model
     public function webhook(): BelongsTo
     {
         return $this->belongsTo(TenantWebhook::class, 'tenant_webhook_id');
+    }
+
+    public function latestReplayRequest(): HasOne
+    {
+        return $this->hasOne(TenantWebhookReplayRequest::class)->latestOfMany();
     }
 
     public function attempts(): HasMany

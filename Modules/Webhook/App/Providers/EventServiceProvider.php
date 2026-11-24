@@ -18,24 +18,24 @@ use Modules\Refund\App\Events\RefundSucceeded;
 use Modules\Review\App\Events\ReviewPublished;
 use Modules\Shipping\App\Events\ShipmentStatusChanged;
 use Modules\User\App\Events\UserRegistered;
-use Modules\Webhook\App\Listeners\DispatchOutboundWebhook;
+use Modules\Webhook\App\Listeners\RecordOutboundWebhook;
 
 final class EventServiceProvider extends ServiceProvider
 {
     protected $listen = [
-        OrderPlaced::class => [DispatchOutboundWebhook::class],
-        OrderConfirmed::class => [DispatchOutboundWebhook::class],
-        OrderStatusChanged::class => [DispatchOutboundWebhook::class],
-        OrderCancelled::class => [DispatchOutboundWebhook::class],
-        OrderDelivered::class => [DispatchOutboundWebhook::class],
-        PaymentSucceeded::class => [DispatchOutboundWebhook::class],
-        PaymentFailed::class => [DispatchOutboundWebhook::class],
-        RefundSucceeded::class => [DispatchOutboundWebhook::class],
-        ShipmentStatusChanged::class => [DispatchOutboundWebhook::class],
-        LowStockThresholdReached::class => [DispatchOutboundWebhook::class],
-        ReviewPublished::class => [DispatchOutboundWebhook::class],
-        ReturnStatusChanged::class => [DispatchOutboundWebhook::class],
-        UserRegistered::class => [DispatchOutboundWebhook::class],
+        OrderPlaced::class => [RecordOutboundWebhook::class],
+        OrderConfirmed::class => [RecordOutboundWebhook::class],
+        OrderStatusChanged::class => [RecordOutboundWebhook::class],
+        OrderCancelled::class => [RecordOutboundWebhook::class],
+        OrderDelivered::class => [RecordOutboundWebhook::class],
+        PaymentSucceeded::class => [RecordOutboundWebhook::class],
+        PaymentFailed::class => [RecordOutboundWebhook::class],
+        RefundSucceeded::class => [RecordOutboundWebhook::class],
+        ShipmentStatusChanged::class => [RecordOutboundWebhook::class],
+        LowStockThresholdReached::class => [RecordOutboundWebhook::class],
+        ReviewPublished::class => [RecordOutboundWebhook::class],
+        ReturnStatusChanged::class => [RecordOutboundWebhook::class],
+        UserRegistered::class => [RecordOutboundWebhook::class],
     ];
 
     protected static $shouldDiscoverEvents = false;

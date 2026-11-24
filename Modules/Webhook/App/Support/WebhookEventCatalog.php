@@ -23,6 +23,8 @@ final class WebhookEventCatalog
 
     public const MAX_AUTOMATIC_ATTEMPTS = 6;
 
+    public const TENANT_CONCURRENCY = 4;
+
     public const DISPATCH_LEASE_SECONDS = 300;
 
     /**
@@ -33,7 +35,58 @@ final class WebhookEventCatalog
      */
     public const ATTEMPT_LEASE_SECONDS = 900;
 
-    public const RESPONSE_BODY_LIMIT = 8192;
+    public static function metadata(): array
+    {
+        return [
+            'events' => array_map(fn (string $event): array => [
+                'name' => $event,
+                'schema_version' => self::schemaVersion($event),
+                'example_data' => self::example($event),
+            ], self::SUBSCRIBABLE),
+            'delivery' => [
+                'max_automatic_attempts' => self::MAX_AUTOMATIC_ATTEMPTS,
+                'retry_delays_seconds' => self::RETRY_DELAYS_SECONDS,
+                'connect_timeout_seconds' => (int) config('webhook.connect_timeout_seconds', 5),
+                'timeout_seconds' => (int) config('webhook.timeout_seconds', 15),
+                'replay_retention_days' => (int) config('webhook.replay_retention_days', 30),
+                'ordered' => false,
+            ],
+            'signing' => [
+                'versions' => [1, 2],
+                'max_overlap_hours' => WebhookSignatures::MAX_OVERLAP_HOURS,
+            ],
+        ];
+    }
+
+    public static function testData(?string $event): array
+    {
+        if ($event === null || ! self::isSubscribable($event)) {
+            return ['message' => 'Webhook test delivery.'];
+        }
+
+        return [
+            'synthetic' => true,
+            'sample_event' => $event,
+            'sample_schema_version' => self::schemaVersion($event),
+            'sample_data' => self::example($event),
+        ];
+    }
+
+    private static function example(string $event): array
+    {
+        return match ($event) {
+            'order.status_changed' => ['order_id' => 42, 'from_status' => 'pending', 'to_status' => 'confirmed'],
+            'order.placed', 'order.confirmed', 'order.cancelled', 'order.delivered' => ['order_id' => 42, 'order_number' => 'EXAMPLE-42', 'grand_total' => '99.00'],
+            'payment.succeeded', 'payment.failed' => ['payment_id' => 43, 'invoice_id' => 12, 'order_ids' => [42], 'amount' => '99.00'],
+            'payment.refunded' => ['refund_id' => 44, 'payment_id' => 43, 'order_id' => 42, 'amount' => '10.00'],
+            'shipment.status_changed' => ['shipment_id' => 45, 'order_id' => 42, 'from_status' => 3, 'to_status' => 4],
+            'shipment.dispatched', 'shipment.delivered' => ['shipment_id' => 45, 'order_id' => 42, 'tracking_number' => 'DEMO-45'],
+            'inventory.low_stock' => ['inventory_balance_id' => 46, 'variant_id' => 21, 'available' => 2, 'low_stock_threshold' => 2],
+            self::REVIEW_PUBLISHED => ['review_id' => 47, 'product_id' => 20, 'revision' => 2, 'rating' => 5, 'is_verified_purchase' => 1],
+            'return.approved', 'return.refunded' => ['return_id' => 48, 'order_id' => 42, 'return_number' => 'DEMO-48'],
+            'user.registered' => ['user_id' => 49, 'name' => 'Example Customer'],
+        };
+    }
 
     public static function isSubscribable(string $event): bool
     {

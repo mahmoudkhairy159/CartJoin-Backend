@@ -18,16 +18,26 @@ class TenantWebhookDeliveryAttempt extends Model
     protected $fillable = [
         'tenant_id', 'tenant_webhook_delivery_id', 'attempt_number', 'trigger',
         'requested_by_type', 'requested_by_id', 'http_status_code', 'response_body',
-        'error', 'started_at', 'completed_at',
+        'duration_ms', 'failure_code', 'response_size',
+        'error', 'started_at', 'completed_at', 'destination_origin', 'replay_request_id', 'signed_at', 'signing_key_version',
     ];
 
     protected $casts = [
+        'duration_ms' => 'integer',
+        'response_size' => 'integer',
         'attempt_number' => 'integer',
         'trigger' => WebhookAttemptTrigger::class,
         'http_status_code' => 'integer',
+        'signed_at' => 'immutable_datetime',
+        'signing_key_version' => 'integer',
         'started_at' => 'datetime',
         'completed_at' => 'datetime',
     ];
+
+    public function replayRequest(): BelongsTo
+    {
+        return $this->belongsTo(TenantWebhookReplayRequest::class, 'replay_request_id');
+    }
 
     public function delivery(): BelongsTo
     {

@@ -71,6 +71,7 @@ use Modules\Payment\App\Repositories\PaymentRepository;
 use Modules\Refund\App\Contracts\RefundServiceInterface;
 use Modules\Settings\App\Contracts\PlatformSettingServiceInterface;
 use Modules\Wallet\App\Contracts\WalletCheckoutInterface;
+use Modules\Webhook\App\Contracts\WebhookPublicationInterface;
 
 class PaymentService extends BaseService implements PaymentInitiatorInterface, PaymentServiceInterface
 {
@@ -1005,7 +1006,7 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
             // Fire domain event through the same path as an online capture so
             // downstream listeners (order confirmation, inventory capture)
             // run only once the transaction is durable.
-            DB::afterCommit(fn () => PaymentSucceeded::dispatch($paid));
+            app(WebhookPublicationInterface::class)->publishAfterCommit(new PaymentSucceeded($paid));
 
             return $paid;
         });
@@ -1117,7 +1118,7 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
                 'settlement_requested_at' => now(),
             ])->save();
 
-            DB::afterCommit(fn () => PaymentSucceeded::dispatch($payment->fresh()));
+            app(WebhookPublicationInterface::class)->publishAfterCommit(new PaymentSucceeded($payment->fresh()));
         });
     }
 
@@ -2166,7 +2167,7 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
             // neither is duplicated here.
             $this->mirrorOrderPaymentStatus($payment, OrderPaymentStatus::PAID, ['paid_at' => now()]);
 
-            DB::afterCommit(fn () => PaymentSucceeded::dispatch($payment->fresh()));
+            app(WebhookPublicationInterface::class)->publishAfterCommit(new PaymentSucceeded($payment->fresh()));
         });
 
         return new PaymentInitiationResult(
@@ -2503,7 +2504,7 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
         // Fire domain event — listeners wire to Order confirmation + inventory.
         // Deferred to after commit so listeners never observe an
         // in-transaction, not-yet-durable state (BUG-004).
-        DB::afterCommit(fn () => PaymentSucceeded::dispatch($payment->fresh()));
+        app(WebhookPublicationInterface::class)->publishAfterCommit(new PaymentSucceeded($payment->fresh()));
     }
 
     protected function transitionToFailed(Payment $payment): void
@@ -2531,7 +2532,7 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
         }
 
         $this->container->make(PaymentDeclineRecovery::class)->record($payment);
-        DB::afterCommit(fn () => PaymentFailed::dispatch($payment->fresh(), 'Webhook reported payment failed.'));
+        app(WebhookPublicationInterface::class)->publishAfterCommit(new PaymentFailed($payment->fresh(), 'Webhook reported payment failed.'));
     }
 
     protected function transitionToCancelled(Payment $payment): void
@@ -2572,7 +2573,7 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
         }
 
         $this->container->make(PaymentDeclineRecovery::class)->record($payment);
-        DB::afterCommit(fn () => PaymentFailed::dispatch($payment->fresh(), 'Payment cancelled by provider.'));
+        app(WebhookPublicationInterface::class)->publishAfterCommit(new PaymentFailed($payment->fresh(), 'Payment cancelled by provider.'));
     }
 
     /**

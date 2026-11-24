@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Webhook\App\Models;
 
 use App\Models\Concerns\BelongsToCurrentTenant;
+use DateTimeInterface;
 use EloquentFilter\Filterable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -20,10 +21,24 @@ class TenantWebhook extends Model
 
     protected $table = 'tenant_webhooks';
 
+    protected $attributes = ['destination_generation' => 1, 'secret_version' => 1, 'verification_required' => 0];
+
+    protected $hidden = ['secret', 'previous_secret'];
+
     protected $fillable = [
         'tenant_id',
+        'name',
+        'verification_required',
+        'verified_generation',
+        'verified_at',
         'url',
+        'url_origin',
+        'removed_at',
+        'destination_generation',
         'secret',
+        'secret_version',
+        'previous_secret',
+        'previous_secret_expires_at',
         'events',
         'is_active',
         'last_triggered_at',
@@ -39,7 +54,15 @@ class TenantWebhook extends Model
 
     protected $casts = [
         'events' => 'array',
+        'verification_required' => 'integer',
+        'verified_generation' => 'integer',
+        'verified_at' => 'immutable_datetime',
+        'removed_at' => 'immutable_datetime',
+        'destination_generation' => 'integer',
         'secret' => 'encrypted',
+        'secret_version' => 'integer',
+        'previous_secret' => 'encrypted',
+        'previous_secret_expires_at' => 'immutable_datetime',
         'is_active' => 'integer',
         'failure_started_at' => 'datetime',
         'consecutive_failures' => 'integer',
@@ -65,8 +88,23 @@ class TenantWebhook extends Model
         return $this->hasMany(TenantWebhookDelivery::class, 'tenant_webhook_id');
     }
 
+    public function hasSecretOverlap(DateTimeInterface $at): bool
+    {
+        return $this->previous_secret_expires_at?->gt($at) ?? false;
+    }
+
+    public function canRunTest(): bool
+    {
+        return $this->blocked_at === null && $this->removed_at === null;
+    }
+
+    public function canActivate(): bool
+    {
+        return $this->verification_required === 0 || $this->verified_generation === $this->destination_generation;
+    }
+
     public function isDeliverable(): bool
     {
-        return (int) $this->is_active === 1 && $this->blocked_at === null;
+        return (int) $this->is_active === 1 && $this->canRunTest() && $this->canActivate();
     }
 }

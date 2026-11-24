@@ -59,6 +59,7 @@ trait BuildsWebhookFixtures
             'public_id' => (string) Str::uuid(),
             'tenant_id' => (int) $webhook->tenant_id,
             'tenant_webhook_id' => (int) $webhook->id,
+            'destination_generation' => $webhook->destination_generation,
             'event_key' => hash('sha256', 'order:1'),
             'event_type' => 'order.placed',
             'schema_version' => 1,
@@ -86,6 +87,8 @@ trait BuildsWebhookFixtures
     protected function cleanWebhookTables(): void
     {
         DB::table('tenant_webhook_delivery_attempts')->whereIn('tenant_id', $this->createdTenantIds)->delete();
+        DB::table('tenant_webhook_replay_requests')->whereIn('tenant_id', $this->createdTenantIds)->delete();
+        DB::table('tenant_webhook_events')->whereIn('tenant_id', $this->createdTenantIds)->delete();
         DB::table('tenant_webhook_deliveries')->whereIn('tenant_id', $this->createdTenantIds)->delete();
         DB::table('tenant_webhooks')->whereIn('tenant_id', $this->createdTenantIds)->delete();
         if ($this->createdTenantIds !== []) {

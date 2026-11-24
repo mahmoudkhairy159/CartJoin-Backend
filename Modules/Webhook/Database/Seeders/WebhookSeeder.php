@@ -39,7 +39,7 @@ class WebhookSeeder extends Seeder
                 ],
                 [
                     'secret' => 'demo-webhook-secret-'.Str::random(24),
-                    'events' => ['order.placed', 'order.paid', 'payment.succeeded'],
+                    'events' => ['order.placed', 'payment.succeeded'],
                     'is_active' => 0,
                     'consecutive_failures' => 0,
                 ]

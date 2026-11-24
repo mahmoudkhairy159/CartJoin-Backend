@@ -8,9 +8,12 @@ use App\Jobs\Tenancy\FanOutTenantsJob;
 use Illuminate\Console\Scheduling\Schedule;
 use Modules\Webhook\App\Contracts\WebhookDispatcherServiceInterface;
 use Modules\Webhook\App\Contracts\WebhookServiceInterface;
+use Modules\Webhook\App\Contracts\WebhookPublicationInterface;
+use Modules\Webhook\App\Jobs\PruneWebhookDataJob;
 use Modules\Webhook\App\Jobs\RetryFailedWebhookDeliveriesJob;
 use Modules\Webhook\App\Services\WebhookDispatcherService;
 use Modules\Webhook\App\Services\WebhookService;
+use Modules\Webhook\App\Services\WebhookPublicationService;
 use Nwidart\Modules\Support\ModuleServiceProvider;
 
 final class WebhookServiceProvider extends ModuleServiceProvider
@@ -25,6 +28,7 @@ final class WebhookServiceProvider extends ModuleServiceProvider
     {
         parent::register();
         $this->app->bind(WebhookServiceInterface::class, WebhookService::class);
+        $this->app->bind(WebhookPublicationInterface::class, WebhookPublicationService::class);
         $this->app->bind(WebhookDispatcherServiceInterface::class, WebhookDispatcherService::class);
     }
 
@@ -50,5 +54,8 @@ final class WebhookServiceProvider extends ModuleServiceProvider
             ->everyFiveMinutes()
             ->name('retry-outbound-webhook-deliveries')
             ->withoutOverlapping();
+
+        $schedule->job(new PruneWebhookDataJob, 'maintenance')
+            ->daily()->name('prune-outbound-webhook-data')->withoutOverlapping();
     }
 }

@@ -10,7 +10,9 @@ use Modules\Webhook\App\Enums\TenantWebhookDeliveryStatus;
 use Modules\Webhook\App\Enums\WebhookAttemptTrigger;
 use Modules\Webhook\App\Jobs\DeliverWebhookJob;
 use Modules\Webhook\App\Models\TenantWebhookDelivery;
+use Modules\Webhook\App\Notifications\WebhookDeliveryExhaustedNotification;
 use Modules\Webhook\App\Repositories\TenantWebhookDeliveryRepository;
+use Modules\Webhook\App\Repositories\TenantWebhookReplayRequestRepository;
 use Modules\Webhook\App\Support\WebhookEventCatalog;
 use Throwable;
 
@@ -37,12 +39,16 @@ final class WebhookRecoveryService
 {
     private const ABANDONED_ATTEMPT_ERROR = 'Abandoned: reserved attempt exceeded its lease before completion.';
 
-    public function __construct(private readonly TenantWebhookDeliveryRepository $deliveries) {}
+    public function __construct(
+        private readonly TenantWebhookDeliveryRepository $deliveries,
+        private readonly TenantWebhookReplayRequestRepository $replayRequests,
+    ) {}
 
     public function recover(int $tenantId): void
     {
         $this->repairAbandonedLeases($tenantId);
         $this->dispatchDueDeliveries($tenantId);
+        $this->dispatchDueReplays($tenantId);
     }
 
     public function repairAbandonedLeases(int $tenantId): int
@@ -67,10 +73,16 @@ final class WebhookRecoveryService
                     return false;
                 }
 
-                $abandoned->each(fn ($attempt) => $attempt->update([
-                    'completed_at' => now(),
-                    'error' => self::ABANDONED_ATTEMPT_ERROR,
-                ]));
+                foreach ($abandoned as $attempt) {
+                    $attempt->update(['completed_at' => now(), 'error' => self::ABANDONED_ATTEMPT_ERROR, 'failure_code' => 'abandoned']);
+                    $attempt->replayRequest()->where('tenant_id', $tenantId)->update([
+                        'status' => TenantWebhookDeliveryStatus::FAILED->value,
+                        'error' => self::ABANDONED_ATTEMPT_ERROR,
+                    ]);
+                }
+                if ($abandoned->every(fn ($attempt) => $attempt->trigger === WebhookAttemptTrigger::MANUAL)) {
+                    return true;
+                }
                 $delivery->refresh();
 
                 if (in_array($delivery->status, [TenantWebhookDeliveryStatus::DELIVERED, TenantWebhookDeliveryStatus::CANCELLED], true)) {
@@ -78,8 +90,12 @@ final class WebhookRecoveryService
                 }
 
                 $webhook = $delivery->webhook()->lockForUpdate()->first();
-                if (! $webhook || ! $webhook->isDeliverable()) {
-                    $delivery->update(['status' => TenantWebhookDeliveryStatus::CANCELLED, 'next_retry_at' => null]);
+                if (! $webhook || ! ($delivery->event_type === 'webhook.test' ? $webhook->canRunTest() : $webhook->isDeliverable()) || ! $delivery->targets($webhook)) {
+                    $delivery->update([
+                        'status' => TenantWebhookDeliveryStatus::CANCELLED,
+                        'next_retry_at' => null,
+                        'cancellation_reason' => $webhook && ! $delivery->targets($webhook) ? 'destination_changed' : 'endpoint_unavailable',
+                    ]);
 
                     return true;
                 }
@@ -89,7 +105,9 @@ final class WebhookRecoveryService
                         'status' => TenantWebhookDeliveryStatus::EXHAUSTED,
                         'next_retry_at' => null,
                         'exhausted_at' => now(),
+                        'last_error' => self::ABANDONED_ATTEMPT_ERROR,
                     ]);
+                    WebhookDeliveryExhaustedNotification::record($delivery);
 
                     return true;
                 }
@@ -148,8 +166,10 @@ final class WebhookRecoveryService
                         DeliverWebhookJob::dispatch(
                             deliveryId: (int) $delivery->id,
                             tenantId: (int) $delivery->tenant_id,
-                            trigger: WebhookAttemptTrigger::AUTOMATIC->value,
-                        )->onQueue('default');
+                            trigger: $delivery->event_type === 'webhook.test'
+                                ? WebhookAttemptTrigger::TEST->value
+                                : WebhookAttemptTrigger::AUTOMATIC->value,
+                        );
                     } catch (Throwable $exception) {
                         // Keep the row due; the next sweep retries the enqueue.
                         // No automatic attempt was consumed.
@@ -167,6 +187,28 @@ final class WebhookRecoveryService
         }
 
         return $claimed;
+    }
+
+    private function dispatchDueReplays(int $tenantId): void
+    {
+        foreach ($this->replayRequests->due($tenantId)->lazyById(100) as $request) {
+            $claimed = $this->replayRequests->due($tenantId)->whereKey($request->id)->update([
+                'next_dispatch_at' => now()->addSeconds(WebhookEventCatalog::DISPATCH_LEASE_SECONDS),
+            ]);
+            if ($claimed !== 1) {
+                continue;
+            }
+
+            try {
+                DeliverWebhookJob::dispatch((int) $request->tenant_webhook_delivery_id, $tenantId, WebhookAttemptTrigger::MANUAL->value, replayRequestId: (int) $request->id);
+            } catch (Throwable $exception) {
+                Log::warning('Webhook replay recovery enqueue failed.', [
+                    'tenant_id' => $tenantId,
+                    'replay_request_id' => $request->id,
+                    'exception' => $exception::class,
+                ]);
+            }
+        }
     }
 
     private function keepDueAfterEnqueueFailure(TenantWebhookDelivery $delivery): void

@@ -5,8 +5,7 @@ declare(strict_types=1);
 namespace Modules\Webhook\App\Listeners;
 
 use Illuminate\Contracts\Queue\ShouldQueue;
-use Modules\Webhook\App\Contracts\WebhookDispatcherServiceInterface;
-use Modules\Webhook\App\Support\WebhookEventSerializer;
+use Illuminate\Support\Facades\Log;
 
 final class DispatchOutboundWebhook implements ShouldQueue
 {
@@ -14,21 +13,11 @@ final class DispatchOutboundWebhook implements ShouldQueue
 
     public string $queue = 'default';
 
-    public function __construct(
-        private readonly WebhookEventSerializer $serializer,
-        private readonly WebhookDispatcherServiceInterface $dispatcher,
-    ) {}
-
     public function handle(object $event): void
     {
-        foreach ($this->serializer->serialize($event) as $serialized) {
-            $this->dispatcher->dispatch(
-                $serialized['event_type'],
-                $serialized['data'],
-                $serialized['tenant_id'],
-                $serialized['event_key'],
-                $serialized['occurred_at'],
-            );
-        }
+        // Queued listeners from an older release have no recipient snapshot.
+        Log::warning('Legacy webhook publication skipped because its destinations cannot be verified.', [
+            'event_class' => $event::class,
+        ]);
     }
 }

@@ -4,12 +4,12 @@ declare(strict_types=1);
 
 return [
     'name' => 'Webhook',
-    'queue' => 'default',
+    'queue' => 'webhooks',
     'maintenance_queue' => 'maintenance',
     'connect_timeout_seconds' => 5,
     'timeout_seconds' => 15,
-    'response_body_limit' => 8192,
-    'retry_delays_seconds' => [60, 300, 1800, 7200, 43200],
-    'max_automatic_attempts' => 6,
     'disable_after_days' => 3,
+    'response_retention_days' => 7,
+    'replay_retention_days' => 30,
+    'metadata_retention_days' => 90,
 ];

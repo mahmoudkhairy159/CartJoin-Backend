@@ -19,6 +19,7 @@ use Modules\Webhook\App\Http\Resources\Tenant\Webhook\TenantWebhookCollection;
 use Modules\Webhook\App\Http\Resources\Tenant\Webhook\TenantWebhookDeliveryCollection;
 use Modules\Webhook\App\Http\Resources\Tenant\Webhook\TenantWebhookDeliveryResource;
 use Modules\Webhook\App\Http\Resources\Tenant\Webhook\TenantWebhookResource;
+use Modules\Webhook\App\Http\Resources\Tenant\Webhook\WebhookReconciliationCollection;
 
 final class WebhookController extends Controller
 {
@@ -27,12 +28,12 @@ final class WebhookController extends Controller
     public function __construct(private readonly WebhookServiceInterface $service)
     {
         $this->middleware('auth:tenant-api');
-        $this->middleware('tenantPermission:webhooks.show')->only(['index', 'show']);
+        $this->middleware('tenantPermission:webhooks.show')->only('index');
         $this->middleware('tenantPermission:webhooks.create')->only('store');
-        $this->middleware('tenantPermission:webhooks.update')->only(['update', 'rotateSecret']);
+        $this->middleware('tenantPermission:webhooks.update')->only(['update', 'rotateSecret', 'revokePreviousSecret']);
         $this->middleware('tenantPermission:webhooks.destroy')->only('destroy');
         $this->middleware('tenantPermission:webhooks.test')->only('test');
-        $this->middleware('tenantPermission:webhook-deliveries.show')->only(['deliveries', 'delivery']);
+        $this->middleware('tenantPermission:webhook-deliveries.show')->only(['deliveries', 'delivery', 'metrics', 'reconciliation']);
         $this->middleware('tenantPermission:webhook-deliveries.retry')->only('retry');
     }
 
@@ -55,6 +56,7 @@ final class WebhookController extends Controller
 
     public function show(int $webhook): JsonResponse
     {
+        $this->authorizeAny(['webhooks.show', 'webhooks.update']);
         $found = $this->service->findForTenant($this->tenantId(), $webhook);
 
         return $found
@@ -80,7 +82,7 @@ final class WebhookController extends Controller
 
     public function rotateSecret(RotateWebhookSecretRequest $request, int $webhook): JsonResponse
     {
-        $rotated = $this->service->rotateSecretForTenant($this->tenantId(), $webhook);
+        $rotated = $this->service->rotateSecretForTenant($this->tenantId(), $webhook, (int) $request->validated('overlap_hours', 0));
 
         return $rotated
             ? $this->successResponse(['webhook' => new TenantWebhookResource($rotated['webhook']), 'secret' => $rotated['secret']], __('webhook::app.secret-rotated'))
@@ -88,13 +90,53 @@ final class WebhookController extends Controller
             : $this->errorResponse([], __('webhook::app.not-found'), 404);
     }
 
+    public function revokePreviousSecret(int $webhook): JsonResponse
+    {
+        $updated = $this->service->revokePreviousSecretForTenant($this->tenantId(), $webhook);
+
+        return $updated
+            ? $this->successResponse(new TenantWebhookResource($updated))
+            : $this->errorResponse([], __('webhook::app.not-found'), 404);
+    }
+
     public function test(TestWebhookRequest $request, int $webhook): JsonResponse
     {
-        $delivery = $this->service->sendTestForTenant($this->tenantId(), $webhook);
+        $delivery = $this->service->sendTestForTenant($this->tenantId(), $webhook, $request->validated('event'));
 
         return $delivery
             ? $this->successResponse(new TenantWebhookDeliveryResource($delivery), __('webhook::app.test-queued'), 202)
             : $this->errorResponse([], __('webhook::app.not-found'), 404);
+    }
+
+    public function events(): JsonResponse
+    {
+        $this->authorizeAny(['webhooks.show', 'webhooks.create', 'webhooks.update', 'webhook-deliveries.show']);
+
+        return $this->successResponse($this->service->eventCatalog());
+    }
+
+    private function authorizeAny(array $permissions): void
+    {
+        $actor = Auth::guard('tenant-api')->user();
+        foreach ($permissions as $permission) {
+            if ($actor?->hasPermission($permission)) {
+                return;
+            }
+        }
+
+        abort(403, __('basemodule::app.unauthorized'));
+    }
+
+    public function reconciliation(Request $request): JsonResponse
+    {
+        return $this->successResponse(new WebhookReconciliationCollection(
+            $this->service->reconcileForTenant($this->tenantId(), (int) $request->integer('per_page', 15)),
+        ));
+    }
+
+    public function metrics(int $webhook): JsonResponse
+    {
+        return $this->successResponse($this->service->metricsForTenant($this->tenantId(), $webhook));
     }
 
     public function deliveries(Request $request, int $webhook): JsonResponse
@@ -113,9 +155,9 @@ final class WebhookController extends Controller
             : $this->errorResponse([], __('webhook::app.not-found'), 404);
     }
 
-    public function retry(int $webhook, string $delivery): JsonResponse
+    public function retry(Request $request, int $webhook, string $delivery): JsonResponse
     {
-        $queued = $this->service->retryForTenant($this->tenantId(), $webhook, $delivery, Auth::guard('tenant-api')->user());
+        $queued = $this->service->retryForTenant($this->tenantId(), $webhook, $delivery, Auth::guard('tenant-api')->user(), $request->header('Idempotency-Key'));
 
         return $queued
             ? $this->successResponse(new TenantWebhookDeliveryResource($queued), __('webhook::app.retry-queued'), 202)

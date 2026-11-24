@@ -3,6 +3,18 @@
 > PHPUnit commands are documented for the owner to run. This implementation does
 > not execute tests without separate confirmation.
 
+## Phase 1 rollout
+
+Inspect the target database's webhook migration ledger and table structure before
+applying the additive migrations. A target that used the historical hardening
+migration needs a separate reconciliation check. Drain queued legacy publication
+listeners with the previous release before enabling snapshot publication. Legacy
+deliveries with unverified destinations remain visible and cannot be replayed.
+
+Ensure the deployed workers consume the `webhooks` and `maintenance` queues
+independently. Verify cURL, worker timeout enforcement, restricted public egress,
+and the shared cache locks from the deployed worker environment.
+
 ## 1. Create and isolate a subscription
 
 ```bash
@@ -39,12 +51,15 @@ mismatch. Confirm the v1 envelope and stable UUID.
 
 Point a subscription at a public endpoint returning 503. Expect one initial attempt
 plus five scheduled retries near 1m, 5m, 30m, 2h, and 12h with jitter, then
-`exhausted`. No seventh automatic attempt is queued. Manual replay preserves the
-delivery UUID/body and creates a separately attributed attempt row.
+`exhausted`. The tenant receives an exhaustion alert. Manual replay preserves the
+delivery UUID and body, stores a durable command and records its separate result.
+Repeat the request with the same optional `Idempotency-Key` to retrieve that
+command's result. A failed replay leaves any scheduled automatic retry intact.
 
 ## 5. Verify sustained-failure containment
 
-With a controlled clock, maintain uninterrupted failures for three days. Expect the
+With a controlled clock, maintain uninterrupted automatic failures for three
+days, with at least two failures and one in the preceding day. Expect the
 subscription to deactivate and tenant administrators to receive one notification.
 A success before the threshold clears the window. Admin block prevents tenant
 reactivation; unblock does not activate automatically.

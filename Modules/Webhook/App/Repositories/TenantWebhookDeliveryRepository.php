@@ -24,6 +24,7 @@ final class TenantWebhookDeliveryRepository extends CustomBaseRepository
         unset($filters['tenant_id'], $filters['tenant_webhook_id']);
 
         return $this->model->newQuery()
+            ->with('webhook:id,tenant_id,destination_generation,is_active,blocked_at,removed_at,verification_required,verified_generation')
             ->where('tenant_id', $tenantId)
             ->where('tenant_webhook_id', $webhookId)
             ->filter($filters)
@@ -33,7 +34,7 @@ final class TenantWebhookDeliveryRepository extends CustomBaseRepository
     public function findForTenant(int $tenantId, int $webhookId, int|string $id): ?TenantWebhookDelivery
     {
         return $this->model->newQuery()
-            ->with('attempts')
+            ->with(['attempts', 'latestReplayRequest', 'webhook:id,tenant_id,destination_generation,is_active,blocked_at,removed_at,verification_required,verified_generation'])
             ->where('tenant_id', $tenantId)
             ->where('tenant_webhook_id', $webhookId)
             ->where(function (Builder $query) use ($id): void {
@@ -52,10 +53,47 @@ final class TenantWebhookDeliveryRepository extends CustomBaseRepository
         return $this->model->newQuery()->with(['webhook', 'webhook.tenant'])->filter($filters)->latest();
     }
 
+    public function reconciliationForTenant(int $tenantId): Builder
+    {
+        return $this->model->newQuery()->where('tenant_id', $tenantId)
+            ->with(['webhook' => fn ($query) => $query->where('tenant_id', $tenantId)])
+            ->where('event_type', '!=', 'webhook.test')
+            ->whereIn('status', [
+                TenantWebhookDeliveryStatus::FAILED->value,
+                TenantWebhookDeliveryStatus::EXHAUSTED->value,
+                TenantWebhookDeliveryStatus::CANCELLED->value,
+            ])->latest()->orderByDesc('id');
+    }
+
+    public function metrics(?int $tenantId, ?int $webhookId = null): array
+    {
+        $deliveries = $this->model->newQuery()
+            ->when($tenantId !== null, fn (Builder $query) => $query->where('tenant_id', $tenantId))
+            ->when($webhookId !== null, fn (Builder $query) => $query->where('tenant_webhook_id', $webhookId));
+        $sample = TenantWebhookDeliveryAttempt::query()
+            ->whereIn('tenant_webhook_delivery_id', (clone $deliveries)->select('id'))
+            ->when($tenantId !== null, fn (Builder $query) => $query->where('tenant_id', $tenantId))
+            ->where('completed_at', '>=', now()->subDay())
+            ->toBase()
+            ->selectRaw('COUNT(*) AS total, SUM(CASE WHEN http_status_code BETWEEN 200 AND 299 THEN 1 ELSE 0 END) AS succeeded, AVG(duration_ms) AS average_ms')
+            ->first();
+        $total = (int) $sample->total;
+        $backlog = (clone $deliveries)->whereIn('status', [TenantWebhookDeliveryStatus::PENDING->value, TenantWebhookDeliveryStatus::FAILED->value])
+            ->whereNotNull('next_retry_at');
+
+        return [
+            'attempts_24h' => $total,
+            'success_rate_24h' => $total > 0 ? round(100 * (int) $sample->succeeded / $total, 1) : null,
+            'average_duration_ms_24h' => $sample->average_ms !== null ? (int) round((float) $sample->average_ms) : null,
+            'backlog' => (clone $backlog)->count(),
+            'overdue' => $backlog->where('next_retry_at', '<', now()->subMinutes(5))->count(),
+        ];
+    }
+
     public function findForAdmin(int $webhookId, int|string $id): ?TenantWebhookDelivery
     {
         return $this->model->newQuery()
-            ->with(['webhook', 'webhook.tenant', 'attempts'])
+            ->with(['webhook', 'webhook.tenant', 'attempts', 'latestReplayRequest'])
             ->where('tenant_webhook_id', $webhookId)
             ->where(function (Builder $query) use ($id): void {
                 if (is_int($id) || ctype_digit($id)) {
@@ -73,12 +111,19 @@ final class TenantWebhookDeliveryRepository extends CustomBaseRepository
      * lost, or a retry whose sweeper enqueue was lost. Excludes open reserved
      * attempts (a live worker lease) and fire-and-forget test deliveries.
      */
+    public function endpointForJob(int $tenantId, int $id): ?int
+    {
+        $endpoint = $this->model->newQuery()->where('tenant_id', $tenantId)
+            ->whereKey($id)->value('tenant_webhook_id');
+
+        return $endpoint === null ? null : (int) $endpoint;
+    }
+
     public function queryDueForDispatch(int $tenantId): Builder
     {
         return $this->model->newQuery()
             ->where('tenant_id', $tenantId)
             ->whereIn('status', [TenantWebhookDeliveryStatus::PENDING->value, TenantWebhookDeliveryStatus::FAILED->value])
-            ->where('event_type', '!=', 'webhook.test')
             ->where('attempt_count', '<', WebhookEventCatalog::MAX_AUTOMATIC_ATTEMPTS)
             ->whereNotNull('next_retry_at')
             ->where('next_retry_at', '<=', now())
@@ -117,12 +162,6 @@ final class TenantWebhookDeliveryRepository extends CustomBaseRepository
         $query = $this->model->newQuery()->where('tenant_id', $tenantId)->whereKey($id)
             ->where('status', TenantWebhookDeliveryStatus::PENDING->value)
             ->whereDoesntHave('attempts', fn (Builder $query) => $query->whereNull('completed_at'));
-        if ($lease === null) {
-            $query->where('event_type', 'webhook.test')->whereNull('next_retry_at')
-                ->update(['status' => TenantWebhookDeliveryStatus::FAILED, 'last_error' => 'Test delivery enqueue failed.']);
-
-            return;
-        }
         $query->where('next_retry_at', $lease)->update(['next_retry_at' => now()]);
     }
 

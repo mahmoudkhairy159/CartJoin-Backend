@@ -21,6 +21,7 @@ use Modules\Refund\App\Events\RefundSucceeded;
 use Modules\Review\App\Enums\ReviewStatus;
 use Modules\Review\App\Events\ReviewPublished;
 use Modules\Shipping\App\Enums\ShipmentStatus;
+use Modules\Shipping\App\Events\ShipmentMilestoneRecorded;
 use Modules\Shipping\App\Events\ShipmentStatusChanged;
 use Modules\User\App\Events\UserRegistered;
 
@@ -42,7 +43,7 @@ final class WebhookEventSerializer
             $event instanceof PaymentSucceeded => [$this->payment('payment.succeeded', $event->payment)],
             $event instanceof PaymentFailed => [$this->payment('payment.failed', $event->payment)],
             $event instanceof RefundSucceeded => [$this->refund($event->refund)],
-            $event instanceof ShipmentStatusChanged => $this->shipment($event),
+            $event instanceof ShipmentStatusChanged, $event instanceof ShipmentMilestoneRecorded => $this->shipment($event),
             $event instanceof LowStockThresholdReached => [$this->lowStock($event)],
             $event instanceof ReviewPublished => $this->review($event),
             $event instanceof ReturnStatusChanged => $this->returnEvents($event),
@@ -116,7 +117,7 @@ final class WebhookEventSerializer
         ]);
     }
 
-    private function shipment(ShipmentStatusChanged $event): array
+    private function shipment(ShipmentStatusChanged|ShipmentMilestoneRecorded $event): array
     {
         $shipment = $event->shipment;
         $base = [
@@ -129,6 +130,11 @@ final class WebhookEventSerializer
             'shipped_at' => $shipment->shipped_at?->toIso8601String(),
             'delivered_at' => $shipment->delivered_at?->toIso8601String(),
         ];
+        if ($event instanceof ShipmentMilestoneRecorded) {
+            $base['status'] = $event->milestone->value;
+            return [$this->result('shipment.dispatched', $shipment, 'shipment:'.$shipment->id.':dispatched', $base, $event->occurredAt)];
+        }
+
         $events = [$this->result('shipment.status_changed', $shipment, sprintf('shipment:%s:%s:%s', $shipment->id, $event->from->value, $event->to->value), $base + [
             'from_status' => $event->from->value, 'to_status' => $event->to->value,
         ])];
@@ -146,7 +152,7 @@ final class WebhookEventSerializer
     {
         $balance = $event->balance;
 
-        return $this->result('inventory.low_stock', $balance, sprintf('inventory:%s:%s', $balance->id, $balance->updated_at?->getTimestamp() ?? time()), [
+        return $this->result('inventory.low_stock', $balance, sprintf('inventory:%s:%s', $balance->id, $event->operation ?? $balance->updated_at?->getTimestamp() ?? time()), [
             'inventory_balance_id' => (int) $balance->id,
             'variant_id' => (int) $balance->variant_id,
             'location_id' => (int) $balance->location_id,
@@ -154,7 +160,7 @@ final class WebhookEventSerializer
             'reserved' => (int) $balance->reserved,
             'available' => (int) $balance->available,
             'low_stock_threshold' => (int) $balance->low_stock_threshold,
-        ]);
+        ], $event->occurredAt ?? null);
     }
 
     private function review(ReviewPublished $event): array
@@ -202,7 +208,7 @@ final class WebhookEventSerializer
 
         return $this->result('user.registered', $user, 'user:'.$user->id.':registered', [
             'user_id' => (int) $user->id,
-            'name' => (string) $user->name,
+            'name' => filter_var($user->name, FILTER_VALIDATE_EMAIL) ? '' : (string) $user->name,
             'registered_from' => $user->registered_from,
             'verified_at' => $user->verified_at?->toIso8601String(),
         ]);

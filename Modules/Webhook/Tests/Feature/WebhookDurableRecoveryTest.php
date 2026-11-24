@@ -5,17 +5,29 @@ declare(strict_types=1);
 namespace Modules\Webhook\Tests\Feature;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Config;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
+use Modules\TenantAdmin\App\Models\TenantAdmin;
+use Modules\User\App\Events\UserRegistered;
+use Modules\User\App\Models\User;
 use Modules\Webhook\App\Enums\TenantWebhookDeliveryStatus;
 use Modules\Webhook\App\Enums\WebhookAttemptTrigger;
 use Modules\Webhook\App\Jobs\DeliverWebhookJob;
+use Modules\Webhook\App\Jobs\PublishWebhookEventJob;
 use Modules\Webhook\App\Jobs\RetryFailedWebhookDeliveriesJob;
 use Modules\Webhook\App\Models\TenantWebhookDelivery;
+use Modules\Webhook\App\Models\TenantWebhookEvent;
+use Modules\Webhook\App\Models\TenantWebhookReplayRequest;
+use Modules\Webhook\App\Http\Resources\Tenant\Webhook\TenantWebhookDeliveryResource;
+use Modules\Webhook\App\Repositories\WebhookRetentionRepository;
+use Modules\Webhook\App\Support\WebhookSignatures;
 use Modules\Webhook\App\Services\SubscriberUrlValidator;
 use Modules\Webhook\App\Services\WebhookDispatcherService;
+use Modules\Webhook\App\Services\WebhookPublicationService;
 use Modules\Webhook\App\Services\WebhookRecoveryService;
 use Modules\Webhook\App\Services\WebhookService;
 use Modules\Webhook\App\Support\WebhookEventCatalog;
@@ -76,6 +88,25 @@ final class WebhookDurableRecoveryTest extends TestCase
         Http::assertSentCount(1);
     }
 
+    public function test_changed_destination_cancels_queued_delivery_without_sending(): void
+    {
+        Http::fake();
+        $tenant = $this->webhookTenant();
+        $webhook = $this->webhookFor($tenant);
+        $delivery = $this->deliveryFor($webhook);
+        $webhook->update([
+            'url' => 'https://new-receiver.example.test/hook',
+            'destination_generation' => $webhook->destination_generation + 1,
+        ]);
+
+        DeliverWebhookJob::dispatch((int) $delivery->id, (int) $tenant->getKey());
+
+        self::assertSame(TenantWebhookDeliveryStatus::CANCELLED, $delivery->refresh()->status);
+        self::assertSame('destination_changed', $delivery->cancellation_reason);
+        self::assertSame(0, $delivery->attempts()->count());
+        Http::assertNothingSent();
+    }
+
     public function test_test_delivery_dispatches_with_test_trigger(): void
     {
         Http::fake(['*' => Http::response('ok', 200)]);
@@ -94,7 +125,7 @@ final class WebhookDurableRecoveryTest extends TestCase
         $delivery = $delivery->refresh();
         $attempt = $delivery->attempts()->sole();
         $this->assertSame(WebhookAttemptTrigger::TEST, $attempt->trigger);
-        $this->assertSame(1, (int) $delivery->manual_replay_count);
+        $this->assertSame(0, (int) $delivery->manual_replay_count);
         $this->assertSame(0, (int) $delivery->attempt_count);
         $this->assertSame('webhook.test', $delivery->event_type);
         Http::assertSentCount(1);
@@ -254,7 +285,7 @@ final class WebhookDurableRecoveryTest extends TestCase
         Http::assertNothingSent();
 
         Config::set('queue.default', 'sync');
-        (new RetryFailedWebhookDeliveriesJob((int) $tenant->getKey()))->handle($this->recovery());
+        (new RetryFailedWebhookDeliveriesJob((int) $tenant->getKey()))->handle($this->recovery(), app(\Modules\Webhook\App\Services\WebhookPublicationService::class));
 
         $delivery = $delivery->refresh();
         $this->assertSame(TenantWebhookDeliveryStatus::DELIVERED, $delivery->status);
@@ -277,7 +308,7 @@ final class WebhookDurableRecoveryTest extends TestCase
         }
         $this->attemptFor($delivery, 5, ['started_at' => now()->subMinutes(20)]);
 
-        (new RetryFailedWebhookDeliveriesJob((int) $tenant->getKey()))->handle($this->recovery());
+        (new RetryFailedWebhookDeliveriesJob((int) $tenant->getKey()))->handle($this->recovery(), app(\Modules\Webhook\App\Services\WebhookPublicationService::class));
 
         $delivery = $delivery->refresh();
         $this->assertSame(TenantWebhookDeliveryStatus::DELIVERED, $delivery->status, 'recovery must re-drive the interrupted attempt');
@@ -417,6 +448,273 @@ final class WebhookDurableRecoveryTest extends TestCase
         $delivery = TenantWebhookDelivery::query()->sole();
         $this->assertSame((int) $tenant->getKey(), (int) $delivery->tenant_id);
         $this->assertSame(hash('sha256', 'order:1'), (string) $delivery->event_key);
+    }
+
+    public function test_outbox_rolls_back_and_preserves_committed_payload_and_destinations(): void
+    {
+        Bus::fake([PublishWebhookEventJob::class]);
+        Http::fake(['*' => Http::response('ok', 200)]);
+        $tenant = $this->webhookTenant();
+        $endpoint = $this->webhookFor($tenant, ['events' => ['user.registered']]);
+        $user = (new User)->forceFill(['id' => 42, 'tenant_id' => $tenant->id, 'name' => 'Original']);
+        $publication = app(WebhookPublicationService::class);
+
+        DB::beginTransaction();
+        try {
+            $publication->record(new UserRegistered($user));
+            self::assertSame(1, TenantWebhookEvent::query()->count());
+        } finally {
+            DB::rollBack();
+        }
+        self::assertSame(0, TenantWebhookEvent::query()->count());
+        Bus::assertNotDispatched(PublishWebhookEventJob::class);
+
+        DB::transaction(fn () => $publication->record(new UserRegistered($user)));
+        $user->name = 'Updated';
+        $this->webhookFor($tenant, ['events' => ['user.registered']]);
+        $publication->publishPending((int) $tenant->id);
+        $publication->publishPending((int) $tenant->id);
+
+        $delivery = TenantWebhookDelivery::query()->sole();
+        self::assertSame((int) $endpoint->id, (int) $delivery->tenant_webhook_id);
+        self::assertSame('Original', $delivery->payload['name']);
+        Http::assertSentCount(1);
+    }
+
+    public function test_replay_is_deduplicated_and_recovered_without_overwriting_automatic_retry(): void
+    {
+        Bus::fake([DeliverWebhookJob::class]);
+        Http::fake(['*' => Http::response('failed replay', 503)]);
+        $tenant = $this->webhookTenant();
+        $webhook = $this->webhookFor($tenant);
+        $delivery = $this->deliveryFor($webhook, [
+            'status' => TenantWebhookDeliveryStatus::FAILED,
+            'attempt_count' => 1,
+            'next_retry_at' => now()->addHour(),
+        ]);
+        $automaticRetryAt = $delivery->next_retry_at->getTimestamp();
+        $actor = (new TenantAdmin)->forceFill(['id' => 41]);
+        $service = app(WebhookService::class);
+
+        $first = $service->retryForTenant((int) $tenant->id, (int) $webhook->id, $delivery->public_id, $actor, 'same-request');
+        $repeated = $service->retryForTenant((int) $tenant->id, (int) $webhook->id, $delivery->public_id, $actor, 'same-request');
+        self::assertSame($first->latestReplayRequest->public_id, $repeated->latestReplayRequest->public_id);
+        Bus::assertDispatchedTimes(DeliverWebhookJob::class);
+
+        // An accepted queue handoff is lost; the durable command is still due after the lease.
+        $request = TenantWebhookReplayRequest::query()->sole();
+        $request->update(['next_dispatch_at' => now()->subSecond()]);
+        Bus::fake()->except([DeliverWebhookJob::class]);
+        $this->recovery()->recover((int) $tenant->id);
+
+        self::assertSame(TenantWebhookDeliveryStatus::FAILED, $request->refresh()->status);
+        self::assertSame(TenantWebhookDeliveryStatus::FAILED, $delivery->refresh()->status);
+        self::assertSame($automaticRetryAt, $delivery->next_retry_at->getTimestamp());
+        self::assertSame(1, (int) $delivery->attempt_count);
+        self::assertSame(WebhookAttemptTrigger::MANUAL, $delivery->attempts()->sole()->trigger);
+        Http::assertSentCount(1);
+    }
+
+    public function test_auto_disable_requires_repeated_recent_failures(): void
+    {
+        $tenant = $this->webhookTenant();
+        $recentFailure = ['failure_started_at' => now()->subDays(4), 'last_triggered_at' => now()->subHour()];
+        $eligible = $this->webhookFor($tenant, $recentFailure + ['consecutive_failures' => 2]);
+        $singleFailure = $this->webhookFor($tenant, $recentFailure + ['consecutive_failures' => 1]);
+        $quiet = $this->webhookFor($tenant, [
+            'failure_started_at' => now()->subDays(4),
+            'last_triggered_at' => now()->subDays(2),
+            'consecutive_failures' => 3,
+        ]);
+        $job = new RetryFailedWebhookDeliveriesJob((int) $tenant->id);
+        $publication = app(WebhookPublicationService::class);
+        $job->handle($this->recovery(), $publication);
+        $job->handle($this->recovery(), $publication);
+
+        $eligible->refresh();
+        self::assertSame(0, $eligible->is_active);
+        self::assertSame(2, $eligible->destination_generation);
+        self::assertNotNull($eligible->disabled_at);
+        self::assertSame(1, $singleFailure->refresh()->is_active);
+        self::assertSame(1, $quiet->refresh()->is_active);
+    }
+
+    public function test_retry_signatures_refresh_and_rotation_overlap_is_revocable(): void
+    {
+        Http::fake(['*' => Http::sequence()
+            ->push('sensitive receiver content', 503, ['Retry-After' => '7200'])
+            ->push('accepted', 200)]);
+        $tenantId = (int) ($tenant = $this->webhookTenant())->id;
+        $webhook = $this->webhookFor($tenant);
+        $previous = $webhook->secret;
+        $this->freezeSecond();
+        $this->dispatcher()->dispatch('order.placed', ['order_id' => 42], $tenantId, 'order:signing');
+        $delivery = TenantWebhookDelivery::query()->sole();
+        self::assertSame(3600, (int) now()->diffInSeconds($delivery->next_retry_at));
+        self::assertNull($delivery->attempts()->sole()->response_body);
+
+        $service = app(WebhookService::class);
+        $rotation = $service->rotateSecretForTenant($tenantId, (int) $webhook->id, 24);
+        $current = $rotation['secret'];
+        self::assertNotSame($previous, $current);
+        self::assertNotSame($previous, $rotation['webhook']->getRawOriginal('previous_secret'));
+        self::assertArrayNotHasKey('previous_secret', $rotation['webhook']->toArray());
+
+        $this->travel(3601)->seconds();
+        $this->recovery()->dispatchDueDeliveries($tenantId);
+        $requests = Http::recorded()->pluck(0);
+        $first = $requests[0];
+        $second = $requests[1];
+        $signedAt = $second->header('X-Webhook-Signed-At')[0];
+        self::assertNotSame($first->header('X-Webhook-Signed-At')[0], $signedAt);
+        self::assertSame($first->body(), $second->body());
+        self::assertSame($first->header('X-Webhook-Delivery-ID'), $second->header('X-Webhook-Delivery-ID'));
+        self::assertSame($first->header('X-Webhook-Signature'), $second->header('X-Webhook-Signature'));
+        self::assertSame(
+            '2='.hash_hmac('sha256', "v2.2.{$signedAt}.".$second->body(), $current)
+            .',1='.hash_hmac('sha256', "v2.1.{$signedAt}.".$second->body(), $previous),
+            $second->header('X-Webhook-Signature-V2')[0],
+        );
+        self::assertSame(2, $delivery->attempts()->latest('id')->first()->signing_key_version);
+
+        $expires = $rotation['webhook']->previous_secret_expires_at;
+        $expired = WebhookSignatures::headers($rotation['webhook'], $delivery, $expires);
+        self::assertStringNotContainsString(',1=', $expired['X-Webhook-Signature-V2']);
+
+        $revoked = $service->revokePreviousSecretForTenant($tenantId, (int) $webhook->id);
+        $headers = WebhookSignatures::headers($revoked, $delivery, now());
+        self::assertNull($revoked->previous_secret);
+        self::assertStringNotContainsString(',1=', $headers['X-Webhook-Signature-V2']);
+        self::assertSame(hash_hmac('sha256', $delivery->signature_timestamp.'.'.$delivery->payload_body, $current), $headers['X-Webhook-Signature']);
+    }
+
+    public function test_retention_clears_sensitive_data_without_pruning_live_work(): void
+    {
+        $tenantId = (int) ($tenant = $this->webhookTenant())->id;
+        $webhook = $this->webhookFor($tenant);
+        $expired = $this->deliveryFor($webhook, ['status' => TenantWebhookDeliveryStatus::DELIVERED]);
+        $expired->forceFill(['created_at' => now()->subDays(31), 'response_body' => 'receiver-secret'])->save();
+        $attempt = $this->attemptFor($expired, 1, [
+            'completed_at' => now()->subDays(8), 'response_body' => 'receiver-secret', 'response_size' => 15,
+        ]);
+        $old = $this->deliveryFor($webhook, ['status' => TenantWebhookDeliveryStatus::EXHAUSTED, 'event_key' => hash('sha256', 'old')]);
+        $old->forceFill(['created_at' => now()->subDays(91)])->save();
+        $live = $this->deliveryFor($webhook, ['event_key' => hash('sha256', 'live'), 'next_retry_at' => now()->addMinute()]);
+        $live->forceFill(['created_at' => now()->subDays(91)])->save();
+
+        app(WebhookRetentionRepository::class)->prune($tenantId);
+
+        self::assertNull($expired->refresh()->payload);
+        self::assertNull($expired->response_body);
+        self::assertNotNull($expired->payload_purged_at);
+        self::assertNull($attempt->refresh()->response_size);
+        self::assertNull($attempt->response_body);
+        self::assertNull($old->fresh());
+        self::assertNotNull($live->refresh()->payload);
+
+        $service = app(WebhookService::class);
+        self::assertTrue($service->deleteForTenant($tenantId, (int) $webhook->id));
+        self::assertNull($service->findForTenant($tenantId, $webhook->id));
+        self::assertNotNull($expired->fresh());
+        self::assertNotNull($webhook->refresh()->removed_at);
+    }
+
+    public function test_payload_diagnostics_require_permission_and_a_detail_response(): void
+    {
+        $tenant = $this->webhookTenant();
+        $delivery = $this->deliveryFor($this->webhookFor($tenant));
+        $request = Request::create('/webhooks');
+        $request->setUserResolver(fn () => new class
+        {
+            public function hasPermission(string $permission): bool
+            {
+                return $permission === 'webhook-deliveries.diagnostics';
+            }
+        });
+
+        self::assertArrayNotHasKey('payload', (new TenantWebhookDeliveryResource($delivery))->resolve($request));
+        $delivery->load('attempts');
+        self::assertSame($delivery->payload, (new TenantWebhookDeliveryResource($delivery))->resolve($request)['payload']);
+        $request->setUserResolver(fn () => null);
+        self::assertArrayNotHasKey('payload', (new TenantWebhookDeliveryResource($delivery))->resolve($request));
+    }
+
+    public function test_metrics_and_catalog_use_tenant_data_and_current_schema(): void
+    {
+        $tenant = $this->webhookTenant();
+        $endpoint = $this->webhookFor($tenant);
+        $first = $this->deliveryFor($endpoint, ['status' => TenantWebhookDeliveryStatus::FAILED, 'next_retry_at' => now()->subMinutes(6)]);
+        $this->attemptFor($first, 1, ['completed_at' => now(), 'http_status_code' => 503, 'duration_ms' => 100]);
+        $this->attemptFor($first, 2, ['completed_at' => now(), 'http_status_code' => 200, 'duration_ms' => 300]);
+        $other = $this->deliveryFor($this->webhookFor($this->webhookTenant()));
+        $this->attemptFor($other, 1, ['completed_at' => now(), 'http_status_code' => 200, 'duration_ms' => 25]);
+
+        $service = app(WebhookService::class);
+        $metrics = $service->metricsForTenant((int) $tenant->id, (int) $endpoint->id);
+        self::assertSame(2, $metrics['attempts_24h']);
+        self::assertSame(50.0, $metrics['success_rate_24h']);
+        self::assertSame(200, $metrics['average_duration_ms_24h']);
+        self::assertSame(1, $metrics['overdue']);
+        $catalog = $service->eventCatalog();
+        self::assertCount(16, $catalog['events']);
+        self::assertSame(2, collect($catalog['events'])->firstWhere('name', 'review.published')['schema_version']);
+    }
+
+    public function test_signed_synthetic_test_verifies_a_paused_endpoint_without_enabling_it(): void
+    {
+        Http::fake(['*' => Http::response('', 204)]);
+        $tenant = $this->webhookTenant();
+        $endpoint = $this->webhookFor($tenant, ['is_active' => 0, 'verification_required' => 1]);
+        self::assertFalse($endpoint->canActivate());
+
+        $delivery = $this->dispatcher()->dispatchToWebhook(
+            (int) $endpoint->id,
+            'webhook.test',
+            WebhookEventCatalog::testData('review.published'),
+            (int) $tenant->id,
+            'verification-test',
+        );
+
+        self::assertSame(TenantWebhookDeliveryStatus::DELIVERED, $delivery->fresh()->status);
+        $endpoint->refresh();
+        self::assertNotNull($endpoint->verified_at);
+        self::assertTrue($endpoint->canActivate());
+        self::assertFalse((bool) $endpoint->is_active);
+        Http::assertSent(function (\Illuminate\Http\Client\Request $request): bool {
+            $body = json_decode($request->body(), true, flags: JSON_THROW_ON_ERROR);
+
+            return $request->hasHeader('X-Webhook-Signature-V2')
+                && $body['event'] === 'webhook.test'
+                && $body['data']['synthetic'] === true
+                && $body['data']['sample_event'] === 'review.published'
+                && $body['data']['sample_schema_version'] === 2;
+        });
+    }
+
+    public function test_reconciliation_returns_only_failed_production_deliveries_for_the_tenant(): void
+    {
+        $tenant = $this->webhookTenant();
+        $endpoint = $this->webhookFor($tenant, ['name' => 'Orders']);
+        $failed = $this->deliveryFor($endpoint, ['status' => TenantWebhookDeliveryStatus::FAILED]);
+        $this->deliveryFor($endpoint, [
+            'event_key' => hash('sha256', 'example-test'),
+            'event_type' => 'webhook.test',
+            'status' => TenantWebhookDeliveryStatus::FAILED,
+        ]);
+        $this->deliveryFor($this->webhookFor($this->webhookTenant()), [
+            'status' => TenantWebhookDeliveryStatus::FAILED,
+        ]);
+
+        $page = app(WebhookService::class)->reconcileForTenant((int) $tenant->id, 15);
+        self::assertSame(1, $page->total());
+        $row = (new \Modules\Webhook\App\Http\Resources\Tenant\Webhook\WebhookReconciliationResource($page->items()[0]))
+            ->toArray(Request::create('/webhooks/reconciliation'));
+        self::assertSame($failed->public_id, $row['id']);
+        self::assertSame($failed->event_key, $row['event_id']);
+        self::assertSame('Orders', $row['endpoint']);
+        self::assertTrue($row['retry_eligible']);
+        self::assertSame(['order_id' => 42, 'order_ids' => []], (array) $row['references']);
+        self::assertArrayNotHasKey('payload', $row);
     }
 
     private function dispatcher(): WebhookDispatcherService

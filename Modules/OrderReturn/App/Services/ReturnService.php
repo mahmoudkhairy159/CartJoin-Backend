@@ -47,6 +47,7 @@ use Modules\Refund\App\Enums\RefundStatus;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\TenantAdmin\App\Models\TenantAdmin;
 use Throwable;
+use Modules\Webhook\App\Contracts\WebhookPublicationInterface;
 
 /**
  * The return/RMA lifecycle.
@@ -396,7 +397,7 @@ class ReturnService implements ReturnServiceInterface
             array_merge(['status' => $to], $this->timestampsFor($to, $actor)),
             (int) $locked->id,
         );
-        DB::afterCommit(fn () => ReturnStatusChanged::dispatch($updated, $from, $to));
+        app(WebhookPublicationInterface::class)->publishAfterCommit(new ReturnStatusChanged($updated, $from, $to));
 
         return $updated;
     }

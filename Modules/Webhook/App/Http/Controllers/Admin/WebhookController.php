@@ -23,7 +23,7 @@ final class WebhookController extends Controller
     public function __construct(private readonly WebhookServiceInterface $service)
     {
         $this->middleware('auth:admin-api');
-        $this->middleware('permission:webhook-deliveries.show')->only(['index', 'deliveries', 'delivery']);
+        $this->middleware('permission:webhook-deliveries.show')->only(['index', 'deliveries', 'delivery', 'metrics', 'events']);
         $this->middleware('permission:webhooks.block')->only('block');
         $this->middleware('permission:webhooks.unblock')->only('unblock');
     }
@@ -33,6 +33,18 @@ final class WebhookController extends Controller
         return $this->successResponse(new AdminWebhookCollection(
             $this->service->listForAdmin($request->all(), (int) $request->integer('per_page', 15)),
         ));
+    }
+
+    public function events(): JsonResponse
+    {
+        return $this->successResponse($this->service->eventCatalog());
+    }
+
+    public function metrics(Request $request): JsonResponse
+    {
+        $tenantId = $request->integer('tenantId');
+
+        return $this->successResponse($this->service->metricsForAdmin($tenantId > 0 ? $tenantId : null));
     }
 
     public function deliveries(Request $request): JsonResponse

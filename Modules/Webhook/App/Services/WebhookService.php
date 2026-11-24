@@ -7,6 +7,8 @@ namespace Modules\Webhook\App\Services;
 use App\Support\ApiPagination;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Modules\Settings\App\Contracts\FeaturePolicyServiceInterface;
 use Modules\Webhook\App\Contracts\WebhookDispatcherServiceInterface;
@@ -18,6 +20,10 @@ use Modules\Webhook\App\Models\TenantWebhook;
 use Modules\Webhook\App\Models\TenantWebhookDelivery;
 use Modules\Webhook\App\Repositories\TenantWebhookDeliveryRepository;
 use Modules\Webhook\App\Repositories\TenantWebhookRepository;
+use Modules\Webhook\App\Repositories\TenantWebhookReplayRequestRepository;
+use Modules\Webhook\App\Support\WebhookEventCatalog;
+use Modules\Webhook\App\Support\WebhookSignatures;
+use Throwable;
 
 final class WebhookService implements WebhookServiceInterface
 {
@@ -26,6 +32,7 @@ final class WebhookService implements WebhookServiceInterface
         private readonly TenantWebhookDeliveryRepository $deliveries,
         private readonly SubscriberUrlValidator $urlValidator,
         private readonly WebhookDispatcherServiceInterface $dispatcher,
+        private readonly TenantWebhookReplayRequestRepository $replayRequests,
     ) {}
 
     public function listForTenant(int $tenantId, array $filters = [], int $perPage = 15): LengthAwarePaginator
@@ -47,9 +54,12 @@ final class WebhookService implements WebhookServiceInterface
             $webhook = $this->webhooks->create([
                 'tenant_id' => $tenantId,
                 'url' => $data['url'],
+                'url_origin' => SubscriberUrlValidator::origin($data['url']),
                 'secret' => $secret,
                 'events' => $events,
-                'is_active' => (int) ($data['is_active'] ?? 1),
+                'is_active' => 0,
+                'verification_required' => 1,
+                'name' => $data['name'] ?? null,
                 'secret_last_rotated_at' => now(),
             ]);
 
@@ -91,6 +101,30 @@ final class WebhookService implements WebhookServiceInterface
             if ($willBeActive && (! $webhook->is_active || $changedEndpoint || $additionalEvents !== [])) {
                 app(FeaturePolicyServiceInterface::class)->assertAvailable($tenantId, 'tenant.webhooks.create');
             }
+            if (! $changedEndpoint && $willBeActive && ! $webhook->canActivate()) {
+                throw ValidationException::withMessages(['is_active' => [__('webhook::app.errors.verification-required')]]);
+            }
+            $removedEvents = array_diff($webhook->events ?? [], $data['events'] ?? $webhook->events ?? []);
+            if ($changedEndpoint || $removedEvents !== [] || ($webhook->is_active && ! $willBeActive)) {
+                $data['destination_generation'] = $webhook->destination_generation + 1;
+                if (! $changedEndpoint && $webhook->verified_generation === $webhook->destination_generation) {
+                    $data['verified_generation'] = $data['destination_generation'];
+                }
+            }
+            if (! $webhook->is_active && $willBeActive) {
+                $data += ['disabled_at' => null, 'failure_started_at' => null, 'consecutive_failures' => 0];
+            }
+            if ($changedEndpoint) {
+                $data['url_origin'] = SubscriberUrlValidator::origin($data['url']);
+                $data['is_active'] = 0;
+                $data += [
+                    'verification_required' => 1,
+                    'verified_generation' => null,
+                    'verified_at' => null,
+                    'previous_secret' => null,
+                    'previous_secret_expires_at' => null,
+                ];
+            }
             $webhook->update($data);
 
             return $webhook->fresh();
@@ -99,39 +133,74 @@ final class WebhookService implements WebhookServiceInterface
 
     public function deleteForTenant(int $tenantId, int|string $id): bool
     {
-        $webhook = $this->findForTenant($tenantId, $id);
+        return DB::transaction(function () use ($tenantId, $id): bool {
+            $webhook = $this->webhooks->queryForTenant($tenantId)->whereKey($id)->lockForUpdate()->first();
+            if ($webhook === null) {
+                return false;
+            }
 
-        return $webhook
-            ? DB::transaction(fn (): bool => (bool) $webhook->delete())
-            : false;
+            return $webhook->update([
+                'removed_at' => now(),
+                'is_active' => 0,
+                'destination_generation' => $webhook->destination_generation + 1,
+                'secret' => $this->newSecret(),
+                'previous_secret' => null,
+                'previous_secret_expires_at' => null,
+                'url' => $webhook->url_origin ?? 'https://removed.invalid',
+            ]);
+        });
     }
 
-    public function rotateSecretForTenant(int $tenantId, int|string $id): ?array
+    public function rotateSecretForTenant(int $tenantId, int|string $id, int $overlapHours = 0): ?array
+    {
+        if ($overlapHours < 0 || $overlapHours > WebhookSignatures::MAX_OVERLAP_HOURS) {
+            throw new \InvalidArgumentException('Invalid webhook signing overlap.');
+        }
+
+        return DB::transaction(function () use ($tenantId, $id, $overlapHours): ?array {
+            $webhook = $this->webhooks->queryForTenant($tenantId)->whereKey($id)->lockForUpdate()->first();
+            if ($webhook === null) {
+                return null;
+            }
+            $now = now()->toImmutable();
+            abort_if($overlapHours > 0 && $webhook->hasSecretOverlap($now), 409, __('webhook::app.errors.rotation-in-progress'));
+            $secret = $this->newSecret();
+            $webhook->update([
+                'secret' => $secret,
+                'secret_version' => $webhook->secret_version + 1,
+                'previous_secret' => $overlapHours > 0 ? $webhook->secret : null,
+                'previous_secret_expires_at' => $overlapHours > 0 ? $now->addHours($overlapHours) : null,
+                'secret_last_rotated_at' => $now,
+            ]);
+
+            return ['webhook' => $webhook, 'secret' => $secret];
+        });
+    }
+
+    public function revokePreviousSecretForTenant(int $tenantId, int|string $id): ?TenantWebhook
+    {
+        return DB::transaction(function () use ($tenantId, $id): ?TenantWebhook {
+            $webhook = $this->webhooks->queryForTenant($tenantId)->whereKey($id)->lockForUpdate()->first();
+            $webhook?->update(['previous_secret' => null, 'previous_secret_expires_at' => null]);
+
+            return $webhook;
+        });
+    }
+
+    public function sendTestForTenant(int $tenantId, int|string $id, ?string $event = null): ?TenantWebhookDelivery
     {
         $webhook = $this->findForTenant($tenantId, $id);
         if (! $webhook) {
             return null;
         }
-        $secret = $this->newSecret();
-        $webhook->update(['secret' => $secret, 'secret_last_rotated_at' => now()]);
 
-        return ['webhook' => $webhook->fresh(), 'secret' => $secret];
-    }
-
-    public function sendTestForTenant(int $tenantId, int|string $id): ?TenantWebhookDelivery
-    {
-        $webhook = $this->findForTenant($tenantId, $id);
-        if (! $webhook) {
-            return null;
-        }
-
-        return DB::transaction(function () use ($tenantId, $webhook): ?TenantWebhookDelivery {
+        return DB::transaction(function () use ($tenantId, $webhook, $event): ?TenantWebhookDelivery {
             app(FeaturePolicyServiceInterface::class)->assertAvailable($tenantId, 'tenant.webhooks.create');
 
             return $this->dispatcher->dispatchToWebhook(
                 (int) $webhook->id,
                 'webhook.test',
-                ['message' => 'Webhook test delivery.'],
+                WebhookEventCatalog::testData($event),
                 $tenantId,
                 'test:'.bin2hex(random_bytes(16)),
                 now(),
@@ -155,33 +224,81 @@ final class WebhookService implements WebhookServiceInterface
         return $this->deliveries->findForTenant($tenantId, $webhookId, $id);
     }
 
-    public function retryForTenant(int $tenantId, int $webhookId, int|string $id, object $actor): ?TenantWebhookDelivery
+    public function retryForTenant(int $tenantId, int $webhookId, int|string $id, object $actor, ?string $idempotencyKey = null): ?TenantWebhookDelivery
     {
-        $delivery = $this->findDeliveryForTenant($tenantId, $webhookId, $id);
-        if (! $delivery
-            || $delivery->isRetiredReviewPublication()
-            || ! in_array($delivery->status, [
-                TenantWebhookDeliveryStatus::FAILED,
-                TenantWebhookDeliveryStatus::EXHAUSTED,
-                TenantWebhookDeliveryStatus::DELIVERED,
-            ], true)
-            || ! $delivery->webhook?->isDeliverable()) {
+        $found = $this->findDeliveryForTenant($tenantId, $webhookId, $id);
+        if ($found === null) {
             return null;
         }
-        DeliverWebhookJob::dispatch(
-            (int) $delivery->id,
-            $tenantId,
-            WebhookAttemptTrigger::MANUAL->value,
-            $actor->getMorphClass(),
-            (int) $actor->getKey(),
-        )->onQueue('default');
 
-        return $delivery;
+        return DB::transaction(function () use ($found, $tenantId, $webhookId, $actor, $idempotencyKey): ?TenantWebhookDelivery {
+            $delivery = $this->deliveries->findLockedForRecovery($tenantId, (int) $found->id);
+            if ($delivery === null) {
+                return null;
+            }
+            $requests = $this->replayRequests->forDelivery($tenantId, (int) $delivery->id);
+            $hash = filled($idempotencyKey) ? hash('sha256', $idempotencyKey) : null;
+            $request = $hash === null ? null : (clone $requests)->where('idempotency_hash', $hash)->first();
+            if ($request !== null) {
+                return $delivery->setRelation('latestReplayRequest', $request);
+            }
+
+            $pending = (clone $requests)->where('status', TenantWebhookDeliveryStatus::PENDING->value)->first();
+            if ($pending !== null) {
+                abort_if($hash !== null, 409, __('webhook::app.errors.replay-pending'));
+
+                return $delivery->setRelation('latestReplayRequest', $pending);
+            }
+            abort_if($delivery->isReplayExpired(), 409, __('webhook::app.errors.replay-expired'));
+            $webhook = $this->webhooks->queryForTenant($tenantId)->whereKey($webhookId)->lockForUpdate()->first();
+            abort_unless($delivery->canReplayTo($webhook), 409, __('webhook::app.errors.replay-unavailable'));
+            $request = $this->replayRequests->create([
+                'tenant_id' => $tenantId,
+                'tenant_webhook_delivery_id' => (int) $delivery->id,
+                'public_id' => (string) Str::uuid(),
+                'idempotency_hash' => $hash,
+                'status' => TenantWebhookDeliveryStatus::PENDING,
+                'requested_by_type' => $actor->getMorphClass(),
+                'requested_by_id' => (int) $actor->getKey(),
+                'next_dispatch_at' => now()->addSeconds(WebhookEventCatalog::DISPATCH_LEASE_SECONDS),
+            ]);
+            DB::afterCommit(function () use ($delivery, $tenantId, $request): void {
+                try {
+                    DeliverWebhookJob::dispatch((int) $delivery->id, $tenantId, WebhookAttemptTrigger::MANUAL->value, replayRequestId: (int) $request->id);
+                } catch (Throwable $error) {
+                    Log::warning('Webhook replay enqueue failed.', ['tenant_id' => $tenantId, 'replay_request_id' => $request->id, 'exception' => $error::class]);
+                }
+            });
+
+            return $delivery->setRelation('latestReplayRequest', $request);
+        });
     }
 
     public function listForAdmin(array $filters = [], int $perPage = 15): LengthAwarePaginator
     {
         return $this->webhooks->queryForAdmin($filters)->paginate(ApiPagination::limit($perPage));
+    }
+
+    public function reconcileForTenant(int $tenantId, int $perPage): LengthAwarePaginator
+    {
+        return $this->deliveries->reconciliationForTenant($tenantId)->paginate(ApiPagination::limit($perPage));
+    }
+
+    public function eventCatalog(): array
+    {
+        return WebhookEventCatalog::metadata();
+    }
+
+    public function metricsForTenant(int $tenantId, int $webhookId): array
+    {
+        abort_unless($this->findForTenant($tenantId, $webhookId), 404);
+
+        return $this->deliveries->metrics($tenantId, $webhookId);
+    }
+
+    public function metricsForAdmin(?int $tenantId): array
+    {
+        return $this->deliveries->metrics($tenantId);
     }
 
     public function listDeliveriesForAdmin(array $filters = [], int $perPage = 15): LengthAwarePaginator
@@ -196,18 +313,23 @@ final class WebhookService implements WebhookServiceInterface
 
     public function blockForAdmin(int|string $id, object $actor, string $reason): ?TenantWebhook
     {
-        $webhook = $this->webhooks->findForAdmin($id);
-        if (! $webhook) {
-            return null;
-        }
-        $webhook->update([
-            'is_active' => 0,
-            'blocked_at' => now(),
-            'blocked_by_admin_id' => (int) $actor->getKey(),
-            'block_reason' => $reason,
-        ]);
+        return DB::transaction(function () use ($id, $actor, $reason): ?TenantWebhook {
+            $webhook = $this->webhooks->findForAdmin($id, lock: true);
+            if (! $webhook) {
+                return null;
+            }
+            $webhook->update([
+                'is_active' => 0,
+                'destination_generation' => $webhook->destination_generation + 1,
+                'verified_generation' => $webhook->verified_generation === $webhook->destination_generation
+                    ? $webhook->destination_generation + 1 : null,
+                'blocked_at' => now(),
+                'blocked_by_admin_id' => (int) $actor->getKey(),
+                'block_reason' => $reason,
+            ]);
 
-        return $webhook->fresh();
+            return $webhook->fresh();
+        });
     }
 
     public function unblockForAdmin(int|string $id): ?TenantWebhook

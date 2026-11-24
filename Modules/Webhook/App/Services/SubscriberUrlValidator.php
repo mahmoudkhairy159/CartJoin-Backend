@@ -26,7 +26,12 @@ class SubscriberUrlValidator
             throw new UnsafeWebhookUrlException(__('webhook::app.errors.unsafe-port'));
         }
 
-        $host = strtolower(rtrim((string) $parts['host'], '.'));
+        $authority = strtolower((string) $parts['host']);
+        $host = trim($authority, '[]');
+        if (! filter_var($host, FILTER_VALIDATE_IP)
+            && (! preg_match('/\A[a-z0-9.-]+\z/D', $host) || str_ends_with($host, '.'))) {
+            throw new UnsafeWebhookUrlException(__('webhook::app.errors.unsafe-url'));
+        }
         $addresses = $this->resolveHost($host);
         if ($addresses === []) {
             throw new UnsafeWebhookUrlException(__('webhook::app.errors.unresolved-host'));
@@ -43,11 +48,20 @@ class SubscriberUrlValidator
         $pinnedAddress = str_contains($ip, ':') ? '['.$ip.']' : $ip;
 
         return [
-            'host' => $host,
+            'host' => $authority,
             'port' => $port,
             'ip' => $ip,
-            'curl' => [CURLOPT_RESOLVE => [sprintf('%s:%d:%s', $host, $port, $pinnedAddress)]],
+            'curl' => filter_var($host, FILTER_VALIDATE_IP)
+                ? []
+                : [CURLOPT_RESOLVE => [sprintf('%s:%d:%s', $host, $port, $pinnedAddress)]],
         ];
+    }
+
+    public static function origin(string $url): ?string
+    {
+        $host = parse_url($url, PHP_URL_HOST);
+
+        return is_string($host) && strlen($host) <= 247 ? 'https://'.strtolower($host) : null;
     }
 
     public function validate(string $url): void
@@ -78,6 +92,6 @@ class SubscriberUrlValidator
 
     private function isPublicAddress(string $address): bool
     {
-        return filter_var($address, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) !== false;
+        return filter_var($address, FILTER_VALIDATE_IP, FILTER_FLAG_GLOBAL_RANGE) !== false;
     }
 }

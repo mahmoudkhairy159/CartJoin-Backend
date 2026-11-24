@@ -18,7 +18,7 @@ final class AdminWebhookDeliveryResource extends TenantWebhookDeliveryResource
             // admin screens display instead of a bare webhook id. The webhook
             // relation is already eager-loaded on the admin queries, so this
             // adds no extra round trips.
-            'webhook_url' => $this->whenLoaded('webhook', fn () => $this->webhook?->url),
+            'webhook_url' => $this->whenLoaded('webhook', fn () => $this->webhook?->url_origin),
         ] + parent::toArray($request);
     }
 }
