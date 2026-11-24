@@ -3,6 +3,11 @@
 declare(strict_types=1);
 
 return [
+    'invoice_total_unsupported' => 'The total exceeds the supported billing amount.',
+    'automatic_card_unavailable' => 'No saved card was verified for this invoice. Pay with an eligible card and save it in Paymob checkout.',
+    'plan_draft_changed' => 'The draft changed or a newer version is already published.',
+    'early_renewal_unavailable' => 'Early renewal is unavailable for this subscription.',
+    'prepaid_renewal' => 'The next term is already paid. Contact support to change it.',
     'offer_unavailable' => 'This offer is unavailable. Refresh the plans and choose an available offer.',
     'marketplace_offer_required' => 'Choose an eligible Marketplace offer for a multi-vendor store.',
     'higher_version_required' => 'Create a higher plan version.',
@@ -22,5 +27,5 @@ return [
     'test_payment_unavailable' => 'Test payments are available only for test invoices in local and testing environments.',
     'live_unavailable' => 'Live payment is unavailable for this invoice.',
     'live_review' => 'Payment setup is pending or requires review. Refresh billing before retrying.',
-    'live_email_required' => 'Add a billing contact email to start the hosted payment.',
+    'live_email_required' => 'Verify your billing contact email before starting checkout.',
 ];

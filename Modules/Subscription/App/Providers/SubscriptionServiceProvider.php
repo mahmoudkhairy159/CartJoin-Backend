@@ -81,7 +81,18 @@ final class SubscriptionServiceProvider extends ServiceProvider
         }
         $this->commands([ProcessSubscriptionCyclesCommand::class]);
         $this->app->booted(function (): void {
-            $this->app->make(Schedule::class)->command('subscriptions:process-cycles')->hourly()->onOneServer()->withoutOverlapping();
+            $schedule = $this->app->make(Schedule::class);
+            $schedule->call(fn () => $this->app->make(\Modules\Subscription\App\Services\MerchantApplicationDocuments::class)->purgeExpired())
+                ->name('subscriptions:purge-application-documents')->hourly()->onOneServer()->withoutOverlapping();
+            $schedule->call(fn () => $this->app->make(\Modules\Subscription\App\Services\AutomaticSubscriptionRenewal::class)->dispatchDue())
+                ->name('subscriptions:automatic-renewal')->everyFifteenMinutes()->onOneServer()->withoutOverlapping();
+            $schedule->command('subscriptions:process-cycles')->everyFiveMinutes()->onOneServer()->withoutOverlapping();
+            $schedule->call(fn () => $this->app->make(\Modules\Subscription\App\Contracts\LiveSubscriptionPaymentInterface::class)->retryObservations())
+                ->name('subscriptions:retry-provider-observations')->everyFiveMinutes()->onOneServer()->withoutOverlapping();
+            $schedule->call(fn () => $this->app->make(BillingNoticeServiceInterface::class)->retryPending())
+                ->name('subscriptions:retry-notices')->hourly()->onOneServer()->withoutOverlapping();
+            $schedule->call(fn () => $this->app->make(BillingNoticeServiceInterface::class)->processReminders())
+                ->name('subscriptions:reminders')->hourly()->onOneServer()->withoutOverlapping();
         });
     }
 }

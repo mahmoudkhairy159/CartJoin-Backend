@@ -12,6 +12,8 @@ interface EntitlementServiceInterface
 
     public function canStartSales(int $tenantId): bool;
 
+    public function canPlaceOrder(int $tenantId): bool;
+
     public function marketplaceAllowed(int $tenantId): bool;
 
     /** @return array{state: string, access_ends_at: ?string, grace_ends_at: ?string, new_sales_allowed: bool} */

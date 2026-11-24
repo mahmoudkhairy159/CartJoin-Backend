@@ -9,6 +9,8 @@ use Modules\Subscription\App\Contracts\MerchantOnboardingServiceInterface;
 use Modules\Subscription\App\Http\Controllers\BillingController;
 use Modules\Subscription\App\Http\Requests\ApplicationStatusRequest;
 use Modules\Subscription\App\Http\Requests\PublicApplicationRequest;
+use Modules\Subscription\App\Http\Requests\ApplicationCorrectionRequest;
+use Modules\Subscription\App\Services\ApplicationCorrectionService;
 
 final class ApplicationController extends BillingController
 {
@@ -19,6 +21,17 @@ final class ApplicationController extends BillingController
         return $this->execute(fn () => ['status' => $this->service->lookupStatus(
             $request->validated('reference'), $request->validated('phone'),
         )])->header('Cache-Control', 'no-store');
+    }
+
+    public function correctionChallenge(ApplicationStatusRequest $request, ApplicationCorrectionService $corrections): JsonResponse
+    {
+        return $this->execute(fn () => $corrections->challenge($request->validated('reference'), $request->validated('phone')))
+            ->header('Cache-Control', 'no-store');
+    }
+
+    public function resubmit(ApplicationCorrectionRequest $request, ApplicationCorrectionService $corrections): JsonResponse
+    {
+        return $this->execute(fn () => $corrections->resubmit($request->validated()))->header('Cache-Control', 'no-store');
     }
 
     public function submit(PublicApplicationRequest $request): JsonResponse

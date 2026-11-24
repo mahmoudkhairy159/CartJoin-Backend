@@ -7,13 +7,15 @@ namespace Modules\Subscription\App\Http\Resources;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 use Modules\Subscription\App\Support\PackageFeatureCatalog;
+use Modules\Subscription\App\Support\SubscriptionAmounts;
 
 class PlanResource extends JsonResource
 {
     public function toArray(Request $request): array
     {
         return [...$this->catalogFields(),
-            'slug' => $this->slug,
+            'slug' => $this->slug, 'draft_revision' => (int) $this->draft_revision,
+            'published_at' => $this->published_at, 'retired_at' => $this->retired_at,
             'feature_catalog_version' => $this->feature_catalog_version ?? 1,
             'is_published' => $this->is_published,
             'is_active' => $this->is_active,
@@ -35,6 +37,7 @@ class PlanResource extends JsonResource
             'billing_cycle' => $this->billing_cycle->value,
             'currency_code' => $this->currency_code,
             'price' => $this->price,
+            'checkout_price' => SubscriptionAmounts::calculate($this->price, (bool) $this->is_test)['total'],
             'trial_days' => (int) $this->trial_days,
             'grace_days' => (int) $this->grace_days,
             'max_products' => $this->max_products,

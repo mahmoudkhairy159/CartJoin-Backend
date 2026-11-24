@@ -13,7 +13,9 @@ final class StorePlanRequest extends BaseFormRequest
     public function rules(): array
     {
         return ['slug' => ['required', 'string', 'max:100', 'regex:/^[a-z0-9-]+$/'],
-            'version' => ['required', 'integer', 'min:1', Rule::unique('subscription_plans', 'version')->where('slug', $this->input('slug'))],
+            'version' => ['required', 'integer', 'min:1', Rule::unique('subscription_plans', 'version')->where('slug', $this->input('slug'))->ignore((int) $this->route('id'))],
+            'family_key' => ['sometimes', 'nullable', 'string', 'max:100', 'regex:/^[a-z0-9-]+$/'],
+            'draft_revision' => ['sometimes', 'integer', 'min:1'],
             'billing_cycle' => ['required', 'integer', 'in:1,2'], 'currency_code' => ['required', 'string', 'size:3', 'regex:/^[A-Z]{3}$/'],
             'price' => ['required', 'regex:/^\d{1,8}(\.\d{1,2})?$/'],
             'trial_days' => ['required', 'integer', 'min:0', 'max:90'], 'grace_days' => ['required', 'integer', 'min:0', 'max:30'],

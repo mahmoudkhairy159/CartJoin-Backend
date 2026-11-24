@@ -283,6 +283,9 @@ class TenantBranchService extends BaseService implements TenantBranchServiceInte
                     'is_default' => $branch->default_for_tenant_id === $owner,
                     'reason' => $changes['reason'],
                 ], $actor);
+                if ($next === TenantBranchStatus::ACTIVE && $previous !== $next && app()->bound(EntitlementServiceInterface::class)) {
+                    \Modules\Subscription\App\Jobs\EvaluateSubscriptionQuotaWarning::dispatch($owner, 'branches')->afterCommit();
+                }
             }
 
             return $branch->load(['translations', 'address.translations']);

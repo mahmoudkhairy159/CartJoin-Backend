@@ -10,6 +10,9 @@ Route::prefix('api/admin/v1')->middleware('api')->name('admin-api.')->controller
     Route::get('subscription-plans', 'plans')->name('subscription-plans.index');
     Route::get('subscription-plans/features', 'featureCatalog')->name('subscription-plans.features');
     Route::post('subscription-plans', 'createPlan')->name('subscription-plans.store');
+    Route::get('subscription-plans/{id}', 'previewPlan')->whereNumber('id')->name('subscription-plans.preview');
+    Route::put('subscription-plans/{id}', 'editDraft')->whereNumber('id')->name('subscription-plans.edit-draft');
+    Route::post('subscription-plans/{id}/publish', 'publishDraft')->whereNumber('id')->name('subscription-plans.publish');
     Route::post('subscription-plans/{id}/retire', 'retirePlan')->name('subscription-plans.retire');
     Route::prefix('tenants/{tenantId}/subscription')->name('subscription.')->group(function (): void {
         Route::get('', 'show')->name('show');
@@ -29,6 +32,11 @@ Route::prefix('api/admin/v1')->middleware('api')->name('admin-api.')->controller
 
 Route::prefix('api/admin/v1')->middleware('api')->name('admin-api.')->controller(ApplicationController::class)->group(function (): void {
     Route::get('merchant-applications', 'index')->name('merchant-applications.index');
+    Route::get('merchant-applications/offers', 'offers')->name('merchant-applications.offers');
+    Route::post('merchant-applications/{id}/request-changes', 'requestCorrections')->whereNumber('id')->name('merchant-applications.request-changes');
+    Route::post('merchant-applications/{id}/link-duplicate', 'linkDuplicate')->whereNumber('id')->name('merchant-applications.link-duplicate');
+    Route::post('merchant-applications/{id}/claim', 'claimApplication')->whereNumber('id')->name('merchant-applications.claim');
+    Route::get('merchant-applications/{id}/reviews', 'reviewHistory')->whereNumber('id')->name('merchant-applications.reviews');
     Route::post('merchant-applications/{id}/approve', 'approveApplication')->name('merchant-applications.approve');
     Route::post('merchant-applications/{id}/reject', 'rejectApplication')->name('merchant-applications.reject');
     Route::get('tenants/{tenantId}/onboarding', 'readiness')->name('onboarding.show');
@@ -38,4 +46,25 @@ Route::prefix('api/admin/v1/tenants/{tenantId}/subscription/notices')->middlewar
     ->controller(BillingNoticeController::class)->group(function (): void {
         Route::get('', 'index')->whereNumber('tenantId')->name('index');
         Route::post('{noticeId}/retry', 'retry')->whereNumber(['tenantId', 'noticeId'])->name('retry');
+    });
+
+Route::prefix('api/admin/v1/merchant-applications/{id}/documents')->middleware('api')
+    ->whereNumber('id')->name('admin-api.merchant-applications.documents.')
+    ->controller(\Modules\Subscription\App\Http\Controllers\ApplicationDocumentsController::class)->group(function (): void {
+        Route::get('', 'reviewerDocuments')->name('list');
+        Route::post('', 'requestDocument')->name('request');
+        Route::get('{document}', 'download')->whereUuid('document')->name('download');
+        Route::put('{document}/hold', 'hold')->whereUuid('document')->name('hold');
+        Route::post('{document}/return', 'returnDocument')->whereUuid('document')->name('return');
+        Route::post('{document}/verify', 'review')->whereUuid('document')->name('verify');
+    });
+
+Route::post('api/admin/v1/subscription-capacity-packs', [\Modules\Subscription\App\Http\Controllers\CapacityPackController::class, 'create'])
+    ->middleware('api')->name('admin-api.subscription-capacity-packs.create');
+
+Route::prefix('api/admin/v1/subscription-finance')->middleware('api')->name('admin-api.subscription-finance.')
+    ->controller(\Modules\Subscription\App\Http\Controllers\Admin\SubscriptionFinanceController::class)->group(function (): void {
+        Route::get('', 'index')->name('index');
+        Route::post('{tenantId}/invoices/{invoiceId}/refund-reviews', 'submit')->whereNumber(['tenantId', 'invoiceId'])->name('refund-submit');
+        Route::post('{tenantId}/refund-reviews/{id}/approve', 'approve')->whereNumber(['tenantId', 'id'])->name('refund-approve');
     });

@@ -27,6 +27,18 @@ final readonly class EntitlementService implements EntitlementServiceInterface
         return $this->serviceState($tenantId)['new_sales_allowed'];
     }
 
+    public function canPlaceOrder(int $tenantId): bool
+    {
+        $subscription = $this->repository->subscription($tenantId);
+        if (! SubscriptionAccess::describe($subscription, $this->repository->tenantActive($tenantId), now())['new_sales_allowed']) {
+            return false;
+        }
+
+        $limit = $subscription?->plan->max_orders;
+
+        return $limit === null || $this->repository->orderUsage($tenantId, $subscription->getRawOriginal('period_starts_at')) < $limit;
+    }
+
     public function marketplaceAllowed(int $tenantId): bool
     {
         return $this->planAllowsMarketplace($this->repository->subscription($tenantId));
@@ -59,7 +71,7 @@ final readonly class EntitlementService implements EntitlementServiceInterface
             'orders' => $this->repository->orderUsage($tenantId, $subscription?->getRawOriginal('period_starts_at')),
         ];
         foreach ($usage as $resource => $used) {
-            $value = $plan?->getAttribute('max_'.$resource);
+            $value = SubscriptionCapacityPacks::limit($plan, $resource, $subscription?->capacity_packs ?? []);
             $limit = $value === null ? null : (int) $value;
             $quotas[$resource] = ['used' => $used, 'limit' => $limit, 'remaining' => $limit === null ? null : max(0, $limit - $used)];
         }
@@ -117,7 +129,7 @@ final readonly class EntitlementService implements EntitlementServiceInterface
             if ($resource === 'vendors' && ! $this->planAllowsMarketplace($subscription)) {
                 throw new SubscriptionRuleViolation('marketplace_required', 'subscription', __('tenant::app.commerce.marketplace-required'));
             }
-            $limit = $subscription->plan->getAttribute('max_'.$resource);
+            $limit = SubscriptionCapacityPacks::limit($subscription->plan, $resource, $subscription->capacity_packs ?? []);
             if ($limit !== null && $this->repository->resourceUsage($tenantId, $resource, true) + $additional > (int) $limit) {
                 throw new SubscriptionRuleViolation('capacity_exceeded', 'max_'.$resource, __('subscription::app.quota-exceeded', ['resource' => $resource, 'limit' => $limit]));
             }

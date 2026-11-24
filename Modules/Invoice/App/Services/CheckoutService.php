@@ -370,6 +370,9 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
             }
             $this->reserveCoupon($cart, $invoice, $quote);
             $this->measurePlacement($measurement, $submission, (int) $invoice->id, $measurementChildren);
+            if ($subscriptionOrderPeriod !== null) {
+                \Modules\Subscription\App\Jobs\EvaluateSubscriptionQuotaWarning::dispatch($tenantId, 'orders')->afterCommit();
+            }
 
             // issueForOrders() links orders via a bulk UPDATE; mirror that on
             // the in-memory models so OrderPlaced listeners see invoice_id

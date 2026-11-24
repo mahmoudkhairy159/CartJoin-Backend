@@ -13,7 +13,7 @@ final class BillingEnvironment
 
     public static function livePaymentsAvailable(string $currency): bool
     {
-        return $currency === 'EGP' && (bool) config('subscription.paymob.enabled')
+        return $currency === 'EGP' && SubscriptionAmounts::policy() !== null && (bool) config('subscription.paymob.enabled')
             && filled(config('subscription.paymob.public_key')) && filled(config('subscription.paymob.secret_key'))
             && filled(config('subscription.paymob.api_key'))
             && filled(config('subscription.paymob.hmac_secret')) && (int) config('subscription.paymob.integration_id') > 0;

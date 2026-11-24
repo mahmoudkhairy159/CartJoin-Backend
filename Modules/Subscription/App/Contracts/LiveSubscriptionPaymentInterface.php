@@ -14,5 +14,9 @@ interface LiveSubscriptionPaymentInterface
 
     public function handlePaymobCallback(Request $request): void;
 
+    public function processObservation(int $id): void;
+
+    public function retryObservations(): void;
+
     public function reconcile(int $tenantId, int $invoiceId): SubscriptionInvoice;
 }

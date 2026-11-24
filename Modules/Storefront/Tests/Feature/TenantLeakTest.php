@@ -39,8 +39,8 @@ class TenantLeakTest extends TestCase
         $open = $this->createTenant('LEAK_OPEN');
         $paused = $this->createTenant('LEAK_PAUSED');
         $entitlements = $this->mock(EntitlementServiceInterface::class);
-        $entitlements->shouldReceive('canStartSales')->with((int) $open->id)->once()->andReturnTrue();
-        $entitlements->shouldReceive('canStartSales')->with((int) $paused->id)->once()->andReturnFalse();
+        $entitlements->shouldReceive('canPlaceOrder')->with((int) $open->id)->once()->andReturnTrue();
+        $entitlements->shouldReceive('canPlaceOrder')->with((int) $paused->id)->once()->andReturnFalse();
 
         $path = '/api/user/v1/storefront/purchase-availability';
         $this->getJson($path)->assertNotFound();

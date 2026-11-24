@@ -178,3 +178,11 @@ without job arguments. Set the secret deployment variable `QUEUE_ALERT_SLACK_URL
 to deliver those records to the operations channel, with one alert per queue
 and event type every five minutes. Schedule and worker changes apply after the server reloads its
 configuration and restarts its workers.
+
+## Merchant subscription rollout
+
+Apply the Subscription migrations before deploying updated dashboard and Platform bundles. Restart the queue workers before enabling new collection. The critical queue processes payment evidence. The maintenance queue advances service terms independently of billing notices. Monitor subscriptions:cycles:last-seen and the Admin Finance queue for delayed renewal work and unapplied captures.
+
+Set the approved SUBSCRIPTION_TAX_POLICY_VERSION, SUBSCRIPTION_TAX_MODE, and SUBSCRIPTION_TAX_RATE before enabling positive live collection. Configure an HTTPS SUBSCRIPTION_DASHBOARD_URL for payment returns. Verify intention expiry, merchant-reference inquiry, callback timestamps, and refund evidence in the Paymob sandbox. Turning off SUBSCRIPTION_PAYMOB_ENABLED stops new collection while callbacks and reconciliation continue.
+
+Automatic renewal and capacity-pack sales have separate disabled-by-default flags. Use a certified Paymob MIT integration for the automatic renewal pilot. Configure the merchant document policy, private durable storage, scanner, and retention before accepting uploads. Assign the finance and document permissions explicitly.

@@ -39,11 +39,11 @@ final readonly class BillingNoticeService implements BillingNoticeServiceInterfa
 
     private const INVOICE_EVENTS = [
         'test_payment_declined', 'test_payment_paid', 'paid_unprovisioned', 'paid_invoice_reconciled', 'plan_applied', 'invoice_voided',
-        'renewal_due', 'renewal_invoice_blocked',
+        'renewal_due', 'renewal_invoice_blocked', 'live_payment_paid', 'live_payment_declined',
     ];
 
     private const STATEFUL_EVENTS = [
-        'trial_ending_7', 'trial_ending_1', 'grace_ending_1', 'renewal_due', 'trial_expired', 'activation_required',
+        'trial_ending_7', 'trial_ending_1', 'renewal_ending_7', 'renewal_ending_1', 'grace_ending_1', 'renewal_due', 'trial_expired', 'activation_required',
         'sales_restricted', 'access_restored', 'cancellation_scheduled', 'cancelled', 'scheduled_change_blocked',
         'renewal_invoice_blocked', 'quota_80', 'quota_100',
     ];
@@ -100,12 +100,14 @@ final readonly class BillingNoticeService implements BillingNoticeServiceInterfa
         if ($subscription === null) {
             return;
         }
-        $limit = (int) $subscription->plan->getAttribute('max_'.$resource);
+        $limit = (int) SubscriptionCapacityPacks::limit($subscription->plan, $resource, $subscription->capacity_packs ?? []);
         if ($limit < 1 || ! SubscriptionAccess::describe($subscription, $this->subscriptions->tenantActive($tenantId), now())['new_sales_allowed']) {
             return;
         }
 
-        $used = $this->subscriptions->resourceUsage($tenantId, $resource, true);
+        $used = $resource === 'orders'
+            ? $this->subscriptions->orderUsage($tenantId, $subscription->getRawOriginal('period_starts_at'), true)
+            : $this->subscriptions->resourceUsage($tenantId, $resource, true);
         $period = $this->period($subscription);
         foreach ([80, 100] as $threshold) {
             if ($used * 100 >= $limit * $threshold) {
@@ -175,6 +177,19 @@ final readonly class BillingNoticeService implements BillingNoticeServiceInterfa
                 $key = 'trial:'.$subscription->id.':'.$subscription->trial_ends_at->timestamp.':'.$days;
                 $this->enqueue((int) $subscription->tenant_id, $key, 'trial_ending_'.$days,
                     $this->period($subscription) + ['deadline' => $subscription->trial_ends_at->toIso8601String()]);
+                $count++;
+            }
+        }
+        foreach ([7, 1] as $days) {
+            foreach ($this->repository->renewalsEnding($days) as $subscription) {
+                $tenantId = (int) $subscription->tenant_id;
+                if (! $this->subscriptions->tenantActive($tenantId)
+                    || ($days === 7 && $subscription->period_ends_at->lte(now()->addDays(1)))) {
+                    continue;
+                }
+                $key = 'pre-renewal:'.$subscription->id.':'.$subscription->period_ends_at->timestamp.':'.$days;
+                $this->enqueue($tenantId, $key, 'renewal_ending_'.$days, $this->period($subscription)
+                    + ['deadline' => $subscription->period_ends_at->toIso8601String()]);
                 $count++;
             }
         }
@@ -411,6 +426,8 @@ final readonly class BillingNoticeService implements BillingNoticeServiceInterfa
         return match ($notice->action) {
             'trial_ending_7', 'trial_ending_1' => $state === 'trialing'
                 && $this->reminderStillDue($notice, SubscriptionAccess::trialDeadline($subscription), $now),
+            'renewal_ending_7', 'renewal_ending_1' => $state === 'active' && ! $subscription->cancel_at_period_end
+                && $subscription->prepaid_invoice_id === null && $this->reminderStillDue($notice, $subscription->period_ends_at, $now),
             'grace_ending_1' => $state === 'grace' && $subscription->paid_grace_ends_at !== null
                 && $this->reminderStillDue($notice, $subscription->paid_grace_ends_at, $now),
             'renewal_due', 'scheduled_change_blocked', 'renewal_invoice_blocked' => in_array($state, ['grace', 'sales_restricted'], true)
@@ -431,7 +448,7 @@ final readonly class BillingNoticeService implements BillingNoticeServiceInterfa
         if (isset($notice->data['deadline']) && ! $deadline->equalTo(Carbon::parse($notice->data['deadline']))) {
             return false;
         }
-        $weekReminder = $notice->action === 'trial_ending_7';
+        $weekReminder = in_array($notice->action, ['trial_ending_7', 'renewal_ending_7'], true);
 
         return $deadline->gt($weekReminder ? $now->copy()->addDay() : $now)
             && $deadline->lte($now->copy()->addDays($weekReminder ? 7 : 1));
@@ -442,14 +459,18 @@ final readonly class BillingNoticeService implements BillingNoticeServiceInterfa
         $resource = $notice->data['resource'] ?? null;
         // Historic quota events encode the plan in the source key instead of the payload.
         $planId = $notice->data['plan_id'] ?? (str_starts_with($notice->source_key, 'quota:') ? (explode(':', $notice->source_key)[2] ?? null) : null);
-        if ((int) $planId !== (int) $subscription->plan_id || ! in_array($resource, ['products', 'staff', 'vendors', 'branches'], true)
+        if ((int) $planId !== (int) $subscription->plan_id || ! in_array($resource, ['products', 'staff', 'vendors', 'branches', 'orders'], true)
             || ($resource === 'vendors' && ! $this->entitlements->marketplaceAllowed((int) $notice->tenant_id))) {
             return false;
         }
-        $limit = (int) $subscription->plan->getAttribute('max_'.$resource);
+        $limit = (int) SubscriptionCapacityPacks::limit($subscription->plan, $resource, $subscription->capacity_packs ?? []);
         $threshold = $notice->action === 'quota_80' ? 80 : 100;
 
-        return $limit > 0 && $this->subscriptions->resourceUsage((int) $notice->tenant_id, $resource) * 100 >= $limit * $threshold;
+        $used = $resource === 'orders'
+            ? $this->subscriptions->orderUsage((int) $notice->tenant_id, $subscription->getRawOriginal('period_starts_at'))
+            : $this->subscriptions->resourceUsage((int) $notice->tenant_id, $resource);
+
+        return $limit > 0 && $used * 100 >= $limit * $threshold;
     }
 
     private function translations(SubscriptionNotice $notice): array
@@ -459,7 +480,7 @@ final readonly class BillingNoticeService implements BillingNoticeServiceInterfa
             $resource = $notice->data['resource'] ?? null;
             $key = 'subscription::notices.events.'.$notice->action;
             $message = trans($key, [
-                'resource' => in_array($resource, ['products', 'staff', 'vendors', 'branches'], true) ? trans('subscription::notices.resources.'.$resource, [], $locale) : '',
+                'resource' => in_array($resource, ['products', 'staff', 'vendors', 'branches', 'orders'], true) ? trans('subscription::notices.resources.'.$resource, [], $locale) : '',
             ], $locale);
             if ($message === $key) {
                 $message = trans('subscription::app.notices.'.$notice->action, [], $locale);

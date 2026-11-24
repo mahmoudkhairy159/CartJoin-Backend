@@ -48,6 +48,10 @@ final class SubscriptionAccess
             return self::result('activation_required', false, $ends);
         }
 
+        if ($subscription->prepaid_invoice_id !== null && $asOf->gte($ends)) {
+            return self::result('renewal_funded', false, $ends);
+        }
+
         $grace = $subscription->cancel_at_period_end ? null : $subscription->paid_grace_ends_at;
         if ($subscription->status === SubscriptionStatus::ACTIVE && $asOf->lt($ends)) {
             return self::result('active', true, $grace ?? $ends, $grace);

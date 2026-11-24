@@ -220,6 +220,9 @@ final class GiftCardPurchaseService implements GiftCardPurchaseInterface
                 deliverAt: $data['deliver_at'] ?? null,
             ), $origin, (int) $order->id);
             $invoice = $this->invoices->issueForOrders([$order], $userId, $origin);
+            if ($subscriptionOrderPeriod !== null) {
+                \Modules\Subscription\App\Jobs\EvaluateSubscriptionQuotaWarning::dispatch($tenantId, 'orders')->afterCommit();
+            }
 
             return GiftCardPurchase::query()->create([
                 'tenant_id' => $tenantId, 'public_id' => $id, 'gift_card_offer_id' => $offer->id, 'gift_card_id' => $card->id,

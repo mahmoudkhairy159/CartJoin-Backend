@@ -16,12 +16,20 @@ interface MerchantOnboardingServiceInterface
 
     public function applications(?int $status = null, int $perPage = 20);
 
-    public function approve(int $id, int $planId, int $reviewerId, string $notes): MerchantApplication;
+    public function approve(int $id, int $planId, int $reviewerId, string $notes, ?int $revision = null, ?string $duplicateOverride = null): MerchantApplication;
 
     /** @return array{tenant: Tenant, onboarding: array, owner_setup_reference: string} */
     public function provisionFromPlatform(array $data, int $reviewerId, string $idempotencyKey): array;
 
     public function reject(int $id, int $reviewerId, string $notes): MerchantApplication;
+
+    public function requestCorrections(int $id, int $reviewerId, int $revision, string $notes): MerchantApplication;
+
+    public function linkDuplicate(int $id, int $reviewerId, int $revision, string $notes): MerchantApplication;
+
+    public function claim(int $id, int $reviewerId, int $revision): MerchantApplication;
+
+    public function reviews(int $id): array;
 
     public function readiness(int $tenantId): array;
 

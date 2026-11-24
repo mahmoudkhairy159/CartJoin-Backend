@@ -142,6 +142,7 @@ class PaymobGateway implements PaymentGatewayInterface
                 'items' => [['name' => $payload['order_reference'], 'amount' => $cents, 'quantity' => 1]],
                 'billing_data' => $payload['billing_data'],
                 'special_reference' => $payload['order_reference'],
+                ...(! empty($payload['expiration']) ? ['expiration' => (int) $payload['expiration']] : []),
                 'notification_url' => $payload['notification_url'] ?? rtrim((string) config('app.url'), '/').route('webhooks.payments.store', ['provider' => 'paymob'], false),
                 // BE-3 item 3: the buyer returns to the tenant storefront's
                 // payment-return page after the hosted checkout. Unknown
@@ -165,6 +166,41 @@ class PaymobGateway implements PaymentGatewayInterface
             'provider_intent_id' => (string) $response->json('intention_order_id'),
             'client_secret_reference' => null,
         ];
+    }
+
+    public function savedCardToken(PaymentGateway $gateway, string $orderId): ?string
+    {
+        $cards = $this->savedCardsForPreviousOrder($gateway->decryptConfig() ?? [], $orderId);
+
+        return count($cards) === 1 ? $cards[0] : null;
+    }
+
+    /** Prepare and submit a single MOTO payment. The caller must durably claim it before invoking this method. */
+    public function chargeSavedCard(PaymentGateway $gateway, array $payload, string $cardToken, callable $bindOrder): void
+    {
+        $config = $gateway->decryptConfig() ?? [];
+        $amount = (int) bcmul($payload['amount'], '100', 0);
+        $response = Http::asJson()->withToken($config['secret_key'], 'Token')->timeout(15)
+            ->post(self::HOSTED_ORIGIN.'/v1/intention/', [
+                'amount' => $amount, 'currency' => $payload['currency'], 'payment_methods' => [$config['integration_id']],
+                'items' => [['name' => $payload['order_reference'], 'amount' => $amount, 'quantity' => 1]],
+                'special_reference' => $payload['order_reference'], 'billing_data' => $payload['billing_data'],
+                'notification_url' => $payload['notification_url'], 'expiration' => 900,
+            ]);
+        $key = $response->json('payment_keys.0.key');
+        $orderId = (string) $response->json('intention_order_id');
+        if (! $response->successful() || ! is_string($key) || $key === '' || ! ctype_digit($orderId)) {
+            throw new \RuntimeException('Paymob could not prepare the recurring payment.');
+        }
+        $bindOrder($orderId);
+
+        $result = Http::asJson()->timeout(15)->post(self::HOSTED_ORIGIN.'/api/acceptance/payments/pay', [
+            'source' => ['identifier' => $cardToken, 'subtype' => 'TOKEN'],
+            'payment_token' => $key,
+        ]);
+        if (! $result->successful()) {
+            throw new \RuntimeException('Paymob recurring payment outcome is uncertain.');
+        }
     }
 
     /** Retrieve only cards the customer chose to save in the provider's checkout. */
@@ -255,6 +291,38 @@ class PaymobGateway implements PaymentGatewayInterface
     }
 
     /** @return array<string, mixed>|null The transaction callback-shaped object. */
+    public function lookupOrder(PaymentGateway $gateway, string $orderId): ?array
+    {
+        if (! ctype_digit($orderId)) {
+            return null;
+        }
+        $token = $this->inquiryAuthToken($gateway->decryptConfig() ?? []);
+        if ($token === null) {
+            return null;
+        }
+        $response = Http::asJson()->timeout(8)->withToken($token)->get(self::HOSTED_ORIGIN.'/api/ecommerce/orders/'.$orderId);
+        $order = $response->json();
+
+        return $response->successful() && is_array($order) && (string) ($order['id'] ?? '') === $orderId ? $order : null;
+    }
+
+    public function lookupTransactionByReference(PaymentGateway $gateway, string $reference): ?array
+    {
+        $token = $this->inquiryAuthToken($gateway->decryptConfig() ?? []);
+        if ($token === null) {
+            return null;
+        }
+
+        $response = Http::asJson()->timeout(8)->post(self::HOSTED_ORIGIN.'/api/ecommerce/orders/transaction_inquiry', [
+            'auth_token' => $token,
+            'merchant_order_id' => $reference,
+        ]);
+        $transaction = $response->json();
+
+        return $response->successful() && self::isTransactionShape($transaction)
+            && data_get($transaction, 'order.merchant_order_id') === $reference ? $transaction : null;
+    }
+
     private function retrieveTransaction(array $config, string $transactionId): ?array
     {
         $authToken = $this->inquiryAuthToken($config);

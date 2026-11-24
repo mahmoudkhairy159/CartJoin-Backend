@@ -62,6 +62,28 @@ final class MerchantApplicationRepository extends BaseRepository
             ->when($status, fn ($q) => $q->where('status', $status))->latest('id')->paginate($perPage);
     }
 
+    public function lockDuplicateGroup(string $key, int $exceptId): ?MerchantApplication
+    {
+        DB::table('merchant_application_review_locks')->insertOrIgnore(['duplicate_key' => $key]);
+        DB::table('merchant_application_review_locks')->where('duplicate_key', $key)->lockForUpdate()->first();
+
+        return $this->model->newQuery()->where('duplicate_key', $key)->where('id', '<>', $exceptId)
+            ->where('status', ApplicationStatus::PROVISIONED)->whereNotNull('tenant_id')->orderBy('id')->lockForUpdate()->first();
+    }
+
+    public function review(MerchantApplication $application, ?int $reviewerId, string $notes): void
+    {
+        DB::table('merchant_application_reviews')->insert(['application_id' => $application->id, 'actor_id' => $reviewerId,
+            'revision' => $application->revision, 'status' => $application->status->value, 'notes' => $notes, 'created_at' => now()]);
+    }
+
+    public function reviews(int $id): array
+    {
+        $this->model->newQuery()->where('source', MerchantApplication::SOURCE_PUBLIC_APPLICATION)->findOrFail($id);
+
+        return DB::table('merchant_application_reviews')->where('application_id', $id)->orderBy('revision')->get()->all();
+    }
+
     public function lock(int $id): MerchantApplication
     {
         return $this->model->newQuery()->where('source', MerchantApplication::SOURCE_PUBLIC_APPLICATION)

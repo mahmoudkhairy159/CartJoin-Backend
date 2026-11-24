@@ -13,10 +13,15 @@ Route::prefix('api/tenant/v1/subscription')->middleware('api')->name('tenant-api
     Route::post('quotes', 'quote')->name('quote');
     Route::post('changes', 'change')->name('change');
     Route::delete('changes/scheduled', 'cancelScheduledChange')->name('cancel-scheduled-change');
+    Route::get('automatic-renewal', 'automaticRenewal')->name('automatic-renewal.show');
+    Route::put('automatic-renewal', 'updateAutomaticRenewal')->name('automatic-renewal.update');
+    Route::get('invoices/{id}/receipt', 'receipt')->whereNumber('id')->name('receipt');
+    Route::post('renewal', 'earlyRenewal')->name('early-renewal');
     Route::get('invoices', 'invoices')->name('invoices');
     Route::get('invoices/{id}', 'invoice')->name('invoice');
     Route::post('invoices/{id}/test-payment', 'testPayment')->name('test-payment');
     Route::post('invoices/{id}/payment-session', 'paymentSession')->whereNumber('id')->middleware('throttle:10,1')->name('payment-session');
+    Route::get('payment-returns/{reference}', 'paymentReturn')->whereUuid('reference')->middleware('throttle:30,1')->name('payment-return');
     Route::put('cancellation', 'cancel')->name('cancel');
 });
 
@@ -29,4 +34,11 @@ Route::prefix('api/tenant/v1/subscription/notifications')->middleware('api')->na
         Route::put('', 'update')->name('update');
         Route::post('email/challenge', 'challenge')->middleware('throttle:3,10')->name('email.challenge');
         Route::post('email/verify', 'verify')->middleware('throttle:10,10')->name('email.verify');
+    });
+
+Route::prefix('api/tenant/v1/subscription/capacity-packs')->middleware('api')
+    ->name('tenant-api.subscription.capacity-packs.')
+    ->controller(\Modules\Subscription\App\Http\Controllers\CapacityPackController::class)->group(function (): void {
+        Route::get('', 'dashboard')->name('dashboard');
+        Route::put('', 'update')->name('update');
     });

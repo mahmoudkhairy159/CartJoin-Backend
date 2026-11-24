@@ -24,8 +24,9 @@ final class SubscriptionController extends BillingController
     {
         Auth::setDefaultDriver('admin-api');
         $this->middleware('auth:admin-api');
-        $this->middleware('permission:subscriptions.show')->only(['plans', 'featureCatalog', 'show', 'invoices', 'invoice']);
-        $this->middleware('permission:subscriptions.manage')->only(['createPlan', 'retirePlan', 'enroll', 'quote', 'change', 'testPayment', 'cancel', 'cancelScheduledChange', 'reconcile', 'reconcilePayment', 'voidInvoice']);
+        $this->middleware('permission:subscriptions.show')->only(['plans', 'featureCatalog', 'previewPlan', 'show', 'invoices', 'invoice']);
+        $this->middleware('permission:subscriptions.manage')->only(['createPlan', 'retirePlan', 'editDraft', 'publishDraft', 'enroll', 'quote', 'change', 'testPayment', 'cancel', 'cancelScheduledChange', 'reconcile', 'voidInvoice']);
+        $this->middleware('permission:subscriptions.finance')->only(['reconcilePayment']);
     }
 
     public function plans(Request $request): JsonResponse
@@ -38,6 +39,21 @@ final class SubscriptionController extends BillingController
     public function createPlan(StorePlanRequest $request): JsonResponse
     {
         return $this->execute(fn () => new PlanResource($this->service->createPlan($request->validated())), 201);
+    }
+
+    public function editDraft(StorePlanRequest $request, int $id): JsonResponse
+    {
+        return $this->execute(fn () => new PlanResource($this->service->editDraft($id, $request->validated())));
+    }
+
+    public function previewPlan(int $id): JsonResponse
+    {
+        return $this->execute(fn () => new PlanResource($this->service->planPreview($id)));
+    }
+
+    public function publishDraft(BillingActionRequest $request, int $id): JsonResponse
+    {
+        return $this->execute(fn () => new PlanResource($this->service->publishDraft($id, $request->validated('draft_revision'))));
     }
 
     public function featureCatalog(): JsonResponse
@@ -103,7 +119,14 @@ final class SubscriptionController extends BillingController
 
     public function reconcile(int $tenantId, int $id): JsonResponse
     {
-        return $this->execute(fn () => new SubscriptionResource($this->service->reconcilePaidInvoice($tenantId, $id)));
+        return $this->execute(function () use ($tenantId, $id): SubscriptionResource {
+            $invoice = $this->service->invoice($tenantId, $id);
+            if (! $invoice->is_test) {
+                abort_unless(Auth::guard('admin-api')->user()?->hasPermission('subscriptions.finance'), 403);
+            }
+
+            return new SubscriptionResource($this->service->reconcilePaidInvoice($tenantId, $id));
+        });
     }
 
     public function reconcilePayment(int $tenantId, int $id, LiveSubscriptionPaymentInterface $payments): JsonResponse

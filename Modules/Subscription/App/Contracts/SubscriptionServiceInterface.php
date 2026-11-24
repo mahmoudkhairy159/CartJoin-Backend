@@ -17,7 +17,15 @@ interface SubscriptionServiceInterface
 
     public function publicPlanCatalog(array $filters, int $page, int $perPage): LengthAwarePaginator;
 
+    public function publicPlanFamilies(array $filters, int $page, int $perPage): LengthAwarePaginator;
+
     public function createPlan(array $data): SubscriptionPlan;
+
+    public function planPreview(int $id): SubscriptionPlan;
+
+    public function editDraft(int $id, array $data): SubscriptionPlan;
+
+    public function publishDraft(int $id, int $revision): SubscriptionPlan;
 
     public function retirePlan(int $id): void;
 
@@ -31,13 +39,17 @@ interface SubscriptionServiceInterface
 
     public function requestChange(int $tenantId, string $quoteReference, string $idempotencyKey): array;
 
+    public function earlyRenewal(int $tenantId): SubscriptionInvoice;
+
     public function invoices(int $tenantId, int $perPage = 20);
 
     public function invoice(int $tenantId, int $invoiceId): SubscriptionInvoice;
 
     public function testPayment(int $tenantId, int $invoiceId, string $eventId, bool $succeeded): SubscriptionInvoice;
 
-    public function recordVerifiedPaymobPayment(int $tenantId, int $invoiceId, string $eventId, string $currency, string $amount, bool $succeeded): void;
+    public function canCollectInvoice(int $tenantId, SubscriptionInvoice $invoice): bool;
+
+    public function recordVerifiedPaymobPayment(int $tenantId, int $invoiceId, string $eventId, string $currency, string $amount, bool $succeeded, bool $withinPaymentWindow = true, ?string $capturedAt = null): void;
 
     public function reconcilePaidInvoice(int $tenantId, int $invoiceId): TenantSubscription;
 
@@ -51,5 +63,5 @@ interface SubscriptionServiceInterface
 
     public function renewalNoticeStillApplies(TenantSubscription $subscription, string $action, ?int $planId, ?int $invoiceId): bool;
 
-    public function dueTenantIds(): array;
+    public function dueTenantIds(int $afterTenantId = 0, int $limit = 200): array;
 }

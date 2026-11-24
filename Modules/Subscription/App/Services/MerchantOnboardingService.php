@@ -20,6 +20,7 @@ use Modules\Subscription\App\Contracts\MerchantOnboardingServiceInterface;
 use Modules\Subscription\App\Contracts\SubscriptionServiceInterface;
 use Modules\Subscription\App\Enums\ApplicationStatus;
 use Modules\Subscription\App\Exceptions\OfferUnavailableException;
+use Modules\Subscription\App\Support\ApplicationDuplicateKey;
 use Modules\Subscription\App\Models\MerchantApplication;
 use Modules\Subscription\App\Repositories\MerchantApplicationRepository;
 use Modules\Subscription\App\Repositories\SubscriptionRepository;
@@ -61,6 +62,7 @@ final readonly class MerchantOnboardingService implements MerchantOnboardingServ
                     ...$data,
                     'requested_offer' => ['plan_id' => $data['plan_id']],
                     'reference' => (string) Str::uuid(),
+                    'duplicate_key' => ApplicationDuplicateKey::make($data['business_name'], $data['phone']),
                     'status' => ApplicationStatus::SUBMITTED->value,
                 ]);
                 app(MerchantApplicationLifecycleRepositoryInterface::class)->submitted($application);
@@ -81,7 +83,7 @@ final readonly class MerchantOnboardingService implements MerchantOnboardingServ
     private function replayApplication(MerchantApplication $application, array $data): MerchantApplication
     {
         $requestedOffer = $application->requestedOffer() ?? ['plan_id' => $application->plan_id];
-        $original = $requestedOffer + $application->only(['business_name', 'owner_name', 'phone', 'email', 'requested_mode']);
+        $original = $requestedOffer + ($application->submission_snapshot ?? $application->only(['business_name', 'owner_name', 'phone', 'email', 'requested_mode']));
         foreach ($original as $field => $value) {
             if ((string) $value !== (string) ($data[$field] ?? '')) {
                 throw ValidationException::withMessages(['idempotency_key' => __('subscription::billing.application_key_reused')]);
@@ -109,9 +111,9 @@ final readonly class MerchantOnboardingService implements MerchantOnboardingServ
         return $this->repository->applications($status, $perPage);
     }
 
-    public function approve(int $id, int $planId, int $reviewerId, string $notes): MerchantApplication
+    public function approve(int $id, int $planId, int $reviewerId, string $notes, ?int $revision = null, ?string $duplicateOverride = null): MerchantApplication
     {
-        return app(TenantContextInterface::class)->central(fn () => DB::transaction(function () use ($id, $planId, $reviewerId, $notes): MerchantApplication {
+        return app(TenantContextInterface::class)->central(fn () => DB::transaction(function () use ($id, $planId, $reviewerId, $notes, $revision, $duplicateOverride): MerchantApplication {
             $application = $this->repository->lock($id);
             if ($application->status === ApplicationStatus::PROVISIONED && $application->tenant_id === null) {
                 throw ValidationException::withMessages(['application' => __('subscription::lifecycle.application_closed')]);
@@ -124,14 +126,38 @@ final readonly class MerchantOnboardingService implements MerchantOnboardingServ
 
                 return $application;
             }
-            if ($application->status === ApplicationStatus::REJECTED) {
+            if (! in_array($application->status, [ApplicationStatus::SUBMITTED, ApplicationStatus::UNDER_REVIEW, ApplicationStatus::APPROVED], true)) {
                 throw ValidationException::withMessages(['application' => 'A rejected application needs a fresh review application.']);
             }
+            $this->checkReviewRevision($application, $reviewerId, $revision);
+            $key = $application->duplicate_key ?? ApplicationDuplicateKey::make($application->business_name, $application->phone);
+            if ($this->repository->lockDuplicateGroup($key, $id) && trim($duplicateOverride ?? '') === '') {
+                throw ValidationException::withMessages(['duplicate_override' => __('subscription::app.duplicate-application')]);
+            }
+            if ($duplicateOverride !== null) {
+                $notes .= "\n".__('subscription::app.duplicate-override')." ".$duplicateOverride;
+            }
+            $requestedId = $application->requestedOffer()['plan_id'] ?? null;
+            if ($requestedId !== null && (int) $requestedId !== $planId && (int) $application->accepted_offer_plan_id !== $planId
+                && $this->hasMaterialOfferChange((int) $requestedId, $planId)) {
+                $this->assertApplicationOffer($planId, (int) $application->requested_mode);
+                $application->update(['pending_offer_plan_id' => $planId, 'status' => ApplicationStatus::CHANGES_REQUESTED,
+                    'reviewer_id' => $reviewerId, 'review_notes' => $notes, 'reviewed_at' => now(), 'revision' => $application->revision + 1]);
+                $this->repository->review($application, $reviewerId, $notes);
+                $this->notifyApplicationDecision($application);
+
+                return $application;
+            }
+            app(MerchantApplicationDocuments::class)->finish($id, approved: true);
+            $application->revision++;
             // Public submission never provisions or grants access. Only an
             // authorized reviewer reaches this atomic, recoverable transaction.
             $code = 'cj-'.strtolower(Str::random(12));
             $this->provision($application, ['code' => $code, 'type' => 1, 'phone' => $application->phone, 'email' => $application->email, 'is_active' => 1,
                 'en' => ['name' => $application->business_name, 'slug' => $code], 'ar' => ['name' => $application->business_name, 'slug' => $code]], $planId, $reviewerId, $notes);
+
+            $this->repository->review($application, $reviewerId, $notes);
+            $this->notifyApplicationDecision($application);
 
             return $application;
         }, 3));
@@ -267,11 +293,105 @@ final readonly class MerchantOnboardingService implements MerchantOnboardingServ
             if ($application->status === ApplicationStatus::PROVISIONED) {
                 throw ValidationException::withMessages(['application' => 'A provisioned store must use the servicing lifecycle.']);
             }
+            if ($application->status === ApplicationStatus::REJECTED) {
+                return $application;
+            }
+            $this->checkReviewRevision($application, $reviewerId, null);
+            app(MerchantApplicationDocuments::class)->finish($id, approved: false);
+            $application->revision++;
             $application->update(['status' => ApplicationStatus::REJECTED->value, 'reviewer_id' => $reviewerId, 'review_notes' => $notes, 'reviewed_at' => now()]);
+            $this->repository->review($application, $reviewerId, $notes);
             app(MerchantApplicationLifecycleRepositoryInterface::class)->rejected($application);
+            $this->notifyApplicationDecision($application);
 
             return $application;
         });
+    }
+
+    public function requestCorrections(int $id, int $reviewerId, int $revision, string $notes): MerchantApplication
+    {
+        return DB::transaction(function () use ($id, $reviewerId, $revision, $notes): MerchantApplication {
+            $application = $this->repository->lock($id);
+            $this->checkReviewRevision($application, $reviewerId, $revision);
+            if (! in_array($application->status, [ApplicationStatus::SUBMITTED, ApplicationStatus::UNDER_REVIEW], true)) {
+                throw ValidationException::withMessages(['application' => __('subscription::lifecycle.application_closed')]);
+            }
+            $application->update(['status' => ApplicationStatus::CHANGES_REQUESTED, 'reviewer_id' => $reviewerId,
+                'review_notes' => $notes, 'correction_message' => $notes, 'reviewed_at' => now(), 'revision' => $revision + 1]);
+            $this->repository->review($application, $reviewerId, $notes);
+            $this->notifyApplicationDecision($application);
+
+            return $application;
+        }, 3);
+    }
+
+    public function linkDuplicate(int $id, int $reviewerId, int $revision, string $notes): MerchantApplication
+    {
+        return DB::transaction(function () use ($id, $reviewerId, $revision, $notes): MerchantApplication {
+            $application = $this->repository->lock($id);
+            $this->checkReviewRevision($application, $reviewerId, $revision);
+            if (! in_array($application->status, [ApplicationStatus::SUBMITTED, ApplicationStatus::UNDER_REVIEW, ApplicationStatus::CHANGES_REQUESTED], true)) {
+                throw ValidationException::withMessages(['application' => __('subscription::lifecycle.application_closed')]);
+            }
+            $key = $application->duplicate_key ?? ApplicationDuplicateKey::make($application->business_name, $application->phone);
+            $existing = $this->repository->lockDuplicateGroup($key, $id);
+            abort_unless($existing !== null, 422);
+            app(MerchantApplicationDocuments::class)->finish($id, approved: false);
+            $application->update(['linked_application_id' => $existing->id, 'status' => ApplicationStatus::CLOSED,
+                'reviewer_id' => $reviewerId, 'review_notes' => $notes, 'reviewed_at' => now(), 'revision' => $revision + 1]);
+            $this->repository->review($application, $reviewerId, $notes);
+            $this->notifyApplicationDecision($application);
+
+            return $application;
+        }, 3);
+    }
+
+    public function claim(int $id, int $reviewerId, int $revision): MerchantApplication
+    {
+        return DB::transaction(function () use ($id, $reviewerId, $revision): MerchantApplication {
+            $application = $this->repository->lock($id);
+            $this->checkReviewRevision($application, $reviewerId, $revision);
+            if ($application->status !== ApplicationStatus::SUBMITTED) {
+                throw ValidationException::withMessages(['application' => __('subscription::lifecycle.application_closed')]);
+            }
+            $application->update(['status' => ApplicationStatus::UNDER_REVIEW,
+                'reviewer_id' => $reviewerId, 'revision' => $revision + 1]);
+            $this->repository->review($application, $reviewerId, '');
+
+            return $application;
+        }, 3);
+    }
+
+    public function reviews(int $id): array
+    {
+        return $this->repository->reviews($id);
+    }
+
+    private function notifyApplicationDecision(MerchantApplication $application): void
+    {
+        if (filled($application->email) && config('subscription.application_email_enabled')) {
+            \Modules\Subscription\App\Jobs\SendApplicationDecisionNotice::dispatch((int) $application->id, (int) $application->revision)->afterCommit();
+        }
+    }
+
+    private function hasMaterialOfferChange(int $from, int $to): bool
+    {
+        $old = $this->subscriptions->plan($from);
+        $new = $this->subscriptions->planForAcquisition($to);
+        $terms = ['price', 'currency_code', 'billing_cycle', 'trial_days', 'grace_days', 'marketplace_enabled',
+            'max_staff', 'max_products', 'max_vendors', 'max_branches', 'max_orders'];
+
+        return $old->only($terms) !== $new->only($terms)
+            || array_diff($old->effectiveFeatureKeys(), $new->effectiveFeatureKeys()) !== []
+            || array_diff($new->effectiveFeatureKeys(), $old->effectiveFeatureKeys()) !== [];
+    }
+
+    private function checkReviewRevision(MerchantApplication $application, int $reviewerId, ?int $revision): void
+    {
+        if (($revision !== null && $revision !== (int) $application->revision)
+            || ($application->status === ApplicationStatus::UNDER_REVIEW && (int) $application->reviewer_id !== $reviewerId)) {
+            throw ValidationException::withMessages(['revision' => __('subscription::app.application-review-changed')]);
+        }
     }
 
     public function readiness(int $tenantId): array

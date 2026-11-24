@@ -17,7 +17,7 @@ final class SubscriptionPlan extends Model
 {
     use Filterable, Translatable;
 
-    protected $fillable = ['slug', 'version', 'billing_cycle', 'currency_code', 'price', 'trial_days', 'grace_days', 'max_products', 'max_vendors', 'max_staff', 'max_branches', 'max_orders', 'marketplace_enabled', 'feature_keys', 'feature_catalog_version', 'is_published', 'is_active', 'is_test'];
+    protected $fillable = ['slug', 'version', 'billing_cycle', 'currency_code', 'price', 'trial_days', 'grace_days', 'max_products', 'max_vendors', 'max_staff', 'max_branches', 'max_orders', 'marketplace_enabled', 'feature_keys', 'feature_catalog_version', 'is_published', 'is_active', 'is_test', 'family_key', 'draft_revision', 'published_at', 'retired_at'];
 
     public $translatedAttributes = ['name', 'description'];
 
@@ -32,7 +32,7 @@ final class SubscriptionPlan extends Model
 
     public function packageKey(): ?string
     {
-        return self::STANDARD_PACKAGES[$this->slug] ?? null;
+        return self::STANDARD_PACKAGES[$this->slug] ?? $this->family_key;
     }
 
     public function isAcquirable(): bool
@@ -62,7 +62,7 @@ final class SubscriptionPlan extends Model
     protected static function booted(): void
     {
         self::updating(function (self $plan): void {
-            if ($plan->getOriginal('is_published') && array_diff(array_keys($plan->getDirty()), ['is_active', 'updated_at']) !== []) {
+            if ($plan->getOriginal('is_published') && array_diff(array_keys($plan->getDirty()), ['is_active', 'retired_at', 'updated_at']) !== []) {
                 throw new \DomainException('Published plan versions are immutable. Create a new version.');
             }
         });

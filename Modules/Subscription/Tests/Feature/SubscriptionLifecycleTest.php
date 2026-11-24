@@ -9,18 +9,25 @@ use App\Enums\Tenancy\Origin;
 use App\Enums\Tenancy\Surface;
 use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use Modules\Payment\App\Gateways\PaymobGateway;
 use Modules\Product\App\Models\Product;
 use Modules\Settings\App\Contracts\TenantSettingServiceInterface;
 use Modules\Subscription\App\Contracts\EntitlementServiceInterface;
+use Modules\Subscription\App\Contracts\LiveSubscriptionPaymentInterface;
 use Modules\Subscription\App\Contracts\SubscriptionServiceInterface;
 use Modules\Subscription\App\Enums\BillingInvoiceStatus;
+use Modules\Subscription\App\Enums\HostedPaymentSessionStatus;
 use Modules\Subscription\App\Enums\SubscriptionStatus;
 use Modules\Subscription\App\Models\SubscriptionAuditEntry;
 use Modules\Subscription\App\Models\SubscriptionInvoice;
 use Modules\Subscription\App\Models\SubscriptionNotice;
 use Modules\Subscription\App\Models\SubscriptionPaymentEvent;
+use Modules\Subscription\App\Models\SubscriptionPaymentSession;
+use Modules\Subscription\App\Models\SubscriptionProviderObservation;
 use Modules\Subscription\App\Models\SubscriptionPlan;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\TenantAdmin\App\Contracts\TenantAdminServiceInterface;
@@ -354,6 +361,88 @@ final class SubscriptionLifecycleTest extends TestCase
         $subscription = $this->billing->overview((int) $tenant->id)['subscription'];
         self::assertSame($first->id, $subscription->plan_id);
         self::assertSame($lower->id, $subscription->pending_plan_id);
+    }
+
+    public function test_lower_order_cap_is_scheduled_even_when_price_increases(): void
+    {
+        $tenant = Tenant::factory()->create();
+        $first = $this->plan(['price' => '100.00', 'max_orders' => null]);
+        $this->activate($tenant, $first);
+        $restricted = $this->plan(['price' => '200.00', 'max_orders' => 5]);
+
+        $quote = $this->billing->quote((int) $tenant->id, (int) $restricted->id);
+
+        self::assertSame('scheduled', $quote['kind']);
+        self::assertSame($first->id, $this->billing->overview((int) $tenant->id)['subscription']->plan_id);
+    }
+
+    public function test_early_renewal_waits_for_the_paid_term_boundary_and_preserves_month_end_anchor(): void
+    {
+        $this->travelTo(Carbon::parse('2026-01-31 12:00:00'));
+        $tenant = Tenant::factory()->create();
+        $tenantId = (int) $tenant->id;
+        $first = $this->activate($tenant, $this->plan());
+        $this->travelTo($first->period_ends_at->copy()->subDays(2));
+        $invoice = $this->billing->earlyRenewal($tenantId);
+
+        self::assertSame($invoice->id, $this->billing->earlyRenewal($tenantId)->id);
+        self::assertSame('2026-03-31', $invoice->period_ends_at->toDateString());
+        $this->billing->testPayment($tenantId, (int) $invoice->id, (string) Str::uuid(), true);
+        $current = $this->billing->overview($tenantId)['subscription'];
+        self::assertSame($invoice->id, $current->prepaid_invoice_id);
+        self::assertTrue($current->period_ends_at->equalTo($invoice->period_starts_at));
+
+        $this->travelTo($invoice->period_starts_at);
+        $this->billing->processCycle($tenantId);
+        $this->billing->processCycle($tenantId);
+        $current = $this->billing->overview($tenantId)['subscription'];
+        self::assertNull($current->prepaid_invoice_id);
+        self::assertTrue($current->period_ends_at->equalTo($invoice->period_ends_at));
+        self::assertSame(2, SubscriptionInvoice::query()->where('tenant_id', $tenantId)->count());
+    }
+
+    public function test_effective_scheduled_cancellation_cannot_be_revoked_by_worker_delay(): void
+    {
+        $tenant = Tenant::factory()->create();
+        $tenantId = (int) $tenant->id;
+        $this->activate($tenant, $this->plan());
+        $subscription = $this->billing->cancel($tenantId, true);
+        $this->travelTo($subscription->period_ends_at);
+
+        $this->expectException(\Illuminate\Validation\ValidationException::class);
+        $this->billing->cancel($tenantId, false);
+    }
+
+    public function test_verified_callback_is_retained_before_payment_attempt_can_be_bound(): void
+    {
+        Queue::fake();
+        $this->partialMock(PaymobGateway::class, fn ($gateway) => $gateway->shouldReceive('verifyWebhookSignature')->andReturnTrue());
+        config(['subscription.paymob.integration_id' => 123]);
+        $tenantId = (int) Tenant::factory()->create()->id;
+        $plan = $this->plan(['is_test' => 0, 'trial_days' => 0]);
+        $this->billing->enroll($tenantId, (int) $plan->id);
+        $quote = $this->billing->quote($tenantId, (int) $plan->id);
+        $invoiceId = $this->billing->requestChange($tenantId, $quote['quote_id'], (string) Str::uuid())['invoice_id'];
+        $request = Request::create('/api/webhooks/subscription-payments/paymob', 'POST', server: ['CONTENT_TYPE' => 'application/json'],
+            content: json_encode(['type' => 'TRANSACTION', 'obj' => [
+                'id' => 700, 'order' => ['id' => 900], 'integration_id' => 123, 'currency' => 'EGP',
+                'amount_cents' => 10000, 'success' => true, 'pending' => false,
+            ]], JSON_THROW_ON_ERROR));
+        $payments = app(LiveSubscriptionPaymentInterface::class);
+        $payments->handlePaymobCallback($request);
+        $observation = SubscriptionProviderObservation::query()->sole();
+        $payments->processObservation((int) $observation->id);
+        self::assertNull($observation->fresh()->processed_at);
+
+        SubscriptionPaymentSession::create(['tenant_id' => $tenantId, 'invoice_id' => $invoiceId,
+            'public_id' => (string) Str::uuid(), 'provider_order_id' => '900', 'integration_id' => 123,
+            'status' => HostedPaymentSessionStatus::STARTING]);
+        $payments->processObservation((int) $observation->id);
+        $payments->processObservation((int) $observation->id);
+
+        self::assertNotNull($observation->fresh()->processed_at);
+        self::assertSame(BillingInvoiceStatus::PAID, $this->billing->invoice($tenantId, (int) $invoiceId)->status);
+        self::assertSame(1, SubscriptionPaymentEvent::query()->where('event_id', '700')->count());
     }
 
     public function test_cycle_retry_creates_one_invoice_and_restricts_new_sales_after_grace(): void

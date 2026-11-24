@@ -18,6 +18,10 @@ use Modules\Subscription\App\Http\Resources\BillingInvoiceCollection;
 use Modules\Subscription\App\Http\Resources\BillingInvoiceResource;
 use Modules\Subscription\App\Http\Resources\PlanResource;
 use Modules\Subscription\App\Http\Resources\SubscriptionResource;
+use Modules\Subscription\App\Repositories\SubscriptionPaymentSessionRepository;
+use Modules\Subscription\App\Services\AutomaticSubscriptionRenewal;
+use Modules\Subscription\App\Enums\BillingInvoiceStatus;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 final class SubscriptionController extends BillingController
 {
@@ -25,8 +29,8 @@ final class SubscriptionController extends BillingController
     {
         Auth::setDefaultDriver('tenant-api');
         $this->middleware('auth:tenant-api');
-        $this->middleware('tenantPermission:subscriptions.show')->only(['show', 'plans', 'invoices', 'invoice']);
-        $this->middleware('tenantPermission:subscriptions.manage')->only(['enroll', 'quote', 'change', 'testPayment', 'paymentSession', 'cancel', 'cancelScheduledChange']);
+        $this->middleware('tenantPermission:subscriptions.show')->only(['show', 'plans', 'invoices', 'invoice', 'paymentReturn', 'receipt', 'automaticRenewal']);
+        $this->middleware('tenantPermission:subscriptions.manage')->only(['enroll', 'quote', 'change', 'testPayment', 'paymentSession', 'earlyRenewal', 'updateAutomaticRenewal', 'cancel', 'cancelScheduledChange']);
     }
 
     private function tenantId(): int
@@ -68,6 +72,37 @@ final class SubscriptionController extends BillingController
         return $this->execute(fn () => $this->service->requestChange($this->tenantId(), $request->validated('quote_id'), $request->validated('idempotency_key')));
     }
 
+    public function automaticRenewal(AutomaticSubscriptionRenewal $renewal): JsonResponse
+    {
+        return $this->execute(fn () => $renewal->state($this->tenantId()))->header('Cache-Control', 'private, no-store');
+    }
+
+    public function updateAutomaticRenewal(BillingActionRequest $request, AutomaticSubscriptionRenewal $renewal): JsonResponse
+    {
+        return $this->execute(fn () => $renewal->update($this->tenantId(), (int) Auth::guard('tenant-api')->id(),
+            $request->boolean('enabled'), $request->integer('invoice_id') ?: null));
+    }
+
+    public function receipt(int $id): StreamedResponse
+    {
+        $invoice = $this->service->invoice($this->tenantId(), $id);
+        abort_unless($invoice->status === BillingInvoiceStatus::PAID && ! $invoice->is_test, 404);
+
+        return response()->streamDownload(function () use ($invoice): void {
+            $stream = fopen('php://output', 'wb');
+            fputcsv($stream, ['number', 'currency', 'subtotal', 'discount', 'tax', 'total', 'paid_at', 'payment_reference'], ',', '"', '');
+            fputcsv($stream, [$invoice->number, $invoice->currency_code, $invoice->subtotal,
+                $invoice->request_snapshot['discount_total'] ?? '0.00', $invoice->tax_total, $invoice->total,
+                $invoice->paid_at?->toIso8601String(), $invoice->payment_reference], ',', '"', '');
+            fclose($stream);
+        }, $invoice->number.'.csv', ['Content-Type' => 'text/csv; charset=UTF-8', 'Cache-Control' => 'private, no-store']);
+    }
+
+    public function earlyRenewal(): JsonResponse
+    {
+        return $this->execute(fn () => new BillingInvoiceResource($this->service->earlyRenewal($this->tenantId())));
+    }
+
     public function invoices(Request $request): JsonResponse
     {
         return $this->execute(fn () => new BillingInvoiceCollection($this->service->invoices($this->tenantId(), ApiPagination::limit($request->query('per_page'), 20))));
@@ -87,6 +122,16 @@ final class SubscriptionController extends BillingController
     {
         return $this->execute(fn () => $payments->createSession($this->tenantId(), $id, $request->user('tenant-api')))
             ->header('Cache-Control', 'private, no-store');
+    }
+
+    public function paymentReturn(string $reference, SubscriptionPaymentSessionRepository $sessions): JsonResponse
+    {
+        return $this->execute(function () use ($reference, $sessions): BillingInvoiceResource {
+            $tenantId = $this->tenantId();
+            $session = $sessions->findByPublicId($tenantId, $reference);
+
+            return new BillingInvoiceResource($this->service->invoice($tenantId, (int) $session->invoice_id));
+        })->header('Cache-Control', 'private, no-store');
     }
 
     public function cancel(BillingActionRequest $request): JsonResponse

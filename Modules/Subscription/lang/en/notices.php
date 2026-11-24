@@ -13,6 +13,7 @@ return [
     'review_billing' => 'Review billing in CartJoin',
     'deadline' => 'The deadline is :date.',
     'resources' => [
+        'orders' => 'order',
         'products' => 'product',
         'staff' => 'staff',
         'vendors' => 'vendor',
@@ -27,6 +28,10 @@ return [
         'scheduled_change_cancelled' => 'Your scheduled package change was cancelled.',
         'renewal_invoice_blocked' => 'Resolve an existing subscription invoice to continue renewal.',
         'invoice_voided' => 'One of your subscription invoices was voided. Review billing for the next step.',
+        'renewal_ending_7' => 'Your subscription renews in the next seven days.',
+        'renewal_ending_1' => 'Your subscription renews within one day.',
+        'live_payment_paid' => 'Paymob confirmed your subscription payment.',
+        'live_payment_declined' => 'Paymob declined your subscription payment. Review the invoice in Billing.',
         'quota_80' => 'Your store reached 80% of its :resource capacity for this package.',
         'quota_100' => 'Your store reached its :resource limit. Review usage before adding more.',
     ],

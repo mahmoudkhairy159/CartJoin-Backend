@@ -17,6 +17,12 @@ final class PublicPlanController extends BillingController
 
     public function index(Request $request): JsonResponse
     {
+        if ($request->boolean('group_family')) {
+            return $this->execute(fn () => $this->planPage($this->service->publicPlanFamilies(
+                $this->planFilters($request), max(1, $request->integer('page', 1)), ApiPagination::limit($request->query('per_page'), 20),
+            ), PublicPlanResource::class))->header('Cache-Control', 'no-store, private');
+        }
+
         return $this->execute(fn () => $this->planPage($this->service->publicPlanCatalog(
             $this->planFilters($request), max(1, $request->integer('page', 1)), ApiPagination::limit($request->query('per_page'), 20),
         ), PublicPlanResource::class))->header('Cache-Control', 'no-store, private');

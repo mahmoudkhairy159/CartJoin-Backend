@@ -59,6 +59,14 @@ final class BillingNoticeRepository extends BaseRepository
             ->where('trial_ends_at', '<=', $now->copy()->addDays($days))->lazyById(100);
     }
 
+    public function renewalsEnding(int $days): LazyCollection
+    {
+        return TenantSubscription::query()->where('status', SubscriptionStatus::ACTIVE)
+            ->where('cancel_at_period_end', 0)->whereNull('prepaid_invoice_id')
+            ->where('period_ends_at', '>', now())->where('period_ends_at', '<=', now()->addDays($days))
+            ->lazyById(100);
+    }
+
     public function paidGraceCandidates(): LazyCollection
     {
         $now = now();

@@ -157,7 +157,7 @@ class StorefrontController extends Controller
         }
 
         return $this->successResponse([
-            'new_purchases_available' => $entitlements->canStartSales($tenantId),
+            'new_purchases_available' => $entitlements->canPlaceOrder($tenantId),
         ])->header('Cache-Control', 'no-store, private');
     }
 
