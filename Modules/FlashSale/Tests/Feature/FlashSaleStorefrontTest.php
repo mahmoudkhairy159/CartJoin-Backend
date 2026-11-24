@@ -98,6 +98,21 @@ class FlashSaleStorefrontTest extends TestCase
 
     // ─── Valid X-Tenant-ID → scoped results ────────────────────────────
 
+    public function test_guest_flash_sale_reads_resolve_the_same_store_when_package_tenancy_is_off(): void
+    {
+        config(['tenancy.enabled' => false]);
+        $sale = $this->createActiveFlashSale($this->tenantA->id);
+        $headers = ['X-Tenant-ID' => (string) $this->tenantB->id];
+
+        $this->getJson('/api/user/v1/flash-sales/active', $headers)->assertOk()
+            ->assertHeader('Cache-Control', 'no-store, private')->assertJsonMissing(['id' => $sale->id]);
+        $this->getJson('/api/user/v1/flash-sales/'.$sale->id, $headers)->assertNotFound()
+            ->assertHeader('Cache-Control', 'no-store, private');
+        $this->getJson('/api/user/v1/flash-sales/'.$sale->id, [
+            'X-Tenant-ID' => (string) $this->tenantA->id,
+        ])->assertOk()->assertJsonPath('data.id', $sale->id);
+    }
+
     public function test_valid_header_returns_own_tenant_sales(): void
     {
         $saleA = $this->createActiveFlashSale($this->tenantA->id);

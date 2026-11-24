@@ -4,6 +4,12 @@ declare(strict_types=1);
 
 return [
     'tenant' => [
+        'storefront' => [
+            'catalog-quick-filters' => [
+                'label' => 'Storefront catalog quick filters',
+                'description' => 'Allow this store to opt into catalog quick filters when included in an eligible release.',
+            ],
+        ],
         'catalog' => [
             'import' => [
                 'label' => 'Catalog import',

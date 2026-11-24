@@ -9,6 +9,7 @@ use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
 use Modules\Cart\App\Exceptions\FeatureUnavailableException;
 use Modules\Cart\App\Models\GuestShoppingSession;
+use Modules\FlashSale\App\Exceptions\FlashSaleCapacityUnavailable;
 use Modules\Invoice\App\Contracts\CheckoutServiceInterface;
 use Modules\Invoice\App\Contracts\OrderDraftServiceInterface;
 use Modules\Invoice\App\DTOs\PaymentInitiationResult;
@@ -18,6 +19,7 @@ use Modules\Invoice\App\Http\Requests\User\Checkout\CheckoutRequest;
 use Modules\Invoice\App\Http\Requests\User\Checkout\ConfirmOrderDraftRequest;
 use Modules\Invoice\App\Http\Requests\User\Checkout\QuoteOrderDraftRequest;
 use Modules\Invoice\App\Http\Resources\User\Invoice\InvoiceResource;
+use Modules\Settings\App\Contracts\FeatureReleaseOperationsInterface;
 
 /**
  * Buyer-facing checkout entry point.
@@ -121,6 +123,10 @@ class CheckoutController
         try {
             $result = $place();
         } catch (CheckoutValidationException $e) {
+            if (! empty($e->errors['flash_sale'])) {
+                app(FeatureReleaseOperationsInterface::class)
+                    ->recordFlashCheckoutConflict($e->getPrevious() instanceof FlashSaleCapacityUnavailable);
+            }
             $response = $this->errorResponse(
                 $e->errors,
                 $e->getMessage(),

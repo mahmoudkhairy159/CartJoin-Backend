@@ -47,7 +47,10 @@ class RouteServiceProvider extends ServiceProvider
     {
         Route::prefix('api/admin')
             ->middleware('api')
-            ->group(module_path($this->name, '/routes/admin-api.php'));
+            ->group(function (): void {
+                require module_path($this->name, '/routes/admin-api.php');
+                require module_path($this->name, '/routes/release-operations.php');
+            });
     }
 
     /**
@@ -57,7 +60,10 @@ class RouteServiceProvider extends ServiceProvider
     {
         Route::prefix('api/tenant')
             ->middleware('api')
-            ->group(module_path($this->name, '/routes/tenant-api.php'));
+            ->group(function (): void {
+                require module_path($this->name, '/routes/tenant-api.php');
+                require module_path($this->name, '/routes/early-access.php');
+            });
     }
 
     /**

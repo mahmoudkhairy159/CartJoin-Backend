@@ -7,7 +7,6 @@ namespace Modules\Settings\Tests\Feature;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
-use Modules\Settings\App\Contracts\FeatureFlagServiceInterface;
 use Modules\Storefront\App\Contracts\StorefrontSettingsServiceInterface;
 use Modules\Tenant\App\Models\Tenant;
 use Tests\TestCase;
@@ -69,8 +68,6 @@ class SettingsCompatibilityMigrationsTest extends TestCase
         $this->assertDatabaseHas('feature_flags', ['id' => $retainedId, 'is_enabled' => 0]);
         $this->assertDatabaseMissing('feature_flags', ['id' => $duplicateId]);
         $this->assertDatabaseHas('feature_flag_duplicate_archive', ['id' => $duplicateId, 'key' => 'guest_wishlist', 'is_enabled' => 1]);
-        $this->assertFalse(app(FeatureFlagServiceInterface::class)->isEnabled('guest_wishlist'));
-
         $migration->down();
         $this->assertDatabaseHas('feature_flags', ['id' => $duplicateId, 'tenant_id' => null, 'is_enabled' => 1]);
         $migration->up();

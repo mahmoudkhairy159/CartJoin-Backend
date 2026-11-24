@@ -30,8 +30,8 @@ use Modules\Settings\App\Enums\SettingSection;
  *   - `tenant` keys map 1:1 onto COLUMNS of the pre-existing `tenant_settings`
  *     table (owned by Modules/Tenant). Adding a key here without the matching
  *     column will fail at write time.
- *   - `feature_flags` keys are the closed set of boolean flags evaluable via
- *     FeatureFlagService.
+ *   - `feature_flags` keys preserve labels and legacy request validation for
+ *     the retired flags archive.
  */
 return [
 
@@ -286,33 +286,28 @@ return [
     | Feature flags — `feature_flags` table
     |--------------------------------------------------------------------------
     |
-    | Boolean only in v1 (spec 032 Clarification, Open Decision #3). `default`
-    | is the value FeatureFlagService returns when neither a tenant-specific
-    | override nor a platform-wide row exists.
+    | No runtime evaluation. These keys are retained for the archive and for
+    | validation on the legacy endpoints that return 410.
     */
     'feature_flags' => [
 
         'vendor_self_onboarding' => [
             'key' => 'vendor_self_onboarding',
-            'default' => false,
             'display_name' => 'Vendor Self-Onboarding',
         ],
 
         'guest_wishlist' => [
             'key' => 'guest_wishlist',
-            'default' => false,
             'display_name' => 'Guest Wishlist',
         ],
 
         'product_reviews' => [
             'key' => 'product_reviews',
-            'default' => true,
             'display_name' => 'Product Reviews',
         ],
 
         'loyalty_program' => [
             'key' => 'loyalty_program',
-            'default' => false,
             'display_name' => 'Loyalty Program',
         ],
 

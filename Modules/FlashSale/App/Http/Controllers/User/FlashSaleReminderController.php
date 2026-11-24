@@ -38,6 +38,7 @@ final class FlashSaleReminderController extends Controller
     {
         $tenant = $this->context->id() ?? abort(404);
 
-        return $this->successResponse(['subscribed' => $this->reminders->subscription($tenant, $campaign, (int) auth('user-api')->id(), $subscribe)]);
+        return $this->successResponse(['subscribed' => $this->reminders->subscription($tenant, $campaign, (int) auth('user-api')->id(), $subscribe)])
+            ->header('Cache-Control', 'private, no-store');
     }
 }

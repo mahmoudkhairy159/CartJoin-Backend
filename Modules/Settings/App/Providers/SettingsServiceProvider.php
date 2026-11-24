@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Settings\App\Providers;
 
+use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\ServiceProvider;
 use Modules\Core\App\Services\ReferenceDataCache;
@@ -11,20 +12,25 @@ use Modules\Settings\App\Console\BackfillTenantSettingsCommand;
 use Modules\Settings\App\Contracts\FeatureFlagServiceInterface;
 use Modules\Settings\App\Contracts\FeaturePolicyRepositoryInterface;
 use Modules\Settings\App\Contracts\FeaturePolicyServiceInterface;
+use Modules\Settings\App\Contracts\FeatureReleaseOperationsInterface;
 use Modules\Settings\App\Contracts\FeatureReleaseServiceInterface;
+use Modules\Settings\App\Contracts\FeatureReleaseWorkflowInterface;
 use Modules\Settings\App\Contracts\PlatformSettingServiceInterface;
 use Modules\Settings\App\Contracts\SettingRevisionReadInterface;
+use Modules\Settings\App\Contracts\StorefrontEarlyAccessInterface;
 use Modules\Settings\App\Contracts\TenantSettingServiceInterface;
 use Modules\Settings\App\Contracts\VendorTenantSettingServiceInterface;
-use Modules\Settings\App\Models\FeatureFlag;
-use Modules\Settings\App\Models\FeatureRelease;
+use Modules\Settings\App\Jobs\AdvanceFeatureReleases;
 use Modules\Settings\App\Models\PlatformSetting;
 use Modules\Settings\App\Repositories\FeaturePolicyRepository;
 use Modules\Settings\App\Services\FeatureFlagService;
 use Modules\Settings\App\Services\FeaturePolicyService;
+use Modules\Settings\App\Services\FeatureReleaseOperationsService;
 use Modules\Settings\App\Services\FeatureReleaseService;
+use Modules\Settings\App\Services\FeatureReleaseWorkflow;
 use Modules\Settings\App\Services\PlatformSettingService;
 use Modules\Settings\App\Services\SettingRevisions;
+use Modules\Settings\App\Services\StorefrontEarlyAccessService;
 use Modules\Settings\App\Services\TenantSettingService;
 use Modules\Settings\App\Services\VendorTenantSettingService;
 use Modules\Tenant\App\Models\TenantSetting;
@@ -47,12 +53,18 @@ class SettingsServiceProvider extends ServiceProvider
         $this->registerConfig();
         $this->registerViews();
         $this->loadMigrationsFrom(module_path($this->moduleName, 'Database/migrations'));
+        $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
+            $schedule->call(fn () => $this->app->make(FeatureReleaseOperationsInterface::class)->recoverPendingNotices())
+                ->name('feature-releases:recover-notices')->everyFiveMinutes()->onOneServer()->withoutOverlapping();
+        });
 
         $cache = $this->app->make(ReferenceDataCache::class);
         $cache->observe(PlatformSetting::class, 'platform-settings');
         $cache->observe(TenantSetting::class, 'tenant-settings', static fn (TenantSetting $setting): int => (int) $setting->tenant_id);
-        $cache->observe(FeatureFlag::class, 'feature-flags', static fn (FeatureFlag $flag): ?int => $flag->tenant_id === null ? null : (int) $flag->tenant_id);
-        $cache->observe(FeatureRelease::class, 'feature-releases');
+        $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
+            $schedule->job(new AdvanceFeatureReleases)->name('feature-releases:advance')
+                ->everyMinute()->onOneServer()->withoutOverlapping();
+        });
     }
 
     public function register(): void
@@ -74,8 +86,11 @@ class SettingsServiceProvider extends ServiceProvider
         $this->app->bind(TenantSettingServiceInterface::class, TenantSettingService::class);
         $this->app->bind(FeatureFlagServiceInterface::class, FeatureFlagService::class);
         $this->app->bind(FeatureReleaseServiceInterface::class, FeatureReleaseService::class);
+        $this->app->bind(FeatureReleaseWorkflowInterface::class, FeatureReleaseWorkflow::class);
         $this->app->bind(FeaturePolicyRepositoryInterface::class, FeaturePolicyRepository::class);
         $this->app->bind(FeaturePolicyServiceInterface::class, FeaturePolicyService::class);
+        $this->app->bind(FeatureReleaseOperationsInterface::class, FeatureReleaseOperationsService::class);
+        $this->app->bind(StorefrontEarlyAccessInterface::class, StorefrontEarlyAccessService::class);
         $this->app->bind(VendorTenantSettingServiceInterface::class, VendorTenantSettingService::class);
     }
 

@@ -181,6 +181,21 @@ class NotificationService implements NotificationServiceInterface
         ]);
     }
 
+    public function storeFeatureReleaseInbox(int $tenantId, int $recipientId, int $noticeId, array $translations): void
+    {
+        $this->repository->create([
+            'tenant_id' => $tenantId,
+            'user_id' => $recipientId,
+            'user_type' => TenantAdmin::class,
+            'channel' => 'database',
+            'status' => 'sent',
+            'sent_at' => now(),
+            'type' => 'custom',
+            'data' => ['type' => 'feature_release', 'notice_id' => $noticeId],
+            'translations' => $translations,
+        ]);
+    }
+
     public function storeOrderDraftInbox(int $tenantId, User $recipient, array $translations, string $locale, string $url): void
     {
         $this->repository->create([

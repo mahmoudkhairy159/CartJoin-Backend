@@ -8,7 +8,7 @@ use Illuminate\Database\Eloquent\Model;
 
 final class FeatureRelease extends Model
 {
-    protected $fillable = ['key', 'enabled', 'percentage', 'tenant_ids', 'owner', 'expires_at', 'managed'];
+    protected $fillable = ['key', 'enabled', 'percentage', 'tenant_ids', 'owner', 'expires_at', 'managed', 'completed'];
 
     protected $casts = [
         'enabled' => 'boolean',
@@ -16,5 +16,7 @@ final class FeatureRelease extends Model
         'tenant_ids' => 'array',
         'expires_at' => 'immutable_datetime',
         'managed' => 'boolean',
+        'completed' => 'boolean',
+        'quarantined_tenant_ids' => 'array',
     ];
 }

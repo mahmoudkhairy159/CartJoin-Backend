@@ -14,6 +14,7 @@ final class UpdateFeaturePolicyRequest extends BaseFormRequest
             'tenant_id' => ['prohibited'],
             'master_enabled' => ['required', 'boolean'],
             'default_enabled' => ['required', 'boolean'],
+            'reason' => ['required', 'string', 'max:500'],
         ];
     }
 }

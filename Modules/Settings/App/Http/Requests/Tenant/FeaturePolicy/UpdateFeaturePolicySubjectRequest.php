@@ -14,7 +14,8 @@ final class UpdateFeaturePolicySubjectRequest extends BaseFormRequest
             'tenant_id' => ['prohibited'],
             'vendor_id' => ['prohibited'],
             'user_id' => ['prohibited'],
-            'enabled' => ['required', 'boolean'],
+            'enabled' => $this->isMethod('DELETE') ? ['missing'] : ['required', 'boolean'],
+            'reason' => ['required', 'string', 'max:500'],
         ];
     }
 }

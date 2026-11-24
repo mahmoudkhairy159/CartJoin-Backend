@@ -4,6 +4,12 @@ declare(strict_types=1);
 
 return [
     'tenant' => [
+        'storefront' => [
+            'catalog-quick-filters' => [
+                'label' => 'الفلاتر السريعة لكتالوج المتجر',
+                'description' => 'السماح للمتجر بتجربة الفلاتر السريعة عند شموله بإصدار مؤهل.',
+            ],
+        ],
         'catalog' => [
             'import' => [
                 'label' => 'استيراد الكتالوج',

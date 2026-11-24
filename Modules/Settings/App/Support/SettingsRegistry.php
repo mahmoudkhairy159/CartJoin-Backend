@@ -119,15 +119,6 @@ final class SettingsRegistry
     }
 
     /**
-     * The platform-default value a feature flag evaluates to when neither a
-     * tenant override nor a platform-wide row exists.
-     */
-    public static function featureFlagDefault(string $key): bool
-    {
-        return (bool) ConfigRegistry::attribute(self::path(self::SCOPE_FEATURE_FLAGS), $key, 'default', false);
-    }
-
-    /**
      * Map of tenant_settings column => the platform_settings key holding its
      * provisioning default (REQ-032-003). Derived by convention: a platform
      * key named `default_<column>` seeds `<column>`.

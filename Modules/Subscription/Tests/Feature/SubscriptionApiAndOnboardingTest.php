@@ -96,6 +96,38 @@ final class SubscriptionApiAndOnboardingTest extends TestCase
         $this->getJson($path.($foreign->id + 1000))->assertNotFound();
     }
 
+    public function test_closed_buyer_rollout_preserves_draft_access_but_blocks_publish_and_expansion(): void
+    {
+        config(['flashsale.buyer_release_override' => 'off']);
+        $tenant = Tenant::factory()->create();
+
+        $this->actingAs($this->staff($tenant), 'tenant-api')->getJson('/api/tenant/v1/feature-access')
+            ->assertOk()
+            ->assertJsonFragment(['key' => 'tenant.flash-sales.draft', 'available' => true, 'reason' => 'included'])
+            ->assertJsonFragment(['key' => 'tenant.flash-sales.publish', 'available' => false, 'reason' => 'release_unavailable'])
+            ->assertJsonFragment(['key' => 'tenant.flash-sales.expand', 'available' => false, 'reason' => 'release_unavailable']);
+    }
+
+    public function test_feature_policy_rejects_stale_edits_and_keeps_history_tenant_scoped(): void
+    {
+        $tenant = Tenant::factory()->create();
+        $other = Tenant::factory()->create();
+        $path = '/api/tenant/v1/feature-policies';
+        $changes = ['master_enabled' => false, 'default_enabled' => false, 'reason' => 'Pause catalog imports'];
+
+        $this->getJson($path)->assertUnauthorized();
+        $this->actingAs($this->staff($tenant, false), 'tenant-api')->getJson($path.'/history')->assertForbidden();
+        $this->actingAs($this->staff($tenant), 'tenant-api')->getJson($path)->assertOk()->assertHeader('X-Settings-Revision', '0');
+        $this->putJson($path.'/tenant.catalog.import', $changes)->assertUnprocessable()->assertJsonValidationErrors('revision');
+        $this->putJson($path.'/tenant.catalog.import', $changes, ['X-Settings-Revision' => '0'])->assertOk()
+            ->assertHeader('X-Settings-Revision', '1')->assertJsonPath('data.master_enabled', false);
+        $this->putJson($path.'/tenant.catalog.import', array_replace($changes, ['master_enabled' => true]), ['X-Settings-Revision' => '0'])
+            ->assertConflict()->assertHeader('X-Settings-Revision', '1');
+        $this->getJson($path.'/history')->assertOk()->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.reason', $changes['reason']);
+        $this->actingAs($this->staff($other), 'tenant-api')->getJson($path.'/history')->assertOk()->assertJsonCount(0, 'data');
+    }
+
     public function test_catalog_separates_test_and_commercial_versions_and_localizes_grants(): void
     {
         $slug = 'store-monthly';

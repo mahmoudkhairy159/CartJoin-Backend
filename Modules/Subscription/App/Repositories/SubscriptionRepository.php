@@ -74,9 +74,9 @@ final class SubscriptionRepository extends BaseRepository
         return SubscriptionPlan::query()->orderBy('slug')->orderByDesc('version');
     }
 
-    public function plan(int $id): SubscriptionPlan
+    public function plan(int $id, bool $lock = false): SubscriptionPlan
     {
-        return SubscriptionPlan::query()->with('translations')->findOrFail($id);
+        return SubscriptionPlan::query()->with('translations')->when($lock, fn ($query) => $query->lockForUpdate())->findOrFail($id);
     }
 
     public function planForAcquisition(int $id): SubscriptionPlan
@@ -85,7 +85,8 @@ final class SubscriptionRepository extends BaseRepository
             ?? throw new OfferUnavailableException(__('subscription::billing.offer_unavailable'));
     }
 
-    public function createPlan(array $data): SubscriptionPlan
+    /** @return array{SubscriptionPlan, Collection<int, SubscriptionPlan>} */
+    public function createPlan(array $data): array
     {
         $versions = SubscriptionPlan::query()->where('slug', $data['slug'])->orderByDesc('version')->lockForUpdate()->get();
         $latest = $versions->first();
@@ -101,12 +102,14 @@ final class SubscriptionRepository extends BaseRepository
 
         $data['feature_catalog_version'] = PackageFeatureCatalog::VERSION;
         $plan = SubscriptionPlan::create($data)->load('translations');
-        if ($plan->is_published && $plan->is_active) {
-            SubscriptionPlan::query()->where('slug', $plan->slug)->where('is_test', $plan->is_test)
-                ->where('is_active', 1)->where('id', '<>', $plan->id)->update(['is_active' => 0]);
+        $retired = $plan->is_published && $plan->is_active
+            ? $versions->filter(fn (SubscriptionPlan $version): bool => $version->is_test === $plan->is_test && $version->is_active)->values()
+            : new Collection;
+        if ($retired->isNotEmpty()) {
+            SubscriptionPlan::query()->whereKey($retired->modelKeys())->update(['is_active' => 0]);
         }
 
-        return $plan;
+        return [$plan, $retired];
     }
 
     public function subscription(int $tenantId, bool $lock = false): ?TenantSubscription

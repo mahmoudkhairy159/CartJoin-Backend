@@ -79,6 +79,8 @@ interface NotificationServiceInterface
 
     public function storeFlashSaleInbox(int $tenantId, Model $recipient, int $campaignId, array $translations, string $url): void;
 
+    public function storeFeatureReleaseInbox(int $tenantId, int $recipientId, int $noticeId, array $translations): void;
+
     /**
      * @return array<int, array<string, mixed>>
      */

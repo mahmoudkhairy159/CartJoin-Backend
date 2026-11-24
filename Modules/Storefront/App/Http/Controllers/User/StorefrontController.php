@@ -112,7 +112,11 @@ class StorefrontController extends Controller
         return $this->successResponse($payload)->header('Cache-Control', 'no-store, private');
     }
 
-    public function publicSettings(Request $request): JsonResponse
+    public function publicSettings(
+        Request $request,
+        \Modules\Settings\App\Contracts\FeatureReleaseServiceInterface $releases,
+        \Modules\Settings\App\Contracts\StorefrontEarlyAccessInterface $earlyAccess,
+    ): JsonResponse
     {
         $tenantId = $this->resolveTenant($request);
         if ($tenantId instanceof JsonResponse) {
@@ -126,6 +130,10 @@ class StorefrontController extends Controller
         // Public-safe subset only — never maintenance_mode internals or tenant_id.
         return $this->successResponse([
             'guest_checkout_enabled' => (bool) $settings->guest_checkout_enabled,
+            'buyer_capabilities' => [
+                'flash_sales' => $releases->allows($tenantId),
+                'catalog_quick_filters' => $earlyAccess->available($tenantId),
+            ],
             'default_locale' => app(\Modules\Settings\App\Contracts\TenantSettingServiceInterface::class)->findByTenantId($tenantId)?->default_locale,
             'canonical_origin' => app(\Modules\Seo\App\Support\StorefrontSeoUrls::class)->origin($tenantId),
             'announcement_bar' => AnnouncementBarResource::make(

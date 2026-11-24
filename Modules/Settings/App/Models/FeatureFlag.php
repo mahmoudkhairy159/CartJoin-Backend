@@ -13,12 +13,8 @@ use Modules\Settings\App\Filters\FeatureFlagFilter;
 use Modules\Tenant\App\Models\Tenant;
 
 /**
- * A boolean feature flag (REQ-032-005).
- *
- * `tenant_id = null` is the platform-wide default row for a key; a row with a
- * concrete tenant is that tenant's override, which wins during evaluation.
- * Boolean only in v1 — a `rollout_percentage` column can be added later
- * without changing `is_enabled`'s semantics (spec 032, Open Decision #3).
+ * Historical state of a retired feature flag. A null tenant identifies a
+ * platform-wide row. Tenant rows preserve the previous override values.
  */
 class FeatureFlag extends Model
 {

@@ -7,9 +7,12 @@ namespace Modules\Subscription\App\Services;
 use Carbon\CarbonInterface;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use Modules\AuditLog\App\Contracts\AuditLogServiceInterface;
 use Modules\Core\App\Services\ReferenceDataCache;
 use Modules\Settings\App\Contracts\FeaturePolicyServiceInterface;
 use Modules\Settings\App\Contracts\TenantSettingServiceInterface;
@@ -41,6 +44,7 @@ final readonly class SubscriptionService implements SubscriptionServiceInterface
         private BillingPaymentAdapterInterface $payment,
         private MerchantBillingLifecycleWriteInterface $lifecycle,
         private ReferenceDataCache $referenceCache,
+        private AuditLogServiceInterface $auditLog,
     ) {}
 
     public function plans(bool $public = false, array $filters = [])
@@ -79,12 +83,38 @@ final readonly class SubscriptionService implements SubscriptionServiceInterface
             $data['max_vendors'] = 0;
         }
 
-        return DB::transaction(fn () => $this->repository->createPlan($data));
+        return DB::transaction(function () use ($data): SubscriptionPlan {
+            [$plan, $retired] = $this->repository->createPlan($data);
+            $this->auditPlanFeatures($plan, 'subscription.plan.created');
+            foreach ($retired as $superseded) {
+                $this->auditPlanFeatures($superseded, 'subscription.plan.retired', $plan->getKey());
+            }
+
+            return $plan;
+        });
     }
 
     public function retirePlan(int $id): void
     {
-        $this->repository->plan($id)->update(['is_active' => 0]);
+        DB::transaction(function () use ($id): void {
+            $plan = $this->repository->plan($id, lock: true);
+            if ($plan->is_active) {
+                $plan->update(['is_active' => 0]);
+                $this->auditPlanFeatures($plan, 'subscription.plan.retired');
+            }
+        });
+    }
+
+    private function auditPlanFeatures(SubscriptionPlan $plan, string $event, ?int $supersededBy = null): void
+    {
+        $actor = Auth::guard('admin-api')->user();
+        $this->auditLog->recordTransactional(null, $event, $plan, [
+            'slug' => $plan->slug,
+            'version' => $plan->version,
+            'is_test' => $plan->is_test,
+            'is_published' => $plan->is_published,
+            'feature_keys' => $plan->effectiveFeatureKeys(),
+        ] + ($supersededBy === null ? [] : ['superseded_by_id' => $supersededBy]), $actor instanceof Model ? $actor : null);
     }
 
     public function featureCatalog(): array

@@ -65,4 +65,25 @@ return [
         ],
     ],
 
+    'feature-releases' => [
+        'name' => 'settings::feature_releases.acl.group',
+        'sort' => 83,
+        'permissions' => [
+            ['key' => 'settings.feature-releases.show', 'name' => 'settings::feature_releases.acl.show'],
+            ['key' => 'settings.feature-releases.manage', 'name' => 'settings::feature_releases.acl.manage'],
+            ['key' => 'settings.feature-releases.approve', 'name' => 'settings::feature_releases.acl.approve'],
+            ['key' => 'settings.feature-releases.emergency', 'name' => 'settings::feature_releases.acl.emergency'],
+        ],
+    ],
+
+    'feature-release-notices' => [
+        'name' => 'settings::release_operations.communicate',
+        'sort' => 84,
+        'permissions' => [
+            [
+                'key' => 'settings.feature-releases.communicate',
+                'name' => 'settings::release_operations.communicate',
+            ],
+        ],
+    ],
 ];

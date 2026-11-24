@@ -40,8 +40,8 @@ final class FlashSaleRelease
         return $ids;
     }
 
-    public static function bucket(int $tenantId): int
+    public static function bucket(int $tenantId, string $key = self::KEY): int
     {
-        return (int) hexdec(substr(hash('sha256', self::KEY.':'.$tenantId), 0, 7)) % 100;
+        return (int) hexdec(substr(hash('sha256', $key.':'.$tenantId), 0, 7)) % 100;
     }
 }

@@ -20,8 +20,6 @@ final class ReferenceDataCache
         'core-config' => 1800,
         'platform-settings' => 3600,
         'tenant-settings' => 3600,
-        'feature-flags' => 900,
-        'feature-releases' => 900,
         'public-plans' => 900,
         'permission-catalogue' => 3600,
         'cms-content' => 300,

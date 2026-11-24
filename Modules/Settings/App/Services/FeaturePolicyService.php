@@ -9,8 +9,10 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Modules\Settings\App\Contracts\FeaturePolicyRepositoryInterface;
 use Modules\Settings\App\Contracts\FeaturePolicyServiceInterface;
+use Modules\Settings\App\Contracts\FeatureReleaseServiceInterface;
 use Modules\Settings\App\Contracts\PlatformSettingServiceInterface;
 use Modules\Settings\App\Exceptions\FeatureUnavailableException;
+use Modules\Settings\App\Models\SettingRevisionHead;
 use Modules\Settings\App\Support\SettingsAuditLogger;
 use Modules\Subscription\App\Contracts\EntitlementServiceInterface;
 use Modules\Subscription\App\Support\PackageFeatureCatalog;
@@ -19,12 +21,15 @@ use Modules\Tenant\App\Enums\CommerceMode;
 
 final readonly class FeaturePolicyService implements FeaturePolicyServiceInterface
 {
+    public const REVISION_GROUP = 'feature-policies';
+
     public function __construct(
         private FeaturePolicyRepositoryInterface $repository,
         private EntitlementServiceInterface $entitlements,
         private CommercePolicyInterface $commerce,
         private SettingsAuditLogger $audit,
         private SettingRevisions $revisions,
+        private FeatureReleaseServiceInterface $releases,
     ) {}
 
     public function tenantAccess(int $tenantId, callable $allows): array
@@ -35,7 +40,7 @@ final readonly class FeaturePolicyService implements FeaturePolicyServiceInterfa
             'tenant.reviews.respond' => ['reviews.respond'],
             'tenant.questions.answer' => ['reviews.respond'],
             'tenant.coupons.create' => ['coupons.create', 'coupons.update'],
-            'tenant.flash-sales.create' => ['flash-sales.create', 'flash-sales.update', 'flash-sales.activate'],
+            'tenant.flash-sales.create' => ['flash-sales.create', 'flash-sales.update', 'flash-sales.activate', 'flash-sales.approve-proposals'],
             'tenant.webhooks.create' => ['webhooks.create', 'webhooks.update', 'webhooks.test'],
             'tenant.catalog.create' => ['catalog.products.create'],
             'tenant.catalog.publish' => ['catalog.products.publish'],
@@ -76,6 +81,28 @@ final readonly class FeaturePolicyService implements FeaturePolicyServiceInterfa
             $actions[] = ['key' => $key, 'available' => $reason === 'included', 'reason' => $reason];
         }
 
+        $flashSalePolicy = $this->policyReason(
+            $this->packageReason($package, 'tenant.flash-sales.create', 'tenant'),
+            $this->settings($policies, 'tenant.flash-sales.create'),
+            null,
+        );
+        $releaseAllowed = null;
+        foreach ([
+            'tenant.flash-sales.draft' => ['flash-sales.create'],
+            'tenant.flash-sales.publish' => ['flash-sales.activate'],
+            'tenant.flash-sales.expand' => ['flash-sales.update', 'flash-sales.approve-proposals'],
+        ] as $key => $required) {
+            if (array_filter($required, $allows) === []) {
+                continue;
+            }
+            $reason = $flashSalePolicy;
+            if ($reason === 'included' && $key !== 'tenant.flash-sales.draft') {
+                $releaseAllowed ??= $this->releases->allows($tenantId);
+                $reason = $releaseAllowed ? 'included' : 'release_unavailable';
+            }
+            $actions[] = ['key' => $key, 'available' => $reason === 'included', 'reason' => $reason];
+        }
+
         return ['actions' => $actions, 'quotas' => (object) $quotas];
     }
 
@@ -97,12 +124,13 @@ final readonly class FeaturePolicyService implements FeaturePolicyServiceInterfa
         );
     }
 
-    public function updateDefault(int $tenantId, string $key, bool $masterEnabled, bool $defaultEnabled): array
+    public function updateDefault(int $tenantId, string $key, bool $masterEnabled, bool $defaultEnabled, int $revision, string $reason): array
     {
         $definition = $this->definition($key);
 
-        return DB::transaction(function () use ($tenantId, $key, $definition, $masterEnabled, $defaultEnabled): array {
+        return DB::transaction(function () use ($tenantId, $key, $definition, $masterEnabled, $defaultEnabled, $revision, $reason): array {
             $this->repository->lockTenant($tenantId);
+            $head = $this->revisions->lock(self::REVISION_GROUP, $tenantId, $revision);
             $package = $this->package($tenantId);
             if ($masterEnabled && $defaultEnabled) {
                 $this->assertGrant($package, $key);
@@ -112,11 +140,11 @@ final readonly class FeaturePolicyService implements FeaturePolicyServiceInterfa
             $after = ['master_enabled' => $masterEnabled, 'default_enabled' => $defaultEnabled];
             if ($before !== $after) {
                 $this->repository->saveDefault($tenantId, $key, $masterEnabled, $defaultEnabled);
-                $this->auditChange('feature_policy.defaults', $tenantId, $key, $before, $after);
+                $this->auditChange($head, 'feature_policy.defaults', $tenantId, $key, $before, $after, $reason);
                 $policies[$key] = $after;
             }
 
-            return $this->featureRow($definition, $package, $policies);
+            return ['data' => $this->featureRow($definition, $package, $policies), 'revision' => $head->revision];
         }, 3);
     }
 
@@ -134,14 +162,15 @@ final readonly class FeaturePolicyService implements FeaturePolicyServiceInterfa
         );
     }
 
-    public function updateSubject(int $tenantId, string $key, int $subjectId, ?bool $enabled): array
+    public function updateSubject(int $tenantId, string $key, int $subjectId, ?bool $enabled, int $revision, string $reason): array
     {
         $audience = $this->subjectAudience($key);
 
-        return DB::transaction(function () use ($tenantId, $key, $audience, $subjectId, $enabled): array {
+        return DB::transaction(function () use ($tenantId, $key, $audience, $subjectId, $enabled, $revision, $reason): array {
             $this->repository->lockTenant($tenantId);
             $subject = $this->repository->subject($tenantId, $audience, $subjectId)
                 ?? throw new ModelNotFoundException;
+            $head = $this->revisions->lock(self::REVISION_GROUP, $tenantId, $revision);
             $package = $this->package($tenantId);
             if ($enabled === true) {
                 $this->assertGrant($package, $key);
@@ -149,15 +178,15 @@ final readonly class FeaturePolicyService implements FeaturePolicyServiceInterfa
             $old = $this->repository->overrides($tenantId, $audience, $key, [$subjectId])[$subjectId] ?? null;
             if ($old !== $enabled) {
                 $this->repository->saveOverride($tenantId, $audience, $key, $subjectId, $enabled);
-                $this->auditChange('feature_policy.'.$audience, $tenantId, $key.':'.$subjectId, $old, $enabled);
+                $this->auditChange($head, 'feature_policy.'.$audience, $tenantId, $key.':'.$subjectId, $old, $enabled, $reason);
             }
 
-            return $this->subjectRow(
+            return ['data' => $this->subjectRow(
                 $subject,
                 $this->packageReason($package, $key, $audience),
                 $this->settings($this->repository->defaults($tenantId), $key),
                 $enabled,
-            );
+            ), 'revision' => $head->revision];
         }, 3);
     }
 
@@ -336,10 +365,10 @@ final readonly class FeaturePolicyService implements FeaturePolicyServiceInterfa
         }
     }
 
-    private function auditChange(string $scope, int $tenantId, string $key, mixed $old, mixed $new): void
+    private function auditChange(SettingRevisionHead $head, string $scope, int $tenantId, string $key, mixed $old, mixed $new, string $reason): void
     {
         $changes = [$key => ['old' => $old, 'new' => $new]];
-        $this->revisions->record($this->revisions->lock('feature-policies', $tenantId, null), $changes);
+        $this->revisions->record($head, $changes, reason: $reason);
         DB::afterCommit(fn () => $this->audit->logWrite($scope, $tenantId, $changes));
     }
 }

@@ -17,6 +17,7 @@ use Modules\FlashSale\App\Models\FlashSale;
 use Modules\FlashSale\App\Models\FlashSaleProposal;
 use Modules\FlashSale\App\Repositories\FlashSaleMarketplaceRepository;
 use Modules\Product\App\Models\ProductVariant;
+use Modules\Settings\App\Contracts\FeatureReleaseServiceInterface;
 
 final class FlashSaleMarketplaceService implements FlashSaleMarketplaceInterface
 {
@@ -24,11 +25,13 @@ final class FlashSaleMarketplaceService implements FlashSaleMarketplaceInterface
         private FlashSaleMarketplaceRepository $repository,
         private FlashSaleProductServiceInterface $enrollments,
         private FlashSaleCampaignReport $reports,
+        private FeatureReleaseServiceInterface $releases,
     ) {}
 
     public function vendorCampaigns(int $tenantId, int $vendorId, int $perPage): LengthAwarePaginator
     {
         $history = $this->repository->proposals($tenantId, vendorId: $vendorId)->select('flash_sale_id');
+        $buyerReleaseAvailable = $this->releases->allows($tenantId);
 
         return FlashSale::query()->where('tenant_id', $tenantId)->with('translations')
             ->where(function (Builder $campaign) use ($history): void {
@@ -44,6 +47,7 @@ final class FlashSaleMarketplaceService implements FlashSaleMarketplaceInterface
                 'ends_at' => $sale->ends_at?->toIso8601String(),
                 'phase' => $sale->phase(),
                 'accepts_vendor_proposals' => $this->acceptsProposals($sale),
+                'buyer_release_available' => $buyerReleaseAvailable,
             ]);
     }
 

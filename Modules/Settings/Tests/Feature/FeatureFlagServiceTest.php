@@ -9,20 +9,15 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Modules\Admin\App\Models\Admin;
 use Modules\Admin\App\Models\Role;
-use Modules\Settings\App\Contracts\FeatureFlagServiceInterface;
-use Modules\Settings\App\Models\FeatureFlag;
 use Modules\Tenant\App\Models\Tenant;
 use Tests\TestCase;
 
 /**
- * REQ-032-005 — tenant override wins over the platform-wide row, which wins
- * over the registry default.
+ * Retired feature flags remain available to platform administrators as an archive.
  */
 class FeatureFlagServiceTest extends TestCase
 {
     use RefreshDatabase;
-
-    private FeatureFlagServiceInterface $flags;
 
     private Tenant $tenantA;
 
@@ -33,8 +28,6 @@ class FeatureFlagServiceTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-
-        $this->flags = app(FeatureFlagServiceInterface::class);
 
         $this->tenantA = Tenant::create([
             'code' => 'FLAG_A',
@@ -61,62 +54,9 @@ class FeatureFlagServiceTest extends TestCase
         ]);
     }
 
-    public function test_tenant_override_wins_over_platform_default(): void
-    {
-        $this->flags->set('vendor_self_onboarding', false);
-        $this->flags->set('vendor_self_onboarding', true, $this->tenantA->id);
-
-        $this->assertTrue($this->flags->isEnabled('vendor_self_onboarding', $this->tenantA->id));
-        $this->assertFalse($this->flags->isEnabled('vendor_self_onboarding', $this->tenantB->id));
-        $this->assertFalse($this->flags->isEnabled('vendor_self_onboarding'));
-    }
-
-    public function test_falls_back_to_registry_default_when_no_row_exists(): void
-    {
-        // `product_reviews` defaults to true, `loyalty_program` to false.
-        $this->assertTrue($this->flags->isEnabled('product_reviews', $this->tenantA->id));
-        $this->assertFalse($this->flags->isEnabled('loyalty_program', $this->tenantA->id));
-    }
-
-    /**
-     * A typo'd key must never read as enabled — failing open on a gate would
-     * expose an unreleased feature.
-     */
-    public function test_unregistered_flag_is_never_enabled(): void
-    {
-        $this->assertFalse($this->flags->isEnabled('no_such_flag', $this->tenantA->id));
-    }
-
-    /**
-     * Repeated writes retain the same platform row.
-     */
-    public function test_platform_wide_row_is_never_duplicated(): void
-    {
-        $this->flags->set('guest_wishlist', true);
-        $this->flags->set('guest_wishlist', false);
-        $this->flags->set('guest_wishlist', true);
-
-        $this->assertSame(
-            1,
-            FeatureFlag::where('key', 'guest_wishlist')
-                ->whereNull('tenant_id')
-                ->count()
-        );
-        $this->assertTrue($this->flags->isEnabled('guest_wishlist'));
-    }
-
-    public function test_flip_is_visible_immediately_after_the_write(): void
-    {
-        $this->assertFalse($this->flags->isEnabled('loyalty_program', $this->tenantA->id));
-
-        $this->flags->set('loyalty_program', true, $this->tenantA->id);
-
-        $this->assertTrue($this->flags->isEnabled('loyalty_program', $this->tenantA->id));
-    }
-
     public function test_admin_list_preserves_retired_flags_for_reference(): void
     {
-        $this->flags->set('guest_wishlist', true, (int) $this->tenantA->id);
+        $this->insertFlag(true, (int) $this->tenantA->id);
 
         $this->actingAs($this->admin, 'admin-api')
             ->getJson('/api/admin/v1/settings/feature-flags')
@@ -146,8 +86,8 @@ class FeatureFlagServiceTest extends TestCase
     {
         $base = '/api/admin/v1/settings/feature-flags';
         $this->actingAs($this->admin, 'admin-api');
-        $this->flags->set('guest_wishlist', false);
-        $this->flags->set('guest_wishlist', true, (int) $this->tenantA->id);
+        $this->insertFlag(false);
+        $this->insertFlag(true, (int) $this->tenantA->id);
 
         $this->putJson($base.'/tenants/'.$this->tenantA->id.'/guest_wishlist', ['is_enabled' => false])
             ->assertStatus(410)->assertJsonPath('errors.code', 'feature_flag_retired');
@@ -160,8 +100,8 @@ class FeatureFlagServiceTest extends TestCase
 
         $this->putJson($base.'/platform/guest_wishlist', ['is_enabled' => true])->assertStatus(410);
 
-        $this->assertTrue($this->flags->isEnabled('guest_wishlist', $this->tenantA->id));
-        $this->assertFalse($this->flags->isEnabled('guest_wishlist', $this->tenantB->id));
+        $this->assertDatabaseHas('feature_flags', ['key' => 'guest_wishlist', 'tenant_id' => $this->tenantA->id, 'is_enabled' => 1]);
+        $this->assertDatabaseHas('feature_flags', ['key' => 'guest_wishlist', 'tenant_id' => null, 'is_enabled' => 0]);
     }
 
     public function test_scoped_flag_writes_still_refuse_body_targets(): void
@@ -191,9 +131,14 @@ class FeatureFlagServiceTest extends TestCase
 
     public function test_platform_flag_scope_is_unique_at_the_database_boundary(): void
     {
-        $this->flags->set('guest_wishlist', true);
+        $this->insertFlag(true);
 
         $this->expectException(UniqueConstraintViolationException::class);
         DB::table('feature_flags')->insert(['key' => 'guest_wishlist', 'is_enabled' => 0, 'tenant_id' => null]);
+    }
+
+    private function insertFlag(bool $enabled, ?int $tenantId = null): void
+    {
+        DB::table('feature_flags')->insert(['key' => 'guest_wishlist', 'is_enabled' => (int) $enabled, 'tenant_id' => $tenantId]);
     }
 }

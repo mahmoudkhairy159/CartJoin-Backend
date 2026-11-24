@@ -65,7 +65,15 @@ Route::prefix('v1')->name('admin-api.')->group(function () {
             Route::put('/{key}', 'update')->name('update');
             Route::post('/{key}/preview', 'preview')->name('preview');
             Route::get('/{key}/history', 'history')->name('history');
+            Route::get('/{key}/history/{entry}/preview', 'rollbackPreview')->whereNumber('entry')->name('history.preview');
             Route::post('/{key}/history/{entry}/restore', 'restore')->whereNumber('entry')->name('restore');
+            Route::post('/{key}/complete', 'complete')->name('complete');
+            Route::post('/{key}/emergency-disable', 'emergencyDisable')->name('emergency-disable');
+            Route::post('/{key}/rollouts', 'draft')->name('rollouts.create');
+            Route::put('/{key}/rollouts/{rollout}', 'draft')->whereNumber('rollout')->name('rollouts.update');
+            Route::post('/{key}/rollouts/{rollout}/{action}', 'transition')->whereNumber('rollout')
+                ->whereIn('action', ['submit', 'schedule', 'approve', 'pause', 'resume', 'advance', 'rollback', 'complete'])
+                ->name('rollouts.transition');
         });
 
 });

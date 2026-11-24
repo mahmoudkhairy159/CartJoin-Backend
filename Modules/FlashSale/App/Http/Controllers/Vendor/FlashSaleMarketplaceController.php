@@ -28,7 +28,7 @@ final class FlashSaleMarketplaceController extends Controller
     {
         $campaigns = $this->marketplace->vendorCampaigns($this->tenantId(), $this->vendorId(), $this->perPage($request));
 
-        return $this->successResponse($campaigns);
+        return $this->successResponse($campaigns)->header('Cache-Control', 'private, no-store');
     }
 
     public function proposals(Request $request, int $id): JsonResponse

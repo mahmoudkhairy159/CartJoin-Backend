@@ -8,6 +8,8 @@ final class PackageFeatureCatalog
 {
     public const VERSION = 2;
 
+    public const STOREFRONT_QUICK_FILTERS = 'tenant.storefront.catalog-quick-filters';
+
     private const AUDIENCES = [
         'tenant.catalog.import' => 'tenant',
         'tenant.catalog.export' => 'tenant',
@@ -16,6 +18,7 @@ final class PackageFeatureCatalog
         'tenant.coupons.create' => 'tenant',
         'tenant.flash-sales.create' => 'tenant',
         'tenant.webhooks.create' => 'tenant',
+        self::STOREFRONT_QUICK_FILTERS => 'tenant',
         'vendor.reviews.respond' => 'vendor',
         'vendor.questions.answer' => 'vendor',
         'customer.wishlist.add' => 'customer',

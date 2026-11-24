@@ -31,10 +31,11 @@ Route::prefix('v1')->name('tenant-api.')->group(function () {
         ->controller(FeaturePolicyController::class)
         ->group(function (): void {
             Route::get('/', 'index')->name('index');
+            Route::get('/history', 'history')->name('history');
             Route::put('/{feature}', 'update')->name('update');
             Route::get('/{feature}/subjects', 'subjects')->name('subjects.index');
             Route::put('/{feature}/subjects/{subject}', 'updateSubject')->whereNumber('subject')->name('subjects.update');
-            Route::delete('/{feature}/subjects/{subject}', 'resetSubject')->whereNumber('subject')->name('subjects.destroy');
+            Route::delete('/{feature}/subjects/{subject}', 'updateSubject')->whereNumber('subject')->name('subjects.destroy');
         });
 
     Route::controller(SettingController::class)
