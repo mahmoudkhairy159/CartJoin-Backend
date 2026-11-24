@@ -105,7 +105,7 @@ class SeoMetaController extends Controller
 
     private function resource(SeoEntityType $type, int $entityId, int $tenantId, string $locale): SeoMetaResource
     {
-        return new SeoMetaResource($this->seoService->getMeta($type, $entityId, $tenantId, $locale) + [
+        return new SeoMetaResource($this->seoService->getMeta($type, $entityId, $tenantId, $locale, includePublicUrl: true) + [
             'entity_type' => $type->slug(),
             'entity_id' => $entityId,
             'json_ld' => $this->buildJsonLd($type, $entityId, $tenantId, $locale),

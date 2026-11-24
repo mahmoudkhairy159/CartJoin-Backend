@@ -98,7 +98,7 @@ class SeoService implements SeoServiceInterface
         return $override;
     }
 
-    public function getMeta(SeoEntityType $entityType, int $entityId, int $tenantId, ?string $locale = null, ?array $defaults = null): array
+    public function getMeta(SeoEntityType $entityType, int $entityId, int $tenantId, ?string $locale = null, ?array $defaults = null, bool $includePublicUrl = false): array
     {
         $locale ??= app()->getLocale();
         $rows = $this->metaRepository->forEntity($tenantId, $entityType, $entityId);
@@ -107,8 +107,14 @@ class SeoService implements SeoServiceInterface
         $meta = $defaults === null
             ? $this->deriveDefaultMeta($entityType, $entityId, $tenantId, $locale)
             : array_replace($this->buildBlock([]), $defaults);
-        $origin = $rows->contains(fn (SeoMetaOverride $row): bool => filled($row->canonical_url))
+        $origin = $includePublicUrl || $rows->contains(fn (SeoMetaOverride $row): bool => filled($row->canonical_url))
             ? app(StorefrontSeoUrls::class)->origin($tenantId) : null;
+        if ($includePublicUrl) {
+            $path = $meta['canonical_url'];
+            $meta['public_url'] = $path !== null && $origin !== null
+                && $this->metaRepository->publicEntityExists($entityType, $tenantId, $entityId)
+                ? StorefrontSeoUrls::canonical($path, $origin) : null;
+        }
 
         $overrides = [];
         foreach (SeoMetaOverride::OVERRIDABLE_FIELDS as $field) {

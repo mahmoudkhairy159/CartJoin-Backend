@@ -64,7 +64,7 @@ interface SeoServiceInterface
      * Resolve each field from the localized row, shared row and entity defaults.
      * A caller with published content already loaded can supply its defaults.
      */
-    public function getMeta(SeoEntityType $entityType, int $entityId, int $tenantId, ?string $locale = null, ?array $defaults = null): array;
+    public function getMeta(SeoEntityType $entityType, int $entityId, int $tenantId, ?string $locale = null, ?array $defaults = null, bool $includePublicUrl = false): array;
 
     public function listMetaEntities(SeoEntityType $type, int $tenantId, string $search, int $perPage): LengthAwarePaginator;
 

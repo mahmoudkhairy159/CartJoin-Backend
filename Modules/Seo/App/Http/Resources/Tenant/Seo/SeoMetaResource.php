@@ -18,6 +18,7 @@ class SeoMetaResource extends JsonResource
             'description' => $this->resource['description'] ?? null,
             'keywords' => $this->resource['keywords'] ?? null,
             'canonical_url' => $this->resource['canonical_url'] ?? null,
+            'public_url' => $this->resource['public_url'] ?? null,
             'og_image' => $this->resource['og_image'] ?? null,
             'og_image_url' => $this->resource['og_image_url'] ?? null,
             'noindex' => (bool) ($this->resource['noindex'] ?? false),

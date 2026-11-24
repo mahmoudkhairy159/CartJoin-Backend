@@ -125,6 +125,7 @@ class StorefrontController extends Controller
         return $this->successResponse([
             'guest_checkout_enabled' => (bool) $settings->guest_checkout_enabled,
             'default_locale' => app(\Modules\Settings\App\Contracts\TenantSettingServiceInterface::class)->findByTenantId($tenantId)?->default_locale,
+            'canonical_origin' => app(\Modules\Seo\App\Support\StorefrontSeoUrls::class)->origin($tenantId),
             'announcement_bar' => AnnouncementBarResource::make(
                 $settings, $publication['design']->announcement_text[app()->getLocale()] ?? null,
             )->resolve($request),

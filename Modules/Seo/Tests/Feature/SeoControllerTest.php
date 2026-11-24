@@ -108,7 +108,9 @@ final class SeoControllerTest extends TestCase
         $this->putJson($url.'?locale=en', ['title' => 'English SEO title'])
             ->assertOk()->assertJsonPath('data.title', 'English SEO title');
         $this->putJson($url.'?locale=ar', ['title' => 'عنوان البحث العربي'])
-            ->assertOk()->assertJsonPath('data.title', 'عنوان البحث العربي');
+            ->assertOk()
+            ->assertJsonPath('data.title', 'عنوان البحث العربي')
+            ->assertJsonPath('data.public_url', fn (string $url): bool => str_ends_with($url, '/shop?categoryId='.$category->id.'&lang=ar'));
         $this->getJson($url.'?locale=en')
             ->assertOk()->assertJsonPath('data.overrides.title', 'English SEO title');
         $this->putJson($url.'?locale=ar', ['title' => null])
@@ -117,6 +119,9 @@ final class SeoControllerTest extends TestCase
             ->assertJsonPath('data.title', 'إكسسوارات');
         $this->getJson($url.'?locale=en')
             ->assertOk()->assertJsonPath('data.title', 'English SEO title');
+        $category->update(['is_active' => 0]);
+        $this->getJson($url.'?locale=ar')
+            ->assertOk()->assertJsonPath('data.public_url', null);
     }
 
     public function test_tenant_settings_store_requires_authentication(): void

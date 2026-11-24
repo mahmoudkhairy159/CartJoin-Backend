@@ -97,6 +97,16 @@ class SeoMetaOverrideRepository extends CustomBaseRepository
         return $this->entityQuery($type, $tenantId)->whereKey($entityId)->exists();
     }
 
+    public function publicEntityExists(SeoEntityType $type, int $tenantId, int $entityId): bool
+    {
+        $query = $this->entityQuery($type, $tenantId)->whereKey($entityId);
+
+        return match ($type) {
+            SeoEntityType::PRODUCT, SeoEntityType::PAGE => $query->published()->exists(),
+            SeoEntityType::CATEGORY, SeoEntityType::BRAND => $query->active()->exists(),
+        };
+    }
+
     private function entityQuery(SeoEntityType $type, int $tenantId): Builder
     {
         $model = match ($type) {
