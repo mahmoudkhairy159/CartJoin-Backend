@@ -62,6 +62,8 @@ abstract class SupportTicketResource extends JsonResource
             'resolution_breached_at' => $this->when($staff, $this->resolution_breached_at?->toISO8601String()),
             'sla_overdue' => $this->when($staff, (bool) $overdue),
             'version' => $this->version,
+            'unread' => $this->when(array_key_exists('unread', $this->resource->getAttributes()), fn () => (bool) $this->unread),
+            'latest_message_id' => $this->when($detail, fn () => $this->messages->last()?->id),
             'routing' => $this->when($staff, $this->tenant_id === null ? 'unrouted' : ($assigneeType === 'admin' && $this->assigned_id !== null ? 'platform' : 'tenant')),
             'assigned' => $this->when($staff, $this->assigned_id !== null && $assigneeType !== null ? [
                 'id' => $this->assigned_id,

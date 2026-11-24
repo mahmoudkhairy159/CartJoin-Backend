@@ -16,6 +16,8 @@ interface SupportTicketServiceInterface
 
     public function get(Model $actor, int $id): SupportTicket;
 
+    public function markRead(Model $actor, int $id, int $messageId): void;
+
     public function submit(Model $actor, array $data, ?string $idempotencyKey): SupportTicket;
 
     public function followUp(Model $actor, int $id, array $data, ?string $idempotencyKey): SupportTicket;

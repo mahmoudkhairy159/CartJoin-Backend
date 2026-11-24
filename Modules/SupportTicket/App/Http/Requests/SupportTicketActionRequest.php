@@ -19,6 +19,7 @@ class SupportTicketActionRequest extends BaseFormRequest
                     'assigned_id' => ['present', 'nullable', 'integer', 'min:1'],
                     'assigned_type' => ['sometimes', 'nullable', Rule::in(['admin', 'tenant_admin'])],
                 ],
+                'markRead' => ['last_message_id' => ['required', 'integer', 'min:1']],
                 default => [],
             },
             'reason' => [in_array($this->route()?->getActionMethod(), ['escalate', 'routeLegacy'], true) ? 'required' : 'nullable', 'string', 'max:1000'],

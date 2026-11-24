@@ -23,6 +23,7 @@ Route::prefix('v1')->name('tenant-api.')->group(function () {
         ->group(function () {
             Route::get('/', 'index')->name('index');
             Route::get('/{id}', 'show')->name('show')->whereNumber('id');
+            Route::put('/{id}/read', 'markRead')->name('read')->whereNumber('id');
             Route::put('/{id}', 'update')->name('update')->whereNumber('id');
             Route::patch('/{id}', 'update')->name('update.patch')->whereNumber('id');
             Route::post('/{id}/messages', 'reply')->name('messages.store')->whereNumber('id');

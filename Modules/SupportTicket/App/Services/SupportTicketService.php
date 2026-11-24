@@ -59,14 +59,24 @@ final class SupportTicketService implements SupportTicketServiceInterface
             ? $sortBy : 'created_at';
         $direction = strtolower($sortDirection) === 'asc' ? 'asc' : 'desc';
 
-        return $this->scope($actor)->filter($filters)->orderBy($column, $direction)
+        return $this->tickets->withUnread($this->scope($actor)->filter($filters), $actor)->orderBy($column, $direction)
             ->when($column !== 'id', fn (Builder $query) => $query->orderBy('id', $direction))
             ->paginate(ApiPagination::limit($perPage));
     }
 
     public function get(Model $actor, int $id): SupportTicket
     {
-        return $this->tickets->detail($this->scope($actor)->findOrFail($id), $actor instanceof User);
+        $ticket = $this->tickets->withUnread($this->scope($actor), $actor)->findOrFail($id);
+
+        return $this->tickets->detail($ticket, $actor instanceof User);
+    }
+
+    public function markRead(Model $actor, int $id, int $messageId): void
+    {
+        DB::transaction(function () use ($actor, $id, $messageId): void {
+            $ticket = $this->scope($actor)->lockForUpdate()->findOrFail($id);
+            $this->tickets->markRead($ticket, $actor, $messageId);
+        });
     }
 
     public function submit(Model $actor, array $data, ?string $idempotencyKey): SupportTicket

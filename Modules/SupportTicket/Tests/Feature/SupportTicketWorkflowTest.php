@@ -86,6 +86,54 @@ final class SupportTicketWorkflowTest extends TestCase
         $this->assertDatabaseHas('support_tickets', ['id' => $id, 'status' => SupportTicketStatus::CLOSED->value]);
     }
 
+    public function test_read_receipts_are_scoped_to_the_viewer_and_to_visible_messages(): void
+    {
+        $store = Tenant::factory()->create();
+        $customer = User::factory()->create(['tenant_id' => $store->id]);
+        $headers = $this->storeHeader($store);
+        $id = $this->actingAs($customer, 'user-api')->postJson(self::CUSTOMER, [
+            'subject' => 'Delivery support', 'description' => 'Where is my order?',
+        ], $headers)->assertCreated()->json('data.id');
+        $shopperTicket = self::CUSTOMER.'/'.$id;
+        $staffTicket = self::STAFF.'/'.$id;
+        $staff = $this->staff($store);
+
+        $this->actingAs($staff, 'tenant-api');
+        $first = $this->postJson($staffTicket.'/messages', ['body' => 'We are looking into it.'], $headers)
+            ->assertCreated()->json('data.latest_message_id');
+        $second = $this->postJson($staffTicket.'/messages', ['body' => 'The carrier confirmed dispatch.'], $headers)
+            ->assertCreated()->json('data.latest_message_id');
+        $internal = $this->postJson($staffTicket.'/messages', ['body' => 'Contact the carrier tomorrow.', 'visibility' => 2], $headers)
+            ->assertCreated()->json('data.latest_message_id');
+        $this->getJson($staffTicket, $headers)->assertOk()->assertJsonPath('data.unread', false);
+
+        $this->actingAs($customer, 'user-api')->getJson($shopperTicket, $headers)->assertOk()
+            ->assertJsonPath('data.unread', true)->assertJsonPath('data.latest_message_id', $second);
+        $this->putJson($shopperTicket.'/read', [], $headers)->assertUnprocessable()->assertJsonValidationErrors(['last_message_id']);
+        $this->putJson($shopperTicket.'/read', ['last_message_id' => $internal], $headers)->assertNotFound();
+        $this->putJson($shopperTicket.'/read', ['last_message_id' => $first], $headers)->assertOk();
+        $this->getJson(self::CUSTOMER, $headers)->assertOk()->assertJsonPath('data.data.0.unread', true);
+        $this->putJson($shopperTicket.'/read', ['last_message_id' => $second], $headers)->assertOk();
+        $this->putJson($shopperTicket.'/read', ['last_message_id' => $first], $headers)->assertOk();
+        $this->getJson(self::CUSTOMER, $headers)->assertOk()->assertJsonPath('data.data.0.unread', false);
+
+        $otherCustomer = User::factory()->create(['tenant_id' => $store->id]);
+        $this->actingAs($otherCustomer, 'user-api')
+            ->putJson($shopperTicket.'/read', ['last_message_id' => $second], $headers)->assertNotFound();
+        $outsideStore = Tenant::factory()->create();
+        $this->actingAs($this->staff($outsideStore), 'tenant-api')
+            ->putJson($staffTicket.'/read', ['last_message_id' => $second], $this->storeHeader($outsideStore))
+            ->assertNotFound();
+        $this->actingAs($this->staff($store, ['support-tickets.update']), 'tenant-api')
+            ->putJson($staffTicket.'/read', ['last_message_id' => $internal], $headers)->assertForbidden();
+
+        $this->actingAs($this->staff($store, ['support-tickets.show']), 'tenant-api')
+            ->getJson($staffTicket, $headers)->assertOk()
+            ->assertJsonPath('data.unread', true)->assertJsonPath('data.latest_message_id', $internal);
+        $this->putJson($staffTicket.'/read', ['last_message_id' => $internal], $headers)->assertOk();
+        $this->getJson(self::STAFF, $headers)->assertOk()->assertJsonPath('data.data.0.unread', false);
+    }
+
     public function test_staff_actions_require_permissions_in_addition_to_authentication(): void
     {
         $store = Tenant::factory()->create();

@@ -34,7 +34,7 @@ abstract class SupportTicketController extends Controller
         $this->middleware('auth:'.static::GUARD);
         if (static::GUARD !== 'user-api') {
             $permission = static::GUARD === 'admin-api' ? 'permission' : 'tenantPermission';
-            $this->middleware($permission.':support-tickets.show')->only(['index', 'show', 'reply', 'transition', 'assign', 'escalate', 'download', 'downloadImage', 'routeLegacy']);
+            $this->middleware($permission.':support-tickets.show')->only(['index', 'show', 'markRead', 'reply', 'transition', 'assign', 'escalate', 'download', 'downloadImage', 'routeLegacy']);
             $this->middleware($permission.':support-tickets.update')->only(['update', 'routeLegacy']);
             $this->middleware($permission.':support-tickets.export')->only(['export']);
         }
@@ -54,6 +54,13 @@ abstract class SupportTicketController extends Controller
     public function show(Request $request, int $id): JsonResponse
     {
         return $this->result($this->service->get($this->actor($request), $id));
+    }
+
+    public function markRead(SupportTicketActionRequest $request, int $id): JsonResponse
+    {
+        $this->service->markRead($this->actor($request), $id, (int) $request->validated('last_message_id'));
+
+        return $this->successResponse(true)->header('Cache-Control', 'private, no-store');
     }
 
     public function reply(SupportTicketConversationRequest $request, int $id): JsonResponse
