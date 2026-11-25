@@ -4,16 +4,16 @@ declare(strict_types=1);
 
 namespace Modules\Dashboard\Database\Seeders;
 
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
-use Carbon\CarbonImmutable;
 use Modules\Core\Database\Seeders\Concerns\ReportsSeederStatistics;
 use Modules\Core\Database\Seeders\Concerns\SeedsWithUtcTimestamps;
 use Modules\Currency\App\Models\Currency;
 use Modules\Dashboard\App\Models\DashboardWidgetSnapshot;
+use Modules\Order\App\Enums\PaymentStatus;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\TenantAdmin\App\Models\TenantAdmin;
-use Modules\Order\App\Enums\PaymentStatus;
 
 /**
  * Sample tenant-admin dashboard widgets (EGP / Africa/Cairo day).
