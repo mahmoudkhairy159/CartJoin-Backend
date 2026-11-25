@@ -76,6 +76,8 @@ return [
     'manual-capture' => [
         'approved' => 'Manual capture approved.',
         'rejected' => 'Manual capture rejected.',
+        'approve-unavailable' => 'This payment cannot be approved in its current state. Refresh the list and review the payment.',
+        'reject-unavailable' => 'This payment cannot be rejected in its current state. Refresh the list and review the payment.',
         'reason-required' => 'A rejection reason is required.',
         'reason-too-long' => 'The rejection reason may not be longer than 1000 characters.',
     ],

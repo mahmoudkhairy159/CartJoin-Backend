@@ -133,11 +133,15 @@ class PaymentController extends Controller
         // 404s before any state is touched.
         $this->paymentService->getPayment($payment, $this->resolvedTenantId());
 
-        $result = $this->paymentService->approveManualCapture(
-            $payment,
-            TenantAdmin::class,
-            (int) $request->user()->id,
-        );
+        try {
+            $result = $this->paymentService->approveManualCapture(
+                $payment,
+                TenantAdmin::class,
+                (int) $request->user()->id,
+            );
+        } catch (\InvalidArgumentException) {
+            return $this->errorResponse([], __('payment::app.manual-capture.approve-unavailable'), 409);
+        }
 
         return $this->successResponse(
             new PaymentResource($result),
@@ -154,12 +158,16 @@ class PaymentController extends Controller
     {
         $this->paymentService->getPayment($payment, $this->resolvedTenantId());
 
-        $result = $this->paymentService->rejectManualCapture(
-            $payment,
-            (string) $request->input('reason'),
-            TenantAdmin::class,
-            (int) $request->user()->id,
-        );
+        try {
+            $result = $this->paymentService->rejectManualCapture(
+                $payment,
+                (string) $request->input('reason'),
+                TenantAdmin::class,
+                (int) $request->user()->id,
+            );
+        } catch (\InvalidArgumentException) {
+            return $this->errorResponse([], __('payment::app.manual-capture.reject-unavailable'), 409);
+        }
 
         return $this->successResponse(
             new PaymentResource($result),

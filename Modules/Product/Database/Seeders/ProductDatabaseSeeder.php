@@ -10,6 +10,7 @@ class ProductDatabaseSeeder extends Seeder
 {
     public function run(): void
     {
+        $this->call(AttributeCatalogSeeder::class);
         $this->call(ProductSeeder::class);
     }
 }

@@ -43,6 +43,7 @@ use Modules\Payment\Database\Seeders\PaymentSeeder;
 use Modules\PriceList\Database\Seeders\PriceListSeeder;
 use Modules\Pricing\Database\Seeders\PricingSeeder;
 use Modules\Product\Database\Seeders\ProductSeeder;
+use Modules\Product\Database\Seeders\AttributeCatalogSeeder;
 use Modules\Promotion\Database\Seeders\PromotionSeeder;
 use Modules\RecommendationEngine\Database\Seeders\RecommendationEngineSeeder;
 use Modules\Refund\Database\Seeders\RefundSeeder;
@@ -151,6 +152,7 @@ class DatabaseSeeder extends Seeder
             SeoSeeder::class,
 
             // ---- Layer 5–6: product + pricing ----
+            AttributeCatalogSeeder::class,
             ProductSeeder::class,
             PricingSeeder::class,
             SearchSeeder::class,

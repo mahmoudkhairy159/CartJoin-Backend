@@ -15,6 +15,7 @@ class PriceListItemResource extends JsonResource
             'price_list_id' => $this->price_list_id,
             'variant_id' => $this->variant_id,
             'product_id' => $this->product_id,
+            'product_name' => $this->product_name,
             'variant_name' => $this->variant_name,
             'variant_sku' => $this->variant_sku,
             'price' => $this->price,

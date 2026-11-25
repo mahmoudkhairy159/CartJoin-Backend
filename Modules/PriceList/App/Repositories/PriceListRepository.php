@@ -130,6 +130,22 @@ class PriceListRepository extends CustomBaseRepository
             ->get(['id', 'sku', 'product_id'])
             ->keyBy('id');
 
+        $products = DB::table('products')
+            ->where('tenant_id', $tenantId)
+            ->whereIn('id', $variants->pluck('product_id')->unique()->all())
+            ->pluck('id');
+
+        $namesByProduct = [];
+        foreach (
+            DB::table('product_translations')
+                ->whereIn('product_id', $products)
+                ->whereIn('locale', $locales)
+                ->orderByRaw('CASE WHEN locale = ? THEN 0 ELSE 1 END', [$locales[0]])
+                ->get(['product_id', 'name']) as $translation
+        ) {
+            $namesByProduct[$translation->product_id] ??= $translation->name;
+        }
+
         $namesByVariant = [];
         foreach (
             DB::table('product_variant_translations')
@@ -148,6 +164,7 @@ class PriceListRepository extends CustomBaseRepository
             $variant = $variants->get($item->variant_id);
             $item->setAttribute('variant_sku', $variant?->sku);
             $item->setAttribute('product_id', $variant?->product_id);
+            $item->setAttribute('product_name', $namesByProduct[$variant?->product_id] ?? null);
         }
     }
 }
