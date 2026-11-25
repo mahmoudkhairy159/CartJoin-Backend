@@ -59,7 +59,9 @@ final class SupportTicketService implements SupportTicketServiceInterface
             ? $sortBy : 'created_at';
         $direction = strtolower($sortDirection) === 'asc' ? 'asc' : 'desc';
 
-        return $this->tickets->withUnread($this->scope($actor)->filter($filters), $actor)->orderBy($column, $direction)
+        return $this->tickets->withUnread($this->scope($actor)->filter($filters), $actor)
+            ->when(! $actor instanceof User, fn (Builder $query) => $query->with('creator'))
+            ->orderBy($column, $direction)
             ->when($column !== 'id', fn (Builder $query) => $query->orderBy('id', $direction))
             ->paginate(ApiPagination::limit($perPage));
     }
@@ -67,6 +69,10 @@ final class SupportTicketService implements SupportTicketServiceInterface
     public function get(Model $actor, int $id): SupportTicket
     {
         $ticket = $this->tickets->withUnread($this->scope($actor), $actor)->findOrFail($id);
+
+        if (! $actor instanceof User) {
+            $ticket->load('creator');
+        }
 
         return $this->tickets->detail($ticket, $actor instanceof User);
     }

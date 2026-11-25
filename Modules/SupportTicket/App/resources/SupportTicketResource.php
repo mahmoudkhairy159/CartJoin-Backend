@@ -9,6 +9,7 @@ use Modules\SupportTicket\App\Enums\SupportTicketStatus;
 use Modules\SupportTicket\App\Models\SupportTicket;
 use Modules\SupportTicket\App\Models\SupportTicketAttachment;
 use Modules\SupportTicket\App\Support\SupportTicketActors;
+use Modules\User\App\Models\User;
 
 abstract class SupportTicketResource extends JsonResource
 {
@@ -69,7 +70,14 @@ abstract class SupportTicketResource extends JsonResource
                 'id' => $this->assigned_id,
                 'type' => $assigneeType,
             ] : null),
-            'creator' => $this->when($staff, $this->actorResource($this->creator_type, $this->creator_id)),
+            'creator' => $this->when($staff, function (): ?array {
+                $actor = $this->actorResource($this->creator_type, $this->creator_id);
+                if ($actor !== null && $this->resource->relationLoaded('creator') && $this->creator instanceof User) {
+                    $actor['name'] = $this->creator->name;
+                }
+
+                return $actor;
+            }),
             'reviewed_by' => $this->when($staff, $this->actorResource($reviewerType, $this->reviewed_by)),
             'attachments' => $this->when($detail, fn () => $attachments->get('', collect())->map($attachmentResource)->values()),
             'messages' => $this->when($detail, fn () => $this->messages->map(fn ($message) => [
