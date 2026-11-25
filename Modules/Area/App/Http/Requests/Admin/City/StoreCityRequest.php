@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Area\App\Http\Requests\Admin\City;
 
+use Illuminate\Validation\Rule;
 use Modules\BaseModule\App\Http\Requests\BaseFormRequest;
 
 class StoreCityRequest extends BaseFormRequest
@@ -22,8 +23,9 @@ class StoreCityRequest extends BaseFormRequest
         }
         $rules['longitude'] = ['required', 'string'];
         $rules['latitude'] = ['required', 'string'];
-        $rules['country_id'] = ['required', 'exists:countries,id'];
-        $rules['state_id'] = ['required', 'exists:states,id'];
+        $rules['country_id'] = ['required', Rule::exists('countries', 'id')->where('is_active', 1)];
+        $rules['state_id'] = ['required', Rule::exists('states', 'id')
+            ->where('country_id', (int) $this->input('country_id'))->where('is_active', 1)];
         $rules['is_active'] = ['required', 'in:0,1'];
 
         return $rules;

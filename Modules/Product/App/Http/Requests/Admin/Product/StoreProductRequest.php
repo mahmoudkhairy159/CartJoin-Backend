@@ -27,7 +27,7 @@ class StoreProductRequest extends BaseFormRequest
             $rules[$locale.'.description'] = ['nullable', 'string'];
         }
 
-        $rules['tenant_id'] = ['required', 'integer', Rule::exists('tenants', 'id')];
+        $rules['tenant_id'] = ['required', 'integer', Rule::exists('tenants', 'id')->where('is_active', 1)];
         $rules['type'] = ['nullable', 'integer', 'in:'.implode(',', ProductType::values())];
         $rules['status'] = ['nullable', 'integer', 'in:'.implode(',', ProductStatus::values())];
         $rules['sku'] = ['nullable', 'string', 'max:255'];
@@ -36,7 +36,8 @@ class StoreProductRequest extends BaseFormRequest
         // Category assignment (PROD-OPEN-3). The service syncs the pivot and
         // marks the first id as primary.
         $rules['categories'] = ['nullable', 'array', 'max:50'];
-        $rules['categories.*'] = ['integer', 'distinct', Rule::exists('categories', 'id')];
+        $rules['categories.*'] = ['integer', 'distinct', Rule::exists('categories', 'id')
+            ->where('tenant_id', (int) $this->input('tenant_id'))->where('is_active', 1)];
 
                 // Gallery uploads ride on the write: each entry becomes a
         // product_images row (see ProductMediaInputHandler). The single

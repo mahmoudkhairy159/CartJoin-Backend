@@ -28,15 +28,18 @@ class UpdateFaqRequest extends BaseFormRequest
         // to be validated — without a rule it never reached validated() and
         // the move silently did nothing. The category is then checked against
         // the tenant the FAQ will belong to, not the one it is leaving.
-        $rules['tenant_id'] = ['sometimes', 'integer', 'exists:tenants,id'];
+        $faq = Faq::withoutActiveScope()->find((int) ($this->route('faq') ?? $this->route('id')));
+        $rules['tenant_id'] = ['sometimes', 'integer', Rule::exists('tenants', 'id')
+            ->where(fn ($query) => $query->where('is_active', 1)->orWhere('id', $faq?->tenant_id))];
 
         $tenantId = $this->has('tenant_id')
             ? (int) $this->input('tenant_id')
-            : (int) Faq::query()->find((int) ($this->route('faq') ?? $this->route('id')))?->tenant_id;
+            : (int) $faq?->tenant_id;
 
         $rules['faq_category_id'] = [
             'nullable',
-            Rule::exists('faq_categories', 'id')->where('tenant_id', $tenantId),
+            Rule::exists('faq_categories', 'id')->where('tenant_id', $tenantId)
+                ->where(fn ($query) => $query->where('is_active', 1)->orWhere('id', $faq?->faq_category_id)),
         ];
         $rules['sort_order'] = ['nullable', 'integer', 'min:1', 'max:2147483647'];
         $rules['is_active'] = ['required', 'in:0,1'];

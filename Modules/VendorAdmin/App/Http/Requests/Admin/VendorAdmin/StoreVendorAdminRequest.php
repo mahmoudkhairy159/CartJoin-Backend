@@ -23,7 +23,7 @@ class StoreVendorAdminRequest extends BaseFormRequest
     public function rules(): array
     {
         return [
-            'vendor_id' => ['required', 'exists:vendors,id'],
+            'vendor_id' => ['required', Rule::exists('vendors', 'id')->where('is_active', 1)],
             // TENANCY-002: role must belong to the same vendor as the staff row.
             'role_id' => ['nullable', Rule::exists('vendor_roles', 'id')->where('vendor_id', $this->input('vendor_id'))],
             'name' => ['required', 'string', 'min:3', 'max:255'],

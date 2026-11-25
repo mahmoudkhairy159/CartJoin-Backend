@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Brand\App\Http\Requests\Admin\Brand;
 
 use App\Helpers\MySlugHelper;
+use Illuminate\Validation\Rule;
 use Modules\BaseModule\App\Http\Requests\BaseFormRequest;
 use Modules\Brand\App\Models\Brand;
 
@@ -23,7 +24,7 @@ class StoreBrandRequest extends BaseFormRequest
             $rules[$locale.'.description'] = ['nullable', 'string'];
         }
 
-        $rules['tenant_id'] = ['required', 'exists:tenants,id'];
+        $rules['tenant_id'] = ['required', Rule::exists('tenants', 'id')->where('is_active', 1)];
         $rules['website_url'] = ['nullable', 'url', 'max:255'];
         $rules['image'] = ['nullable', 'image'];
         $rules['sort_order'] = ['nullable', 'integer', 'min:1'];

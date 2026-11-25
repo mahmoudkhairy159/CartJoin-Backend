@@ -48,7 +48,7 @@ class StoreVendorRoleRequest extends BaseFormRequest
             ];
         }
 
-        $rules['vendor_id'] = ['required', 'integer', 'exists:vendors,id'];
+        $rules['vendor_id'] = ['required', 'integer', Rule::exists('vendors', 'id')->where('is_active', 1)];
         $rules['permission_type'] = ['required', 'in:all,custom'];
         $rules['permissions'] = ['array', 'required_if:permission_type,custom'];
         $rules['permissions.*'] = ['string', Rule::in(VendorAclPermissionKeys::all())];

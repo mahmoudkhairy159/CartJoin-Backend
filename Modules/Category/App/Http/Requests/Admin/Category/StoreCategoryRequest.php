@@ -28,8 +28,8 @@ class StoreCategoryRequest extends BaseFormRequest
             $rules[$locale.'.description'] = ['nullable', 'string'];
         }
 
-        $rules['tenant_id'] = ['required', 'integer', 'exists:tenants,id'];
-        $rules['parent_id'] = ['nullable', 'integer', Rule::exists('categories', 'id')->where('tenant_id', $tenantId)];
+        $rules['tenant_id'] = ['required', 'integer', Rule::exists('tenants', 'id')->where('is_active', 1)];
+        $rules['parent_id'] = ['nullable', 'integer', Rule::exists('categories', 'id')->where('tenant_id', $tenantId)->where('is_active', 1)];
         $rules['image'] = ['nullable', 'image'];
         $rules['icon'] = ['nullable', 'image'];
         $rules['sort_order'] = ['nullable', 'integer', 'min:1'];

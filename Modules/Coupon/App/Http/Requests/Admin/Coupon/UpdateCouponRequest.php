@@ -6,9 +6,11 @@ namespace Modules\Coupon\App\Http\Requests\Admin\Coupon;
 
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Exists;
+use Illuminate\Support\Facades\DB;
 use Modules\BaseModule\App\Http\Requests\BaseFormRequest;
 use Modules\Coupon\App\Enums\CouponType;
 use Modules\Coupon\App\Models\Coupon;
+use Modules\Product\App\Enums\ProductStatus;
 
 /**
  * REQ-042-001 / REQ-042-007 — Admin surface, all fields optional.
@@ -18,6 +20,7 @@ class UpdateCouponRequest extends BaseFormRequest
     public function rules(): array
     {
         $rules = [];
+        $coupon = Coupon::withoutActiveScope()->find((int) $this->route('id'));
 
         foreach (core()->getSupportedLanguagesKeys() as $locale) {
             $rules[$locale.'.name'] = ['sometimes', 'required', 'string', 'max:255'];
@@ -26,7 +29,8 @@ class UpdateCouponRequest extends BaseFormRequest
 
         return array_merge($rules, [
             'tenant_id' => ['prohibited'],
-            'currency_id' => ['nullable', 'integer', 'exists:currencies,id'],
+            'currency_id' => ['nullable', 'integer', Rule::exists('currencies', 'id')
+                ->where(fn ($query) => $query->where('is_active', 1)->orWhere('id', $coupon?->currency_id))],
             'code' => ['sometimes', 'required', 'string', 'max:64', 'regex:/^[A-Za-z0-9_-]+$/'],
             'type' => ['sometimes', 'required', Rule::in(CouponType::getValues())],
             'value' => ['sometimes', 'required', 'numeric', 'min:0'],
@@ -41,21 +45,23 @@ class UpdateCouponRequest extends BaseFormRequest
             'ends_at' => ['nullable', 'date'],
             // Scoped to the coupon's own tenant (see StoreCouponRequest).
             'product_ids' => ['sometimes', 'array'],
-            'product_ids.*' => ['integer', $this->tenantScopedExists('products')],
+            'product_ids.*' => ['integer', $this->tenantScopedExists('products', 'status', ProductStatus::ACTIVE->value, 'coupon_products', 'product_id')],
             'category_ids' => ['sometimes', 'array'],
-            'category_ids.*' => ['integer', $this->tenantScopedExists('categories')],
+            'category_ids.*' => ['integer', $this->tenantScopedExists('categories', 'is_active', 1, 'coupon_categories', 'category_id')],
         ]);
     }
 
     /**
      * An exists rule constrained to the coupon's immutable tenant.
      */
-    protected function tenantScopedExists(string $table): Exists
+    protected function tenantScopedExists(string $table, string $eligibilityColumn, int $eligibleValue, string $pivotTable, string $pivotId): Exists
     {
-        $tenantId = Coupon::withoutActiveScope()->find((int) $this->route('id'))?->tenant_id;
+        $coupon = Coupon::withoutActiveScope()->find((int) $this->route('id'));
+        $existingIds = DB::table($pivotTable)->where('coupon_id', $coupon?->id)->pluck($pivotId)->all();
 
         return Rule::exists($table, 'id')->where(
-            fn ($query) => $query->where('tenant_id', $tenantId)
+            fn ($query) => $query->where('tenant_id', $coupon?->tenant_id)
+                ->where(fn ($options) => $options->where($eligibilityColumn, $eligibleValue)->orWhereIn('id', $existingIds))
         );
     }
 

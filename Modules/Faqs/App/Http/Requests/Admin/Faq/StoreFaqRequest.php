@@ -23,10 +23,10 @@ class StoreFaqRequest extends BaseFormRequest
             $rules[$locale.'.answer'] = [$presence, 'string', 'max:50000'];
         }
 
-        $rules['tenant_id'] = ['required', 'exists:tenants,id'];
+        $rules['tenant_id'] = ['required', Rule::exists('tenants', 'id')->where('is_active', 1)];
         $rules['faq_category_id'] = [
             'nullable',
-            Rule::exists('faq_categories', 'id')->where('tenant_id', (int) $this->input('tenant_id')),
+            Rule::exists('faq_categories', 'id')->where('tenant_id', (int) $this->input('tenant_id'))->where('is_active', 1),
         ];
         $rules['sort_order'] = ['nullable', 'integer', 'min:1', 'max:2147483647'];
         $rules['is_active'] = ['required', 'in:0,1'];

@@ -20,6 +20,7 @@ class UpdateCategoryRequest extends BaseFormRequest
 
         $categoryId = (int) $this->route('category');
         $tenantId = $this->resolvedOwningTenantId($categoryId);
+        $existingParentId = Category::find($categoryId)?->parent_id;
 
         foreach ($supportedLocales as $locale) {
             $rules[$locale.'.name'] = ['required', 'string', 'max:255'];
@@ -35,7 +36,8 @@ class UpdateCategoryRequest extends BaseFormRequest
             // parent must exist in the same tenant and not be the category itself (cycle guard)
             Rule::exists('categories', 'id')
                 ->where('tenant_id', $tenantId)
-                ->whereNot('id', $categoryId),
+                ->whereNot('id', $categoryId)
+                ->where(fn ($query) => $query->where('is_active', 1)->orWhere('id', $existingParentId)),
         ];
         $rules['image'] = ['nullable', 'image'];
         $rules['icon'] = ['nullable', 'image'];

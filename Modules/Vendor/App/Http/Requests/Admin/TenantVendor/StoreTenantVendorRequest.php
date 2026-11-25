@@ -21,11 +21,11 @@ class StoreTenantVendorRequest extends BaseFormRequest
         return [
             'tenant_id' => [
                 'required',
-                'exists:tenants,id',
+                Rule::exists('tenants', 'id')->where('is_active', 1),
                 Rule::unique('tenant_vendors', 'tenant_id')
                     ->where(fn ($q) => $q->where('vendor_id', $this->input('vendor_id'))),
             ],
-            'vendor_id' => ['required', 'exists:vendors,id'],
+            'vendor_id' => ['required', Rule::exists('vendors', 'id')->where('is_active', 1)],
             'commission_percentage' => ['nullable', 'numeric', 'min:0', 'max:100', 'decimal:0,2'],
             'notes' => ['nullable', 'string', 'max:5000'],
         ];

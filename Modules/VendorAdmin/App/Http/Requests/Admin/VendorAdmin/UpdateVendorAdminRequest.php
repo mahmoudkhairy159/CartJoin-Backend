@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\VendorAdmin\App\Http\Requests\Admin\VendorAdmin;
 
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Modules\Auth\App\Traits\NormalizesPhoneIdentity;
 use Modules\BaseModule\App\Http\Requests\BaseFormRequest;
@@ -17,9 +18,11 @@ class UpdateVendorAdminRequest extends BaseFormRequest
     public function rules(): array
     {
         $id = $this->route('id');
+        $currentVendorId = DB::table('vendor_admins')->where('id', $id)->value('vendor_id');
 
         return [
-            'vendor_id' => ['required', 'exists:vendors,id'],
+            'vendor_id' => ['required', Rule::exists('vendors', 'id')
+                ->where(fn ($query) => $query->where('is_active', 1)->orWhere('id', $currentVendorId))],
             // TENANCY-002: role must belong to the (possibly reassigned) target vendor.
             'role_id' => ['nullable', Rule::exists('vendor_roles', 'id')->where('vendor_id', $this->input('vendor_id'))],
             'name' => ['required', 'string', 'min:3', 'max:255'],

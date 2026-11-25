@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Tenant\App\Http\Requests\Admin\TenantBranch;
 
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 use Modules\BaseModule\App\Http\Requests\BaseFormRequest;
 use Modules\Tenant\App\Http\Requests\Concerns\ValidatesBranchAddress;
 
@@ -42,7 +43,7 @@ class StoreTenantBranchRequest extends BaseFormRequest
             ];
         }
 
-        $rules['tenant_id'] = ['required', 'exists:tenants,id'];
+        $rules['tenant_id'] = ['required', Rule::exists('tenants', 'id')->where('is_active', 1)];
         $rules = array_merge($rules, $this->branchAddressRules());
         $rules['phone'] = ['nullable',   'regex:/^\+\d{10,15}$/', 'max:255'];
         $rules['email'] = ['nullable', 'email', 'max:255'];

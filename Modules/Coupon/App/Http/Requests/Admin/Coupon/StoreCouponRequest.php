@@ -9,6 +9,7 @@ use Illuminate\Validation\Rules\Exists;
 use Modules\BaseModule\App\Http\Requests\BaseFormRequest;
 use Modules\Coupon\App\Enums\CouponType;
 use Modules\Coupon\App\Models\Coupon;
+use Modules\Product\App\Enums\ProductStatus;
 
 /**
  * REQ-042-001 / REQ-042-007 — Admin surface.
@@ -29,10 +30,10 @@ class StoreCouponRequest extends BaseFormRequest
         }
 
         return array_merge($rules, [
-            'tenant_id' => ['required', 'integer', 'exists:tenants,id'],
+            'tenant_id' => ['required', 'integer', Rule::exists('tenants', 'id')->where('is_active', 1)],
             // Denomination for fixed discounts and any monetary eligibility
             // limits. Empty uses the store checkout currency.
-            'currency_id' => ['nullable', 'integer', 'exists:currencies,id'],
+            'currency_id' => ['nullable', 'integer', Rule::exists('currencies', 'id')->where('is_active', 1)],
             'code' => ['required', 'string', 'max:64', 'regex:/^[A-Za-z0-9_-]+$/'],
             'type' => ['required', Rule::in(CouponType::getValues())],
             'value' => ['required', 'numeric', 'min:0'],
@@ -50,21 +51,21 @@ class StoreCouponRequest extends BaseFormRequest
             // coupon itself is being created for — otherwise the restriction
             // silently never matches, and the coupon looks broken.
             'product_ids' => ['sometimes', 'array'],
-            'product_ids.*' => ['integer', $this->tenantScopedExists('products')],
+            'product_ids.*' => ['integer', $this->tenantScopedExists('products', 'status', ProductStatus::ACTIVE->value)],
             'category_ids' => ['sometimes', 'array'],
-            'category_ids.*' => ['integer', $this->tenantScopedExists('categories')],
+            'category_ids.*' => ['integer', $this->tenantScopedExists('categories', 'is_active', 1)],
         ]);
     }
 
     /**
      * An exists rule constrained to the tenant this coupon belongs to.
      */
-    protected function tenantScopedExists(string $table): Exists
+    protected function tenantScopedExists(string $table, string $eligibilityColumn, int $eligibleValue): Exists
     {
         $tenantId = $this->input('tenant_id');
 
         return Rule::exists($table, 'id')->where(
-            fn ($query) => $query->where('tenant_id', $tenantId)
+            fn ($query) => $query->where('tenant_id', $tenantId)->where($eligibilityColumn, $eligibleValue)
         );
     }
 
