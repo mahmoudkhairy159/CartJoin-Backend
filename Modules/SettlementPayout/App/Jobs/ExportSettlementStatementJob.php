@@ -66,13 +66,13 @@ class ExportSettlementStatementJob implements ShouldQueue
                     $settlement->period_start,
                     $settlement->period_end,
                     $settlement->status?->value,
-                    $settlement->gross_amount,
-                    $settlement->commission_amount,
-                    $settlement->net_amount,
-                    $settlement->carry_forward_amount,
+                    \Modules\BaseModule\App\Support\ExportMoney::format($settlement->gross_amount),
+                    \Modules\BaseModule\App\Support\ExportMoney::format($settlement->commission_amount),
+                    \Modules\BaseModule\App\Support\ExportMoney::format($settlement->net_amount),
+                    \Modules\BaseModule\App\Support\ExportMoney::format($settlement->carry_forward_amount),
                     $line->line_type?->value,
                     $line->source_event_key,
-                    $line->amount,
+                    \Modules\BaseModule\App\Support\ExportMoney::format($line->amount),
                     $line->effective_at,
                 ]);
             }

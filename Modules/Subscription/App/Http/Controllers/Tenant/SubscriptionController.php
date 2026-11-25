@@ -91,8 +91,11 @@ final class SubscriptionController extends BillingController
         return response()->streamDownload(function () use ($invoice): void {
             $stream = fopen('php://output', 'wb');
             fputcsv($stream, ['number', 'currency', 'subtotal', 'discount', 'tax', 'total', 'paid_at', 'payment_reference'], ',', '"', '');
-            fputcsv($stream, [$invoice->number, $invoice->currency_code, $invoice->subtotal,
-                $invoice->request_snapshot['discount_total'] ?? '0.00', $invoice->tax_total, $invoice->total,
+            fputcsv($stream, [$invoice->number, $invoice->currency_code,
+                \Modules\BaseModule\App\Support\ExportMoney::format($invoice->subtotal),
+                \Modules\BaseModule\App\Support\ExportMoney::format($invoice->request_snapshot['discount_total'] ?? '0.00'),
+                \Modules\BaseModule\App\Support\ExportMoney::format($invoice->tax_total),
+                \Modules\BaseModule\App\Support\ExportMoney::format($invoice->total),
                 $invoice->paid_at?->toIso8601String(), $invoice->payment_reference], ',', '"', '');
             fclose($stream);
         }, $invoice->number.'.csv', ['Content-Type' => 'text/csv; charset=UTF-8', 'Cache-Control' => 'private, no-store']);

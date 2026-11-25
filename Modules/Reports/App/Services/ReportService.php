@@ -162,7 +162,7 @@ class ReportService implements ReportServiceInterface
     public function artifactContents(string $type, array $data): string
     {
         if (! in_array($type, ['search-analytics', 'audit-log'], true)) {
-            return json_encode($data, JSON_THROW_ON_ERROR);
+            return json_encode(\Modules\Reports\App\Support\ReportExportMoney::format($data), JSON_THROW_ON_ERROR);
         }
 
         $output = fopen('php://temp', 'w+');

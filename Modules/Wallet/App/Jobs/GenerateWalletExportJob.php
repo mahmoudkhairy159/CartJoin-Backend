@@ -82,7 +82,12 @@ final class GenerateWalletExportJob implements ShouldQueue
                 $cells = [];
                 foreach ($columns as $column) {
                     $value = (string) (((array) $row)[$column] ?? '');
-                    $cells[] = preg_match('/^[\s]*[=+\-@]|^[\t\r\n]/', $value) ? "'".$value : $value;
+                    if (in_array($column, ['opening_balance', 'credits', 'debits', 'closing_balance', 'held_amount',
+                        'available_liability', 'balance', 'held_balance', 'amount', 'balance_after'], true)) {
+                        $value = \Modules\BaseModule\App\Support\ExportMoney::format($value);
+                    }
+                    $cells[] = preg_match('/^[\s]*[=+\-@]|^[\t\r\n]/', $value)
+                        && ! preg_match('/^-?[\d,]+\.\d{2}$/D', $value) ? "'".$value : $value;
                 }
                 $this->write($stream, $cells);
                 if (++$count % 1000 === 0) {

@@ -203,7 +203,7 @@ final readonly class CohortReportService implements CohortReportServiceInterface
                 throw new \RuntimeException('Snapshot changed; request a fresh export.');
             }
             $path = 'cohort-reports/'.$row->public_id.'-'.$row->attempts.'.json';
-            if (! Storage::disk('local')->put($path, json_encode($snapshot, JSON_THROW_ON_ERROR))) {
+            if (! Storage::disk('local')->put($path, json_encode(\Modules\Reports\App\Support\ReportExportMoney::format($snapshot), JSON_THROW_ON_ERROR))) {
                 throw new \RuntimeException('Private export storage unavailable.');
             }
             $accepted = DB::transaction(function () use ($row, $path): bool {

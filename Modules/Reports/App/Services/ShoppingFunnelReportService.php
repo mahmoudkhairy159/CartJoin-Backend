@@ -158,7 +158,7 @@ final readonly class ShoppingFunnelReportService implements ShoppingFunnelReport
                 throw new \RuntimeException('Snapshot changed; request a fresh export.');
             }
             $path = $this->filePath($work);
-            if (! Storage::disk('local')->put($path, json_encode($snapshot, JSON_THROW_ON_ERROR))) {
+            if (! Storage::disk('local')->put($path, json_encode(\Modules\Reports\App\Support\ReportExportMoney::format($snapshot), JSON_THROW_ON_ERROR))) {
                 throw new \RuntimeException('Private export storage unavailable.');
             }
             $accepted = DB::transaction(function () use ($work, $path): bool {

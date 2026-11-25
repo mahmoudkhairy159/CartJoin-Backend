@@ -50,12 +50,12 @@ final class ExportInvoicesJob implements ShouldQueue
                         (string) $invoice->invoice_number,
                         $invoice->status?->label() ?? (string) $invoice->status,
                         (string) $invoice->currency_id,
-                        (string) $invoice->subtotal,
-                        (string) $invoice->tax_total,
-                        (string) $invoice->grand_total,
-                        (string) $invoice->amount_paid,
-                        (string) $invoice->amount_credited,
-                        (string) $invoice->amount_due,
+                        \Modules\BaseModule\App\Support\ExportMoney::format($invoice->subtotal),
+                        \Modules\BaseModule\App\Support\ExportMoney::format($invoice->tax_total),
+                        \Modules\BaseModule\App\Support\ExportMoney::format($invoice->grand_total),
+                        \Modules\BaseModule\App\Support\ExportMoney::format($invoice->amount_paid),
+                        \Modules\BaseModule\App\Support\ExportMoney::format($invoice->amount_credited),
+                        \Modules\BaseModule\App\Support\ExportMoney::format($invoice->amount_due),
                         (string) $invoice->issued_at,
                     ]));
                 }
@@ -72,6 +72,7 @@ final class ExportInvoicesJob implements ShouldQueue
      */
     private function safe(string $value): string
     {
-        return preg_match('/^[=+\-@]/', $value) === 1 ? "'".$value : $value;
+        return preg_match('/^[=+\-@]/', $value) === 1
+            && ! preg_match('/^-?[\d,]+\.\d{2}$/D', $value) ? "'".$value : $value;
     }
 }

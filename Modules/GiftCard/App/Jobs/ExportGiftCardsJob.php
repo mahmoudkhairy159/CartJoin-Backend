@@ -62,8 +62,8 @@ final class ExportGiftCardsJob implements ShouldBeUnique, ShouldQueue
                             $card->card_type?->key() ?? '',
                             $card->lifecycle_status?->key() ?? '',
                             (string) $card->currency_id,
-                            (string) $card->initial_balance,
-                            (string) $card->current_balance,
+                            \Modules\BaseModule\App\Support\ExportMoney::format($card->initial_balance),
+                            \Modules\BaseModule\App\Support\ExportMoney::format($card->current_balance),
                             (string) $card->created_at,
                         ]), escape: '');
                     }
@@ -95,6 +95,7 @@ final class ExportGiftCardsJob implements ShouldBeUnique, ShouldQueue
 
     private function safe(string $value): string
     {
-        return preg_match('/^[\s]*[=+\-@]/', $value) === 1 ? "'".$value : $value;
+        return preg_match('/^[\s]*[=+\-@]/', $value) === 1
+            && ! preg_match('/^-?[\d,]+\.\d{2}$/D', $value) ? "'".$value : $value;
     }
 }

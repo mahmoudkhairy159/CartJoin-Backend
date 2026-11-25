@@ -181,7 +181,8 @@ final readonly class OrderExportService implements OrderExportServiceInterface
                 $this->writeRow($stream, [
                     (string) $order->order_number, (string) ($order->vendor_id ?? ''), $order->placed_at?->toIso8601String() ?? '',
                     $order->currency?->code ?? '', $order->status->value, $order->payment_status?->value ?? '',
-                    $order->shipping_status?->value ?? '', $order->grand_total, $order->refunded_total ?? '0.00',
+                    $order->shipping_status?->value ?? '', \Modules\BaseModule\App\Support\ExportMoney::format($order->grand_total),
+                    \Modules\BaseModule\App\Support\ExportMoney::format($order->refunded_total ?? '0.00'),
                 ]);
             }
         } finally {
@@ -191,7 +192,8 @@ final readonly class OrderExportService implements OrderExportServiceInterface
 
     private function writeRow(mixed $stream, array $fields): void
     {
-        $fields = array_map(static fn (string $value): string => preg_match('/^(?:\s*[=+\-@]|[\t\r\n])/u', $value) ? "'".$value : $value, $fields);
+        $fields = array_map(static fn (string $value): string => preg_match('/^(?:\s*[=+\-@]|[\t\r\n])/u', $value)
+            && ! preg_match('/^-?[\d,]+\.\d{2}$/D', $value) ? "'".$value : $value, $fields);
         if (fputcsv($stream, $fields, ',', '"', '') === false) {
             throw new RuntimeException('Could not write private order export.');
         }

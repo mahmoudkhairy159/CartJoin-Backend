@@ -134,6 +134,11 @@ final readonly class StatementCsvWriter
 
     private function writeEntry($stream, array $row): void
     {
+        foreach (['amount', 'source_amount', 'balance'] as $column) {
+            if (isset($row[$column])) {
+                $row[$column] = \Modules\BaseModule\App\Support\ExportMoney::format((string) $row[$column]);
+            }
+        }
         $this->writeRow($stream, array_map(static fn (string $column) => $row[$column] ?? '', self::COLUMNS));
     }
 
@@ -141,7 +146,7 @@ final readonly class StatementCsvWriter
     {
         $safe = array_map(static function (mixed $value): mixed {
             if (is_string($value) && preg_match('/^\s*[=+\-@]|^[\t\r\n]/', $value)
-                && ! preg_match('/^-?\d+\.\d{2}$/D', $value)) {
+                && ! preg_match('/^-?[\d,]+\.\d{2}$/D', $value)) {
                 return "'".$value;
             }
 
