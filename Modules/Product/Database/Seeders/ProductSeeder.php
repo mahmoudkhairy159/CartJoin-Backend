@@ -161,7 +161,9 @@ class ProductSeeder extends Seeder
                     ['product_id' => $product->id, 'tenant_id' => $tenant->id],
                     [
                         'sku' => $sku.'-DEFAULT',
-                        'price' => $definition['price'],
+                        // Definitions retain source prices in piasters; the
+                        // DECIMAL column stores whole EGP with two decimals.
+                        'price' => bcdiv((string) $definition['price'], '100', 2),
                         'is_active' => 1,
                         'sort_order' => 0,
                         'updated_at' => Carbon::now(),
@@ -202,7 +204,8 @@ class ProductSeeder extends Seeder
     /**
      * Real-world consumer products. `brand` matches BrandSeeder's en names;
      * `categories` match CategorySeeder's en slugs (unresolvable ones are
-     * skipped). Prices are realistic USD MSRPs in cents-integers. `image` is
+     * skipped). Source prices are illustrative EGP piasters, converted to
+     * DECIMAL EGP amounts before storage. `image` is
      * a demo photo URL matching the product (absolute URLs are stored as-is).
      *
      * @return list<array{

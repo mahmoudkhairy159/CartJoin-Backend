@@ -119,7 +119,7 @@ class OrderSeeder extends Seeder
                     PaymentStatus::PAID,
                     PaymentStatus::REFUNDED,
                     PaymentStatus::PARTIAL_REFUND,
-                ], true) ? $placedAt->copy()->addHours(2) : null;
+                ], true) ? ($definition['days_ago'] === 0 ? $placedAt->copy() : $placedAt->copy()->addHours(2)) : null;
                 $refundedTotal = match ($definition['payment_status']) {
                     PaymentStatus::REFUNDED => $financials['grand_total'],
                     PaymentStatus::PARTIAL_REFUND => $this->minimum('25.00', $financials['grand_total']),
@@ -454,7 +454,7 @@ class OrderSeeder extends Seeder
             ['key' => 'pending-card', 'status' => OrderStatus::PENDING, 'payment_status' => PaymentStatus::PENDING, 'shipping_status' => ShippingStatus::PENDING, 'days_ago' => 1, 'note' => 'Awaiting online payment.'],
             ['key' => 'pending-transfer', 'status' => OrderStatus::PENDING, 'payment_status' => PaymentStatus::AWAITING_CONFIRMATION, 'shipping_status' => ShippingStatus::PENDING, 'days_ago' => 2, 'note' => 'Bank transfer confirmation is pending.'],
             ['key' => 'pending-proof', 'status' => OrderStatus::PENDING, 'payment_status' => PaymentStatus::PENDING_APPROVAL, 'shipping_status' => ShippingStatus::PENDING, 'days_ago' => 3, 'note' => 'Payment proof is awaiting review.'],
-            ['key' => 'confirmed', 'status' => OrderStatus::CONFIRMED, 'payment_status' => PaymentStatus::PAID, 'shipping_status' => ShippingStatus::PENDING, 'days_ago' => 4, 'note' => 'Payment captured; order confirmed.'],
+            ['key' => 'confirmed', 'status' => OrderStatus::CONFIRMED, 'payment_status' => PaymentStatus::PAID, 'shipping_status' => ShippingStatus::PENDING, 'days_ago' => 0, 'note' => 'Payment captured; order confirmed.'],
             ['key' => 'processing', 'status' => OrderStatus::PROCESSING, 'payment_status' => PaymentStatus::PAID, 'shipping_status' => ShippingStatus::PROCESSING, 'days_ago' => 6, 'note' => 'Warehouse is preparing the order.'],
             ['key' => 'shipped', 'status' => OrderStatus::SHIPPED, 'payment_status' => PaymentStatus::PAID, 'shipping_status' => ShippingStatus::SHIPPED, 'days_ago' => 9, 'note' => 'Order handed to the carrier.'],
             ['key' => 'delivered', 'status' => OrderStatus::DELIVERED, 'payment_status' => PaymentStatus::PAID, 'shipping_status' => ShippingStatus::DELIVERED, 'days_ago' => 14, 'note' => 'Delivery completed successfully.'],

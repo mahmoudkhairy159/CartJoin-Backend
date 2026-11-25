@@ -110,8 +110,12 @@ class FlashSaleSeeder extends Seeder
 
         foreach ($variants as $position => $variant) {
             $variantIds[] = $variant->id;
-            $priceInCents = (int) $variant->price;
-            $salePriceInCents = max(1, intdiv($priceInCents * (100 - $discountPercent), 100));
+            $discounted = bcdiv(
+                bcmul((string) $variant->price, (string) (100 - $discountPercent), 4),
+                '100',
+                2,
+            );
+            $salePrice = bccomp($discounted, '0.01', 2) < 0 ? '0.01' : $discounted;
 
             FlashSaleProduct::withoutGlobalScopes()->updateOrCreate(
                 [
@@ -120,7 +124,7 @@ class FlashSaleSeeder extends Seeder
                 ],
                 [
                     'tenant_id' => $flashSale->tenant_id,
-                    'sale_price' => $salePriceInCents.'.00',
+                    'sale_price' => $salePrice,
                     'stock_limit' => [25, 40, 60, 100][$position % 4],
                     'sold_count' => [3, 8, 13, 21][$position % 4],
                     'is_active' => true,

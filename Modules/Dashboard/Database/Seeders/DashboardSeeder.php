@@ -5,12 +5,15 @@ declare(strict_types=1);
 namespace Modules\Dashboard\Database\Seeders;
 
 use Illuminate\Database\Seeder;
+use Illuminate\Support\Facades\DB;
+use Carbon\CarbonImmutable;
 use Modules\Core\Database\Seeders\Concerns\ReportsSeederStatistics;
 use Modules\Core\Database\Seeders\Concerns\SeedsWithUtcTimestamps;
 use Modules\Currency\App\Models\Currency;
 use Modules\Dashboard\App\Models\DashboardWidgetSnapshot;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\TenantAdmin\App\Models\TenantAdmin;
+use Modules\Order\App\Enums\PaymentStatus;
 
 /**
  * Sample tenant-admin dashboard widgets (EGP / Africa/Cairo day).
@@ -31,6 +34,16 @@ class DashboardSeeder extends Seeder
             return;
         }
 
+        if ($egpId === null) {
+            $this->command?->warn('DashboardSeeder: EGP currency is unavailable.');
+
+            return;
+        }
+
+        $today = CarbonImmutable::now('Africa/Cairo');
+        $start = $today->startOfDay()->utc();
+        $end = $today->addDay()->startOfDay()->utc();
+
         $created = 0;
         $skipped = 0;
 
@@ -46,7 +59,19 @@ class DashboardSeeder extends Seeder
                 continue;
             }
 
-            $row = DashboardWidgetSnapshot::query()->firstOrCreate(
+            $orders = DB::table('orders')
+                ->where('tenant_id', $tenant->id)
+                ->where('currency_id', $egpId)
+                ->where('placed_at', '>=', $start)
+                ->where('placed_at', '<', $end)
+                ->whereIn('payment_status', [PaymentStatus::PAID->value, PaymentStatus::PARTIAL_REFUND->value])
+                ->get(['grand_total', 'refunded_total']);
+            $sales = '0.00';
+            foreach ($orders as $order) {
+                $sales = bcadd($sales, bcsub((string) $order->grand_total, (string) ($order->refunded_total ?? '0.00'), 2), 2);
+            }
+
+            $row = DashboardWidgetSnapshot::query()->updateOrCreate(
                 [
                     'tenant_id' => $tenant->id,
                     'guard' => 'tenant-api',
@@ -59,8 +84,8 @@ class DashboardSeeder extends Seeder
                 [
                     'payload' => [
                         'label' => 'مبيعات اليوم',
-                        'amount' => '48250.75',
-                        'orders' => 37,
+                        'amount' => $sales,
+                        'orders' => $orders->count(),
                         'currency' => 'EGP',
                     ],
                     'generated_at' => $this->seedNow(),
