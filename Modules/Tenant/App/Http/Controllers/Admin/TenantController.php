@@ -79,7 +79,11 @@ class TenantController extends BaseController
 
     protected function indexWith(): array
     {
-        return [];
+        // BaseTenantDropdownResource / TenantResource render the translatable
+        // name; without translations eager-loaded every row lazy-loads and
+        // strict loading (preventLazyLoading outside production) 500s index
+        // and listDropdown.
+        return ['translations'];
     }
 
     protected function indexWithCount(): array
@@ -102,7 +106,7 @@ class TenantController extends BaseController
         // Loading them here is what makes those screens pre-fillable.
         // `workingHours.slots` is nested because WorkingHourResource reads each
         // slot's start/end time; without it every day lazy-loads its own slots.
-        return ['workingHours.slots', 'owners'];
+        return ['workingHours.slots', 'owners', 'translations'];
     }
 
     protected function showSelected(): array
