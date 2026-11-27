@@ -6,6 +6,7 @@ use Illuminate\Support\Facades\Route;
 use Modules\Storefront\App\Http\Controllers\ShoppingMeasurementController;
 use Modules\Storefront\App\Http\Controllers\User\StockWatchController;
 use Modules\Storefront\App\Http\Controllers\User\StorefrontController;
+use Modules\Storefront\App\Http\Controllers\User\StorefrontDesignAssetController;
 use Modules\Storefront\App\Http\Middleware\MaintenanceModeMiddleware;
 
 /*
@@ -21,6 +22,8 @@ use Modules\Storefront\App\Http\Middleware\MaintenanceModeMiddleware;
 */
 
 Route::prefix('v1')->name('user-api.')->group(function () {
+    Route::get('storefront/design/assets/{tenant}/{asset}/{file}', [StorefrontDesignAssetController::class, 'show'])
+        ->whereNumber('tenant')->name('storefront.design.assets.show');
     Route::prefix('storefront/measurement')->name('storefront.measurement.')->group(function (): void {
         $controller = ShoppingMeasurementController::class;
         Route::get('policy', [$controller, 'policy'])->name('policy');

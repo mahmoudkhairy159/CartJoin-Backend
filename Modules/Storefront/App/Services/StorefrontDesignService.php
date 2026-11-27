@@ -6,6 +6,9 @@ namespace Modules\Storefront\App\Services;
 
 use App\Contracts\Tenancy\TenantContextInterface;
 use Illuminate\Support\Arr;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
@@ -46,6 +49,22 @@ final readonly class StorefrontDesignService implements StorefrontDesignServiceI
     public function editor(int $tenantId): array
     {
         return $this->state($tenantId, $this->repository->findForTenant($tenantId));
+    }
+
+    public function uploadAsset(int $tenantId, string $asset, UploadedFile $file): array
+    {
+        $directory = 'storefront-design/'.$tenantId.'/'.$asset;
+        $name = Str::uuid().'.'.$file->guessExtension();
+        $path = Storage::disk('public')->putFileAs($directory, $file, $name);
+        if ($path === false) {
+            throw ValidationException::withMessages(['file' => __('basemodule::app.validation-error-message')]);
+        }
+
+        return ['url' => route('user-api.storefront.design.assets.show', [
+            'tenant' => $tenantId,
+            'asset' => $asset,
+            'file' => $name,
+        ])];
     }
 
     public function published(int $tenantId): object

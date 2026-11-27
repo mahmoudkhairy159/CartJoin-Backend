@@ -77,10 +77,12 @@ class UpdateStorefrontDesignRequest extends StorefrontDesignRevisionRequest
     private function imageUrlRules(): array
     {
         return [
-            'bail', 'nullable', 'string', 'max:2048', 'url:https',
+            'bail', 'nullable', 'string', 'max:2048', 'url:http,https',
             function (string $attribute, string $value, Closure $fail): void {
                 $parts = parse_url($value);
-                if ($parts === false || isset($parts['user']) || isset($parts['pass']) || str_contains($value, chr(92))) {
+                if ($parts === false || isset($parts['user']) || isset($parts['pass']) || str_contains($value, chr(92))
+                    || (($parts['scheme'] ?? null) === 'http' && (! app()->environment('local')
+                        || ! in_array($parts['host'] ?? null, ['localhost', '127.0.0.1'], true)))) {
                     $fail('storefront::app.design.logo-url')->translate();
                 }
             },

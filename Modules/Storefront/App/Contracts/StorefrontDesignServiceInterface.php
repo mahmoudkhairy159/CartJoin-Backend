@@ -6,6 +6,7 @@ namespace Modules\Storefront\App\Contracts;
 
 use Modules\Storefront\App\Enums\StorefrontPublicationScope;
 use Modules\Tenant\App\Models\Tenant;
+use Illuminate\Http\UploadedFile;
 
 interface StorefrontDesignServiceInterface
 {
@@ -19,6 +20,9 @@ interface StorefrontDesignServiceInterface
     public function previewContext(int $tenantId, ?Tenant $tenant = null): array;
 
     public function saveDraft(int $tenantId, int $revision, array $design): array;
+
+    /** @return array{url: string} */
+    public function uploadAsset(int $tenantId, string $asset, UploadedFile $file): array;
 
     public function publish(int $tenantId, int $revision): array;
 

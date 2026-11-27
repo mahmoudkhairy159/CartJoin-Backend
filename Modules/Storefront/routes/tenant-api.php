@@ -45,6 +45,7 @@ Route::prefix('v1')->name('tenant-api.')->group(function () {
         Route::prefix('design')->name('design.')->middleware(['auth:tenant-api', 'tenantPermission:storefront.settings.manage'])->group(function (): void {
             Route::get('', [StorefrontDesignController::class, 'show'])->name('show');
             Route::put('', [StorefrontDesignController::class, 'update'])->name('update');
+            Route::post('assets', [StorefrontDesignController::class, 'uploadAsset'])->name('assets.store');
             Route::post('publish', [StorefrontDesignController::class, 'publish'])->name('publish');
             Route::post('reset', [StorefrontDesignController::class, 'reset'])->name('reset');
             Route::get('revisions', [StorefrontDesignController::class, 'revisions'])->name('revisions');

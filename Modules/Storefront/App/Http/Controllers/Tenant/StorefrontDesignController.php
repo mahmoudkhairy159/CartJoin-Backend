@@ -14,6 +14,7 @@ use Modules\Storefront\App\Contracts\StorefrontDesignServiceInterface;
 use Modules\Storefront\App\Enums\StorefrontPublicationScope;
 use Modules\Storefront\App\Http\Requests\Tenant\Storefront\StorefrontDesignRevisionRequest;
 use Modules\Storefront\App\Http\Requests\Tenant\Storefront\UpdateStorefrontDesignRequest;
+use Modules\Storefront\App\Http\Requests\Tenant\Storefront\UploadStorefrontDesignAssetRequest;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 
 class StorefrontDesignController extends Controller
@@ -36,6 +37,15 @@ class StorefrontDesignController extends Controller
             $tenantId,
             $request->integer('revision'),
             $request->validated('design'),
+        ));
+    }
+
+    public function uploadAsset(UploadStorefrontDesignAssetRequest $request): JsonResponse
+    {
+        return $this->respond(fn (int $tenantId) => $this->designService->uploadAsset(
+            $tenantId,
+            $request->string('asset')->toString(),
+            $request->file('file'),
         ));
     }
 
