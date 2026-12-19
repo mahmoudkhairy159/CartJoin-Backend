@@ -2,39 +2,68 @@
 
 <img src="public/cartjoin-mark.svg" width="64" height="64" alt="" />
 
-# CartJoin — Platform Core
+# CartJoin — Laravel API
 
-**A multi-tenant, multi-vendor e-commerce platform on one Laravel 12 modular monolith.**
+**One checkout for a customer. A separate order for each vendor.**
 
 [![Laravel](https://img.shields.io/badge/Laravel-12-FF2F23?style=flat-square&logo=laravel&logoColor=white)](https://laravel.com)
-[![PHP](https://img.shields.io/badge/PHP-8.2%2B-777BB4?style=flat-square&logo=php&logoColor=white)](https://www.php.net)
-[![Modules](https://img.shields.io/badge/domain%20modules-50-1F6FEB?style=flat-square)](Modules/)
+[![PHP](https://img.shields.io/badge/PHP-8.4-777BB4?style=flat-square&logo=php&logoColor=white)](https://www.php.net)
+[![Invoice tests](https://github.com/mahmoudkhairy159/CartJoin-Backend/actions/workflows/invoice.yml/badge.svg?branch=master)](https://github.com/mahmoudkhairy159/CartJoin-Backend/actions/workflows/invoice.yml)
 [![License](https://img.shields.io/badge/license-MIT-2EA043?style=flat-square)](LICENSE)
 [![Live API](https://img.shields.io/badge/%E2%9A%A1-live%20API-app--cart--join.mahmoud--khairy.com-1F6FEB?style=flat-square)](https://app-cart-join.mahmoud-khairy.com)
 
-*This repository is the core of [CartJoin](https://cart-join.mahmoud-khairy.com) — a live marketplace running four Angular 22 apps against this single API.*
-
-[Storefront](https://cart-join.mahmoud-khairy.com) · [API](https://app-cart-join.mahmoud-khairy.com) · [Admin](https://admin-cart-join.mahmoud-khairy.com) · [Tenant](https://tenant-cart-join.mahmoud-khairy.com) · [Vendor](https://vendor-cart-join.mahmoud-khairy.com)
+[Marketplace](https://platform-cart-join.mahmoud-khairy.com/en) · [Storefront](https://cart-join.mahmoud-khairy.com) · [Angular checkout](https://github.com/mahmoudkhairy159/CartJoin-Storefront-Frontend/blob/master/src/app/features/checkout/checkout.store.ts) · [Bilingual guides](https://github.com/mahmoudkhairy159/CartJoin-Client-Docs)
 
 </div>
 
----
+CartJoin is a multi-tenant marketplace built as a Laravel 12 modular monolith. The Angular storefront, merchant onboarding site and dashboards share a Laravel API and one MySQL database. Each [domain module](Modules/) owns its routes, controllers, services, repositories and models.
 
-## What this is
+## How checkout handles retries
 
-One Laravel application serving an entire marketplace: independent businesses (tenants) run isolated storefronts, vendors sell across tenants, and three separate back-office clients consume the same API from one codebase and one database with tenant-scoped access.
+Suppose a customer orders from two vendors. The first reservation succeeds, but the second vendor runs out of stock. The customer needs to retry the entire purchase without creating a duplicate order or losing the original basket.
 
-The architecture is a strict modular monolith: 50 domain modules under `Modules/`, each owning its models, controllers, services, repositories and routes. Module contracts define how controllers, services, and repositories interact.
-
-```text
-Angular 22 apps ──┐
-  Storefront      │        ┌──────────────────────────────────┐
-  Admin dashboard ├───▶ 50 domain modules (Laravel 12) ── MySQL
-  Tenant back office       │ 4 JWT guards · per-guard RBAC    │
-  Vendor portal   ─┘        └──────────────────────────────────┘
+```mermaid
+flowchart TD
+    A["Storefront submits a basket with an idempotency key"] --> B["Begin transaction and lock the tenant row"]
+    B --> C{"Invoice for this tenant, buyer and key?"}
+    C -->|Yes| D["Return the existing invoice and payment state"]
+    C -->|No| E["Check the quote and group lines by vendor"]
+    E --> F["Create each order and reserve its stock"]
+    F -->|Reservation fails| G["Roll back all groups and retain the basket"]
+    F -->|All groups succeed| H["Link the orders to one invoice and clear the basket"]
+    H --> I["Commit the transaction"]
+    I --> J["Initiate payment"]
 ```
 
-## Feature surface
+The [checkout service](Modules/Invoice/App/Services/CheckoutService.php) commits the orders and invoice before calling the payment provider. If that call fails, the buyer can resume payment against the same invoice. A repeated checkout request returns the recorded result.
+
+| Scenario | Regression test |
+| --- | --- |
+| Two vendors and one store-owned item produce three orders under one invoice. | [Order grouping and totals](Modules/Invoice/Tests/Feature/MultiVendorCheckoutSplitsOrdersTest.php) |
+| A stock failure rolls back every order. The same key works after restocking and a second replay returns the original orders. | [Rollback, retry and replay](Modules/Invoice/Tests/Feature/CheckoutAtomicityTest.php) |
+| The gateway is called once even when a successful checkout is replayed. | [Payment and idempotency](Modules/Invoice/Tests/Feature/CheckoutServiceTest.php) |
+
+### Concurrency trade-off
+
+Checkout locks the tenant row before the cart. That row exists even before the first order of a new month, so two customers cannot allocate the same next order number through this path. The trade-off is that independent checkouts in the same store can queue behind one another. The payment call happens after the lock is released.
+
+SQLite tests exercise the service with [test doubles for inventory and shipping](Modules/Invoice/Tests/Feature/Concerns/BuildsMultiVendorCheckoutFixtures.php). To assess lock contention, use two independent MySQL connections and synthetic baskets in a disposable environment. Compare simultaneous purchases in one store with purchases in separate stores, record lock wait times and check that each order number remains unique within its tenant. A repeat submission for the same buyer and key should return the same invoice.
+
+### Run the invoice tests
+
+Use a clean checkout with PHP 8.4, Composer, BCMath and PDO SQLite. The [test configuration](phpunit.xml) uses in-memory SQLite. Clear any inherited database settings or cached Laravel configuration first. Laravel refreshes the configured database during these tests.
+
+```sh
+composer install --no-interaction --prefer-dist --no-plugins --no-scripts
+export APP_ENV=testing DB_CONNECTION=sqlite DB_DATABASE=:memory:
+export APP_KEY="base64:$(php -r 'echo base64_encode(random_bytes(32));')"
+export JWT_SECRET="$(php -r 'echo bin2hex(random_bytes(32));')"
+php vendor/bin/phpunit --testsuite Invoice
+```
+
+To focus on the rollback and replay scenario, append `--filter CheckoutAtomicityTest` to the last command.
+
+## Domain modules
 
 | Domain | What's inside |
 |---|---|
@@ -47,11 +76,11 @@ Angular 22 apps ──┐
 
 ## Multitenancy model
 
-Single shared database — isolation is enforced in three layers:
+The API shares a database and isolates tenant records at three levels.
 
 1. **Eloquent scope** — tenant-classified models use `BelongsToCurrentTenant`
 2. **Repository predicates** — explicit `tenant_id` conditions as defence in depth
-3. **Tenant resolution** — context resolved from the authenticated token, storefront host, or validated tenant header, *never* trusted from the request body; cross-tenant reads return **404**, not 403
+3. **Tenant resolution** — context resolved from the authenticated token, storefront host, or validated tenant header, *never* trusted from the request body. Cross-tenant reads return **404**
 
 Auth runs on four JWT guards (`admin-api`, `tenant-api`, `vendor-api`, `user-api`), each with its own config-driven RBAC catalogue.
 
@@ -87,7 +116,10 @@ Every service is interface-bound in the module's service provider. Controllers n
 
 ## Running locally
 
-Use PHP 8.2+ with BCMath and PDO MySQL, Composer, and a dedicated MySQL 8 database. Copy `.env.example` to `.env`, set `APP_ENV=local` and `DB_CONNECTION=mysql`, and configure the MySQL host and credentials. Point `DB_DATABASE` at your empty demo database.
+> [!WARNING]
+> The ordered fresh command wipes all tables in the configured database. Use a dedicated local demo database. Module migrations run first, followed by framework tables and the application seeder.
+
+Use PHP 8.4 with BCMath and PDO MySQL, Composer, and a dedicated MySQL 8 database. Copy `.env.example` to `.env`, set `APP_ENV=local` and `DB_CONNECTION=mysql`, and configure the MySQL host and credentials. Point `DB_DATABASE` at your empty demo database.
 
 ```bash
 composer install
@@ -99,29 +131,15 @@ php artisan db:seed
 php artisan serve
 ```
 
-> [!WARNING]
-> The ordered fresh command wipes all tables in the configured database. Use a dedicated local demo database. Module migrations run first, followed by framework tables and the application seeder.
-
 The API runs on `http://localhost:8000`. Each frontend README shows how to point the development app at this API.
 
 Send `Accept-Language: en` or `Accept-Language: ar` to select translated content and messages. The API also resolves regional tags such as `ar-EG` and weighted preference lists, with English as the default. `Content-Language` reports the selected language, and `Vary: Accept-Language` keeps cached representations separate.
 
 Approved product reviews include their photos. Review photo responses provide a nullable `url` for browser display and retain `path` as the storage reference.
 
-## Try it with seeded demo accounts
+## Local demo data
 
-Use the email and password for your app. These accounts and their sample data are seeded in `local` and `testing` environments.
-
-| App | Email | Password | Workspace |
-| --- | --- | --- | --- |
-| Platform admin | `demo.admin@cartjoin.test` | `Cartjoin@12345` | Platform administration |
-| Tenant dashboard | `demo.tenant@cartjoin.test` | `Cartjoin@12345` | Northstar Marketplace (`TEN001`, ID `1` on a fresh database) |
-| Vendor portal | `demo.vendor@cartjoin.test` | `Cartjoin@12345` | Nile Supplies in Northstar Marketplace |
-| Customer storefront | `demo.user@cartjoin.test` | `Cartjoin@12345` | Northstar Marketplace |
-
-For direct API sign-in, send the email as `identity` along with `password` to `POST /api/{admin,tenant,vendor,user}/v1/auth/login` with `Accept: application/json`. For local tenant and customer login, send `X-Tenant-ID: 1`. The vendor selects its approved workspace after sign-in.
-
-The [demo seeder](Modules/Core/Database/Seeders/DemoAccountsSeeder.php) assigns staff roles and creates the demo customer before the commerce seeders populate the tenant's catalog and customer activity.
+Use an isolated local instance with synthetic records and sandbox integrations. The account seeder is restricted to local and test environments and creates privileged roles. Keep those accounts off public deployments. The [client guides](https://github.com/mahmoudkhairy159/CartJoin-Client-Docs) show the checkout and dashboard flows without signing in.
 
 ## Customer verification delivery
 
@@ -139,26 +157,18 @@ Forward `/preview/cms-editor` to the Storefront renderer and preserve its framin
 
 The tenant dashboard can open this preview while authoring CMS content. The platform dashboard can inspect it for resources the signed-in moderator can already view under the existing CMS and cross-tenant permissions. The preview context endpoint returns the storefront origin and tenant key.
 
-## The sibling apps
+## Related repositories
 
-| App | Stack | Repository |
-|---|---|---|
-| Customer storefront | Angular 22 | [Angular-Multitenancy-Ecommerce-Storefront-Frontend](https://github.com/mahmoudkhairy159/CartJoin-Storefront-Frontend) |
-| Platform admin | Angular 22 | [Angular-Multitenancy-Ecommerce-Admin-Dashboard-Frontend](https://github.com/mahmoudkhairy159/CartJoin-Admin-Dashboard-Frontend) |
-| Tenant back office | Angular 22 | [Angular-Multitenancy-Ecommerce-Tenant-Dashboard-Frontend](https://github.com/mahmoudkhairy159/CartJoin-Tenant-Dashboard-Frontend) |
-| Vendor portal | Angular 22 | [Angular-Multitenancy-Ecommerce-Vendor-Dashboard-Frontend](https://github.com/mahmoudkhairy159/CartJoin-Vendor-Dashboard-Frontend) |
+| Client | Source |
+| --- | --- |
+| Merchant onboarding and product discovery | [CartJoin Platform](https://github.com/mahmoudkhairy159/CartJoin-Platform-Frontend) |
+| Customer shopping and checkout | [Storefront](https://github.com/mahmoudkhairy159/CartJoin-Storefront-Frontend) |
+| Platform administration | [Admin dashboard](https://github.com/mahmoudkhairy159/CartJoin-Admin-Dashboard-Frontend) |
+| Store operations | [Tenant dashboard](https://github.com/mahmoudkhairy159/CartJoin-Tenant-Dashboard-Frontend) |
+| Vendor orders and reports | [Vendor dashboard](https://github.com/mahmoudkhairy159/CartJoin-Vendor-Dashboard-Frontend) |
+| English and Arabic guides | [Client documentation](https://github.com/mahmoudkhairy159/CartJoin-Client-Docs) |
 
-A slimmed-down, public-friendly extract of the modular API patterns also lives at [Laravel-Ecommerce-Modular-API](https://github.com/mahmoudkhairy159/Laravel-Ecommerce-Modular-API).
-
----
-
-<div align="center">
-
-Built and maintained by [Mahmoud Khairy](https://github.com/mahmoudkhairy159) — running in production since 2025.
-
-</div>
-
-### Queue workers and export storage
+## Queue workers and export storage
 
 The scheduler can start separate fallback workers for `critical`, `default`,
 `exports`, `imports`, `webhooks`, `maintenance`, and `search-telemetry`.
@@ -186,3 +196,7 @@ Apply the Subscription migrations before deploying updated dashboard and Platfor
 Set the approved SUBSCRIPTION_TAX_POLICY_VERSION, SUBSCRIPTION_TAX_MODE, and SUBSCRIPTION_TAX_RATE before enabling positive live collection. Configure an HTTPS SUBSCRIPTION_DASHBOARD_URL for payment returns. Verify intention expiry, merchant-reference inquiry, callback timestamps, and refund evidence in the Paymob sandbox. Turning off SUBSCRIPTION_PAYMOB_ENABLED stops new collection while callbacks and reconciliation continue.
 
 Automatic renewal and capacity-pack sales have separate disabled-by-default flags. Use a certified Paymob MIT integration for the automatic renewal pilot. Configure the merchant document policy, private durable storage, scanner, and retention before accepting uploads. Assign the finance and document permissions explicitly.
+
+---
+
+Built and maintained by [Mahmoud Khairy](https://github.com/mahmoudkhairy159).

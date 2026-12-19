@@ -142,5 +142,14 @@ class CheckoutAtomicityTest extends TestCase
             $this->sumGrandTotals($invoice->orders),
             (string) $invoice->grand_total,
         );
+
+        // Losing the response to a successful retry must not split the cart twice.
+        $replay = $this->runCheckout('idem-079-retry');
+
+        $this->assertFalse($replay->created);
+        $this->assertTrue($replay->invoice->is($invoice));
+        $this->assertEqualsCanonicalizing($invoice->orders->modelKeys(), $replay->invoice->orders->modelKeys());
+        $this->assertSame(2, Order::where('tenant_id', $this->tenantId)->count());
+        $this->assertSame(1, Invoice::where('tenant_id', $this->tenantId)->count());
     }
 }
