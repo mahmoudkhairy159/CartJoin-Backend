@@ -49,6 +49,10 @@ Checkout locks the tenant row before the cart. That row exists even before the f
 
 SQLite tests exercise the service with [test doubles for inventory and shipping](Modules/Invoice/Tests/Feature/Concerns/BuildsMultiVendorCheckoutFixtures.php). To assess lock contention, use two independent MySQL connections and synthetic baskets in a disposable environment. Compare simultaneous purchases in one store with purchases in separate stores, record lock wait times and check that each order number remains unique within its tenant. A repeat submission for the same buyer and key should return the same invoice.
 
+The [MySQL lock check](tests/Integration/checkout-lock/tenant-lock.php) opens two connections to a disposable MySQL 8.4 instance. While one session holds the store row, the other can lock a different store. It can lock the original store only after commit or rollback. A `NOWAIT` probe makes the conflict deterministic. This checks the database locking mechanism in isolation. End-to-end checkout latency and throughput still require a workload test.
+
+Run `bash tests/Integration/checkout-lock/run.sh` with Docker, OpenSSL and PHP 8.4 with PDO MySQL, or [view the CI results](https://github.com/mahmoudkhairy159/CartJoin-Backend/actions/workflows/tenant-lock.yml).
+
 ### Run the invoice tests
 
 Use a clean checkout with PHP 8.4, Composer, BCMath and PDO SQLite. The [test configuration](phpunit.xml) uses in-memory SQLite. Clear any inherited database settings or cached Laravel configuration first. Laravel refreshes the configured database during these tests.
