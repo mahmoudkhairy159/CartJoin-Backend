@@ -169,11 +169,7 @@ class MarkInvoicePaidOnPaymentSucceededTest extends TestCase
         $this->assertNotNull($invoice->fresh()->paid_at);
     }
 
-    /**
-     * A payment that targets a single order directly (no `invoice_id`) is
-     * not this listener's business — it must not touch any invoice.
-     */
-    public function test_an_order_scoped_payment_leaves_the_invoice_untouched(): void
+    public function test_order_payment_confirms_the_order_and_issues_its_invoice_without_settling_it(): void
     {
         [$invoice, $orders] = $this->draftInvoiceWithOrders(['50.00']);
 
@@ -188,9 +184,16 @@ class MarkInvoicePaidOnPaymentSucceededTest extends TestCase
             'paid_at' => now(),
         ]);
 
+        // The settlement listener must ignore a payment with no invoice_id.
+        app(MarkInvoicePaidOnPaymentSucceeded::class)->handle(new PaymentSucceeded($orderScopedPayment));
+        $this->assertSame(InvoiceStatus::DRAFT, $invoice->fresh()->status);
+        $this->assertNull($invoice->fresh()->paid_at);
+
+        // In the complete event chain, order confirmation issues the linked draft.
         PaymentSucceeded::dispatch($orderScopedPayment);
 
-        $this->assertSame(InvoiceStatus::DRAFT, $invoice->fresh()->status);
+        $this->assertSame(OrderStatus::CONFIRMED, $orders[0]->fresh()->status);
+        $this->assertSame(InvoiceStatus::ISSUED, $invoice->fresh()->status);
         $this->assertNull($invoice->fresh()->paid_at);
     }
 
