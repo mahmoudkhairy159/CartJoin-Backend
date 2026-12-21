@@ -106,5 +106,8 @@ return [
         'tenant-cart-join' => 'ten001',
         'vendor-cart-join' => 'ten001',
         'admin-cart-join' => 'ten001',
+        'tenant' => 'ten001',
+        'vendor' => 'ten001',
+        'admin' => 'ten001',
     ],
 ];

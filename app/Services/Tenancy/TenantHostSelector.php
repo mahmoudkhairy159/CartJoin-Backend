@@ -48,6 +48,9 @@ final readonly class TenantHostSelector
         if ($mapping !== null && filter_var($mapping, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) !== false) {
             return (int) $mapping;
         }
+        if ($mapping !== null && is_string($mapping) && preg_match('/\A[a-zA-Z0-9_-]{1,255}\z/', $mapping) === 1) {
+            return $this->idForCode($mapping);
+        }
 
         if (in_array($host, (array) config('tenancy.central_http_hosts'), true)) {
             return null;
