@@ -10,9 +10,9 @@
 [![PHP](https://img.shields.io/badge/PHP-8.4-777BB4?style=flat-square&logo=php&logoColor=white)](https://www.php.net)
 [![Invoice tests](https://github.com/mahmoudkhairy159/CartJoin-Backend/actions/workflows/invoice.yml/badge.svg?branch=master)](https://github.com/mahmoudkhairy159/CartJoin-Backend/actions/workflows/invoice.yml)
 [![License](https://img.shields.io/badge/license-MIT-2EA043?style=flat-square)](LICENSE)
-[![Live API](https://img.shields.io/badge/%E2%9A%A1-live%20API-app--cart--join.mahmoud--khairy.com-1F6FEB?style=flat-square)](https://app-cart-join.mahmoud-khairy.com)
+[![Live API](https://img.shields.io/badge/%E2%9A%A1-live%20API-app.cartjoin.com-1F6FEB?style=flat-square)](https://app.cartjoin.com)
 
-[Marketplace](https://platform-cart-join.mahmoud-khairy.com/en) · [Storefront](https://cart-join.mahmoud-khairy.com) · [Angular checkout](https://github.com/mahmoudkhairy159/CartJoin-Storefront-Frontend/blob/master/src/app/features/checkout/checkout.store.ts) · [Bilingual guides](https://github.com/mahmoudkhairy159/CartJoin-Client-Docs)
+[Marketplace](https://platform.cartjoin.com/en) · [Storefront](https://cartjoin.com) · [Angular checkout](https://github.com/mahmoudkhairy159/CartJoin-Storefront-Frontend/blob/master/src/app/features/checkout/checkout.store.ts) · [Bilingual guides](https://github.com/mahmoudkhairy159/CartJoin-Client-Docs)
 
 </div>
 

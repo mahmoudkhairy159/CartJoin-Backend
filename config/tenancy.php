@@ -95,11 +95,11 @@ return [
     'tenant_host_suffixes' => array_map('trim', explode(',', (string) env('TENANCY_TENANT_HOST_SUFFIXES', 'mahmoud-khairy.com'))),
     'central_http_hosts' => [
         'localhost', '127.0.0.1', '[::1]',
-        'app-cart-join.mahmoud-khairy.com',
+        'app.cartjoin.com',
         parse_url((string) env('APP_URL', 'http://localhost'), PHP_URL_HOST),
         ...array_map('trim', explode(',', (string) env('TENANCY_CENTRAL_HOSTS', ''))),
     ],
-    'tenant_auth_default_hosts' => ['app-cart-join.mahmoud-khairy.com' => 'ten001'],
+    'tenant_auth_default_hosts' => ['app.cartjoin.com' => 'ten001'],
 
     'storefront_subdomain_aliases' => [
         'cart-join' => 'ten001',

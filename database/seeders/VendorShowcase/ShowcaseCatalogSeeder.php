@@ -298,7 +298,7 @@ class ShowcaseCatalogSeeder extends Seeder
                 'description:en' => 'Cotton men\'s inner brief from the store\'s innerwear line.',
                 'name:ar' => 'سليب رجالي داخلي 1409 - جيل',
                 'description:ar' => 'سليب داخلي رجالي قطني من تشكيلة الملابس الداخلية.',
-                'image' => 'https://app-cart-join.mahmoud-khairy.com/seed/tawheed-w-nour/product-14.png',
+                'image' => 'https://app.cartjoin.com/seed/tawheed-w-nour/product-14.png',
             ],
             [
                 'brand' => 'Omr Cotton',
@@ -312,7 +312,7 @@ class ShowcaseCatalogSeeder extends Seeder
                 'description:en' => 'Cotton girls\' inner hot-short set for everyday comfort.',
                 'name:ar' => 'طقم داخلي بناتي هوت شورت كروس 1735',
                 'description:ar' => 'طقم داخلي بناتي قطني هوت شورت للراحة اليومية.',
-                'image' => 'https://app-cart-join.mahmoud-khairy.com/seed/tawheed-w-nour/product-15.jpg',
+                'image' => 'https://app.cartjoin.com/seed/tawheed-w-nour/product-15.jpg',
             ],
             [
                 'brand' => 'Tawheed & Nour House',
@@ -326,7 +326,7 @@ class ShowcaseCatalogSeeder extends Seeder
                 'description:en' => 'Four-piece Italian MDF bedroom in gray from the store\'s own furniture line.',
                 'name:ar' => 'غرفة نوم MDF إيطالي 4 قطع رمادي',
                 'description:ar' => 'غرفة نوم إيطالي من الـ MDF بأربعة قطع بلون رمادي من خط الأثاث الخاص بالمتجر.',
-                'image' => 'https://app-cart-join.mahmoud-khairy.com/seed/tawheed-w-nour/product-16.png',
+                'image' => 'https://app.cartjoin.com/seed/tawheed-w-nour/product-16.png',
             ],
             [
                 'brand' => 'Luxsell',
@@ -340,7 +340,7 @@ class ShowcaseCatalogSeeder extends Seeder
                 'description:en' => 'Electric fan heater delivering 2000W of instant warm airflow.',
                 'name:ar' => 'دفاية كهربائية مروحة لوكسيل 2000 وات موديل LX-6331',
                 'description:ar' => 'دفاية كهربائية مروحة بتدفق هواء دافئ فوري بقدرة 2000 وات.',
-                'image' => 'https://app-cart-join.mahmoud-khairy.com/seed/tawheed-w-nour/product-17.jpg',
+                'image' => 'https://app.cartjoin.com/seed/tawheed-w-nour/product-17.jpg',
             ],
             [
                 'brand' => 'Beauty',
@@ -354,7 +354,7 @@ class ShowcaseCatalogSeeder extends Seeder
                 'description:en' => 'Beauty 1800W electric heater for fast, even room heating.',
                 'name:ar' => 'دفاية كهربائية بيورتي 1800 وات موديل MVR-1800 BL',
                 'description:ar' => 'دفاية كهربائية بيورتي بقدرة 1800 وات لتدفئة سريعة ومتساوية للغرفة.',
-                'image' => 'https://app-cart-join.mahmoud-khairy.com/seed/tawheed-w-nour/product-18.jpg',
+                'image' => 'https://app.cartjoin.com/seed/tawheed-w-nour/product-18.jpg',
             ],
         ];
     }

@@ -36,7 +36,7 @@ class BannerSeeder extends Seeder
 {
     use ReportsSeederStatistics;
 
-    private const IMAGE_BASE = 'https://app-cart-join.mahmoud-khairy.com/seed/tawheed-w-nour/';
+    private const IMAGE_BASE = 'https://app.cartjoin.com/seed/tawheed-w-nour/';
 
     public function run(): void
     {

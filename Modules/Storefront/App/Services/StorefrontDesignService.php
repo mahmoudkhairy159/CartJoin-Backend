@@ -265,10 +265,10 @@ final readonly class StorefrontDesignService implements StorefrontDesignServiceI
         $tenant ??= $this->tenantContext->tenant();
         // The existing flagship deployment has a dedicated storefront host.
         if ($origin === null
-            && parse_url((string) config('app.url'), PHP_URL_HOST) === 'app-cart-join.mahmoud-khairy.com'
+            && parse_url((string) config('app.url'), PHP_URL_HOST) === 'app.cartjoin.com'
             && (int) $tenant?->getKey() === $tenantId
             && strtolower((string) $tenant?->code) === 'ten001') {
-            $origin = 'https://cart-join.mahmoud-khairy.com';
+            $origin = 'https://cartjoin.com';
         }
 
         if (! is_string($origin) || filter_var($origin, FILTER_VALIDATE_URL) === false) {

@@ -39,7 +39,7 @@ class TenantSeeder extends Seeder
                     'type' => $tenantData['type'],
                     'email' => $tenantData['email'],
                     'phone' => $tenantData['phone'],
-                'image' => 'https://app-cart-join.mahmoud-khairy.com/seed/tawheed-w-nour/logo.png',
+                'image' => 'https://app.cartjoin.com/seed/tawheed-w-nour/logo.png',
                     'is_active' => 1,
                     'created_at' => now(),
                     'updated_at' => now(),
