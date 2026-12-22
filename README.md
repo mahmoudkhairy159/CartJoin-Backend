@@ -12,7 +12,7 @@
 [![License](https://img.shields.io/badge/license-MIT-2EA043?style=flat-square)](LICENSE)
 [![Live API](https://img.shields.io/badge/%E2%9A%A1-live%20API-app.cartjoin.com-1F6FEB?style=flat-square)](https://app.cartjoin.com)
 
-[Marketplace](https://platform.cartjoin.com/en) · [Storefront](https://cartjoin.com) · [Angular checkout](https://github.com/mahmoudkhairy159/CartJoin-Storefront-Frontend/blob/master/src/app/features/checkout/checkout.store.ts) · [Bilingual guides](https://github.com/mahmoudkhairy159/CartJoin-Client-Docs)
+[Storefront](https://cartjoin.com) · [Merchant platform](https://platform.cartjoin.com/) · [Angular checkout](https://github.com/mahmoudkhairy159/CartJoin-Storefront-Frontend/blob/master/src/app/features/checkout/checkout.store.ts) · [Bilingual guides](https://github.com/mahmoudkhairy159/CartJoin-Client-Docs)
 
 </div>
 
