@@ -25,7 +25,7 @@ use Modules\Payment\App\Contracts\PaymentServiceInterface;
  * Retry policy: 3 attempts with exponential backoff. The payment_event
  * row stays `processed = false` until a successful run.
  */
-class ProcessPaymentWebhookJob implements ShouldQueue, ServicesExistingTenantObligations
+class ProcessPaymentWebhookJob implements ServicesExistingTenantObligations, ShouldQueue
 {
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels, TenantAwareJob;
 
@@ -67,7 +67,7 @@ class ProcessPaymentWebhookJob implements ShouldQueue, ServicesExistingTenantObl
             Log::error('ProcessPaymentWebhookJob failed.', [
                 'event_id' => $this->eventId,
                 'payment_id' => $this->paymentId,
-                'error' => $e->getMessage(),
+                'error' => $e::class,
             ]);
 
             throw $e;

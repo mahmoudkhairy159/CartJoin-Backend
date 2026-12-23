@@ -31,9 +31,8 @@ return [
     | When a hosted/online intent is published, payment_intents.expires_at is
     | set to now + this many minutes. ExpireStalePaymentsJob (every 5 minutes,
     | per tenant) inquires the provider for every PENDING payment whose intent
-    | has lapsed: paid → processed like a webhook; definitely not paid →
-    | EXPIRED, the intent is cancelled and the stock/wallet/gift-card/loyalty
-    | holds are released while the invoice stays payable for a new attempt.
+    | has lapsed. Verified captures and declines follow the webhook path.
+    | An unknown result remains pending and cannot authorize another attempt.
     |
     */
     'online_attempt_ttl_minutes' => env('PAYMENT_ONLINE_ATTEMPT_TTL_MINUTES', 60),

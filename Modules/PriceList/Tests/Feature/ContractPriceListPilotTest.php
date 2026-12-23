@@ -154,6 +154,11 @@ final class ContractPriceListPilotTest extends TestCase
             'first_name' => 'Pilot', 'last_name' => 'Buyer', 'phone' => '+201001234567', 'address_line_1' => '1 Test Street',
             'city' => 'Cairo', 'country' => 'EG', 'postal_code' => '12345',
         ]];
+        $offer = $this->postJson($trade.'/cart/shipping-estimate', ['address' => ['country' => 'EG', 'region' => 'Cairo']])->assertOk()->json('data.0.quote');
+        $basket = ['purchase_cycle' => $offer['purchase_cycle'], 'basket_version' => $offer['basket_version']];
+        $session = $this->postJson($trade.'/checkout/start', $basket, ['Idempotency-Key' => (string) Str::uuid()])->assertOk()->json('data.checkout_id');
+        $checkout += $basket + ['checkout_id' => $session, 'quote_revision' => $offer['revision'], 'tender_revision' => $offer['tender_revision'],
+            'wallet_hold_public_id' => null, 'quoted_external_payment_due' => $offer['external_payment_due']];
         $this->postJson($public.'/checkout', $checkout, ['Idempotency-Key' => (string) Str::uuid()])->assertUnprocessable();
         $this->postJson($trade.'/checkout', $checkout, ['Idempotency-Key' => (string) Str::uuid()])->assertCreated();
         $order = Order::query()->where('tenant_id', $tenantId)->sole();

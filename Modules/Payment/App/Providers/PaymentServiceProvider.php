@@ -18,6 +18,7 @@ use Modules\Payment\App\Contracts\OrderOperationsPaymentEvidenceInterface;
 use Modules\Payment\App\Contracts\OrderOperationsPaymentProvenanceReadInterface;
 use Modules\Payment\App\Contracts\OrderOperationsPaymentRepositoryInterface;
 use Modules\Payment\App\Contracts\PaymentGatewayServiceInterface;
+use Modules\Payment\App\Contracts\PaymentOperationInterface;
 use Modules\Payment\App\Contracts\PaymentServiceInterface;
 use Modules\Payment\App\Contracts\TestPaymentServiceInterface;
 use Modules\Payment\App\Gateways\BankTransferGateway;
@@ -27,6 +28,7 @@ use Modules\Payment\App\Gateways\SystemCreditGateway;
 use Modules\Payment\App\Gateways\TestPaymobGateway;
 use Modules\Payment\App\Jobs\ExpireStalePaymentsJob;
 use Modules\Payment\App\Jobs\ReconcilePaymentWork;
+use Modules\Payment\App\Jobs\ResumeCheckoutPayments;
 use Modules\Payment\App\Models\Payment;
 use Modules\Payment\App\Models\PaymentIntent;
 use Modules\Payment\App\Observers\CohortOrderFundingObserver;
@@ -60,6 +62,9 @@ class PaymentServiceProvider extends ModuleServiceProvider
         PaymentIntent::observe(CohortPaymentIntentObserver::class);
         PaymentIntent::observe(OrderOperationsPaymentIntentObserver::class);
         Order::observe(CohortOrderFundingObserver::class);
+        $this->app->booted(fn () => $this->app->make(Schedule::class)
+            ->job(new FanOutTenantsJob(ResumeCheckoutPayments::class))
+            ->name('payment-checkout-outbox')->everyMinute()->withoutOverlapping(5)->onOneServer());
         $this->app->booted(fn () => $this->app->make(Schedule::class)
             ->job(new FanOutTenantsJob(ReconcilePaymentWork::class))
             ->name('payment-reconciliation-work')->everyFiveMinutes()->withoutOverlapping(5)->onOneServer());
@@ -146,6 +151,7 @@ class PaymentServiceProvider extends ModuleServiceProvider
         // in practice, so the interface layer only added indirection).
         // Service interfaces
         $this->app->bind(PaymentServiceInterface::class, PaymentService::class);
+        $this->app->bind(PaymentOperationInterface::class, PaymentService::class);
         $this->app->bind(PaymentGatewayServiceInterface::class, PaymentGatewayService::class);
 
         // Cross-module binding: Order's CheckoutService resolves this.

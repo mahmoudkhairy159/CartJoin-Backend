@@ -18,6 +18,8 @@ class CartResource extends JsonResource
 
         return [
             'id' => $this->id,
+            'purchase_cycle' => $this->purchase_cycle,
+            'basket_version' => $this->basket_version,
             'tenant_id' => $this->tenant_id,
             'user_id' => $this->user_id,
             'currency_id' => (int) $this->currency_id,

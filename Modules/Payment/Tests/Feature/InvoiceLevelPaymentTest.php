@@ -7,19 +7,24 @@ namespace Modules\Payment\Tests\Feature;
 use App\Contracts\Tenancy\TenantContextInterface;
 use App\Enums\Tenancy\Origin;
 use App\Enums\Tenancy\Surface;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Modules\Currency\App\Models\Currency;
 use Modules\Invoice\App\Enums\InvoiceStatus;
 use Modules\Invoice\App\Models\Invoice;
+use Modules\Notification\App\Jobs\SendNotificationJob;
 use Modules\Order\App\Contracts\OrderServiceInterface;
 use Modules\Order\App\Enums\OrderStatus;
 use Modules\Order\App\Enums\PaymentStatus as OrderPaymentStatus;
 use Modules\Order\App\Events\OrderCancelled;
 use Modules\Order\App\Models\Order;
 use Modules\Payment\App\Contracts\PaymentGatewayInterface;
+use Modules\Payment\App\Contracts\PaymentOperationInterface;
 use Modules\Payment\App\Contracts\PaymentServiceInterface;
 use Modules\Payment\App\Contracts\TestPaymentServiceInterface;
 use Modules\Payment\App\DTOs\GatewayCapabilities;
@@ -28,8 +33,11 @@ use Modules\Payment\App\Enums\PaymentGatewayProvider;
 use Modules\Payment\App\Enums\PaymentIntentStatus;
 use Modules\Payment\App\Enums\PaymentStatus;
 use Modules\Payment\App\Events\PaymentFailed;
+use Modules\Payment\App\Events\PaymentSucceeded;
 use Modules\Payment\App\Exceptions\InvoicePaymentUnavailable;
+use Modules\Payment\App\Gateways\PaymobGateway;
 use Modules\Payment\App\Jobs\ReconcilePaymentWork;
+use Modules\Payment\App\Jobs\ResumeCheckoutPayments;
 use Modules\Payment\App\Models\Payment;
 use Modules\Payment\App\Models\PaymentGateway;
 use Modules\Payment\App\Models\PaymentIntent;
@@ -206,6 +214,169 @@ class InvoiceLevelPaymentTest extends TestCase
         }
     }
 
+    public function test_worker_recovers_committed_checkout_once_after_process_dies_before_dispatch(): void
+    {
+        Http::preventStrayRequests();
+        Queue::fake([SendNotificationJob::class]);
+        config(['notification.live_email_enabled' => false, 'notification.live_push_enabled' => false]);
+        $invoice = $this->createInvoiceForOrders([$this->createOrder('30.00'), $this->createOrder('20.00')]);
+        $operations = app(PaymentOperationInterface::class);
+        DB::transaction(fn () => $operations->stage($invoice, 'cod'));
+        $this->assertSame('pending', $operations->status($invoice)->status);
+        $this->assertSame(['payment_status' => 'pending', 'can_retry' => false], $operations->summary($invoice));
+        $this->assertFalse($operations->canRetry($invoice));
+        $this->assertDatabaseCount('payments', 0);
+        // Simulate a process stopping before after-commit callbacks run.
+        $operation = DB::table('checkout_payment_operations')->where('invoice_id', $invoice->id);
+        $operation->update(['notified_at' => null]);
+
+        $this->travel(3)->minutes();
+        app()->call([new ResumeCheckoutPayments($this->tenantId + 1), 'handle']);
+        $this->assertDatabaseCount('payments', 0);
+        $this->assertDatabaseCount('notification_deliveries', 0);
+        app()->call([new ResumeCheckoutPayments($this->tenantId), 'handle']);
+        $this->assertNotNull($operation->value('notified_at'));
+        // Crash after delivery but before its receipt. Both vendor events
+        // will be redelivered, but the buyer has one notice per channel.
+        $operation->update(['notified_at' => null]);
+        app()->call([new ResumeCheckoutPayments($this->tenantId), 'handle']);
+        $this->assertDatabaseCount('notification_deliveries', 2);
+        $this->assertSame('awaiting_confirmation', $operations->status($invoice)->status);
+        $this->assertSame('50.00', Payment::sole()->amount);
+        $this->assertSame(Payment::sole()->id, $operations->status($invoice)->paymentId);
+        $this->assertSame(PaymentIntent::sole()->id, Payment::sole()->payment_intent_id);
+        $this->assertDatabaseCount('checkout_payment_operations', 1);
+        $this->assertFalse($operations->canRetry($invoice));
+        Http::assertNothingSent();
+    }
+
+    public function test_malformed_inquiry_cannot_become_a_definitive_decline(): void
+    {
+        foreach ([null, 'error', [], 2, ''] as $invalid) {
+            self::assertFalse(PaymobGateway::isTransactionShape(['id' => 23, 'success' => $invalid]));
+            self::assertFalse(PaymobGateway::isTransactionShape(['id' => 23, 'success' => false, 'pending' => $invalid]));
+        }
+        self::assertTrue(PaymobGateway::isTransactionShape(['id' => '23', 'success' => false, 'pending' => false]));
+    }
+
+    public function test_invoice_reassigned_before_payment_lock_blocks_stale_buyer(): void
+    {
+        $invoice = $this->createInvoiceForOrders([$this->createOrder('20.00')]);
+        $newOwner = User::factory()->create(['tenant_id' => $this->tenantId]);
+        Invoice::whereKey($invoice->id)->update(['user_id' => $newOwner->id]);
+        $this->assertThrows(fn () => $this->payments->initiate($invoice, 'cod'), ModelNotFoundException::class);
+        $this->assertDatabaseCount('payments', 0);
+        $this->assertDatabaseCount('payment_intents', 0);
+    }
+
+    public function test_missing_gateway_blocks_automatic_initiation_until_explicit_eligible_resume(): void
+    {
+        Http::preventStrayRequests();
+        $invoice = $this->createInvoiceForOrders([$this->createOrder('20.00')]);
+        $operations = app(PaymentOperationInterface::class);
+        $gateway = PaymentGateway::sole();
+        $gateway->update(['is_active' => false]);
+        DB::transaction(fn () => $operations->stage($invoice, 'cod'));
+        $this->assertThrows(fn () => $this->payments->initiate($invoice, 'cod'), \InvalidArgumentException::class);
+        $this->assertFalse($operations->canRetry($invoice));
+        $gateway->update(['is_active' => true]);
+        $this->travel(3)->minutes();
+        app()->call([new ResumeCheckoutPayments($this->tenantId), 'handle']);
+        $this->assertDatabaseCount('payment_intents', 0);
+        $this->assertTrue($operations->canRetry($invoice));
+        $this->payments->resumeCustomerInvoicePayment($invoice->id, $this->tenantId, $this->buyer->id);
+        $this->assertDatabaseCount('payments', 1);
+        $this->assertFalse($operations->canRetry($invoice));
+        Http::assertNothingSent();
+    }
+
+    public function test_provider_acceptance_then_lost_response_is_inquired_by_original_reference_without_recharging(): void
+    {
+        Http::preventStrayRequests();
+        Event::fake([PaymentSucceeded::class]);
+        $order = $this->createOrder('50.00');
+        $order->update(['currency_id' => Currency::factory()->create(['code' => 'EGP'])->id]);
+        $invoice = $this->createInvoiceForOrders([$order]);
+        PaymentGateway::factory()->paymob()->create(['tenant_id' => $this->tenantId]);
+        $operations = app(PaymentOperationInterface::class);
+        DB::transaction(fn () => $operations->stage($invoice, 'paymob'));
+        $transactions = [];
+        $level = DB::transactionLevel();
+        Http::fake(function ($request) use (&$transactions, $level) {
+            $this->assertSame($level, DB::transactionLevel());
+            if (str_ends_with($request->url(), '/auth/tokens')) {
+                return Http::response(['token' => 'local-only']);
+            }
+            $reference = $request['merchant_order_id'];
+            if (str_ends_with($request->url(), '/transaction_inquiry')) {
+                return Http::response(collect($transactions)->firstWhere('order.merchant_order_id', $reference) ?? []);
+            }
+            $this->assertStringEndsWith('/ecommerce/orders', $request->url());
+            $this->assertSame(PaymentIntent::sole()->metadata['merchant_attempt_reference'], $reference);
+            $transactions[] = ['id' => 789, 'success' => true, 'pending' => false, 'amount_cents' => 5000,
+                'currency' => 'EGP', 'order' => ['id' => 123, 'merchant_order_id' => $reference]];
+            throw new \RuntimeException('Response dropped after acceptance');
+        });
+        $this->assertThrows(fn () => $this->payments->initiate($invoice, 'paymob'), \RuntimeException::class);
+        $this->assertSame('review', $operations->status($invoice)->status);
+        $this->assertSame(['payment_status' => 'review', 'can_retry' => false], $operations->summary($invoice));
+        $this->assertFalse($operations->canRetry($invoice));
+        $this->assertSame('reconciling', $this->payments->resumeCustomerInvoicePayment($invoice->id, $this->tenantId, $this->buyer->id)['state']);
+        $this->travel(12)->minutes();
+        foreach (range(1, 2) as $pass) {
+            app()->call([new ResumeCheckoutPayments($this->tenantId), 'handle']);
+            app()->call([new ReconcilePaymentWork($this->tenantId), 'handle']);
+        }
+        $this->assertCount(1, $transactions);
+        $this->assertSame(PaymentStatus::PAID, Payment::sole()->status);
+        $this->assertSame('paid', $operations->status($invoice)->status);
+        $this->assertSame('resolved', PaymentReconciliationCase::sole()->state);
+        $this->assertFalse($operations->canRetry($invoice));
+        Event::assertDispatchedTimes(PaymentSucceeded::class, 1);
+    }
+
+    public function test_unknown_inquiry_cannot_expire_a_pending_payment_or_authorize_retry(): void
+    {
+        Http::preventStrayRequests();
+        config(['payment.test_adapter_enabled' => true, 'payment.expiry_inquiry_max_attempts' => 1]);
+        $invoice = $this->createInvoiceForOrders([$this->createOrder('20.00')]);
+        PaymentGateway::factory()->paymob()->create(['tenant_id' => $this->tenantId]);
+        $this->payments->initiate($invoice, 'paymob');
+        $this->travel(2)->hours();
+        $this->payments->expireStalePayments($this->tenantId);
+        $this->payments->expireStalePayments($this->tenantId);
+        $this->assertSame(1, (int) Payment::sole()->inquiry_attempts);
+        $this->assertSame(PaymentStatus::PENDING, Payment::sole()->status);
+        $this->assertSame('review', app(PaymentOperationInterface::class)->status($invoice)->status);
+        $this->assertFalse($this->payments->invoicePaymentStatus($invoice->id, $this->tenantId, $this->buyer->id)['can_retry']);
+        $this->assertSame('reconciling', $this->payments->resumeCustomerInvoicePayment($invoice->id, $this->tenantId, $this->buyer->id)['state']);
+        $this->assertDatabaseCount('payment_intents', 1);
+        Http::assertNothingSent();
+    }
+
+    public function test_status_poll_uses_one_provider_inquiry_per_thirty_seconds(): void
+    {
+        Http::preventStrayRequests();
+        $invoice = $this->createInvoiceForOrders([$this->createOrder('20.00')]);
+        PaymentGateway::factory()->paymob()->create(['tenant_id' => $this->tenantId]);
+        $driver = $this->createMock(PaymentGatewayInterface::class);
+        $driver->method('capabilities')->willReturn(new GatewayCapabilities(GatewayKind::ONLINE, true, true, false));
+        $driver->method('supportedCurrencies')->willReturn([]);
+        $driver->expects(self::once())->method('createIntent')->willReturn([
+            'provider_intent_id' => '42', 'client_secret_reference' => null,
+            'redirect_url' => 'https://checkout.example.test',
+        ]);
+        $driver->expects(self::exactly(2))->method('lookupTransaction')->willReturn(null);
+        $this->app->instance('payment-gateway.paymob', $driver);
+        $this->payments->initiate($invoice, 'paymob');
+        foreach ([31, 3, 27] as $elapsed) {
+            $this->travel($elapsed)->seconds();
+            $status = $this->payments->invoicePaymentStatus($invoice->id, $this->tenantId, $this->buyer->id);
+            self::assertFalse($status['can_retry']);
+        }
+        Http::assertNothingSent();
+    }
+
     public function test_online_payment_with_a_changed_payable_is_kept_for_reconciliation_only(): void
     {
         $cancelledOrder = $this->createOrder('30.00');
@@ -292,7 +463,7 @@ class InvoiceLevelPaymentTest extends TestCase
     public function test_definitive_decline_has_durable_child_cleanup_and_invoice_finalization(): void
     {
         Http::preventStrayRequests();
-        config(['payment.test_adapter_enabled' => true]);
+        config(['payment.test_adapter_enabled' => true, 'payment.decline_retry_window_hours' => 24]);
         Event::fake([PaymentFailed::class, OrderCancelled::class]);
         $first = $this->createOrder('25.00');
         $second = $this->createOrder('75.00');
@@ -303,6 +474,10 @@ class InvoiceLevelPaymentTest extends TestCase
         app(TestPaymentServiceInterface::class)->simulate($attempt->paymentId, $this->buyer->id, (string) Str::uuid(), 'failed');
         $this->assertSame(2, PaymentReconciliationCase::where('kind', ReconciliationKind::DECLINE_CLEANUP->value)->count());
         $this->assertSame(OrderStatus::PENDING, $second->fresh()->status);
+        $this->assertTrue(app(PaymentOperationInterface::class)->canRetry($invoice));
+        $this->travel(24)->hours();
+        config(['payment.decline_retry_window_hours' => 48]); // Existing deadlines do not move.
+        $this->assertFalse(app(PaymentOperationInterface::class)->canRetry($invoice));
         $this->assertSame('closed', $this->payments->customerInvoicePaymentAction($invoice->id, $this->tenantId, $this->buyer->id)['state']);
 
         // This stands in for the last child committing before the ordinary invoice listener can run.
@@ -314,6 +489,33 @@ class InvoiceLevelPaymentTest extends TestCase
 
         $this->assertSame(InvoiceStatus::CANCELLED, $invoice->fresh()->status);
         $this->assertSame(['resolved', 'resolved', 'resolved'], PaymentReconciliationCase::orderBy('id')->get()->pluck('state')->all());
+        Http::assertNothingSent();
+    }
+
+    public function test_only_explicit_retry_may_start_a_new_attempt_after_confirmed_decline(): void
+    {
+        Http::preventStrayRequests();
+        config(['payment.test_adapter_enabled' => true, 'payment.decline_retry_window_hours' => 24]);
+        $invoice = $this->createInvoiceForOrders([$this->createOrder('20.00')]);
+        PaymentGateway::factory()->paymob()->create(['tenant_id' => $this->tenantId]);
+        DB::transaction(fn () => app(PaymentOperationInterface::class)->stage($invoice, 'paymob'));
+        $original = $this->payments->initiate($invoice, 'paymob');
+        app(TestPaymentServiceInterface::class)->simulate($original->paymentId, $this->buyer->id, (string) Str::uuid(), 'failed');
+        $this->assertTrue(app(PaymentOperationInterface::class)->canRetry($invoice));
+        $this->assertThrows(fn () => $this->payments->initiate($invoice, 'paymob'), InvoicePaymentUnavailable::class);
+        $this->travel(23)->hours();
+        app()->call([new ResumeCheckoutPayments($this->tenantId), 'handle']);
+        $this->assertDatabaseCount('payments', 1);
+        $retry = $this->payments->resumeCustomerInvoicePayment($invoice->id, $this->tenantId, $this->buyer->id, 'paymob');
+        $this->assertNotSame($original->paymentId, $retry['payment_id']);
+        $this->assertSame($retry, $this->payments->resumeCustomerInvoicePayment($invoice->id, $this->tenantId, $this->buyer->id));
+        app(TestPaymentServiceInterface::class)->simulate($retry['payment_id'], $this->buyer->id, (string) Str::uuid(), 'succeeded');
+        $this->travel(2)->hours();
+        app()->call([new ReconcilePaymentWork($this->tenantId), 'handle']);
+        $this->assertDatabaseCount('payments', 2);
+        $this->assertSame(1, Payment::whereNotNull('paid_at')->count());
+        $this->assertSame(InvoiceStatus::PAID, $invoice->fresh()->status);
+        $this->assertSame(OrderStatus::CONFIRMED, Order::sole()->status);
         Http::assertNothingSent();
     }
 
@@ -331,6 +533,23 @@ class InvoiceLevelPaymentTest extends TestCase
         $this->assertSame($intent->id, $case->payment_intent_id);
         $this->assertSame('needs_review', $case->state);
         $this->assertSame(0, Payment::where('tenant_id', $this->tenantId)->count());
+    }
+
+    public function test_unresolved_first_batch_cannot_hide_later_abandoned_operations(): void
+    {
+        Http::preventStrayRequests();
+        foreach (range(1, 51) as $index) {
+            PaymentIntent::create([
+                'tenant_id' => $this->tenantId, 'provider' => 'paymob', 'status' => PaymentIntentStatus::PENDING,
+                'currency_id' => 1, 'amount' => '10.00',
+            ]);
+        }
+        $this->travel(11)->minutes();
+        app()->call([new ReconcilePaymentWork($this->tenantId), 'handle']);
+        $this->assertDatabaseCount('payment_reconciliation_cases', 50);
+        app()->call([new ReconcilePaymentWork($this->tenantId), 'handle']);
+        $this->assertDatabaseCount('payment_reconciliation_cases', 51);
+        Http::assertNothingSent();
     }
 
     // -----------------------------------------------------------------

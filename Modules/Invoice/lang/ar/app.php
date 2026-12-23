@@ -29,6 +29,8 @@ return [
     // checkout issues one umbrella invoice over N vendor-split orders.
     'checkout' => [
         'shipping-reselect' => 'اختر طريقة شحن متاحة لهذا العنوان.',
+        'payment-failed' => 'تم إنشاء طلبك. تحقق من حالة الدفع قبل اتخاذ أي إجراء آخر.',
+        'recover' => 'تحقق من طلبك السابق أو حدّث سلة التسوق قبل تقديم الطلب.',
         'quote-changed' => 'تغيّر إجمالي طلبك. راجع الإجمالي المحدّث قبل إتمام الطلب.',
         'contract-loyalty' => 'أزل استبدال نقاط الولاء لإتمام الشراء بالسعر التعاقدي.',
         'quote-required' => 'راجع الإجمالي الحالي قبل إتمام الطلب.',

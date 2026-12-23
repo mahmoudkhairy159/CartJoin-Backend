@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\Storage;
 use Modules\Cart\App\Contracts\CartQuoteInterface;
 use Modules\Cart\App\Contracts\CartServiceInterface;
 use Modules\Cart\App\Models\Cart;
+use Modules\Cart\App\Models\GuestShoppingSession;
 use Modules\Coupon\App\Models\Coupon;
 use Modules\Currency\App\Models\Currency;
 use Modules\FlashSale\App\Contracts\FlashSaleAllocationInterface;
@@ -262,7 +263,12 @@ final class FlashSaleCheckoutAllocationTest extends TestCase
         [$cart] = $this->campaignCart(perBuyerLimit: 1);
 
         self::assertSame('sign_in_required', $cart->items()->sole()->flash_sale_offer['reason']);
-        self::assertSame('100.00', (string) $this->checkoutInvoice('guest-regular-price')->grand_total);
+        $guest = GuestShoppingSession::create([
+            'tenant_id' => $this->tenantId, 'user_id' => $this->userId, 'token_hash' => hash('sha256', random_bytes(32)), 'expires_at' => now()->addDay(),
+        ]);
+        $result = app(CheckoutServiceInterface::class)->checkout($this->userId, $this->tenantId, 'guest-regular-price',
+            [...$this->validCheckoutData(), 'payment_method' => 'cod'], $guest);
+        self::assertSame('100.00', (string) $result->invoice->grand_total);
         $this->assertDatabaseCount('flash_sale_allocations', 0);
     }
 
@@ -280,7 +286,7 @@ final class FlashSaleCheckoutAllocationTest extends TestCase
 
         try {
             app(CheckoutServiceInterface::class)->checkout((int) $buyer->id, $this->tenantId, 'second-buyer', [
-                ...$this->validCheckoutData(), 'quote_revision' => $revision,
+                ...$this->validCheckoutData(), ...$this->referenceFor($secondCart), 'quote_revision' => $revision,
             ]);
             self::fail('A stale last-unit quote created a second discounted order.');
         } catch (CheckoutValidationException $error) {
@@ -314,6 +320,7 @@ final class FlashSaleCheckoutAllocationTest extends TestCase
 
     public function test_alternate_billing_currency_converts_both_flash_price_and_vendor_markdown_cap(): void
     {
+        config(['cart.default_currency' => 'USD']);
         [$cart, $offer] = $this->campaignCart();
         $currency = Currency::factory()->create(['code' => 'EGP', 'exchange_rate' => '50.000000']);
         $cart->update(['currency_id' => $currency->id]);

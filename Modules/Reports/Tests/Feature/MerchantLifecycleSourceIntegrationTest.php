@@ -76,6 +76,7 @@ final class MerchantLifecycleSourceIntegrationTest extends TestCase
         $role = TenantRole::create(['tenant_id' => $this->tenant->id, 'permission_type' => 1]);
         $this->owner = TenantAdmin::factory()->owner()->create(['tenant_id' => $this->tenant->id, 'role_id' => $role->id]);
         $this->vendor = Vendor::factory()->create();
+        VendorAdmin::factory()->forVendor($this->vendor->id)->owner()->create();
         $links = app(TenantVendorServiceInterface::class);
         $link = $links->createOne(['tenant_id' => $this->tenant->id, 'vendor_id' => $this->vendor->id]);
         $links->approve($link->id);
@@ -172,6 +173,7 @@ final class MerchantLifecycleSourceIntegrationTest extends TestCase
         app(TenantContextInterface::class)->initialize($this->tenant, Surface::BACKGROUND_WORK, Origin::UNIT_OF_WORK);
         config(['vendor.merchant_lifecycle_source_is_test' => true]);
         $testVendor = Vendor::factory()->create();
+        VendorAdmin::factory()->forVendor($testVendor->id)->owner()->create();
         $links = app(TenantVendorServiceInterface::class);
         $testLink = $links->createOne(['tenant_id' => $this->tenant->id, 'vendor_id' => $testVendor->id]);
         $links->approve($testLink->id);
@@ -204,7 +206,7 @@ final class MerchantLifecycleSourceIntegrationTest extends TestCase
             app(InventoryServiceInterface::class)->initBalance($variant, tenantId: $this->tenantId)->update(['on_hand' => 10]);
             $this->addCartItem($cart, $variant, 1, '25.00');
         }
-        $data = $this->validCheckoutData();
+        $data = $this->validCheckoutData() + $this->quotedFields($cart);
         $data['shipping_address']['phone'] = '+201001234567';
         $data['billing_address']['phone'] = '+201001234567';
         $response = $this->actingAs($this->user, 'user-api')->postJson('/api/user/v1/checkout', $data,

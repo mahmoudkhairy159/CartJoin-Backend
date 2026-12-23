@@ -11,6 +11,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
 use Modules\Auth\App\Contracts\User\OtpServiceInterface;
+use Modules\Auth\App\DTOs\IssuedUserOtp;
 use Modules\Auth\App\Enums\OtpPurpose;
 use Modules\Auth\App\Notifications\User\SendUserOtpNotification;
 use Modules\Cart\App\Models\Cart;
@@ -19,6 +20,7 @@ use Modules\Cart\App\Models\GuestShoppingSession;
 use Modules\Cart\App\Support\GuestPurchaseProof;
 use Modules\Currency\App\Models\Currency;
 use Modules\Invoice\App\Models\Invoice;
+use Modules\Invoice\Tests\Feature\Concerns\BuildsCheckoutReference;
 use Modules\Order\App\Enums\OrderAddressTypeCode;
 use Modules\Product\App\Models\Product;
 use Modules\Product\App\Models\ProductVariant;
@@ -34,6 +36,7 @@ use Tests\TestCase;
 
 class GuestShoppingTest extends TestCase
 {
+    use BuildsCheckoutReference;
     use RefreshDatabase;
 
     protected function setUp(): void
@@ -229,10 +232,51 @@ class GuestShoppingTest extends TestCase
         $path = '/api/user/v1/guest/tracking';
         $this->postJson($path, $form, ['X-Tenant-ID' => Tenant::factory()->create()->id])->assertNotFound();
         $this->postJson($path, [...$form, 'phone' => '01000000000'], $headers)->assertNotFound();
+        $other = DB::table('orders')->insertGetId([
+            'tenant_id' => $tenant->id, 'user_id' => $session->user_id, 'currency_id' => Currency::firstOrFail()->id,
+            'order_number' => 'TRACK-OTHER', 'is_guest_checkout' => 1, 'payable_total' => '10.00',
+        ]);
+        DB::table('order_addresses')->insert([
+            'order_id' => $other, 'tenant_id' => $tenant->id, 'type' => OrderAddressTypeCode::SHIPPING->value, 'phone' => '01012345678',
+            'first_name' => 'Private', 'last_name' => 'Contact', 'address_line_1' => 'Private street',
+        ]);
+        $this->postJson($path, [...$form, 'order_number' => 'TRACK-OTHER'], $headers)->assertNotFound();
         $response = $this->postJson($path, $form, $headers)->assertOk()->assertJsonPath('data.order_number', 'TRACK-DEMO');
         $this->assertSame(['order_number', 'status', 'shipments'], array_keys($response->json('data')));
         $this->travel(61)->seconds();
         $this->postJson($path, $form, $headers)->assertNotFound();
+    }
+
+    public function test_replaced_delivery_phone_cannot_receive_the_original_purchase_proof(): void
+    {
+        [$tenant] = $this->purchaseFixture();
+        $invoice = Invoice::sole();
+        DB::table('invoices')->where('id', $invoice->id)->update([
+            'guest_claim_phone_hash' => GuestPurchaseProof::fingerprint($tenant->id, $invoice->id, '201012345678'),
+        ]);
+        DB::table('order_addresses')->where('tenant_id', $tenant->id)->update(['phone' => '01000000000']);
+        Notification::fake();
+        config(['user_auth.user.sms_otp_enabled' => true]);
+        $this->postJson('/api/user/v1/guest/tracking/request', [
+            'order_number' => 'GUEST-TEST', 'phone' => '01000000000',
+        ], ['X-Tenant-ID' => $tenant->id])->assertStatus(202);
+        Notification::assertNothingSent();
+    }
+
+    public function test_expired_or_invalid_tracking_proof_never_grants_purchase_access(): void
+    {
+        [$tenant, $session] = $this->purchaseFixture();
+        $headers = ['X-Tenant-ID' => $tenant->id];
+        $form = ['order_number' => 'GUEST-TEST', 'phone' => '01012345678'];
+        $path = '/api/user/v1/guest/tracking';
+        Notification::fake();
+        config(['user_auth.user.sms_otp_enabled' => true]);
+        $this->postJson($path.'/request', $form, $headers)->assertStatus(202);
+        $message = Notification::sent($session->user, SendUserOtpNotification::class)->sole()->toSmsMisr($session->user);
+        $this->postJson($path, $form + ['code' => '000000'], $headers)->assertNotFound();
+        $this->travel(1)->day();
+        $this->postJson($path, $form + ['code' => $message->otp], $headers)->assertNotFound();
+        $this->getJson('/api/user/v1/guest/checkout/recover', $headers)->assertNotFound();
     }
 
     private function purchaseFixture(): array
@@ -263,7 +307,7 @@ class GuestShoppingTest extends TestCase
         return $invoice;
     }
 
-    private function issueClaimProof(GuestShoppingSession $session): \Modules\Auth\App\DTOs\IssuedUserOtp
+    private function issueClaimProof(GuestShoppingSession $session): IssuedUserOtp
     {
         $invoice = Invoice::query()->where('tenant_id', $session->tenant_id)->where('user_id', $session->user_id)->sole();
         $target = GuestPurchaseProof::otpTarget((int) $session->tenant_id, (int) $invoice->id, '201012345678');
@@ -275,6 +319,10 @@ class GuestShoppingTest extends TestCase
     {
         [$tenant, $session, $headers] = $this->purchaseFixture();
         $first = Invoice::query()->where('invoice_number', 'GUEST-TEST')->firstOrFail();
+        $cart = Cart::create(['tenant_id' => $tenant->id, 'user_id' => $session->user_id, 'currency_id' => $first->currency_id]);
+        $checkout = $this->referenceFor($cart)['checkout_id'];
+        DB::table('checkout_sessions')->where('public_id', $checkout)->update(['confirmed_at' => now()]);
+        DB::table('invoices')->where('id', $first->id)->update(['checkout_session_id' => $checkout]);
         $second = $this->addPurchase($session, Currency::firstOrFail(), 'GUEST-SECOND', '01000000000');
         $session->user->update(['guest_phone' => '01000000000']);
         Notification::fake();
@@ -291,16 +339,25 @@ class GuestShoppingTest extends TestCase
         $this->assertDatabaseHas('invoices', ['id' => $first->id, 'tenant_id' => $tenant->id, 'user_id' => $buyer->id]);
         $this->assertDatabaseHas('invoices', ['id' => $second->id, 'tenant_id' => $tenant->id, 'user_id' => $session->user_id]);
         $this->getJson("/api/user/v1/guest/invoices/{$second->id}", $headers)->assertOk();
+        $this->getJson("/api/user/v1/guest/checkout/{$checkout}", $headers)->assertNotFound();
+        $this->getJson('/api/user/v1/guest/checkout/recover', $headers)->assertOk()->assertJsonCount(0, 'data.checkouts');
+        auth()->forgetGuards();
+        $login = $this->postJson('/api/user/v1/auth/login', ['identity' => '01012345678', 'password' => 'PhoneGuest@123'], ['X-Tenant-ID' => $tenant->id])->assertOk();
+        $this->getJson('/api/user/v1/checkout/recover', ['X-Tenant-ID' => $tenant->id, 'Authorization' => 'Bearer '.$login->json('data.token')])
+            ->assertOk()->assertJsonCount(1, 'data.checkouts')->assertJsonPath('data.checkouts.0.invoice_id', $first->id);
     }
 
     public function test_disabling_guest_checkout_keeps_existing_receipts_accessible(): void
     {
         [$tenant, $session, $headers] = $this->purchaseFixture();
-        StorefrontSettings::create(['tenant_id' => $tenant->id, 'guest_checkout_enabled' => 0]);
+        StorefrontSettings::updateOrCreate(['tenant_id' => $tenant->id], ['guest_checkout_enabled' => 0]);
         $zone = ShippingZone::create(['tenant_id' => $tenant->id, 'is_active' => 1, 'en' => ['name' => 'Guest checkout zone']]);
         $method = ShippingMethod::create(['tenant_id' => $tenant->id, 'shipping_zone_id' => $zone->id,
             'type' => ShippingMethodType::FREE, 'is_active' => 1, 'en' => ['name' => 'Guest checkout method']]);
         $payload = ['payment_method' => 'cod', 'shipping_method_id' => $method->id, 'shipping_address' => ['first_name' => 'Demo', 'last_name' => 'Guest', 'phone' => '01012345678', 'address_line_1' => '10 Demo Street', 'city' => 'Cairo', 'country' => 'EG']];
+        $cart = Cart::create(['tenant_id' => $tenant->id, 'user_id' => $session->user_id, 'currency_id' => Currency::firstOrFail()->id]);
+        $payload += $this->referenceFor($cart) + ['quote_revision' => str_repeat('a', 64), 'tender_revision' => str_repeat('b', 64),
+            'quoted_external_payment_due' => '10.00', 'wallet_hold_public_id' => null];
         $this->postJson('/api/user/v1/guest/checkout', $payload, $headers + ['Idempotency-Key' => 'guest-checkout-disabled'])
             ->assertUnprocessable()->assertJsonValidationErrors('guest_checkout');
         $this->getJson('/api/user/v1/guest/invoices/1', $headers)->assertOk();

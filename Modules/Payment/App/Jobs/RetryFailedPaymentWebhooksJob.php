@@ -37,7 +37,7 @@ use Modules\Payment\App\Reconciliation\CaseLedger;
  * Quarantined orphans (tenant_id = null) are skipped — they never matched a
  * payment, so there is nothing to transition.
  */
-class RetryFailedPaymentWebhooksJob implements ShouldQueue, ServicesExistingTenantObligations
+class RetryFailedPaymentWebhooksJob implements ServicesExistingTenantObligations, ShouldQueue
 {
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels, TenantAwareJob;
 
@@ -82,10 +82,9 @@ class RetryFailedPaymentWebhooksJob implements ShouldQueue, ServicesExistingTena
                     $normalized,
                 );
 
-                if (! $payment) {
+                if (! $payment || (int) $payment->tenant_id !== (int) $event->tenant_id) {
                     Log::warning('Unprocessed payment event has no resolvable payment.', [
                         'event_id' => $event->id,
-                        'idempotency_key' => $event->idempotency_key,
                     ]);
 
                     return;
@@ -110,10 +109,17 @@ class RetryFailedPaymentWebhooksJob implements ShouldQueue, ServicesExistingTena
                     return;
                 }
 
-                $event->forceFill([
-                    'retry_attempts' => $attempts + 1,
-                    'last_retry_at' => now(),
-                ])->save();
+                // Only one concurrent sweeper may claim this delivery. If it
+                // stops before dispatch, normal backoff reopens the claim.
+                $claimed = PaymentEvent::query()->where('tenant_id', $this->tenantId)
+                    ->whereKey($event->id)->where('processed', false)
+                    ->where('retry_attempts', $attempts)->update([
+                        'retry_attempts' => $attempts + 1,
+                        'last_retry_at' => now(),
+                    ]);
+                if ($claimed !== 1) {
+                    return;
+                }
 
                 ProcessPaymentWebhookJob::dispatch(
                     (int) $event->id,

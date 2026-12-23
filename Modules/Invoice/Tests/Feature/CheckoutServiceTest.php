@@ -34,6 +34,7 @@ use Modules\Invoice\App\DTOs\PaymentInitiationResult;
 use Modules\Invoice\App\Exceptions\CheckoutPaymentException;
 use Modules\Invoice\App\Exceptions\CheckoutValidationException;
 use Modules\Invoice\App\Models\Invoice;
+use Modules\Invoice\Tests\Feature\Concerns\BuildsCheckoutReference;
 use Modules\Loyalty\App\Contracts\LoyaltyCheckoutInterface;
 use Modules\Order\App\Contracts\PaidOrderItemBasisInterface;
 use Modules\Order\App\Enums\OrderStatus;
@@ -84,6 +85,7 @@ use Tests\TestCase;
  */
 class CheckoutServiceTest extends TestCase
 {
+    use BuildsCheckoutReference;
     use RefreshDatabase;
 
     protected int $tenantId;
@@ -242,8 +244,15 @@ class CheckoutServiceTest extends TestCase
         $this->app->instance(InventoryServiceInterface::class, $this->mockInventoryService());
         $this->bindPaymentInitiator();
         $checkout = app(CheckoutServiceInterface::class);
-        $first = $checkout->checkout($this->userId, $this->tenantId, 'review-required', $data + ['quote_revision' => $revision]);
-        $replay = $checkout->checkout($this->userId, $this->tenantId, 'review-required', $data);
+        $data['quote_revision'] = $revision;
+        try {
+            $checkout->checkout($this->userId, $this->tenantId, 'review-required', $data);
+            self::fail('A new review needs a new key.');
+        } catch (CheckoutValidationException $e) {
+            self::assertSame('idempotency_conflict', $e->errors['code']);
+        }
+        $first = $checkout->checkout($this->userId, $this->tenantId, 'reviewed', $data);
+        $replay = $checkout->checkout($this->userId, $this->tenantId, 'reviewed', $data);
         self::assertTrue($first->created);
         self::assertFalse($replay->created);
         self::assertSame($first->invoice->id, $replay->invoice->id);
@@ -797,7 +806,7 @@ class CheckoutServiceTest extends TestCase
 
             $this->fail('Expected CheckoutPaymentException when the payment port throws.');
         } catch (CheckoutPaymentException $e) {
-            $this->assertSame('No payment gateway is configured for this tenant.', $e->getMessage());
+            $this->assertSame(__('invoice::app.checkout.payment-failed'), $e->getMessage());
             $this->assertSame('idem-gateway-fail', $e->invoice->idempotency_key);
         }
 
@@ -1374,7 +1383,7 @@ class CheckoutServiceTest extends TestCase
 
     protected function validCheckoutData(array $overrides = []): array
     {
-        return array_merge([
+        return array_merge($this->checkoutReference(), [
             'shipping_method_id' => 1,
             'shipping_address' => [
                 'first_name' => 'John',

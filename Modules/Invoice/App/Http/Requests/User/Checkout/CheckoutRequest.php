@@ -12,6 +12,10 @@ class CheckoutRequest extends BaseFormRequest
     public function rules(): array
     {
         return [
+            'checkout_id' => ['sometimes', 'uuid'],
+            'purchase_cycle' => ['sometimes', 'uuid'],
+            'basket_version' => ['sometimes', 'integer', 'min:1'],
+            'tender_revision' => ['sometimes', 'string', 'regex:/^[a-f0-9]{64}$/'],
             'notes' => ['nullable', 'string', 'max:1000'],
             'email' => ['nullable', 'email', 'max:255'],
             'shipping_method_id' => ['required', 'integer'],

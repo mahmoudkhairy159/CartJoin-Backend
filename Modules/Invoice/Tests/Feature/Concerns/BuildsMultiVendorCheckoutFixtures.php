@@ -56,6 +56,8 @@ trait BuildsMultiVendorCheckoutFixtures
 
     protected User $user;
 
+    use BuildsCheckoutReference;
+
     protected int $userId;
 
     protected function setUpCheckoutFixtures(): void
@@ -136,7 +138,7 @@ trait BuildsMultiVendorCheckoutFixtures
     /**
      * @return array<string, mixed>
      */
-    protected function validCheckoutData(): array
+    protected function validCheckoutData(bool $draft = false): array
     {
         $address = [
             'first_name' => 'John',
@@ -151,6 +153,7 @@ trait BuildsMultiVendorCheckoutFixtures
         ];
 
         return [
+            ...($draft ? [] : $this->checkoutReference()),
             'shipping_method_id' => 1,
             'shipping_address' => $address,
             'billing_address' => $address,

@@ -86,6 +86,10 @@ class CartService extends BaseService implements CartContextInterface, CartServi
             DB::table('tenants')->where('id', $cart->tenant_id)->lockForUpdate()->firstOrFail();
             Cart::query()->where('tenant_id', $cart->tenant_id)->whereKey($cart->id)->lockForUpdate()->firstOrFail();
             $cart->refresh();
+            $cart->forceFill([
+                'purchase_cycle' => $cart->purchase_cycle ?? (string) Str::uuid(),
+                'basket_version' => $cart->basket_version + 1,
+            ])->save();
             $this->observedMutationCart = (int) $cart->id;
             try {
                 $result = $mutation();
@@ -238,6 +242,10 @@ class CartService extends BaseService implements CartContextInterface, CartServi
                 ->first();
 
             if ($existing) {
+                if ($existing->purchase_cycle === null) {
+                    $existing->forceFill(['purchase_cycle' => (string) Str::uuid()])->save();
+                }
+
                 return $existing;
             }
 
@@ -416,12 +424,17 @@ class CartService extends BaseService implements CartContextInterface, CartServi
             ->setAttribute('coupon_pending_shipping', $quote->awaitingShipping());
     }
 
+    public function snapshot(Cart $cart): Cart
+    {
+        return $this->loadCartItems($cart);
+    }
+
     private function loadCartItems(Cart $cart): Cart
     {
         $cart = $cart->load([
             'currency',
             'items.variant.product.translations',
-            'items.variant.product.vendor',
+            'items.variant.product.vendor.translations',
             'items.variant.image',
             'items' => fn ($query) => $query->orderBy('created_at', 'desc'),
         ])->loadCount('items');
@@ -833,6 +846,17 @@ class CartService extends BaseService implements CartContextInterface, CartServi
         $this->recalculate($cart);
     }
 
+    public function reviewedTenders(Cart $cart, string $grandTotal): array
+    {
+        $projection = $this->tenderProjection($cart, $grandTotal);
+
+        return $projection + [
+            'purchase_cycle' => $cart->purchase_cycle,
+            'basket_version' => $cart->basket_version,
+            'tender_revision' => hash('sha256', json_encode([$cart->purchase_cycle, $cart->basket_version, $projection], JSON_THROW_ON_ERROR)),
+        ];
+    }
+
     public function estimateShipping(Cart $cart, array $address): array
     {
         return DB::transaction(function () use ($cart, $address): array {
@@ -848,7 +872,7 @@ class CartService extends BaseService implements CartContextInterface, CartServi
                 $quote = $this->quotes->quote($cart, $prices, (string) $method['cost']);
                 $method['quote'] = [
                     ...$quote->toArray(),
-                    ...$this->tenderProjection($cart, (string) $quote->totals['grand_total']),
+                    ...$this->reviewedTenders($cart, (string) $quote->totals['grand_total']),
                 ];
                 $method['shipping_charges'] = [
                     'buyer_shipping_quote_total' => $method['cost'],
@@ -898,6 +922,8 @@ class CartService extends BaseService implements CartContextInterface, CartServi
                     ->clearCartApplications((int) $cart->tenant_id, (int) $cart->id);
             }
             $cart->forceFill([
+                'purchase_cycle' => (string) Str::uuid(),
+                'basket_version' => 1,
                 'subtotal' => 0,
                 'discount_total' => 0,
                 'tax_total' => 0,

@@ -29,6 +29,8 @@ return [
     // checkout issues one umbrella invoice over N vendor-split orders.
     'checkout' => [
         'shipping-reselect' => 'Select an available shipping method for this address.',
+        'payment-failed' => 'Your order was created. Check its payment status before taking any further action.',
+        'recover' => 'Check your previous checkout or refresh your basket before placing an order.',
         'quote-changed' => 'Your checkout total changed. Review the updated total before placing your order.',
         'contract-loyalty' => 'Remove the loyalty redemption to check out with your contracted price.',
         'quote-required' => 'Review the current total before placing your order.',

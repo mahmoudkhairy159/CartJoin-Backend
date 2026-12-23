@@ -397,7 +397,22 @@ class PaymobGateway implements PaymentGatewayInterface
         return is_array($transaction)
             && isset($transaction['id'])
             && (is_int($transaction['id']) || (is_string($transaction['id']) && ctype_digit($transaction['id'])))
-            && array_key_exists('success', $transaction);
+            && self::hasValidOutcome($transaction);
+    }
+
+    private static function hasValidOutcome(array $transaction): bool
+    {
+        if (! isset($transaction['success'])) {
+            return false;
+        }
+        foreach (['success', 'pending', 'is_auth', 'is_capture', 'is_void', 'is_voided', 'is_refund', 'is_refunded'] as $flag) {
+            if (array_key_exists($flag, $transaction)
+                && ! in_array($transaction[$flag], [true, false, 1, 0, '1', '0', 'true', 'false'], true)) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /**
@@ -603,6 +618,7 @@ class PaymobGateway implements PaymentGatewayInterface
         $isVoidEvent = $isVoided || $childVoid;
 
         $status = match (true) {
+            ! self::hasValidOutcome($obj) => 'unknown',
             $isRefundEvent && $pending => 'unknown',
             $isRefundEvent && ! $success => 'failed',
             $isRefundEvent => 'refunded',

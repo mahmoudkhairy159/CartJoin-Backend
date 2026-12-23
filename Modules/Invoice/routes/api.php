@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Illuminate\Support\Facades\Route;
 use Modules\Invoice\App\Http\Controllers\User\CheckoutController;
+use Modules\Invoice\App\Http\Controllers\User\CheckoutSessionController;
 use Modules\Invoice\App\Http\Controllers\User\CreditNoteController;
 use Modules\Invoice\App\Http\Controllers\User\InvoiceController;
 use Modules\Order\App\Http\Controllers\Api\BuyerOrderChangeRequestController;
@@ -23,6 +24,10 @@ use Modules\Order\App\Http\Controllers\Api\BuyerOrderChangeRequestController;
 */
 
 Route::prefix('v1')->name('user-api.')->middleware('auth:user-api')->group(function () {
+    Route::post('checkout/start', [CheckoutSessionController::class, 'start'])->middleware('throttle:30,1,buyer-checkout.start')->name('checkout.start');
+    Route::get('checkout/recover', [CheckoutSessionController::class, 'recover'])->name('checkout.recover');
+    Route::get('checkout/{checkout}', [CheckoutSessionController::class, 'recover'])->whereUuid('checkout')->name('checkout.status');
+    Route::post('checkout/{checkout}/buy-again', [CheckoutSessionController::class, 'start'])->whereUuid('checkout')->middleware('throttle:10,1,buyer-checkout.buy-again')->name('checkout.buy-again');
     Route::post('checkout', [CheckoutController::class, 'checkout'])->name('checkout');
     Route::prefix('order-drafts/{draft}')->group(function (): void {
         Route::get('/', [CheckoutController::class, 'showDraft'])->whereUuid('draft')->name('order-drafts.show');

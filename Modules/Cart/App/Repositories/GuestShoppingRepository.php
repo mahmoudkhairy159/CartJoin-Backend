@@ -11,6 +11,7 @@ use Modules\Cart\App\Models\GuestShoppingSession;
 use Modules\Invoice\App\Models\Invoice;
 use Modules\Order\App\Enums\OrderAddressTypeCode;
 use Modules\Order\App\Models\Order;
+use Modules\Shipping\App\Models\Shipment;
 use Modules\User\App\Models\User;
 
 class GuestShoppingRepository extends CustomBaseRepository
@@ -20,17 +21,17 @@ class GuestShoppingRepository extends CustomBaseRepository
         return GuestShoppingSession::class;
     }
 
-    public function guestOrder(int $tenantId, string $number): ?\Modules\Order\App\Models\Order
+    public function guestOrder(int $tenantId, string $number): ?Order
     {
-        return \Modules\Order\App\Models\Order::query()
+        return Order::query()
             ->where('tenant_id', $tenantId)->where('order_number', $number)->where('is_guest_checkout', 1)
-            ->whereHas('user', fn ($q) => $q->where('is_guest', 1)->where('is_active', 1)->where('blocked', 0))
-            ->with(['user', 'addresses' => fn ($q) => $q->where('tenant_id', $tenantId)->where('type', OrderAddressTypeCode::SHIPPING->value)])->first();
+            ->whereHas('user', fn ($q) => $q->where('tenant_id', $tenantId)->where('is_guest', 1)->where('is_active', 1)->where('blocked', 0))
+            ->with(['user', 'invoice' => fn ($q) => $q->where('tenant_id', $tenantId), 'addresses' => fn ($q) => $q->where('tenant_id', $tenantId)->where('type', OrderAddressTypeCode::SHIPPING->value)])->first();
     }
 
     public function shipmentStatuses(int $tenantId, int $orderId): array
     {
-        return \Modules\Shipping\App\Models\Shipment::query()->where('tenant_id', $tenantId)->where('order_id', $orderId)
+        return Shipment::query()->where('tenant_id', $tenantId)->where('order_id', $orderId)
             ->whereNull('voided_at')->orderBy('id')->get(['status', 'verified_status', 'verified_status_at', 'updated_at'])->map(fn ($shipment) => [
                 'status' => $shipment->verified_status?->label() ?? ($shipment->status->isPhysical()
                     ? __('shipping::app.fulfillment.unverified_label') : $shipment->status->label()),
@@ -93,6 +94,12 @@ class GuestShoppingRepository extends CustomBaseRepository
         $updatedInvoice = DB::table('invoices')->where('tenant_id', $tenantId)->where('user_id', $guestId)
             ->where('id', $invoice->id)->update(['user_id' => $buyerId]);
         abort_unless($updatedInvoice === 1, 409);
+        if ($invoice->checkout_session_id !== null) {
+            $updated = DB::table('checkout_sessions')->where('tenant_id', $tenantId)->where('user_id', $guestId)
+                ->where('public_id', $invoice->checkout_session_id)->whereNotNull('confirmed_at')
+                ->update(['user_id' => $buyerId]);
+            abort_unless($updated === 1, 409);
+        }
     }
 
     public function hasOtherPurchases(int $tenantId, int $guestId, int $invoiceId): bool

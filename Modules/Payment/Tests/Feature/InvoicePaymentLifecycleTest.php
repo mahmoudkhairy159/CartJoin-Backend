@@ -30,6 +30,7 @@ use Modules\Payment\App\Models\Payment;
 use Modules\Payment\App\Models\PaymentIntent;
 use Modules\Payment\App\Repositories\PaymentIntentRepository;
 use Modules\Payment\App\Repositories\PaymentRepository;
+use Modules\Payment\App\Services\PaymentDeclineRecovery;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\TenantAdmin\App\Models\TenantAdmin;
 use Modules\User\App\Models\User;
@@ -254,6 +255,7 @@ class InvoicePaymentLifecycleTest extends TestCase
 
     public function test_payment_failed_for_an_invoice_payment_fails_every_child_order(): void
     {
+        config(['payment.decline_retry_window_hours' => 24]);
         [$invoice, $orders] = $this->createInvoiceWithOrders(['30.00', '45.00', '25.00']);
         $payment = $this->createInvoicePayment($invoice, PaymentGatewayProvider::PAYMOB, PaymentStatus::FAILED);
 
@@ -275,6 +277,9 @@ class InvoicePaymentLifecycleTest extends TestCase
         $this->instance(OrderServiceInterface::class, $orderService);
 
         (new FailOrderOnPaymentFailed(app()))->handle(new PaymentFailed($payment, 'Webhook reported payment failed.'));
+        $this->assertSame([], $failedIds);
+        $this->travel(24)->hours();
+        app(PaymentDeclineRecovery::class)->runForPayment($payment, 'Webhook reported payment failed.');
 
         sort($failedIds);
         $this->assertSame(collect($expectedIds)->sort()->values()->all(), $failedIds);

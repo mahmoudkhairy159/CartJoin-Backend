@@ -38,6 +38,7 @@ use Modules\Invoice\App\Exceptions\CheckoutPaymentException;
 use Modules\Invoice\App\Exceptions\CheckoutValidationException;
 use Modules\Invoice\App\Models\Invoice;
 use Modules\Invoice\App\Models\OrderDraft;
+use Modules\Invoice\App\Repositories\CheckoutSessionRepository;
 use Modules\Invoice\App\Repositories\OrderDraftRepository;
 use Modules\Loyalty\App\Contracts\LoyaltyCheckoutInterface;
 use Modules\Order\App\Enums\OrderStatus;
@@ -50,6 +51,7 @@ use Modules\Order\App\Models\OrderAddress;
 use Modules\Order\App\Models\OrderItem;
 use Modules\Order\App\Repositories\OrderItemRepository;
 use Modules\Order\App\Repositories\OrderRepository;
+use Modules\Payment\App\Contracts\PaymentOperationInterface;
 use Modules\Payment\App\Models\Payment;
 use Modules\Product\App\Contracts\VendorPublicationRequirementsInterface;
 use Modules\Storefront\App\Contracts\ShoppingFunnelRecorderInterface;
@@ -60,6 +62,7 @@ use Modules\Storefront\App\Support\ShoppingMeasurementTransaction;
 use Modules\Subscription\App\Contracts\EntitlementServiceInterface;
 use Modules\Subscription\App\Exceptions\NewPurchasesUnavailableException;
 use Modules\Subscription\App\Exceptions\SubscriptionRuleViolation;
+use Modules\Subscription\App\Jobs\EvaluateSubscriptionQuotaWarning;
 use Modules\Tenant\App\Contracts\CommercePolicyInterface;
 use Modules\Vendor\App\Services\VendorFulfillment;
 use Modules\Wallet\App\Contracts\WalletCheckoutInterface;
@@ -76,7 +79,7 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
      * Relation graph every returned invoice carries â€” loaded exactly once
      * per checkout call (no load()+fresh() double round-trip).
      */
-    private const INVOICE_GRAPH = ['items.translations', 'orders.items', 'orders.addresses', 'orders.vendor:id,name', 'currency'];
+    private const INVOICE_GRAPH = ['items.translations', 'orders.items', 'orders.addresses', 'orders.vendor.translations', 'currency'];
 
     public function __construct(
         protected readonly OrderRepository $orderRepository,
@@ -87,6 +90,7 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
         protected readonly OrderGroupingService $orderGroupingService,
         protected readonly Container $container,
         private readonly OrderDraftRepository $drafts,
+        private readonly CheckoutSessionRepository $sessions,
     ) {}
 
     protected function getRepository(): CustomBaseRepository
@@ -117,8 +121,7 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
      *
      * An idempotency replay short-circuits at the top of the transaction:
      * it returns the original invoice with `created = false` and the latest
-     * non-failed Payment (if any) mapped into `payment`, and never
-     * re-initiates payment.
+     * local payment status without initiating a payment.
      *
      * Wallet / GiftCard / Loyalty tenders are cart-level authorisations that
      * checkout freezes into **per-order legs** (see attachTenders()): each
@@ -137,6 +140,28 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
         if (str_starts_with(strtolower(trim($idempotencyKey)), 'order-draft:')) {
             throw new CheckoutValidationException(['idempotency_key' => __('invoice::app.checkout.idempotency-key-required')]);
         }
+
+        if (! isset($checkoutData['checkout_id'], $checkoutData['purchase_cycle'], $checkoutData['basket_version'])) {
+            CheckoutSessionRepository::conflict('checkout_refresh_required');
+        }
+        // Persist the binding even when pricing or stock later rejects placement.
+        // A retried transaction may use the same inputs, never a different intent.
+        $hash = CheckoutSessionService::fingerprint($checkoutData);
+        $this->sessions->transaction(function () use ($tenantId, $userId, $guest, $idempotencyKey, $checkoutData, $hash): void {
+            $this->sessions->authorize($tenantId, $userId, $guest, true);
+            $prior = $this->sessions->binding($tenantId, $userId, CheckoutSessionRepository::CONFIRM, $idempotencyKey, $hash);
+            if ($prior) {
+                return;
+            }
+            $session = $this->sessions->owned($tenantId, $userId)->where('public_id', $checkoutData['checkout_id'])
+                ->lockForUpdate()->firstOrFail();
+            $existing = Invoice::query()->where('tenant_id', $tenantId)->where('user_id', $userId)
+                ->where('idempotency_key', $idempotencyKey)->lockForUpdate()->first();
+            if ($existing || ($session->confirmed_at && ! hash_equals($session->confirmation_hash, $hash))) {
+                CheckoutSessionRepository::conflict('idempotency_conflict');
+            }
+            $this->sessions->remember($session, CheckoutSessionRepository::CONFIRM, $idempotencyKey, $hash);
+        });
 
         return $this->place($userId, $tenantId, $idempotencyKey, $checkoutData, guest: $guest);
     }
@@ -170,32 +195,40 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
         $created = false;
         [$measurement, $submission] = $draft ? [null, null] : $this->measurementSubmission($userId, $tenantId, $idempotencyKey);
 
-        $invoice = DB::transaction(function () use ($userId, $tenantId, $idempotencyKey, $checkoutData, $draft, $guest, $measurement, $submission, &$created): Invoice {
+        $invoice = $this->sessions->transaction(function () use ($userId, $tenantId, $idempotencyKey, $checkoutData, $draft, $guest, $measurement, $submission, &$created): Invoice {
             // Match financial writers' store-first ordering before locking the
             // cart. A recovery worker holding that cart cannot accept a reminder
             // concurrently with an uncommitted checkout for the same contents.
-            DB::table('tenants')->where('id', $tenantId)->lockForUpdate()->first();
-            if ($guest !== null) {
-                abort_unless((int) $guest->tenant_id === $tenantId && (int) $guest->user_id === $userId, 404);
-            }
+            $created = false;
+            $session = null;
             if ($draft) {
+                DB::table('tenants')->where('id', $tenantId)->lockForUpdate()->firstOrFail();
                 $draft = $this->drafts->forBuyer($tenantId, $userId, $draft->public_id, lock: true);
                 if ($draft->invoice_id !== null) {
                     return Invoice::query()->where('tenant_id', $tenantId)->where('user_id', $userId)->findOrFail($draft->invoice_id);
                 }
                 abort_unless($draft->isOpen(), 409, __('invoice::drafts.closed'));
             }
-            // Idempotency check: lock-for-update lookup (mirrors Cart's
-            // getOrCreate pattern). Lives on Invoice â€” one checkout key
-            // maps to one invoice, which may have N child orders.
-            $existingInvoice = Invoice::where('tenant_id', $tenantId)
-                ->where('user_id', $userId)
-                ->where('idempotency_key', $idempotencyKey)
-                ->lockForUpdate()
-                ->first();
+            if (! $draft) {
+                $this->sessions->authorize($tenantId, $userId, $guest, true);
+                $hash = CheckoutSessionService::fingerprint($checkoutData);
+                $session = $this->sessions->binding($tenantId, $userId, CheckoutSessionRepository::CONFIRM, $idempotencyKey, $hash);
+                abort_unless($session && $session->public_id === $checkoutData['checkout_id'], 404);
+                if ($session->confirmed_at) {
+                    if (! hash_equals($session->confirmation_hash, $hash)) {
+                        CheckoutSessionRepository::conflict('idempotency_conflict');
+                    }
 
-            if ($existingInvoice && ! $draft) {
-                return $existingInvoice;
+                    return $this->sessions->invoice($session, true);
+                }
+                // An invoice may have been claimed since the confirmation key was bound.
+                if (Invoice::query()->where('tenant_id', $tenantId)->where('user_id', $userId)
+                    ->where('idempotency_key', $idempotencyKey)->lockForUpdate()->first()) {
+                    CheckoutSessionRepository::conflict('idempotency_conflict');
+                }
+                if (! $session->expires_at->isFuture()) {
+                    CheckoutSessionRepository::conflict('checkout_expired');
+                }
             }
 
             $this->container->make(StorefrontMaintenance::class)->assertAvailable($tenantId);
@@ -203,7 +236,12 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
                 $this->container->make(GuestShoppingServiceInterface::class)->prepareCheckout($guest, $checkoutData);
             }
 
-            $cart = $draft ? $this->drafts->asCart($draft) : $this->getActiveCart($userId, $tenantId);
+            $cart = $draft ? $this->drafts->asCart($draft) : $this->getActiveCart($userId, $tenantId, (int) $session->cart_id);
+            if ($session && ($session->purchase_cycle !== $checkoutData['purchase_cycle']
+                || $session->basket_version !== (int) $checkoutData['basket_version']
+                || $session->status($cart) !== 'open' || $cart->basket_version !== $session->basket_version)) {
+                CheckoutSessionRepository::conflict();
+            }
             if ($draft === null && array_key_exists('wallet_hold_public_id', $checkoutData)
                 && ($checkoutData['wallet_hold_public_id'] !== null || $this->container->bound(WalletCheckoutInterface::class))) {
                 $this->container->make(WalletCheckoutInterface::class)->assertExpectedCartHold(
@@ -267,6 +305,12 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
                     array_filter(['quote_revision' => $message, 'flash_sale' => $changedFlashLines]), $message,
                     quote: $quotePayload,
                 );
+            }
+            if ($session && isset($checkoutData['tender_revision'])) {
+                $tenders = $this->cartService->reviewedTenders($cart, (string) $quote->totals['grand_total']);
+                if (! hash_equals($tenders['tender_revision'], $checkoutData['tender_revision'])) {
+                    CheckoutSessionRepository::conflict();
+                }
             }
             // BE-2 item 6: loyalty is a TENDER, not a post-tax discount. It
             // never touches the order's discount_total or grand_total (which
@@ -359,6 +403,10 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
 
             $invoiceService = $this->container->make(InvoiceServiceInterface::class);
             $invoice = $invoiceService->issueForOrders($orders, $userId, $idempotencyKey);
+            if ($session) {
+                $invoice->forceFill(['checkout_session_id' => $session->public_id])->save();
+                $session->forceFill(['confirmed_at' => now(), 'confirmation_hash' => $hash])->save();
+            }
             if ($orders[0]->is_guest_checkout) {
                 $phone = PhoneNormalizer::normalizePhone($checkoutData['shipping_address']['phone']);
                 if ($phone === null) {
@@ -371,7 +419,7 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
             $this->reserveCoupon($cart, $invoice, $quote);
             $this->measurePlacement($measurement, $submission, (int) $invoice->id, $measurementChildren);
             if ($subscriptionOrderPeriod !== null) {
-                \Modules\Subscription\App\Jobs\EvaluateSubscriptionQuotaWarning::dispatch($tenantId, 'orders')->afterCommit();
+                EvaluateSubscriptionQuotaWarning::dispatch($tenantId, 'orders')->afterCommit();
             }
 
             // issueForOrders() links orders via a bulk UPDATE; mirror that on
@@ -380,6 +428,10 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
             foreach ($orders as $order) {
                 $order->forceFill(['invoice_id' => $invoice->id])->syncOriginal();
                 app(WebhookPublicationInterface::class)->publishAfterCommit(new OrderPlaced($order));
+            }
+
+            if ($this->container->bound(PaymentOperationInterface::class)) {
+                $this->container->make(PaymentOperationInterface::class)->stage($invoice, $checkoutData['payment_method'] ?? null);
             }
 
             // Step 9: the cart's lines are now immutable order snapshots â€”
@@ -395,7 +447,7 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
             $created = true;
 
             return $invoice;
-        }, 3);
+        });
 
         $invoice->loadMissing(self::INVOICE_GRAPH);
 
@@ -514,9 +566,9 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
      * outright (its lines would be lazily wiped by CartService::list() on
      * the next read anyway) rather than silently converted into orders.
      */
-    protected function getActiveCart(int $userId, int $tenantId): Cart
+    protected function getActiveCart(int $userId, int $tenantId, int $cartId): Cart
     {
-        $cart = Cart::where('tenant_id', $tenantId)
+        $cart = Cart::where('tenant_id', $tenantId)->whereKey($cartId)
             ->where('user_id', $userId)
             ->lockForUpdate()
             ->first();
@@ -1014,7 +1066,7 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
         $reviewed = $checkoutData['quoted_external_payment_due'] ?? null;
         $increased = $reviewed === null
             ? bccomp($unfundedGiftCard, '0.00', 2) > 0
-            : bccomp($due, (string) $reviewed, 2) > 0;
+            : bccomp($due, (string) $reviewed, 2) !== 0;
         if (! $increased) {
             return;
         }
@@ -1366,7 +1418,7 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
             Log::info('Payment module not available. Invoice created in pending status.', [
                 'invoice_id' => $invoice->id,
                 'invoice_number' => $invoice->invoice_number,
-                'exception' => $e->getMessage(),
+                'exception' => $e::class,
             ]);
 
             return new CheckoutResult(
@@ -1383,11 +1435,10 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
             Log::warning('Payment initiation failed after checkout commit; invoice stays issued.', [
                 'invoice_id' => $invoice->id,
                 'invoice_number' => $invoice->invoice_number,
-                'payment_method' => $paymentMethod,
-                'exception' => $e->getMessage(),
+                'exception' => $e::class,
             ]);
 
-            throw new CheckoutPaymentException($invoice, $e->getMessage(), $e);
+            throw new CheckoutPaymentException($invoice, __('invoice::app.checkout.payment-failed'), $e);
         }
 
         return new CheckoutResult(
@@ -1399,12 +1450,14 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
     }
 
     /**
-     * On an idempotency replay, rebuild the payment result from the latest
-     * non-failed Payment row so the client can resume where it left off.
-     * Read-only; null when Payment is not installed or nothing was started.
+     * Read local payment state on replay. Older installations without
+     * the operation service fall back to the last non-failed payment.
      */
     protected function latestPaymentFor(Invoice $invoice): ?PaymentInitiationResult
     {
+        if ($this->container->bound(PaymentOperationInterface::class) && $this->container->bound(PaymentInitiatorInterface::class)) {
+            return $this->container->make(PaymentOperationInterface::class)->status($invoice);
+        }
         if (! class_exists(Payment::class)) {
             return null;
         }

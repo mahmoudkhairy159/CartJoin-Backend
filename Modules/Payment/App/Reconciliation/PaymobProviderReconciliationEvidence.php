@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace Modules\Payment\App\Reconciliation;
 
+use Illuminate\Http\Client\ConnectionException;
 use Modules\Payment\App\Contracts\PaymentGatewayInterface;
 use Modules\Payment\App\Enums\PaymentGatewayProvider;
 use Modules\Payment\App\Gateways\PaymobGateway;
+use Modules\Payment\App\Gateways\TestPaymobGateway;
 use Modules\Payment\App\Models\Payment;
 use Modules\Payment\App\Models\PaymentGateway;
 use Modules\Payment\App\Models\PaymentIntent;
@@ -55,11 +57,26 @@ final class PaymobProviderReconciliationEvidence implements ProviderReconciliati
 
         /** @var PaymentGatewayInterface $driver */
         $driver = app('payment-gateway.paymob');
-        $transaction = $driver->lookupTransaction(
-            $gateway,
-            $intent->provider_intent_id,
-            $payment?->provider_transaction_id ?? $reference,
-        );
+        $attempt = $intent->metadata['merchant_attempt_reference'] ?? null;
+        if ($driver instanceof TestPaymobGateway || ($intent->metadata['is_test'] ?? false)
+            || ($intent->metadata['provider_binding_fingerprint'] ?? null) !== ProviderBinding::fingerprint($gateway)) {
+            return null;
+        }
+        if ($intent->provider_intent_id === null) {
+            // A lost provider response leaves only our original operation reference.
+            // Never infer that an operator-supplied transaction belongs to this intent.
+            if (! $driver instanceof PaymobGateway || ! is_string($attempt) || $attempt === '') {
+                return null;
+            }
+            try {
+                $transaction = $driver->lookupTransactionByReference($gateway, $attempt);
+            } catch (ConnectionException) {
+                return null;
+            }
+        } else {
+            $transaction = $driver->lookupTransaction($gateway, $intent->provider_intent_id,
+                $payment?->provider_transaction_id ?? $reference);
+        }
         if (! PaymobGateway::isTransactionShape($transaction)) {
             return null;
         }
@@ -77,7 +94,8 @@ final class PaymobProviderReconciliationEvidence implements ProviderReconciliati
             'cancelled' => 'cancelled',
             default => null,
         };
-        if ($status === null
+        if ($status === null || empty($normalized['provider_intent_id']) || ! isset($normalized['amount'])
+            || str_starts_with($normalized['event_type'] ?? '', 'refund.')
             || ($status === 'captured' && empty($normalized['provider_transaction_id']))) {
             return null;
         }
@@ -89,11 +107,11 @@ final class PaymobProviderReconciliationEvidence implements ProviderReconciliati
             bindingFingerprint: ProviderBinding::fingerprint($gateway),
             isTest: ($intent->metadata['is_test'] ?? false) === true,
             status: $status,
-            amount: (string) ($normalized['amount'] ?? $intent->amount),
+            amount: (string) $normalized['amount'],
             currency: (string) ($normalized['currency'] ?? ''),
-            providerIntentId: $normalized['provider_intent_id'] ?? $intent->provider_intent_id,
+            providerIntentId: $normalized['provider_intent_id'],
             providerTransactionId: $normalized['provider_transaction_id'] ?? null,
-            merchantAttemptReference: $intent->metadata['merchant_attempt_reference'] ?? null,
+            merchantAttemptReference: data_get($transaction, 'order.merchant_order_id'),
         );
     }
 }

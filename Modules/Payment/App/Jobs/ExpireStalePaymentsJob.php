@@ -24,15 +24,13 @@ use Modules\Payment\App\Contracts\PaymentServiceInterface;
  * service runs a real provider inquiry FIRST:
  *  - paid  → the payment is processed through the exact webhook success path
  *    (idempotent) and the invoice is finalised by the normal listeners;
- *  - definitely not paid → the payment becomes EXPIRED, the intent is
- *    cancelled and the stock/wallet/gift-card/loyalty holds are released
- *    through OrderServiceInterface::releasePaymentHolds; the invoice stays
- *    payable so the buyer can start a new attempt;
+ *  - a verified decline starts the same bounded retry period as a webhook,
+ *    after which unpaid orders are cancelled and holds released;
  *  - unknown → left untouched and retried on the next tick under the BE-1
  *    attempt-cap pattern (config payment.expiry_inquiry_max_attempts), with
  *    a hosted_attempt_unknown reconciliation case as the dead letter.
  */
-class ExpireStalePaymentsJob implements ShouldQueue, ServicesExistingTenantObligations
+class ExpireStalePaymentsJob implements ServicesExistingTenantObligations, ShouldQueue
 {
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels, TenantAwareJob;
 

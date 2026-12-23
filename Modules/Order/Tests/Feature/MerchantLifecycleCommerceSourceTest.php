@@ -26,6 +26,7 @@ use Modules\Payment\App\Enums\PaymentStatus;
 use Modules\Payment\App\Models\Payment;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\TenantAdmin\App\Models\TenantAdmin;
+use Modules\User\App\Contracts\TenantCustomerServiceInterface;
 use Modules\User\App\Models\User;
 use Modules\Vendor\App\Models\Vendor;
 use Symfony\Component\HttpKernel\Exception\HttpException;
@@ -43,6 +44,7 @@ final class MerchantLifecycleCommerceSourceTest extends TestCase
         $this->bindInventoryDouble();
         $this->user = User::factory()->create(['tenant_id' => null]);
         $this->userId = (int) $this->user->id;
+        app(TenantCustomerServiceInterface::class)->ensureRelationship($this->user);
         Bus::fake();
         foreach (['merchant_funding_rollout', 'merchant_commerce_rollout', 'order_operations_rollout', 'order_operations_payment_rollout'] as $table) {
             DB::table($table)->update(['recorded_at' => '2026-11-01 00:00:00.000000']);
@@ -72,7 +74,7 @@ final class MerchantLifecycleCommerceSourceTest extends TestCase
         if (! $http) {
             return $this->checkoutInvoice('merchant-source-'.uniqid());
         }
-        $data = $this->validCheckoutData();
+        $data = $this->validCheckoutData() + $this->quotedFields($cart);
         $data['shipping_address']['phone'] = '+201001234567';
         $data['billing_address']['phone'] = '+201001234567';
         $response = $this->actingAs($this->user, 'user-api')->postJson('/api/user/v1/checkout', $data, ['X-Tenant-ID' => $this->tenantId, 'Idempotency-Key' => 'merchant-guarded-checkout']);

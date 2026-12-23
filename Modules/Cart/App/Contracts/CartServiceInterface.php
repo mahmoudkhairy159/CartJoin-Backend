@@ -18,9 +18,11 @@ use Modules\Cart\App\Models\CartItem;
  */
 interface CartServiceInterface extends BaseServiceInterface
 {
-    /**
-     * Resolve (or create) the buyer's active cart for the given tenant.
-     */
+    public function reviewedTenders(Cart $cart, string $grandTotal): array;
+
+    /** Read the current cart without extending expiry or repricing unrelated contents. */
+    public function snapshot(Cart $cart): Cart;
+
     public function getOrCreateForUser(int $userId, int $tenantId): Cart;
 
     /**

@@ -10,6 +10,9 @@ use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use Modules\Inventory\App\Contracts\InventoryServiceInterface;
+use Modules\Inventory\App\Enums\InventoryReservationStatus;
+use Modules\Inventory\App\Models\InventoryBalance;
 use Modules\Invoice\App\Enums\InvoiceStatus;
 use Modules\Invoice\App\Models\Invoice;
 use Modules\Order\App\Enums\OrderStatus;
@@ -21,6 +24,7 @@ use Modules\Payment\App\Events\PaymentSucceeded;
 use Modules\Payment\App\Exceptions\InvoicePaymentUnavailable;
 use Modules\Payment\App\Gateways\PaymobGateway;
 use Modules\Payment\App\Gateways\TestPaymobGateway;
+use Modules\Payment\App\Jobs\ReconcilePaymentWork;
 use Modules\Payment\App\Models\Payment;
 use Modules\Payment\App\Models\PaymentEvent;
 use Modules\Payment\App\Models\PaymentGateway;
@@ -87,17 +91,51 @@ final class TestPaymentAdapterTest extends TestCase
 
     public function test_decline_closes_the_invoice_and_releases_orders_instead_of_retrying_released_stock(): void
     {
+        config(['payment.decline_retry_window_hours' => 24]);
         $payment = $this->initiate();
+        $inventory = app(InventoryServiceInterface::class);
+        $location = $inventory->getDefaultLocation($this->tenant->id);
+        $balance = InventoryBalance::create(['tenant_id' => $this->tenant->id, 'variant_id' => 1,
+            'location_id' => $location->id, 'on_hand' => 10, 'reserved' => 0]);
+        $hold = $inventory->reserve(1, 3, $payment->invoice->orders->sole(), $this->tenant->id);
         app(TestPaymentServiceInterface::class)->simulate($payment->id, $this->buyer->id, (string) Str::uuid(), 'failed');
+        $this->travel(23)->hours();
+        app()->call([new ReconcilePaymentWork($this->tenant->id), 'handle']);
+        self::assertSame(OrderStatus::PENDING, $payment->invoice->orders->first()->fresh()->status);
+        self::assertSame(3, $balance->fresh()->reserved);
+        $this->travel(1)->hour();
+        app()->call([new ReconcilePaymentWork($this->tenant->id), 'handle']);
+        app()->call([new ReconcilePaymentWork($this->tenant->id), 'handle']);
         self::assertSame(InvoiceStatus::CANCELLED, $payment->invoice->fresh()->status);
         self::assertSame(OrderStatus::CANCELLED, $payment->invoice->orders->first()->fresh()->status);
         self::assertSame('failed', $payment->fresh()->status->value);
+        self::assertSame(InventoryReservationStatus::RELEASED, $hold->fresh()->status);
+        self::assertSame(0, $balance->fresh()->reserved);
+        self::assertSame(10, $balance->fresh()->on_hand);
+        self::assertSame(1, $payment->invoice->orders->sole()->statusHistory()->count());
         $this->expectException(\InvalidArgumentException::class);
         app(PaymentServiceInterface::class)->initiateForCustomerOrder($payment->invoice->orders->first()->id, $this->tenant->id, $this->buyer->id, 'paymob');
     }
 
+    public function test_released_stock_blocks_even_a_retry_within_the_decline_window(): void
+    {
+        $payment = $this->initiate();
+        $inventory = app(InventoryServiceInterface::class);
+        $location = $inventory->getDefaultLocation($this->tenant->id);
+        InventoryBalance::create(['tenant_id' => $this->tenant->id, 'variant_id' => 1,
+            'location_id' => $location->id, 'on_hand' => 10, 'reserved' => 0]);
+        $hold = $inventory->reserve(1, 3, $payment->invoice->orders->sole(), $this->tenant->id);
+        app(TestPaymentServiceInterface::class)->simulate($payment->id, $this->buyer->id, (string) Str::uuid(), 'failed');
+        $inventory->releaseReservation($hold);
+        $payments = app(PaymentServiceInterface::class);
+        self::assertFalse($payments->invoicePaymentStatus($payment->invoice_id, $this->tenant->id, $this->buyer->id)['can_retry']);
+        self::assertSame('closed', $payments->resumeCustomerInvoicePayment($payment->invoice_id, $this->tenant->id, $this->buyer->id)['state']);
+        $this->assertDatabaseCount('payments', 1);
+    }
+
     public function test_decline_blocks_a_new_attempt_before_the_order_listener_finishes(): void
     {
+        config(['payment.decline_retry_window_hours' => 24]);
         Event::fake([PaymentFailed::class]);
         $payment = $this->initiate();
         app(TestPaymentServiceInterface::class)->simulate($payment->id, $this->buyer->id, (string) Str::uuid(), 'failed');
@@ -105,6 +143,7 @@ final class TestPaymentAdapterTest extends TestCase
         self::assertSame(InvoiceStatus::ISSUED, $invoice->status);
 
         $payments = app(PaymentServiceInterface::class);
+        $this->travel(24)->hours();
         $action = $payments->customerInvoicePaymentAction($invoice->id, $this->tenant->id, $this->buyer->id);
         self::assertSame('closed', $action['state']);
 

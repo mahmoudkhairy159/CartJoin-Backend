@@ -387,7 +387,7 @@ final class OrderDraftWorkflowTest extends TestCase
 
     private function checkoutPayload(): array
     {
-        $checkout = $this->validCheckoutData();
+        $checkout = $this->validCheckoutData(draft: true);
         $checkout['shipping_address']['phone'] = '+201001234567';
 
         return [...$checkout, 'payment_method' => 'cod'];

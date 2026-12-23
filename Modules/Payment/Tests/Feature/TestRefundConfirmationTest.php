@@ -24,6 +24,7 @@ use Modules\Refund\App\Enums\RefundStatus;
 use Modules\Refund\App\Models\Refund;
 use Modules\Refund\App\Models\RefundEvent;
 use Modules\Refund\App\Models\RefundStatusHistory;
+use Modules\Refund\App\Services\RefundService;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\TenantAdmin\App\Models\TenantAdmin;
 use Modules\User\App\Models\User;
@@ -300,12 +301,18 @@ final class TestRefundConfirmationTest extends TestCase
         self::assertSame('0.00', (string) $payment->fresh()->refunded_amount);
         self::assertSame(RefundStatus::PENDING, $legB->fresh()->status);
         self::assertSame('40.00', (string) $legB->fresh()->amount);
-        self::assertSame('60.00', app(RefundServiceInterface::class)->availableHeadroom($payment->fresh()));
+        // A failed callback alone does not release refund headroom. Only
+        // verified non-execution permits the same funds to be refunded again.
+        $this->actWithinTenant($this->tenant);
+        $refunds = app(RefundService::class);
+        self::assertSame('0.00', $refunds->availableHeadroom($payment->fresh()));
+        $refunds->recordVerifiedNonExecution($failed, $failed->provider_refund_id);
+        self::assertNotNull($failed->fresh()->verified_non_execution_at);
+        self::assertSame('60.00', $refunds->availableHeadroom($payment->fresh()));
 
         // Retried money keeps business rules: the failed leg is not
         // reusable as another confirmation, but a fresh leg dispatches and
         // confirms on its own CJTEST-REFUND- identity.
-        $this->actWithinTenant($this->tenant);
         $admin = TenantAdmin::factory()->create(['tenant_id' => $this->tenant->id]);
         $retry = app(RefundServiceInterface::class)
             ->initiate($orderA, [['order_item_id' => (int) $itemA->id, 'quantity' => 1]], '60.00', $admin)[0]->fresh();

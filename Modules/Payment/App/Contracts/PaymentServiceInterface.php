@@ -143,8 +143,8 @@ interface PaymentServiceInterface
     /**
      * BE-3: expire every PENDING online payment of a tenant whose intent's
      * `expires_at` has passed. Runs a real provider inquiry first — paid is
-     * processed through the webhook success path, definitely-not-paid is
-     * marked EXPIRED with the holds released (invoice stays payable), and
+     * processed through the webhook success path, a verified decline starts
+     * the configured window before cancellation and release, and
      * unknown is retried on the next tick under the attempt cap.
      */
     public function expireStalePayments(int $tenantId): void;
@@ -170,8 +170,8 @@ interface PaymentServiceInterface
     public function invoicePaymentStatus(int $invoiceId, int $tenantId, int $userId): array;
 
     /**
-     * BE-3: replay a stored unmatched (orphan) webhook event once it now
-     * resolves to a payment. Tenant callers may only replay events that
+     * Reconcile a previously unmatched event against a provider inquiry.
+     * An unverified orphan cannot drive a transition. Tenant callers may only replay events that
      * resolve to their own payments (404 otherwise); unresolved events are
      * visible only to the platform admin ($tenantId null).
      *

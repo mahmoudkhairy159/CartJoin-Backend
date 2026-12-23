@@ -130,7 +130,8 @@ final class FlashSalePaymentState
         if (($metadata['has_order_allocations'] ?? false) === true) {
             $payment->update(['status' => PaymentStatus::FAILED, 'metadata' => $metadata]);
             $intent->update(['status' => PaymentIntentStatusCode::CANCELLED->value]);
-            DB::afterCommit(function () use ($tenantId, $invoiceId): void {
+            $paymentId = (int) $payment->id;
+            DB::afterCommit(function () use ($tenantId, $invoiceId, $paymentId): void {
                 $invoice = Invoice::query()
                     ->where('tenant_id', $tenantId)->find($invoiceId);
                 if ($invoice === null || ! $invoice->orders()->where('tenant_id', $tenantId)
@@ -139,7 +140,7 @@ final class FlashSalePaymentState
                 }
 
                 try {
-                    app(PaymentInitiatorInterface::class)->initiate($invoice, Provider::COD->value);
+                    app(PaymentService::class)->replaceCancelledCod($invoice, $paymentId);
                 } catch (\Throwable $error) {
                     report($error);
                 }

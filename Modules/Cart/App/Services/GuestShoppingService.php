@@ -20,6 +20,7 @@ use Modules\Cart\App\Repositories\CohortClaimFactsRepository;
 use Modules\Cart\App\Repositories\GuestShoppingRepository;
 use Modules\Cart\App\Support\GuestPurchaseProof;
 use Modules\Invoice\App\Models\Invoice;
+use Modules\Order\App\Models\Order;
 use Modules\Storefront\App\Contracts\ShoppingFunnelRecorderInterface;
 use Modules\Storefront\App\Contracts\ShoppingMeasurementRequestContextInterface;
 use Modules\Storefront\App\Contracts\StorefrontSettingsServiceInterface;
@@ -68,7 +69,7 @@ class GuestShoppingService implements GuestShoppingServiceInterface
         $measurement = $this->measurementContext();
         DB::transaction(function () use ($session, $tenantId, $buyerId, $measurement): void {
             DB::table('tenants')->where('id', $tenantId)->lockForUpdate()->firstOrFail();
-            $locked = $this->sessions->lockSession((int) $session->id, $tenantId);
+            $locked = $this->lockActiveGuest($session, $tenantId);
             $guestCart = $this->sessions->cart($tenantId, (int) $locked->user_id);
             if (! $guestCart || $guestCart->expires_at?->isPast()) {
                 $this->measureTransition($measurement, $locked, $buyerId, 'merge');
@@ -87,6 +88,7 @@ class GuestShoppingService implements GuestShoppingServiceInterface
             }
             // A second merge sees an empty source; purchase access is retained until expiry.
             $guestCart->items()->delete();
+            $guestCart->forceFill(['purchase_cycle' => (string) Str::uuid(), 'basket_version' => 1])->save();
             $this->carts->recalculate($guestCart);
             $this->measureTransition($measurement, $locked, $buyerId, 'merge');
         }, 3);
@@ -108,8 +110,7 @@ class GuestShoppingService implements GuestShoppingServiceInterface
             throw ValidationException::withMessages(['guest_checkout' => 'Please sign in to complete this purchase.']);
         }
         // Checkout has already locked the store in its placement transaction.
-        $session = $this->sessions->lockSession((int) $session->id, (int) $session->tenant_id);
-        abort_if($session->expires_at->isPast() || ! $session->user?->is_guest, 404);
+        $session = $this->lockActiveGuest($session, (int) $session->tenant_id);
         $session->user->update([
             'name' => trim($data['shipping_address']['first_name'].' '.$data['shipping_address']['last_name']),
             'guest_phone' => $data['shipping_address']['phone'],
@@ -117,15 +118,44 @@ class GuestShoppingService implements GuestShoppingServiceInterface
         ]);
     }
 
+    private function lockActiveGuest(GuestShoppingSession $expected, int $tenantId): GuestShoppingSession
+    {
+        $session = $this->sessions->lockSession((int) $expected->id, $tenantId);
+        abort_unless($session->expires_at->isFuture() && hash_equals($session->token_hash, $expected->token_hash)
+            && (int) $session->user_id === (int) $expected->user_id, 404);
+        $user = $session->user()->where('tenant_id', $tenantId)->where('is_guest', 1)->where('is_active', 1)
+            ->where('blocked', 0)->whereNull('deleted_by_user_at')->lockForUpdate()->firstOrFail();
+
+        return $session->setRelation('user', $user);
+    }
+
+    private function matchesTrackingPhone(Order $order, string $phone): bool
+    {
+        if ($order->addresses->count() !== 1 || PhoneNormalizer::normalizePhone($order->addresses->first()->phone) !== $phone) {
+            return false;
+        }
+        // Older guest orders may predate invoicing or the contact fingerprint.
+        if ($order->invoice_id === null) {
+            return true;
+        }
+        $invoice = $order->invoice;
+        if (! $invoice || (int) $invoice->user_id !== (int) $order->user_id) {
+            return false;
+        }
+
+        return $invoice->guest_claim_phone_hash === null || hash_equals($invoice->guest_claim_phone_hash,
+            GuestPurchaseProof::fingerprint((int) $order->tenant_id, (int) $invoice->id, $phone));
+    }
+
     public function requestTrackingCode(int $tenantId, string $orderNumber, string $phone): void
     {
         abort_unless(CoreConfigValue::bool('auth_user_sms_otp_enabled'), 503);
         $order = $this->sessions->guestOrder($tenantId, $orderNumber);
         $target = PhoneNormalizer::normalizePhone($phone);
-        if (! $order || ! $target || PhoneNormalizer::normalizePhone($order->addresses->first()?->phone) !== $target) {
+        if (! $order || ! $target || ! $this->matchesTrackingPhone($order, $target)) {
             return;
         }
-        $issued = $this->otp->issueOtp((int) $order->user_id, OtpPurpose::GuestOrderTracking->value, $target);
+        $issued = $this->otp->issueOtp((int) $order->user_id, OtpPurpose::GuestOrderTracking->value, GuestPurchaseProof::trackingTarget($tenantId, (int) $order->id, $target));
         if ($issued) {
             $order->user->notify(new SendUserOtpNotification($issued->code, $target, $issued->validForMinutes));
         }
@@ -135,8 +165,8 @@ class GuestShoppingService implements GuestShoppingServiceInterface
     {
         $order = $this->sessions->guestOrder($tenantId, $orderNumber);
         $target = PhoneNormalizer::normalizePhone($phone);
-        abort_unless($order && $target && PhoneNormalizer::normalizePhone($order->addresses->first()?->phone) === $target
-            && $this->otp->verifyOtp((int) $order->user_id, $code, OtpPurpose::GuestOrderTracking->value, $target), 404);
+        abort_unless($order && $target && $this->matchesTrackingPhone($order, $target)
+            && $this->otp->verifyOtp((int) $order->user_id, $code, OtpPurpose::GuestOrderTracking->value, GuestPurchaseProof::trackingTarget($tenantId, (int) $order->id, $target)), 404);
 
         return [
             'order_number' => $order->order_number,
@@ -176,12 +206,11 @@ class GuestShoppingService implements GuestShoppingServiceInterface
             throw ValidationException::withMessages(['code' => 'The verification code is invalid or expired.']);
         }
         $measurement = $this->measurementContext();
+
         return DB::transaction(function () use ($session, $tenantId, $guestId, $data, $phone, $target, $code, $purchase, $measurement): array {
             DB::table('tenants')->where('id', $tenantId)->lockForUpdate()->firstOrFail();
-            $locked = $this->sessions->lockSession((int) $session->id, $tenantId);
-            abort_if($locked->expires_at->isPast(), 404);
+            $locked = $this->lockActiveGuest($session, $tenantId);
             $guest = $locked->user;
-            abort_unless($guest?->is_guest, 404);
             $invoice = $this->sessions->purchase($tenantId, $guestId, (int) $purchase->id, lock: true) ?? abort(404);
             abort_unless($this->purchasePhone($invoice, $guestId) === $phone, 409);
             $retainAccess = $this->sessions->hasOtherPurchases($tenantId, $guestId, (int) $invoice->id);

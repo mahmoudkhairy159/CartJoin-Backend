@@ -40,7 +40,7 @@ class CartItemResource extends JsonResource
                 return [
                     'id' => $product->id,
                     'name' => $translation?->name,
-                    'slug' => $translation?->slug,
+                    'slug' => $product->slug,
                     'is_active' => $product->status === ProductStatus::ACTIVE,
                     'image_url' => $product->image_url,
                     'vendor' => $product->relationLoaded('vendor') ? [

@@ -64,7 +64,7 @@ class CheckoutController
         $tenantId = (int) app(TenantContextInterface::class)->id();
         $idempotencyKey = $request->header('Idempotency-Key', '');
 
-        if (empty($idempotencyKey)) {
+        if (trim($idempotencyKey) === '') {
             $message = __('invoice::app.checkout.idempotency-key-required');
 
             // Same `{field: [messages]}` shape as FormRequest failures.
@@ -89,8 +89,15 @@ class CheckoutController
             );
         }
 
+        $input = $request->validated();
+        if (! isset($input['checkout_id'], $input['purchase_cycle'], $input['basket_version'],
+            $input['quote_revision'], $input['tender_revision'], $input['quoted_external_payment_due'])
+            || ! array_key_exists('wallet_hold_public_id', $input)) {
+            return $this->errorResponse(['code' => 'checkout_refresh_required'], __('invoice::app.checkout.recover'), 409);
+        }
+
         return $this->checkoutResponse(fn () => $this->checkoutService->checkout(
-            $userId, $tenantId, $idempotencyKey, $request->validated(), $this->guestSession($request),
+            $userId, $tenantId, $idempotencyKey, $input, $this->guestSession($request),
         ));
     }
 

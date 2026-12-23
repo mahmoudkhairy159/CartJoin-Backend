@@ -145,6 +145,8 @@ class CheckoutControllerTest extends TestCase
     {
         $cart = $this->seedCart();
         $this->bindInventoryMock();
+        $this->actingAs($this->user, 'user-api');
+        $payload = $this->review($this->checkoutPayload(['payment_method' => 'cod']), ['X-Tenant-ID' => $this->tenant->id, 'Idempotency-Key' => 'start']);
         $offerPolicy = app(EntitlementServiceInterface::class);
         $entitlements = $this->mock(EntitlementServiceInterface::class);
         $entitlements->shouldReceive('scopeVendorOffers')->andReturnUsing($offerPolicy->scopeVendorOffers(...));
@@ -164,7 +166,7 @@ class CheckoutControllerTest extends TestCase
         ];
 
         $first = $this->actingAs($this->user, 'user-api')
-            ->postJson('/api/user/v1/checkout', $this->checkoutPayload(['payment_method' => 'cod']), $headers);
+            ->postJson('/api/user/v1/checkout', $payload, $headers);
 
         $first->assertStatus(201);
         $first->assertJsonPath('success', true);
@@ -187,16 +189,16 @@ class CheckoutControllerTest extends TestCase
 
         // Same key → replay: 200, same invoice, gateway NOT called again.
         $replay = $this->actingAs($this->user, 'user-api')
-            ->postJson('/api/user/v1/checkout', $this->checkoutPayload(['payment_method' => 'cod']), $headers);
+            ->postJson('/api/user/v1/checkout', $payload, $headers);
 
         $replay->assertStatus(200);
         $replay->assertJsonPath('statusCode', 200);
         $replay->assertJsonPath('data.invoice.id', $invoiceId);
         $this->assertSame(1, Invoice::where('idempotency_key', 'idem-ctl-201-then-200')->count());
 
-        $this->postJson('/api/user/v1/checkout', $this->checkoutPayload(['payment_method' => 'cod']), [
+        $this->postJson('/api/user/v1/checkout', $payload, [
             ...$headers, 'Idempotency-Key' => 'maintenance-new-checkout',
-        ])->assertServiceUnavailable()->assertJsonPath('errors.code', 'storefront_maintenance');
+        ])->assertOk()->assertJsonPath('data.invoice.id', $invoiceId);
         $this->getJson('/api/user/v1/invoices/'.$invoiceId, $headers)->assertOk();
         $this->assertDatabaseMissing('invoices', ['idempotency_key' => 'maintenance-new-checkout']);
     }
@@ -204,11 +206,13 @@ class CheckoutControllerTest extends TestCase
     public function test_paused_store_returns_a_machine_readable_denial_for_a_new_checkout(): void
     {
         $this->seedCart();
+        $this->actingAs($this->user, 'user-api');
+        $payload = $this->review($this->checkoutPayload(), ['X-Tenant-ID' => $this->tenant->id, 'Idempotency-Key' => 'paused']);
         $this->mock(EntitlementServiceInterface::class)
             ->shouldReceive('canStartSales')->with((int) $this->tenant->id)->once()->andReturnFalse();
 
         $this->actingAs($this->user, 'user-api')
-            ->postJson('/api/user/v1/checkout', $this->checkoutPayload(), [
+            ->postJson('/api/user/v1/checkout', $payload, [
                 'X-Tenant-ID' => $this->tenant->id,
                 'Idempotency-Key' => 'paused-new-checkout',
             ])
@@ -222,10 +226,12 @@ class CheckoutControllerTest extends TestCase
     {
         $this->seedCart();
         $this->bindInventoryMock();
+        $this->actingAs($this->user, 'user-api');
+        $payload = $this->review($this->checkoutPayload(), ['X-Tenant-ID' => $this->tenant->id, 'Idempotency-Key' => 'no-payment']);
         unset($this->app[PaymentInitiatorInterface::class]);
 
         $response = $this->actingAs($this->user, 'user-api')
-            ->postJson('/api/user/v1/checkout', $this->checkoutPayload(), [
+            ->postJson('/api/user/v1/checkout', $payload, [
                 'X-Tenant-ID' => $this->tenant->id,
                 'Idempotency-Key' => 'idem-ctl-503',
             ]);
@@ -249,33 +255,39 @@ class CheckoutControllerTest extends TestCase
         $this->bindInventoryMock();
 
         $initiator = $this->createMock(PaymentInitiatorInterface::class);
-        $initiator->method('initiate')
+        $initiator->expects($this->once())->method('initiate')
             ->willThrowException(new \RuntimeException('Unknown payment provider [foo].'));
         $this->app->instance(PaymentInitiatorInterface::class, $initiator);
 
-        $response = $this->actingAs($this->user, 'user-api')
-            ->postJson('/api/user/v1/checkout', $this->checkoutPayload(['payment_method' => 'foo']), [
-                'X-Tenant-ID' => $this->tenant->id,
-                'Idempotency-Key' => 'idem-ctl-gateway-fail',
-            ]);
+        $this->actingAs($this->user, 'user-api');
+        $payload = $this->review($this->checkoutPayload(['payment_method' => 'foo']), ['X-Tenant-ID' => $this->tenant->id, 'Idempotency-Key' => 'gateway']);
+        $response = $this->postJson('/api/user/v1/checkout', $payload, [
+            'X-Tenant-ID' => $this->tenant->id,
+            'Idempotency-Key' => 'idem-ctl-gateway-fail',
+        ]);
 
         $response->assertStatus(422);
         $response->assertJsonPath('success', false);
-        $response->assertJsonPath('message', 'Unknown payment provider [foo].');
-        $response->assertJsonPath('errors.payment', 'Unknown payment provider [foo].');
+        $response->assertJsonPath('message', __('invoice::app.checkout.payment-failed'));
+        $response->assertJsonPath('errors.payment', __('invoice::app.checkout.payment-failed'));
 
         $invoice = Invoice::where('idempotency_key', 'idem-ctl-gateway-fail')->firstOrFail();
         $response->assertJsonPath('errors.invoice_id', (int) $invoice->id);
+        $this->postJson('/api/user/v1/checkout', $payload, ['X-Tenant-ID' => $this->tenant->id, 'Idempotency-Key' => 'idem-ctl-gateway-fail'])
+            ->assertOk()->assertJsonPath('data.invoice.id', $invoice->id);
+        $this->assertDatabaseCount('invoices', 1);
     }
 
     public function test_checkout_returns_422_for_expired_cart(): void
     {
         $cart = $this->seedCart();
+        $this->actingAs($this->user, 'user-api');
+        $payload = $this->review($this->checkoutPayload(), ['X-Tenant-ID' => $this->tenant->id, 'Idempotency-Key' => 'expiring']);
         $cart->forceFill(['expires_at' => now()->subDay()])->save();
         $this->bindInventoryMock();
 
         $response = $this->actingAs($this->user, 'user-api')
-            ->postJson('/api/user/v1/checkout', $this->checkoutPayload(), [
+            ->postJson('/api/user/v1/checkout', $payload, [
                 'X-Tenant-ID' => $this->tenant->id,
                 'Idempotency-Key' => 'idem-ctl-expired',
             ]);
@@ -299,7 +311,7 @@ class CheckoutControllerTest extends TestCase
         $initiator->expects($this->once())->method('initiate')->with($this->isInstanceOf(Invoice::class), 'cod')->willReturn(new PaymentInitiationResult('pending'));
         $this->app->instance(PaymentInitiatorInterface::class, $initiator);
         $headers = ['X-Tenant-ID' => $this->tenant->id, 'X-Guest-Token' => $token, 'Idempotency-Key' => 'guest-success'];
-        $payload = $this->checkoutPayload(['payment_method' => 'cod']);
+        $payload = $this->review($this->checkoutPayload(['payment_method' => 'cod']), $headers);
         $first = $this->postJson('/api/user/v1/guest/checkout', $payload, $headers)->assertCreated();
         $invoiceId = $first->json('data.invoice.id');
         $this->assertDatabaseHas('orders', ['user_id' => $this->user->id, 'is_guest_checkout' => 1]);
@@ -308,12 +320,151 @@ class CheckoutControllerTest extends TestCase
         $this->postJson('/api/user/v1/guest/checkout', $payload, $headers)->assertOk()->assertJsonPath('data.invoice.id', $invoiceId);
         $this->getJson('/api/user/v1/guest/invoices/'.$invoiceId, $headers)->assertOk();
         $this->postJson('/api/user/v1/guest/checkout', $payload, [...$headers, 'Idempotency-Key' => 'guest-paused'])
-            ->assertServiceUnavailable()->assertJsonPath('errors.code', 'storefront_maintenance');
+            ->assertOk()->assertJsonPath('data.invoice.id', $invoiceId);
+        $this->getJson('/api/user/v1/guest/checkout/recover', $headers)->assertOk()->assertJsonPath('data.checkouts.0.invoice_id', $invoiceId);
         $this->postJson('/api/user/v1/guest/session', [], ['X-Tenant-ID' => $this->tenant->id])
             ->assertServiceUnavailable()->assertJsonPath('errors.code', 'storefront_maintenance');
         $this->assertDatabaseMissing('invoices', ['idempotency_key' => 'guest-paused']);
         $this->assertDatabaseCount('guest_shopping_sessions', 1);
         $this->assertSame(1, Invoice::where('idempotency_key', 'guest-success')->count());
+    }
+
+    public function test_conflicting_replay_and_late_requests_never_consume_the_refilled_basket(): void
+    {
+        $cart = $this->seedCart();
+        $this->bindInventoryMock();
+        $this->actingAs($this->user, 'user-api');
+        $this->mock(PaymentInitiatorInterface::class)->shouldReceive('initiate')->twice()->andReturn(new PaymentInitiationResult('pending'));
+        $headers = ['X-Tenant-ID' => $this->tenant->id, 'Idempotency-Key' => 'first'];
+        $url = '/api/user/v1/checkout';
+        $item = $cart->items()->firstOrFail();
+        $data = $this->checkoutPayload(['payment_method' => 'cod']);
+        $this->postJson($url, $data, $headers)->assertConflict()->assertJsonPath('errors.code', 'checkout_refresh_required');
+        $a = $this->review($data, $headers);
+        $first = $this->postJson($url, $a, $headers)->assertCreated()->json('data.invoice');
+        $item->replicate()->save();
+        $this->postJson($url, [...$a, 'notes' => 'new delivery'], $headers)
+            ->assertConflict()->assertJsonPath('errors.code', 'idempotency_conflict');
+        $this->postJson($url, array_reverse($a, true), $headers)->assertOk()->assertJsonPath('data.invoice.id', $first['id']);
+        $other = [...$headers, 'Idempotency-Key' => 'other'];
+        $this->postJson($url, $a, $other)->assertOk()->assertJsonPath('data.invoice.id', $first['id']);
+        $this->postJson($url.'/start', array_intersect_key($a, array_flip(['purchase_cycle', 'basket_version'])), $other)
+            ->assertOk()->assertJsonPath('data.invoice_id', $first['id']);
+        $this->assertSame(1, $cart->items()->count());
+        $bHeaders = [...$headers, 'Idempotency-Key' => 'second'];
+        $b = $this->review($data, $bHeaders);
+        $this->assertNotSame($a['purchase_cycle'], $b['purchase_cycle']);
+        $this->postJson($url, $b, $headers)->assertConflict();
+        $second = $this->postJson($url, $b, $bHeaders)->assertCreated()->json('data.invoice');
+        $this->assertNotSame($first['id'], $second['id']);
+        $this->postJson($url, $a, $headers)->assertOk()->assertJsonPath('data.invoice.orders.0.id', $first['orders'][0]['id']);
+        $this->getJson($url.'/recover', $headers)->assertOk()->assertJsonCount(2, 'data.checkouts')
+            ->assertJsonMissingPath('data.checkouts.0.shipping_address');
+        $this->assertDatabaseCount('invoices', 2);
+        $this->assertDatabaseCount('orders', 2);
+        $this->assertDatabaseCount('checkout_sessions', 2);
+    }
+
+    public function test_a_claimed_invoice_cannot_be_rebound_to_a_previously_rejected_checkout(): void
+    {
+        $cart = $this->seedCart();
+        $this->actingAs($this->user, 'user-api');
+        $headers = ['X-Tenant-ID' => $this->tenant->id, 'Idempotency-Key' => 'claimed-between-attempts'];
+        $input = $this->review($this->checkoutPayload(), $headers);
+        $url = '/api/user/v1/checkout';
+        $input['quote_revision'] = str_repeat('0', 64);
+        $this->postJson($url, $input, $headers)->assertUnprocessable();
+        $this->assertDatabaseCount('invoices', 0);
+        // A guest purchase with the same key is now owned by this customer.
+        $claimed = Invoice::create([
+            'tenant_id' => $this->tenant->id, 'user_id' => $this->user->id, 'currency_id' => $cart->currency_id,
+            'invoice_number' => 'CLAIMED', 'subtotal' => '20.00', 'grand_total' => '20.00',
+            'idempotency_key' => $headers['Idempotency-Key'],
+        ]);
+        $this->postJson($url, $input, $headers)->assertConflict()->assertJsonPath('errors.code', 'idempotency_conflict');
+        $this->assertNull($claimed->fresh()->checkout_session_id);
+        $this->assertDatabaseCount('orders', 0);
+        $this->assertDatabaseCount('checkout_payment_operations', 0);
+        $this->assertSame(1, $cart->items()->count());
+    }
+
+    public function test_expiry_is_independent_of_cart_and_restart_cannot_revive_an_old_confirmation(): void
+    {
+        $cart = $this->seedCart();
+        $this->actingAs($this->user, 'user-api');
+        $headers = ['X-Tenant-ID' => $this->tenant->id, 'Idempotency-Key' => 'expiry'];
+        $input = $this->review($this->checkoutPayload(), $headers);
+        $url = '/api/user/v1/checkout';
+        $this->travel(29)->minutes();
+        $this->getJson($url.'/'.$input['checkout_id'], $headers)->assertOk()->assertJsonPath('data.status', 'open');
+        $this->travel(2)->minutes();
+        $this->getJson($url.'/recover', $headers)->assertOk()->assertJsonPath('data.checkouts.0.status', 'expired');
+        $this->postJson($url, $input, $headers)->assertConflict()->assertJsonPath('errors.code', 'checkout_expired');
+        $restart = ['purchase_cycle' => $input['purchase_cycle'], 'basket_version' => $input['basket_version'], 'restart' => true];
+        $fresh = [...$headers, 'Idempotency-Key' => 'restart'];
+        $cycle = $this->postJson($url.'/start', $restart, $fresh)->assertOk()->json('data.purchase_cycle');
+        $this->assertNotSame($input['purchase_cycle'], $cycle);
+        $this->postJson($url.'/start', $restart, $fresh)->assertOk()->assertJsonPath('data.purchase_cycle', $cycle);
+        $this->postJson($url, $input, $headers)->assertConflict();
+        $this->assertSame(1, $cart->items()->count());
+        $this->assertDatabaseCount('invoices', 0);
+    }
+
+    public function test_unreviewed_changes_and_wrong_owner_cannot_place_or_read_checkout(): void
+    {
+        $cart = $this->seedCart();
+        $this->actingAs($this->user, 'user-api');
+        $headers = ['X-Tenant-ID' => $this->tenant->id, 'Idempotency-Key' => 'changed'];
+        $input = $this->review($this->checkoutPayload(), $headers);
+        $url = '/api/user/v1/checkout';
+        $this->postJson($url, [...$input, 'quote_revision' => str_repeat('0', 64)], $headers)
+            ->assertUnprocessable()->assertJsonStructure(['errors' => ['quote_revision']]);
+        $this->postJson($url, $input, $headers)->assertConflict()->assertJsonPath('errors.code', 'idempotency_conflict');
+        $this->postJson($url, [...$input, 'tender_revision' => str_repeat('0', 64)], [...$headers, 'Idempotency-Key' => 'credit'])->assertConflict();
+        $item = $cart->items()->firstOrFail();
+        $this->putJson('/api/user/v1/cart/items/'.$item->id, ['quantity' => 1], $headers)->assertSuccessful();
+        $this->postJson($url, $input, [...$headers, 'Idempotency-Key' => 'other'])->assertConflict();
+        $this->actingAs(User::factory()->create(['tenant_id' => $this->tenant->id]), 'user-api');
+        $this->getJson($url.'/'.$input['checkout_id'], $headers)->assertNotFound();
+        $this->postJson($url, $input, $headers)->assertNotFound();
+        $this->getJson($url.'/recover', $headers)->assertOk()->assertJsonCount(0, 'data.checkouts');
+        $this->assertDatabaseCount('invoices', 0);
+        $this->assertDatabaseCount('orders', 0);
+        $this->assertSame(1, $cart->items()->sole()->quantity);
+    }
+
+    public function test_guest_purchase_access_does_not_follow_a_replacement_or_expired_token(): void
+    {
+        $headers = ['X-Tenant-ID' => $this->tenant->id, 'Idempotency-Key' => 'private'];
+        $base = '/api/user/v1/guest/';
+        $token = $this->postJson($base.'session', [], $headers)->assertCreated()->json('data.token');
+        $session = GuestShoppingSession::query()->sole();
+        $this->user = $session->user;
+        $this->seedCart();
+        $original = $headers + ['X-Guest-Token' => $token];
+        $input = $this->review($this->checkoutPayload(['payment_method' => 'cod']), $original);
+        $other = $headers + ['X-Guest-Token' => $this->postJson($base.'session', [], $headers)->assertCreated()->json('data.token')];
+        $this->getJson($base.'checkout/recover', $other)->assertOk()->assertJsonCount(0, 'data.checkouts');
+        $this->getJson($base.'checkout/'.$input['checkout_id'], $other)->assertNotFound();
+        $this->postJson($base.'checkout', $input, $other)->assertNotFound();
+        $this->getJson($base.'checkout/recover', [...$original, 'X-Tenant-ID' => Tenant::factory()->create()->id])->assertNotFound();
+        $session->update(['expires_at' => now()->subSecond()]);
+        $this->getJson($base.'checkout/recover', $original)->assertNotFound();
+        $this->postJson($base.'checkout', $input, $original)->assertNotFound();
+        $this->assertDatabaseCount('orders', 0);
+    }
+
+    private function review(array $data, array $headers): array
+    {
+        $url = '/api/user/v1/'.(isset($headers['X-Guest-Token']) ? 'guest/' : '');
+        $quote = $this->postJson($url.'cart/shipping-estimate', ['address' => ['country' => 'EG', 'region' => 'Cairo']], $headers)
+            ->assertOk()->json('data.0.quote');
+        $basket = ['purchase_cycle' => $quote['purchase_cycle'], 'basket_version' => $quote['basket_version']];
+        $id = $this->postJson($url.'checkout/start', $basket, $headers)->assertOk()->json('data.checkout_id');
+        $this->postJson($url.'checkout/start', $basket, $headers)->assertOk()->assertJsonPath('data.checkout_id', $id);
+
+        return $data + $basket + ['checkout_id' => $id, 'quote_revision' => $quote['revision'], 'tender_revision' => $quote['tender_revision'],
+            'quoted_external_payment_due' => $quote['external_payment_due'], 'wallet_hold_public_id' => null];
     }
 
     protected function seedCart(): Cart

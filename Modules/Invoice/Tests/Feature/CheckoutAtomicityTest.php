@@ -5,13 +5,27 @@ declare(strict_types=1);
 namespace Modules\Invoice\Tests\Feature;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Str;
+use Modules\Cart\App\Contracts\CartServiceInterface;
+use Modules\Coupon\App\Models\Coupon;
+use Modules\GiftCard\App\Services\GiftCardValidationService;
+use Modules\GiftCard\Tests\CreatesGiftCardFixtures;
+use Modules\Inventory\App\Contracts\InventoryServiceInterface;
 use Modules\Inventory\App\Exceptions\InsufficientStockException;
+use Modules\Invoice\App\Contracts\CheckoutServiceInterface;
 use Modules\Invoice\App\Models\Invoice;
 use Modules\Invoice\Tests\Feature\Concerns\BuildsMultiVendorCheckoutFixtures;
 use Modules\Order\App\Models\Order;
 use Modules\Order\App\Models\OrderAddress;
 use Modules\Order\App\Models\OrderItem;
 use Modules\Vendor\App\Models\Vendor;
+use Modules\Wallet\App\Enums\WalletAccountStatus;
+use Modules\Wallet\App\Enums\WalletHoldStatus;
+use Modules\Wallet\App\Models\WalletAccount;
+use Modules\Wallet\App\Models\WalletHold;
+use Modules\Wallet\App\Support\SourceEventKeyBuilder;
 use Tests\TestCase;
 
 /**
@@ -28,12 +42,86 @@ use Tests\TestCase;
 class CheckoutAtomicityTest extends TestCase
 {
     use BuildsMultiVendorCheckoutFixtures;
+    use CreatesGiftCardFixtures;
     use RefreshDatabase;
 
     protected function setUp(): void
     {
         parent::setUp();
         $this->setUpCheckoutFixtures();
+    }
+
+    public function test_rollback_at_consumption_then_retry_and_replay_have_one_set_of_financial_effects(): void
+    {
+        Notification::fake();
+        $cart = $this->createCart();
+        foreach ([1, 2] as $index) {
+            $variant = $this->createActiveVariant(Vendor::factory()->create()->id);
+            $this->addCartItem($cart, $variant, 1, '50.00');
+            app(InventoryServiceInterface::class)->initBalance($variant, tenantId: $this->tenantId)->update(['on_hand' => 5]);
+        }
+        $coupon = Coupon::create(['tenant_id' => $this->tenantId, 'code' => 'SAVE10', 'type' => 'fixed', 'value' => '10.00', 'is_active' => 1, 'is_stackable' => 1]);
+        $cart->update(['coupon_id' => $coupon->id, 'coupon_code' => 'SAVE10']);
+        $card = $this->giftCardFixture('50.00', ['tenant_id' => $this->tenantId, 'owner_user_id' => $this->userId, 'currency_id' => $cart->currency_id]);
+        app(CartServiceInterface::class)->applyOwnedGiftCard($cart, $card->public_id, '20.00');
+        $account = WalletAccount::create([
+            'public_id' => (string) Str::uuid(), 'tenant_id' => $this->tenantId, 'user_id' => $this->userId,
+            'currency_id' => $cart->currency_id, 'balance' => '100.00', 'held_balance' => '10.00',
+            'status' => WalletAccountStatus::ACTIVE->value, 'lock_version' => 0, 'last_activity_at' => now(),
+        ]);
+        $hold = WalletHold::create([
+            'public_id' => (string) Str::uuid(), 'tenant_id' => $this->tenantId, 'wallet_account_id' => $account->id,
+            'currency_id' => $cart->currency_id, 'amount' => '10.00', 'status' => WalletHoldStatus::ACTIVE->value,
+            'idempotency_key' => 'cart-hold', 'source_event_key' => SourceEventKeyBuilder::holdReserve($this->tenantId, $cart->id, 'hold'),
+            'payload_hash' => SourceEventKeyBuilder::payloadHash('fixture'), 'cart_id' => $cart->id,
+            'payment_attempt_key' => 'hold', 'expires_at' => now()->addMinutes(30),
+        ]);
+        $data = [...$this->validCheckoutData(), ...$this->quotedFields($cart->refresh()), 'wallet_hold_public_id' => $hold->public_id, 'payment_method' => 'cod'];
+        $this->assertSame('60.00', $data['quoted_external_payment_due']);
+        $submit = fn () => app(CheckoutServiceInterface::class)->checkout($this->userId, $this->tenantId, 'funded', $data);
+        $fault = true;
+        DB::listen(static function ($query) use (&$fault): void {
+            if ($fault && str_starts_with(strtolower($query->sql), 'delete from') && str_contains($query->sql, 'cart_items')) {
+                $fault = false;
+                throw new \RuntimeException('injected cart reset failure');
+            }
+        });
+        try {
+            $submit();
+            self::fail('The fault must roll back even the last step of placement');
+        } catch (\RuntimeException $e) {
+            self::assertSame('injected cart reset failure', $e->getMessage());
+        }
+        foreach (['orders', 'invoices', 'coupon_redemptions', 'gift_card_reservations', 'order_wallet_payments',
+            'inventory_reservations', 'checkout_payment_operations', 'notification_deliveries'] as $table) {
+            $this->assertDatabaseCount($table, 0);
+        }
+        self::assertSame(0, (int) $coupon->fresh()->used_count);
+        self::assertSame(WalletHoldStatus::ACTIVE, $hold->fresh()->status);
+        self::assertSame(0, (int) DB::table('inventory_balances')->sum('reserved'));
+        self::assertSame(2, $cart->items()->count());
+        Notification::assertNothingSent();
+        $first = $submit();
+        $notifications = DB::table('notification_deliveries')->count();
+        $replay = $submit();
+        self::assertFalse($replay->created);
+        self::assertSame($first->invoice->id, $replay->invoice->id);
+        self::assertSame($first->invoice->orders->modelKeys(), $replay->invoice->orders->modelKeys());
+        self::assertSame(1, (int) $coupon->fresh()->used_count);
+        $this->assertDatabaseCount('coupon_redemptions', 1);
+        $this->assertDatabaseCount('payments', 1);
+        $this->assertDatabaseHas('payments', ['invoice_id' => $first->invoice->id, 'amount' => '60.00']);
+        $this->assertDatabaseCount('gift_card_reservations', 2);
+        self::assertSame('50.00', $card->fresh()->current_balance);
+        self::assertSame('30.00', app(GiftCardValidationService::class)->available($card->fresh()));
+        self::assertSame(WalletHoldStatus::SPLIT, $hold->fresh()->status);
+        self::assertSame('100.00', $account->fresh()->balance);
+        self::assertSame('10.00', $account->fresh()->held_balance);
+        $this->assertDatabaseCount('wallet_holds', 3);
+        $this->assertDatabaseCount('order_wallet_payments', 2);
+        $this->assertDatabaseCount('inventory_reservations', 2);
+        self::assertSame(2, (int) DB::table('inventory_balances')->sum('reserved'));
+        $this->assertDatabaseCount('notification_deliveries', $notifications);
     }
 
     public function test_reservation_failure_on_the_second_vendor_group_rolls_back_every_order_and_the_invoice(): void
@@ -131,6 +219,14 @@ class CheckoutAtomicityTest extends TestCase
 
         $this->assertSame(0, Invoice::where('tenant_id', $this->tenantId)->count());
 
+        $this->assertDatabaseCount('checkout_sessions', 1);
+        $this->assertDatabaseHas('checkout_sessions', ['confirmed_at' => null, 'confirmation_hash' => null]);
+        $this->assertDatabaseCount('payments', 0);
+        $this->assertDatabaseCount('checkout_payment_operations', 0);
+        $this->assertDatabaseCount('cart_items', 2);
+        $this->assertDatabaseCount('order_items', 0);
+        $this->assertDatabaseCount('order_addresses', 0);
+
         // Stock is back — the retry succeeds and produces the full split.
         $this->bindInventoryDouble();
 
@@ -147,6 +243,10 @@ class CheckoutAtomicityTest extends TestCase
         $replay = $this->runCheckout('idem-079-retry');
 
         $this->assertFalse($replay->created);
+        $this->assertDatabaseCount('checkout_sessions', 1);
+        $this->assertDatabaseCount('checkout_payment_operations', 1);
+        $this->assertDatabaseCount('cart_items', 0);
+        $this->assertDatabaseCount('payments', 1);
         $this->assertTrue($replay->invoice->is($invoice));
         $this->assertEqualsCanonicalizing($invoice->orders->modelKeys(), $replay->invoice->orders->modelKeys());
         $this->assertSame(2, Order::where('tenant_id', $this->tenantId)->count());

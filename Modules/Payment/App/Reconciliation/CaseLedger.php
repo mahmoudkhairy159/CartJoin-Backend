@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace Modules\Payment\App\Reconciliation;
 
+use Carbon\CarbonInterface;
 use Closure;
 use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Support\CarbonInterface;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Modules\Payment\App\Enums\PaymentGatewayProviderCode;

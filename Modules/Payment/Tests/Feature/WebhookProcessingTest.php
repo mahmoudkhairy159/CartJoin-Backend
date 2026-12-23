@@ -5,9 +5,10 @@ declare(strict_types=1);
 namespace Modules\Payment\Tests\Feature;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Tests\Support\Tenancy\ActsWithinTenantContext;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Modules\Currency\App\Models\Currency;
 use Modules\Invoice\App\Enums\InvoiceStatus;
@@ -17,7 +18,10 @@ use Modules\Order\App\Models\Order;
 use Modules\Payment\App\Contracts\PaymentServiceInterface;
 use Modules\Payment\App\Enums\PaymentIntentStatus;
 use Modules\Payment\App\Enums\PaymentStatus;
+use Modules\Payment\App\Events\PaymentFailed;
+use Modules\Payment\App\Events\PaymentSucceeded;
 use Modules\Payment\App\Jobs\ProcessPaymentWebhookJob;
+use Modules\Payment\App\Jobs\RetryFailedPaymentWebhooksJob;
 use Modules\Payment\App\Models\Payment;
 use Modules\Payment\App\Models\PaymentEvent;
 use Modules\Payment\App\Models\PaymentGateway;
@@ -28,6 +32,7 @@ use Modules\Payment\App\Reconciliation\ReconciliationEventType;
 use Modules\Payment\App\Services\PaymentReconciliationCheck;
 use Modules\Tenant\App\Models\Tenant;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Tests\Support\Tenancy\ActsWithinTenantContext;
 use Tests\TestCase;
 
 class WebhookProcessingTest extends TestCase
@@ -133,6 +138,21 @@ class WebhookProcessingTest extends TestCase
         $this->assertStringNotContainsString(self::HMAC_SECRET, json_encode($event->payload, JSON_THROW_ON_ERROR));
     }
 
+    public function test_matching_a_previously_unverified_orphan_cannot_approve_a_payment(): void
+    {
+        Http::preventStrayRequests();
+        $payload = $this->validPaymobSuccessPayload();
+        $this->assertTrue($this->paymentService->handleWebhook('paymob', $this->webhookRequest($payload, null)));
+        $orphan = PaymentEvent::sole();
+        $this->createOrderWithPaymobPayment('100.00');
+        $replay = $this->paymentService->replayUnmatchedEvent($orphan->id, $this->tenantId);
+        $this->assertFalse($replay['dispatched']);
+        $this->assertNull($orphan->fresh()->tenant_id);
+        $this->assertSame(PaymentStatus::PENDING, Payment::sole()->status);
+        $this->assertTrue($this->paymentService->handleWebhook('paymob', $this->webhookRequest($payload, self::HMAC_SECRET)));
+        $this->assertSame(PaymentStatus::PAID, Payment::sole()->status);
+    }
+
     public function test_retention_selects_only_old_unmatched_events(): void
     {
         $base = ['provider' => 'paymob', 'event_type' => 'payment.succeeded', 'payload' => [], 'processed' => 0];
@@ -153,6 +173,71 @@ class WebhookProcessingTest extends TestCase
         // A replay is a successful no-op, not a rejection.
         $this->assertTrue($accepted);
         $this->assertEquals(1, PaymentEvent::where('idempotency_key', $this->expectedIdempotencyKey())->count());
+    }
+
+    public function test_verified_out_of_order_delivery_and_duplicate_jobs_do_not_regress_a_capture(): void
+    {
+        Event::fake([PaymentFailed::class, PaymentSucceeded::class]);
+        Queue::fake([ProcessPaymentWebhookJob::class]);
+        $this->createOrderWithPaymobPayment('100.00');
+        $payment = Payment::sole();
+        $payload = $this->validPaymobSuccessPayload();
+        foreach ([false, true, false, true] as $success) {
+            $payload['obj']['success'] = $success;
+            $this->assertTrue($this->paymentService->handleWebhook('paymob', $this->webhookRequest($payload, self::HMAC_SECRET)));
+        }
+        $this->assertDatabaseCount('payment_events', 2);
+        $jobs = Queue::pushed(ProcessPaymentWebhookJob::class)->reverse();
+        $this->assertCount(2, $jobs);
+        foreach ($jobs as $job) {
+            $job->handle($this->paymentService);
+            $job->handle($this->paymentService);
+        }
+        $this->assertSame(PaymentStatus::PAID, $payment->fresh()->status);
+        $this->assertSame(2, PaymentEvent::where('processed', 1)->count());
+        Event::assertDispatchedTimes(PaymentSucceeded::class, 1);
+        Event::assertNotDispatched(PaymentFailed::class);
+    }
+
+    public function test_verified_webhook_survives_lost_dispatch_and_late_job_delivery(): void
+    {
+        Http::preventStrayRequests();
+        Event::fake([PaymentSucceeded::class]);
+        Queue::fake([ProcessPaymentWebhookJob::class]);
+        $this->createOrderWithPaymobPayment('100.00');
+        $payload = $this->validPaymobSuccessPayload();
+        $payload['obj']['source_data'] = ['pan' => 'synthetic-pan', 'token' => 'synthetic-token'];
+        $payload['obj']['billing_data'] = ['email' => 'buyer@example.test'];
+        $this->assertTrue($this->paymentService->handleWebhook('paymob', $this->webhookRequest($payload, self::HMAC_SECRET)));
+        $this->assertSame(PaymentStatus::PENDING, Payment::sole()->status);
+        $this->travel(11)->minutes();
+        (new RetryFailedPaymentWebhooksJob($this->tenantId))->handle($this->paymentService);
+        (new RetryFailedPaymentWebhooksJob($this->tenantId))->handle($this->paymentService);
+        $jobs = Queue::pushed(ProcessPaymentWebhookJob::class);
+        self::assertCount(2, $jobs);
+        $jobs->last()->handle($this->paymentService);
+        $this->assertSame(PaymentStatus::PAID, Payment::sole()->status);
+        $event = PaymentEvent::sole();
+        $this->assertTrue((bool) $event->processed);
+        $this->assertArrayNotHasKey('source_data', $event->payload['obj']);
+        $this->assertArrayNotHasKey('billing_data', $event->payload['obj']);
+        $jobs->first()->handle($this->paymentService);
+        Event::assertDispatchedTimes(PaymentSucceeded::class, 1);
+        Http::assertNothingSent();
+    }
+
+    public function test_distinct_decline_and_void_callbacks_do_not_cancel_or_notify_twice(): void
+    {
+        Event::fake([PaymentFailed::class]);
+        $this->createOrderWithPaymobPayment('100.00');
+        $payload = $this->validPaymobSuccessPayload();
+        $payload['obj']['success'] = false;
+        $this->assertTrue($this->paymentService->handleWebhook('paymob', $this->webhookRequest($payload, self::HMAC_SECRET)));
+        $payload['obj']['is_voided'] = true;
+        $this->assertTrue($this->paymentService->handleWebhook('paymob', $this->webhookRequest($payload, self::HMAC_SECRET)));
+        $this->assertSame(PaymentStatus::FAILED, Payment::sole()->status);
+        $this->assertSame(2, PaymentEvent::where('processed', 1)->count());
+        Event::assertDispatchedTimes(PaymentFailed::class, 1);
     }
 
     public static function originalProviderBinding(): array
@@ -403,7 +488,6 @@ class WebhookProcessingTest extends TestCase
 
         return $order;
     }
-
 
     /**
      * The exact byte sequence Paymob signs, mirroring

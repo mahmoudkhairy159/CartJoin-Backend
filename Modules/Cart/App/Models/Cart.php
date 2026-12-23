@@ -12,6 +12,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Str;
 use Modules\Cart\App\Filters\CartFilter;
 use Modules\Coupon\App\Models\Coupon;
 use Modules\Currency\App\Models\Currency;
@@ -25,6 +26,15 @@ class Cart extends Model
         HasFactory;
 
     protected $table = 'carts';
+
+    protected $attributes = ['basket_version' => 1];
+
+    protected static function booted(): void
+    {
+        static::creating(static function (Cart $cart): void {
+            $cart->purchase_cycle = (string) Str::uuid();
+        });
+    }
 
     protected $fillable = [
         'tenant_id',
@@ -42,6 +52,7 @@ class Cart extends Model
     ];
 
     protected $casts = [
+        'basket_version' => 'integer',
         'buyer_action_revision' => 'integer',
         'buyer_action_at' => 'immutable_datetime',
         'buyer_action_is_test' => 'boolean',

@@ -15,6 +15,7 @@ class BaseInvoiceResource extends JsonResource
     {
         return [
             'id' => $this->id,
+            'checkout_id' => $this->checkout_session_id,
             'invoice_number' => $this->invoice_number,
             'series' => $this->series,
             'invoiceable_type' => $this->invoiceable_type,
