@@ -6,14 +6,13 @@ namespace Modules\Wallet\App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Traits\ApiResponseTrait;
-use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
 use Modules\Wallet\App\Contracts\WalletReportingServiceInterface;
 use Modules\Wallet\App\DTOs\Lifecycle\WalletAccountStatusCommand;
 use Modules\Wallet\App\Exceptions\WalletNotFoundException;
 use Modules\Wallet\App\Http\Requests\Admin\Account\WalletAccountStatusRequest;
+use Modules\Wallet\App\Http\Requests\Admin\Reporting\WalletOverviewInsightsRequest;
 use Modules\Wallet\App\Queries\WalletAccountStatusBreakdownQuery;
 use Modules\Wallet\App\Queries\WalletCaseBreakdownQuery;
 use Modules\Wallet\App\Queries\WalletHoldPressureQuery;
@@ -59,41 +58,10 @@ final class WalletController extends Controller
      *
      * Balances, holds, and case counts are read live. The ledger-volume query
      * caches completed days for this reporting scope.
-     *
-     * Validation is inline rather than in a FormRequest — there is no model
-     * and no filter here, only four scalars — but the 422 body is built by
-     * hand to match the platform-wide envelope
-     * `{success, statusCode, message, errors}` that
-     * `BaseModule\App\Http\Requests\BaseFormRequest::failedValidation()`
-     * emits. Laravel's default `{message, errors}` would be a second 422
-     * shape on the same guard, and the dashboard branches on `success` and
-     * maps field errors off `errors`.
      */
-    public function insights(Request $request): JsonResponse
+    public function insights(WalletOverviewInsightsRequest $request): JsonResponse
     {
-        $validator = Validator::make($request->all(), [
-            'tenant_id' => ['nullable', 'integer', 'min:1'],
-            'currency_id' => ['nullable', 'integer', 'min:1'],
-            'days' => ['nullable', 'integer', 'min:7', 'max:90'],
-            'limit' => ['nullable', 'integer', 'min:3', 'max:10'],
-        ]);
-
-        if ($validator->fails()) {
-            // Shape matches `BaseModule\...\BaseFormRequest::failedValidation()`,
-            // the corrected platform-wide error envelope — NOT this module's own
-            // FormRequests, which still omit `success` and are the stale outlier
-            // (see the note on BaseFormRequest: "422s were the one shape that
-            // omitted it, so a client branching on it saw undefined for
-            // validation errors alone"). Do not copy the local ones.
-            throw new HttpResponseException(response()->json([
-                'success' => false,
-                'errors' => $validator->errors(),
-                'message' => __('wallet::app.validation-error-message'),
-                'statusCode' => 422,
-            ], 422));
-        }
-
-        $validated = $validator->validated();
+        $validated = $request->validated();
 
         $tenantId = isset($validated['tenant_id']) ? (int) $validated['tenant_id'] : null;
         $currencyId = isset($validated['currency_id']) ? (int) $validated['currency_id'] : null;

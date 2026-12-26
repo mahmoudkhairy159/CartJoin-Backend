@@ -11,6 +11,7 @@ use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Modules\Wallet\App\Contracts\WalletReportingServiceInterface;
+use Modules\Wallet\App\Http\Requests\Tenant\Reporting\ResolveWalletCaseRequest;
 use Modules\Wallet\App\Http\Requests\Tenant\Reporting\StartWalletReviewRunRequest;
 use Modules\Wallet\App\Http\Requests\Tenant\Reporting\WalletCaseCommandRequest;
 use Modules\Wallet\App\Http\Requests\Tenant\Reporting\WalletReportRequest;
@@ -53,13 +54,21 @@ final class WalletReportingController extends Controller
         );
     }
 
-    public function resolveCase(Request $request, string $case): JsonResponse
+    public function resolveCase(ResolveWalletCaseRequest $request, string $case): JsonResponse
     {
-        $data = $request->validate(['resolution_note' => ['required', 'string', 'max:2000'], 'revision' => ['nullable', 'integer', 'min:1'], 'request_key' => ['nullable', 'uuid']]);
+        $data = $request->validated();
         $user = $request->user();
 
         return $this->successResponse(
-            $this->reporting->resolveCase($this->tenantId($request), $case, $data['resolution_note'], $user ? $user::class : null, $user ? (int) $user->id : null, isset($data['revision']) ? (int) $data['revision'] : null, $data['request_key'] ?? null),
+            $this->reporting->resolveCase(
+                $this->tenantId($request),
+                $case,
+                $data['resolution_note'],
+                $user ? $user::class : null,
+                $user ? (int) $user->id : null,
+                isset($data['revision']) ? (int) $data['revision'] : null,
+                $data['request_key'] ?? null,
+            ),
             __('wallet::app.reconciliation-case-resolved')
         );
     }

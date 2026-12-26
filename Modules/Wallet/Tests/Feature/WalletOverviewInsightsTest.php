@@ -296,6 +296,7 @@ final class WalletOverviewInsightsTest extends TestCase
         $response->assertStatus(422);
         $response->assertJsonPath('success', false);
         $response->assertJsonPath('statusCode', 422);
+        $response->assertJsonPath('message', __('wallet::app.validation-error-message'));
         $response->assertJsonStructure(['success', 'statusCode', 'message', 'errors' => ['days']]);
     }
 
