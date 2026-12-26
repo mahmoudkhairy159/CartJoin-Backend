@@ -8,15 +8,15 @@ use App\Support\ApiPagination;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Modules\Loyalty\App\Contracts\LoyaltyAccountRepositoryInterface;
 use Modules\Loyalty\App\Contracts\LoyaltyAdjustmentServiceInterface;
+use Modules\Loyalty\App\Contracts\LoyaltyOperationsRepositoryInterface;
+use Modules\Loyalty\App\Contracts\LoyaltyProgramRepositoryInterface;
 use Modules\Loyalty\App\Enums\LoyaltyAdjustmentStatus;
 use Modules\Loyalty\App\Enums\LoyaltyTransactionType;
 use Modules\Loyalty\App\Exceptions\LoyaltyIneligibleException;
 use Modules\Loyalty\App\Exceptions\LoyaltyStateConflictException;
-use Modules\Loyalty\App\Models\LoyaltyAdjustmentRequest;
-use Modules\Loyalty\App\Models\LoyaltyProgramVersion;
-use Modules\Loyalty\App\Repositories\LoyaltyAccountRepository;
-use Modules\Loyalty\App\Repositories\LoyaltyOperationsRepository;
+use Modules\Loyalty\App\Queries\LoyaltyRelations;
 
 /**
  * Maker-checker adjustment flow: below-threshold posts immediately; above-
@@ -25,8 +25,10 @@ use Modules\Loyalty\App\Repositories\LoyaltyOperationsRepository;
 final class LoyaltyAdjustmentService implements LoyaltyAdjustmentServiceInterface
 {
     public function __construct(
-        private LoyaltyOperationsRepository $operations,
-        private LoyaltyAccountRepository $accounts,
+        private readonly LoyaltyProgramRepositoryInterface $programs,
+
+        private LoyaltyOperationsRepositoryInterface $operations,
+        private LoyaltyAccountRepositoryInterface $accounts,
         private LoyaltyEligibilityService $eligibility,
         private LoyaltyLedgerService $ledgerService,
         private LoyaltyLotAllocationService $lots,
@@ -38,7 +40,8 @@ final class LoyaltyAdjustmentService implements LoyaltyAdjustmentServiceInterfac
     {
         $p = $this->operations->adjustmentQueryForTenant($tenantId)
             ->when($filters['status'] ?? null, fn ($q, $s) => $q->where('status', (int) $s))
-            ->with(['loyaltyAccount.user', 'maker', 'checker'])
+            ->with(['loyaltyAccount' => LoyaltyRelations::tenant($tenantId),
+                'loyaltyAccount.user' => LoyaltyRelations::customer($tenantId), 'maker', 'checker'])
             ->latest()->paginate(ApiPagination::limit($perPage));
 
         return [
@@ -73,7 +76,7 @@ final class LoyaltyAdjustmentService implements LoyaltyAdjustmentServiceInterfac
                 return ['public_id' => $replay->public_id, 'status' => $replay->status->key()];
             }
 
-            $request = LoyaltyAdjustmentRequest::query()->create([
+            $request = $this->operations->createAdjustmentRequest([
                 'tenant_id' => $tenantId,
                 'public_id' => (string) Str::uuid(),
                 'loyalty_account_id' => $account->id,
@@ -133,7 +136,7 @@ final class LoyaltyAdjustmentService implements LoyaltyAdjustmentServiceInterfac
                 $decisionNote
             );
             if ($stepUpVerified) {
-                $request->update(['step_up_verified_at' => now()]);
+                $this->operations->updateAdjustmentRequest($request, ['step_up_verified_at' => now()]);
             }
             $this->audit->record(
                 $tenantId,
@@ -161,7 +164,7 @@ final class LoyaltyAdjustmentService implements LoyaltyAdjustmentServiceInterfac
             if ($request->status !== LoyaltyAdjustmentStatus::PENDING) {
                 throw LoyaltyStateConflictException::for('adjustment_not_pending');
             }
-            $request->update([
+            $this->operations->updateAdjustmentRequest($request, [
                 'status' => LoyaltyAdjustmentStatus::REJECTED->value,
                 'checker_type' => 'tenant_admin',
                 'checker_id' => $actorId,
@@ -188,8 +191,7 @@ final class LoyaltyAdjustmentService implements LoyaltyAdjustmentServiceInterfac
     private function postAdjustment(int $tenantId, int $accountId, int $versionId, int $signed, $request, int $actorId, ?string $note = null): void
     {
         $account = $this->accounts->lockById($tenantId, $accountId);
-        $version = LoyaltyProgramVersion::query()
-            ->where('tenant_id', $tenantId)
+        $version = $this->programs->versionQueryForTenant($tenantId)
             ->find($versionId);
         $floor = (int) ($version?->negative_floor ?? 0);
         if ($signed < 0) {
@@ -222,7 +224,7 @@ final class LoyaltyAdjustmentService implements LoyaltyAdjustmentServiceInterfac
             ],
         );
         $this->risk->manualAdjustment($tenantId, $accountId, (int) $request->id, $signed);
-        $request->update([
+        $this->operations->updateAdjustmentRequest($request, [
             'status' => LoyaltyAdjustmentStatus::POSTED->value,
             'checker_type' => 'tenant_admin',
             'checker_id' => $actorId,

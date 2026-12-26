@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace Modules\Loyalty\App\Services;
 
 use Modules\Loyalty\App\Contracts\LoyaltyAllocationInterface;
+use Modules\Loyalty\App\Contracts\LoyaltyReservationRepositoryInterface;
 use Modules\Loyalty\App\Models\OrderLoyaltyRedemptionAllocation;
-use Modules\Loyalty\App\Repositories\LoyaltyReservationRepository;
 use Modules\Loyalty\App\Support\Money;
 
 /**
@@ -16,7 +16,7 @@ use Modules\Loyalty\App\Support\Money;
 final class LoyaltyRedemptionAllocationService implements LoyaltyAllocationInterface
 {
     public function __construct(
-        private LoyaltyReservationRepository $reservations,
+        private LoyaltyReservationRepositoryInterface $reservations,
     ) {}
 
     public function forOrder(int $tenantId, int $orderId): array

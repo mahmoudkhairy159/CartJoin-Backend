@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace Modules\Loyalty\App\Services;
 
+use Modules\Loyalty\App\Contracts\LoyaltyAccountRepositoryInterface;
+use Modules\Loyalty\App\Contracts\LoyaltyLedgerRepositoryInterface;
+use Modules\Loyalty\App\Contracts\LoyaltyProgramRepositoryInterface;
 use Modules\Loyalty\App\DTOs\RedemptionPreviewResult;
 use Modules\Loyalty\App\Enums\LoyaltyAccountStatus;
 use Modules\Loyalty\App\Enums\LoyaltyOutstandingPointsDisposition;
@@ -12,9 +15,6 @@ use Modules\Loyalty\App\Enums\LoyaltyProgramVersionStatus;
 use Modules\Loyalty\App\Exceptions\LoyaltyIneligibleException;
 use Modules\Loyalty\App\Models\LoyaltyAccount;
 use Modules\Loyalty\App\Models\LoyaltyProgramVersion;
-use Modules\Loyalty\App\Repositories\LoyaltyAccountRepository;
-use Modules\Loyalty\App\Repositories\LoyaltyLedgerRepository;
-use Modules\Loyalty\App\Repositories\LoyaltyProgramRepository;
 use Modules\Loyalty\App\Support\Money;
 
 /**
@@ -23,9 +23,9 @@ use Modules\Loyalty\App\Support\Money;
 final class LoyaltyEligibilityService
 {
     public function __construct(
-        private LoyaltyProgramRepository $programs,
-        private LoyaltyAccountRepository $accounts,
-        private LoyaltyLedgerRepository $ledger,
+        private LoyaltyProgramRepositoryInterface $programs,
+        private LoyaltyAccountRepositoryInterface $accounts,
+        private LoyaltyLedgerRepositoryInterface $ledger,
     ) {}
 
     public function preview(

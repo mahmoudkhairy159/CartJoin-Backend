@@ -6,16 +6,14 @@ namespace Modules\Loyalty\App\Services;
 
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Modules\Loyalty\App\Contracts\LoyaltyAccountRepositoryInterface;
+use Modules\Loyalty\App\Contracts\LoyaltyLedgerRepositoryInterface;
 use Modules\Loyalty\App\Enums\LoyaltyLotStatus;
 use Modules\Loyalty\App\Enums\LoyaltyTransactionType;
 use Modules\Loyalty\App\Events\PointsEarned;
 use Modules\Loyalty\App\Events\PointsRedeemed;
 use Modules\Loyalty\App\Exceptions\IdempotencyConflictException;
-use Modules\Loyalty\App\Models\LoyaltyAccount;
-use Modules\Loyalty\App\Models\LoyaltyPointLot;
 use Modules\Loyalty\App\Models\LoyaltyTransaction;
-use Modules\Loyalty\App\Repositories\LoyaltyAccountRepository;
-use Modules\Loyalty\App\Repositories\LoyaltyLedgerRepository;
 
 /**
  * The sole transactional writer of posted balances, ledger entries, and lots.
@@ -26,8 +24,8 @@ use Modules\Loyalty\App\Repositories\LoyaltyLedgerRepository;
 final class LoyaltyLedgerService
 {
     public function __construct(
-        private LoyaltyAccountRepository $accounts,
-        private LoyaltyLedgerRepository $ledger,
+        private LoyaltyAccountRepositoryInterface $accounts,
+        private LoyaltyLedgerRepositoryInterface $ledger,
     ) {}
 
     /**
@@ -77,7 +75,7 @@ final class LoyaltyLedgerService
             $before = (int) $account->points_balance;
             $after = $before + $signedPoints;
 
-            $transaction = LoyaltyTransaction::query()->create([
+            $transaction = $this->ledger->createTransaction([
                 'tenant_id' => $tenantId,
                 'public_id' => (string) Str::uuid(),
                 'loyalty_account_id' => $accountId,
@@ -124,15 +122,12 @@ final class LoyaltyLedgerService
             if ($qualifyingSpendDelta !== 0) {
                 $update['qualifying_spend_minor'] = max(0, (int) $account->qualifying_spend_minor + $qualifyingSpendDelta);
             }
-            LoyaltyAccount::query()
-                ->where('tenant_id', $tenantId)
-                ->whereKey($accountId)
-                ->update($update);
+            $this->accounts->updateProjection($tenantId, $accountId, $update);
 
             // Create/refresh a lot for credits; reverse lot for debits handled
             // by the caller via LoyaltyLotAllocationService for FIFO precision.
             if ($type->isCredit() && $signedPoints > 0) {
-                $lot = LoyaltyPointLot::query()->create([
+                $lot = $this->ledger->createPointLot([
                     'tenant_id' => $tenantId,
                     'public_id' => (string) Str::uuid(),
                     'loyalty_account_id' => $accountId,

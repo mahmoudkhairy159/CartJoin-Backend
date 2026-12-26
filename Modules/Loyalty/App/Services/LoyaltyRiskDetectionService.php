@@ -5,15 +5,17 @@ declare(strict_types=1);
 namespace Modules\Loyalty\App\Services;
 
 use Illuminate\Support\Str;
+use Modules\Loyalty\App\Contracts\LoyaltyLedgerRepositoryInterface;
+use Modules\Loyalty\App\Contracts\LoyaltyOperationsRepositoryInterface;
 use Modules\Loyalty\App\Enums\LoyaltyRiskAlertStatus;
 use Modules\Loyalty\App\Enums\LoyaltyTransactionType;
-use Modules\Loyalty\App\Models\LoyaltyRiskAlert;
-use Modules\Loyalty\App\Repositories\LoyaltyLedgerRepository;
 
 /** Called inside the account lock used by balance reconciliation. */
 final class LoyaltyRiskDetectionService
 {
-    public function __construct(private readonly LoyaltyLedgerRepository $ledger) {}
+    public function __construct(
+        private readonly LoyaltyOperationsRepositoryInterface $operations,
+        private readonly LoyaltyLedgerRepositoryInterface $ledger) {}
 
     public function evaluate(int $tenantId, int $accountId): void
     {
@@ -46,7 +48,7 @@ final class LoyaltyRiskDetectionService
 
     private function record(int $tenantId, int $accountId, int $type, array $evidence, ?int $adjustmentId = null): void
     {
-        $recent = LoyaltyRiskAlert::where('tenant_id', $tenantId)->where('loyalty_account_id', $accountId)
+        $recent = $this->operations->riskAlertQueryForTenant($tenantId)->where('loyalty_account_id', $accountId)
             ->where('type', $type)->where('adjustment_request_id', $adjustmentId)
             ->where(fn ($query) => $query->whereIn('status', [LoyaltyRiskAlertStatus::OPEN, LoyaltyRiskAlertStatus::INVESTIGATING])
                 ->orWhere('created_at', '>=', now()->subDay()))
@@ -55,7 +57,7 @@ final class LoyaltyRiskDetectionService
             return;
         }
 
-        LoyaltyRiskAlert::create([
+        $this->operations->createRiskAlert([
             'public_id' => (string) Str::uuid(), 'tenant_id' => $tenantId, 'loyalty_account_id' => $accountId,
             'type' => $type, 'severity' => 2, 'status' => LoyaltyRiskAlertStatus::OPEN,
             'adjustment_request_id' => $adjustmentId, 'evidence' => $evidence,

@@ -7,6 +7,8 @@ namespace Modules\Loyalty\App\Services;
 use App\Support\ApiPagination;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Modules\Loyalty\App\Contracts\LoyaltyAccountRepositoryInterface;
+use Modules\Loyalty\App\Contracts\LoyaltyProgramRepositoryInterface;
 use Modules\Loyalty\App\Contracts\LoyaltyProgramServiceInterface;
 use Modules\Loyalty\App\Enums\LoyaltyOutstandingPointsDisposition;
 use Modules\Loyalty\App\Enums\LoyaltyProgramStatus;
@@ -14,11 +16,7 @@ use Modules\Loyalty\App\Enums\LoyaltyProgramVersionStatus;
 use Modules\Loyalty\App\Enums\LoyaltyTierStatus;
 use Modules\Loyalty\App\Exceptions\LoyaltyIneligibleException;
 use Modules\Loyalty\App\Exceptions\LoyaltyStateConflictException;
-use Modules\Loyalty\App\Models\LoyaltyAccount;
-use Modules\Loyalty\App\Models\LoyaltyProgram;
-use Modules\Loyalty\App\Models\LoyaltyProgramVersion;
-use Modules\Loyalty\App\Models\LoyaltyTier;
-use Modules\Loyalty\App\Repositories\LoyaltyProgramRepository;
+use Modules\Loyalty\App\Queries\LoyaltyRelations;
 
 /**
  * Program/version lifecycle, tier governance, monotonic threshold enforcement.
@@ -26,7 +24,9 @@ use Modules\Loyalty\App\Repositories\LoyaltyProgramRepository;
 final class LoyaltyProgramService implements LoyaltyProgramServiceInterface
 {
     public function __construct(
-        private LoyaltyProgramRepository $programs,
+        private readonly LoyaltyAccountRepositoryInterface $accounts,
+
+        private LoyaltyProgramRepositoryInterface $programs,
         private LoyaltyAuditService $audit,
     ) {}
 
@@ -35,7 +35,7 @@ final class LoyaltyProgramService implements LoyaltyProgramServiceInterface
         $program = $this->programs->findActiveForTenant($tenantId)
             ?? $this->programs->findDefaultForTenant($tenantId)
             ?? throw LoyaltyIneligibleException::for('feature_unavailable');
-        $program->load(['currentRuleVersion', 'translations']);
+        $program->load(['currentRuleVersion' => LoyaltyRelations::tenant($tenantId), 'translations']);
 
         return [
             'public_id' => $program->public_id,
@@ -65,10 +65,10 @@ final class LoyaltyProgramService implements LoyaltyProgramServiceInterface
             if ($program === null) {
                 $payload['public_id'] = (string) Str::uuid();
                 $payload['is_default'] = 1;
-                $program = LoyaltyProgram::query()->create($payload);
+                $program = $this->programs->createProgram($payload);
             } else {
                 $before = $program->only(['code', 'status', 'currency_id', 'timezone']);
-                $program->update($payload);
+                $this->programs->updateProgram($program, $payload);
             }
             $this->audit->record(
                 $tenantId,
@@ -111,7 +111,7 @@ final class LoyaltyProgramService implements LoyaltyProgramServiceInterface
             $next = ((int) $this->programs->versionQueryForTenant($tenantId)
                 ->where('loyalty_program_id', $program->id)
                 ->max('version_number')) + 1;
-            $version = LoyaltyProgramVersion::query()->create(array_merge($rules, [
+            $version = $this->programs->createProgramVersion(array_merge($rules, [
                 'public_id' => (string) Str::uuid(),
                 'tenant_id' => $tenantId,
                 'loyalty_program_id' => $program->id,
@@ -148,19 +148,17 @@ final class LoyaltyProgramService implements LoyaltyProgramServiceInterface
             }
             $effectiveFrom = now();
             // Retire prior active versions.
-            LoyaltyProgramVersion::query()
-                ->where('tenant_id', $tenantId)
+            $this->programs->versionQueryForTenant($tenantId)
                 ->where('loyalty_program_id', $version->loyalty_program_id)
                 ->where('status', LoyaltyProgramVersionStatus::ACTIVE->value)
                 ->update(['status' => LoyaltyProgramVersionStatus::RETIRED->value, 'effective_to' => $effectiveFrom]);
-            $version->update([
+            $this->programs->updateProgramVersion($version, [
                 'status' => LoyaltyProgramVersionStatus::ACTIVE->value,
                 'effective_from' => $effectiveFrom,
                 'approved_by_type' => 'tenant_admin',
                 'approved_by_id' => $actorId,
             ]);
-            LoyaltyProgram::query()
-                ->where('tenant_id', $tenantId)
+            $this->programs->queryForTenant($tenantId)
                 ->whereKey($version->loyalty_program_id)
                 ->update(['current_rule_version_id' => $version->id]);
             $this->audit->record(
@@ -212,8 +210,7 @@ final class LoyaltyProgramService implements LoyaltyProgramServiceInterface
                 && empty($program->metadata['migration_completed_at'])) {
                 throw LoyaltyStateConflictException::for('invalid_state_transition');
             }
-            $hasOutstandingPoints = LoyaltyAccount::query()
-                ->where('tenant_id', $tenantId)
+            $hasOutstandingPoints = $this->accounts->queryForTenant($tenantId)
                 ->where('loyalty_program_id', $program->id)
                 ->where(fn ($query) => $query->where('points_balance', '!=', 0)->orWhere('reserved_points', '!=', 0))
                 ->exists();
@@ -221,7 +218,7 @@ final class LoyaltyProgramService implements LoyaltyProgramServiceInterface
                 throw LoyaltyStateConflictException::for('invalid_state_transition');
             }
 
-            $program->update(['status' => LoyaltyProgramStatus::INACTIVE->value]);
+            $this->programs->updateProgram($program, ['status' => LoyaltyProgramStatus::INACTIVE->value]);
             $this->audit->record(
                 $tenantId,
                 'loyalty.program.status-changed',
@@ -260,7 +257,7 @@ final class LoyaltyProgramService implements LoyaltyProgramServiceInterface
                 }
             }
 
-            $program->update([
+            $this->programs->updateProgram($program, [
                 'status' => LoyaltyProgramStatus::WINDING_DOWN->value,
                 'wind_down_ends_at' => $data['wind_down_ends_at'] ?? null,
                 'metadata' => array_merge($program->metadata ?? [], [
@@ -328,7 +325,7 @@ final class LoyaltyProgramService implements LoyaltyProgramServiceInterface
             $program = $this->programs->findActiveForTenant($tenantId)
                 ?? $this->programs->findDefaultForTenant($tenantId)
                 ?? throw LoyaltyIneligibleException::for('feature_unavailable');
-            $tier = LoyaltyTier::query()->create([
+            $tier = $this->programs->createTier([
                 'tenant_id' => $tenantId,
                 'public_id' => (string) Str::uuid(),
                 'loyalty_program_id' => $program->id,
@@ -376,7 +373,7 @@ final class LoyaltyProgramService implements LoyaltyProgramServiceInterface
             ]);
             $translations = $data['translations'] ?? null;
             unset($data['translations']);
-            $tier->update($data);
+            $this->programs->updateTier($tier, $data);
             if ($translations !== null) {
                 foreach ($translations as $translation) {
                     $tier->translations()->updateOrCreate(
@@ -408,7 +405,7 @@ final class LoyaltyProgramService implements LoyaltyProgramServiceInterface
             $tier = $this->programs->findTierByPublicId($tenantId, $tierPublicId, lock: true)
                 ?? throw LoyaltyIneligibleException::for('program_not_found');
             $before = ['status' => $tier->status->value];
-            $tier->update(['status' => LoyaltyTierStatus::INACTIVE->value]);
+            $this->programs->updateTier($tier, ['status' => LoyaltyTierStatus::INACTIVE->value]);
             $this->audit->record(
                 $tenantId,
                 'loyalty.tier.deactivated',
@@ -440,7 +437,7 @@ final class LoyaltyProgramService implements LoyaltyProgramServiceInterface
             if ($program->status !== $expected) {
                 throw LoyaltyStateConflictException::for('invalid_state_transition');
             }
-            $program->update(['status' => $to->value]);
+            $this->programs->updateProgram($program, ['status' => $to->value]);
             $this->audit->record(
                 $tenantId,
                 'loyalty.program.status-changed',

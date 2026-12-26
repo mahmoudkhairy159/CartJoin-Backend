@@ -4,12 +4,11 @@ declare(strict_types=1);
 
 namespace Modules\Loyalty\App\Services;
 
-use Modules\Loyalty\App\Enums\LoyaltyLotStatus;
+use Modules\Loyalty\App\Contracts\LoyaltyAccountRepositoryInterface;
+use Modules\Loyalty\App\Contracts\LoyaltyLedgerRepositoryInterface;
+use Modules\Loyalty\App\Contracts\LoyaltyOperationsRepositoryInterface;
 use Modules\Loyalty\App\Enums\LoyaltyNotificationDeliveryStatus;
-use Modules\Loyalty\App\Models\LoyaltyAccount;
-use Modules\Loyalty\App\Models\LoyaltyNotificationDelivery;
-use Modules\Loyalty\App\Models\LoyaltyPointLot;
-use Modules\Loyalty\App\Repositories\LoyaltyLedgerRepository;
+use Modules\Loyalty\App\Queries\LoyaltyRelations;
 use Modules\Notification\App\Contracts\NotificationServiceInterface;
 
 /**
@@ -19,7 +18,11 @@ use Modules\Notification\App\Contracts\NotificationServiceInterface;
 final class LoyaltyNotificationService
 {
     public function __construct(
-        private LoyaltyLedgerRepository $ledger,
+        private readonly LoyaltyOperationsRepositoryInterface $operations,
+
+        private readonly LoyaltyAccountRepositoryInterface $accounts,
+
+        private LoyaltyLedgerRepositoryInterface $ledger,
         private NotificationServiceInterface $notifications,
     ) {}
 
@@ -27,14 +30,7 @@ final class LoyaltyNotificationService
     {
         $offsets = array_map('intval', (array) config('loyalty.reminder_offset_days', [7, 30, 60]));
         sort($offsets);
-        $baseQuery = LoyaltyPointLot::query()
-            ->where('status', LoyaltyLotStatus::AVAILABLE->value)
-            ->whereColumn('reserved_points', '<', 'remaining_points')
-            ->whereNotNull('expires_at')
-            // Points that already lapsed are the expiry job's business, not the
-            // reminder's.
-            ->where('expires_at', '>', now())
-            ->when($tenantId, fn ($q, $t) => $q->where('tenant_id', $t));
+        $baseQuery = $this->ledger->reminderLots($tenantId);
 
         // Each offset owns a half-open window ending at its own cutoff and
         // starting at the previous (smaller) offset's cutoff. A cumulative
@@ -66,12 +62,11 @@ final class LoyaltyNotificationService
     {
         $sourceKey = 'expiry-reminder:'.$accountId.':'.$days.':'.substr($nextExpiryAt, 0, 10);
         $templateKey = 'expiring_points';
-        $account = LoyaltyAccount::query()
-            ->where('tenant_id', $tenantId)->whereKey($accountId)->with('user')->first();
+        $account = $this->accounts->queryForTenant($tenantId)->whereKey($accountId)->with(['user' => LoyaltyRelations::customer($tenantId, forDelivery: true)])->first();
         if ($account === null || $account->user === null) {
             return;
         }
-        $delivery = LoyaltyNotificationDelivery::query()->firstOrCreate([
+        $delivery = $this->operations->firstOrCreateDelivery([
             'tenant_id' => $tenantId,
             'source_event_key' => $sourceKey,
             'template_key' => $templateKey,
@@ -90,9 +85,9 @@ final class LoyaltyNotificationService
                 ['database'],
                 ['_notification_tenant_id' => $tenantId, 'tenant_id' => $tenantId, 'days' => $days, 'expires_at' => $nextExpiryAt],
             );
-            $delivery->update(['status' => LoyaltyNotificationDeliveryStatus::SENT->value]);
+            $this->operations->updateNotificationDelivery($delivery, ['status' => LoyaltyNotificationDeliveryStatus::SENT->value]);
         } catch (\Throwable $exception) {
-            $delivery->update(['status' => LoyaltyNotificationDeliveryStatus::FAILED->value]);
+            $this->operations->updateNotificationDelivery($delivery, ['status' => LoyaltyNotificationDeliveryStatus::FAILED->value]);
             throw $exception;
         }
     }

@@ -9,9 +9,11 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Modules\Loyalty\App\Contracts\LoyaltyAccountRepositoryInterface;
+use Modules\Loyalty\App\Contracts\LoyaltyLedgerRepositoryInterface;
+use Modules\Loyalty\App\Contracts\LoyaltyOperationsRepositoryInterface;
 use Modules\Loyalty\App\Contracts\LoyaltyReportingServiceInterface;
 use Modules\Loyalty\App\Contracts\PlatformLoyaltyRepositoryInterface;
-use Modules\Loyalty\App\Enums\LoyaltyAccountStatus;
 use Modules\Loyalty\App\Enums\LoyaltyExportStatus;
 use Modules\Loyalty\App\Enums\LoyaltyLotStatus;
 use Modules\Loyalty\App\Enums\LoyaltyRiskAlertStatus;
@@ -20,12 +22,8 @@ use Modules\Loyalty\App\Exceptions\LoyaltyIneligibleException;
 use Modules\Loyalty\App\Exceptions\LoyaltyStateConflictException;
 use Modules\Loyalty\App\Jobs\GenerateLoyaltyExportJob;
 use Modules\Loyalty\App\Jobs\ReconcileLoyaltyBalancesJob;
-use Modules\Loyalty\App\Models\LoyaltyExport;
 use Modules\Loyalty\App\Models\LoyaltyReconciliationRun;
 use Modules\Loyalty\App\Models\LoyaltyRiskAlert;
-use Modules\Loyalty\App\Repositories\LoyaltyAccountRepository;
-use Modules\Loyalty\App\Repositories\LoyaltyLedgerRepository;
-use Modules\Loyalty\App\Repositories\LoyaltyOperationsRepository;
 
 /**
  * Liability/aging/engagement reports, zero-difference reconciliation alerts,
@@ -34,9 +32,9 @@ use Modules\Loyalty\App\Repositories\LoyaltyOperationsRepository;
 final class LoyaltyReportingService implements LoyaltyReportingServiceInterface
 {
     public function __construct(
-        private LoyaltyAccountRepository $accounts,
-        private LoyaltyLedgerRepository $ledger,
-        private LoyaltyOperationsRepository $operations,
+        private LoyaltyAccountRepositoryInterface $accounts,
+        private LoyaltyLedgerRepositoryInterface $ledger,
+        private LoyaltyOperationsRepositoryInterface $operations,
         private LoyaltyAuditService $audit,
         private readonly PlatformLoyaltyRepositoryInterface $platform,
     ) {}
@@ -46,15 +44,14 @@ final class LoyaltyReportingService implements LoyaltyReportingServiceInterface
         $outstanding = (int) $this->ledger->lotQueryForTenant($tenantId)
             ->whereIn('status', [LoyaltyLotStatus::AVAILABLE->value, LoyaltyLotStatus::RESERVED->value])
             ->sum('remaining_points');
-        $reserved = (int) $this->accounts->queryForTenant($tenantId)->sum('reserved_points');
-        $available = $outstanding - $reserved;
-        $negative = (int) $this->accounts->queryForTenant($tenantId)->where('points_balance', '<', 0)->sum('points_balance');
+        $totals = $this->accounts->liabilityTotals($tenantId);
+        $available = $outstanding - $totals['reserved_points'];
 
         return [
             'outstanding_points' => $outstanding,
-            'reserved_points' => $reserved,
+            'reserved_points' => $totals['reserved_points'],
             'available_points' => max(0, $available),
-            'negative_points' => $negative,
+            'negative_points' => $totals['negative_points'],
             'currency_id' => null,
         ];
     }
@@ -62,39 +59,25 @@ final class LoyaltyReportingService implements LoyaltyReportingServiceInterface
     public function aging(int $tenantId, array $filters = []): array
     {
         $buckets = [7, 30, 60, 90];
-        $result = [];
-        foreach ($buckets as $days) {
-            $cutoff = now()->addDays($days);
-            $points = (int) $this->ledger->lotQueryForTenant($tenantId)
-                ->where('status', LoyaltyLotStatus::AVAILABLE->value)
-                ->whereColumn('reserved_points', '<', 'remaining_points')
-                ->whereNotNull('expires_at')
-                ->where('expires_at', '<=', $cutoff)
-                ->sum(DB::raw('remaining_points - reserved_points'));
-            $result[] = ['days' => $days, 'points' => $points];
-        }
+        $points = $this->ledger->expiringBalances($tenantId, now(), $buckets);
+        $result = array_map(fn (int $days, int $points) => compact('days', 'points'), $buckets, $points);
 
         return ['buckets' => $result];
     }
 
     public function engagement(int $tenantId, array $filters = []): array
     {
-        $activeAccounts = (int) $this->accounts->queryForTenant($tenantId)
-            ->where('status', LoyaltyAccountStatus::ACTIVE->value)->count();
-        $earned = (int) $this->accounts->queryForTenant($tenantId)->sum('lifetime_points_earned');
         $redeemed = abs((int) $this->ledger->transactionQueryForTenant($tenantId)
             ->where('type', LoyaltyTransactionType::REDEMPTION_DEBIT->value)->sum('points'));
 
-        return [
-            'active_accounts' => $activeAccounts,
-            'lifetime_earned' => $earned,
+        return $this->accounts->engagementTotals($tenantId) + [
             'lifetime_redeemed' => $redeemed,
         ];
     }
 
     public function reconciliation(int $tenantId): array
     {
-        $run = LoyaltyReconciliationRun::where('tenant_id', $tenantId)->latest('id')->first();
+        $run = $this->operations->latestReconciliation($tenantId);
 
         return $run === null ? ['tenant_id' => $tenantId, 'mismatches' => null] : $this->runResult($run);
     }
@@ -103,7 +86,7 @@ final class LoyaltyReportingService implements LoyaltyReportingServiceInterface
     {
         $actorType = $guard === 'admin-api' ? 'admin' : 'tenant_admin';
         $run = DB::transaction(function () use ($tenantId, $guard, $actorType, $actorId) {
-            $run = LoyaltyReconciliationRun::create(['tenant_id' => $tenantId, 'public_id' => (string) Str::uuid(),
+            $run = $this->operations->createReconciliationRun(['tenant_id' => $tenantId, 'public_id' => (string) Str::uuid(),
                 'requested_by_type' => $actorType, 'requested_by_id' => $actorId, 'status' => LoyaltyReconciliationRun::QUEUED]);
             $this->audit->record($tenantId, 'loyalty.reconciliation.queued', 'loyalty_reconciliation_run', $run->public_id, $guard, $actorType, $actorId);
 
@@ -114,7 +97,7 @@ final class LoyaltyReportingService implements LoyaltyReportingServiceInterface
         } catch (\Throwable $error) {
             $run->refresh();
             if ((int) $run->status === LoyaltyReconciliationRun::QUEUED) {
-                $run->update(['status' => LoyaltyReconciliationRun::FAILED, 'error_class' => substr($error::class, 0, 180), 'completed_at' => now()]);
+                $this->operations->updateReconciliationRun($run, ['status' => LoyaltyReconciliationRun::FAILED, 'error_class' => substr($error::class, 0, 180), 'completed_at' => now()]);
             }
             report($error);
         }
@@ -124,7 +107,7 @@ final class LoyaltyReportingService implements LoyaltyReportingServiceInterface
 
     public function platformReconciliationRun(string $publicId): array
     {
-        return $this->runResult(LoyaltyReconciliationRun::where('public_id', $publicId)->firstOrFail());
+        return $this->runResult($this->operations->platformReconciliation($publicId));
     }
 
     private function runResult(LoyaltyReconciliationRun $run): array
@@ -137,7 +120,7 @@ final class LoyaltyReportingService implements LoyaltyReportingServiceInterface
     public function updateRiskAlert(string $publicId, int $actorId, int $status, string $reason): array
     {
         return DB::transaction(function () use ($publicId, $actorId, $status, $reason): array {
-            $alert = LoyaltyRiskAlert::where('public_id', $publicId)->lockForUpdate()->firstOrFail();
+            $alert = $this->operations->lockPlatformAlert($publicId);
             $next = LoyaltyRiskAlertStatus::from($status);
             $previous = $alert->status;
             if ($previous === $next && (int) ($alert->resolver_id ?? $alert->assigned_id) === $actorId) {
@@ -146,7 +129,7 @@ final class LoyaltyReportingService implements LoyaltyReportingServiceInterface
             if (! in_array($previous, [LoyaltyRiskAlertStatus::OPEN, LoyaltyRiskAlertStatus::INVESTIGATING], true)) {
                 throw LoyaltyStateConflictException::for('invalid_state_transition');
             }
-            $alert->update(['status' => $next] + ($next === LoyaltyRiskAlertStatus::INVESTIGATING
+            $this->operations->updateRiskAlert($alert, ['status' => $next] + ($next === LoyaltyRiskAlertStatus::INVESTIGATING
                 ? ['assigned_type' => 'admin', 'assigned_id' => $actorId]
                 : ['resolver_type' => 'admin', 'resolver_id' => $actorId, 'resolution_note' => $reason, 'resolved_at' => now()]));
             $this->audit->record((int) $alert->tenant_id, 'loyalty.risk.status-changed', 'loyalty_risk_alert', $alert->public_id,
@@ -158,7 +141,7 @@ final class LoyaltyReportingService implements LoyaltyReportingServiceInterface
 
     public function requestExport(int $tenantId, int $actorId, int $reportType, array $filters = []): array
     {
-        $export = LoyaltyExport::query()->create([
+        $export = $this->operations->createExport([
             'tenant_id' => $tenantId,
             'public_id' => (string) Str::uuid(),
             'requester_type' => 'tenant_admin',

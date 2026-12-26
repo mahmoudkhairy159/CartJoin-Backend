@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Loyalty\App\Services;
 
 use Illuminate\Support\Str;
+use Modules\Loyalty\App\Contracts\LoyaltyOperationsRepositoryInterface;
 use Modules\Loyalty\App\Models\LoyaltyAuditEvent;
 
 /**
@@ -15,6 +16,10 @@ use Modules\Loyalty\App\Models\LoyaltyAuditEvent;
  */
 final class LoyaltyAuditService
 {
+    public function __construct(
+        private readonly LoyaltyOperationsRepositoryInterface $operations,
+    ) {}
+
     /**
      * @param  array<string,mixed>|null  $before
      * @param  array<string,mixed>|null  $after
@@ -34,7 +39,7 @@ final class LoyaltyAuditService
         ?string $ipAddress = null,
         ?string $userAgent = null,
     ): LoyaltyAuditEvent {
-        return LoyaltyAuditEvent::query()->create([
+        return $this->operations->createAuditEvent([
             'tenant_id' => $tenantId,
             'public_id' => (string) Str::uuid(),
             'actor_guard' => $actorGuard,

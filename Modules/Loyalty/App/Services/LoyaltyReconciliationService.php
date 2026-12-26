@@ -6,21 +6,27 @@ namespace Modules\Loyalty\App\Services;
 
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Modules\Loyalty\App\Contracts\LoyaltyAccountRepositoryInterface;
+use Modules\Loyalty\App\Contracts\LoyaltyLedgerRepositoryInterface;
+use Modules\Loyalty\App\Contracts\LoyaltyOperationsRepositoryInterface;
+use Modules\Loyalty\App\Contracts\LoyaltyProgramRepositoryInterface;
+use Modules\Loyalty\App\Contracts\LoyaltyReservationRepositoryInterface;
 use Modules\Loyalty\App\Enums\LoyaltyLotStatus;
+use Modules\Loyalty\App\Enums\LoyaltyProgramVersionStatus;
 use Modules\Loyalty\App\Enums\LoyaltyReservationStatus;
 use Modules\Loyalty\App\Enums\LoyaltyRiskAlertStatus;
-use Modules\Loyalty\App\Models\LoyaltyRedemptionReservation;
-use Modules\Loyalty\App\Models\LoyaltyReservationAllocation;
-use Modules\Loyalty\App\Models\LoyaltyRiskAlert;
-use Modules\Loyalty\App\Models\LoyaltyProgramVersion;
-use Modules\Loyalty\App\Repositories\LoyaltyAccountRepository;
-use Modules\Loyalty\App\Repositories\LoyaltyLedgerRepository;
 
 final class LoyaltyReconciliationService
 {
     public function __construct(
-        private LoyaltyAccountRepository $accounts,
-        private LoyaltyLedgerRepository $ledger,
+        private readonly LoyaltyProgramRepositoryInterface $programs,
+
+        private readonly LoyaltyOperationsRepositoryInterface $operations,
+
+        private readonly LoyaltyReservationRepositoryInterface $reservations,
+
+        private LoyaltyAccountRepositoryInterface $accounts,
+        private LoyaltyLedgerRepositoryInterface $ledger,
         private LoyaltyRiskDetectionService $risk,
     ) {}
 
@@ -48,8 +54,8 @@ final class LoyaltyReconciliationService
 
             $this->risk->evaluate($tenantId, $accountId);
             $cached = (int) $account->points_balance;
-            $version = LoyaltyProgramVersion::where('tenant_id', $tenantId)->where('loyalty_program_id', $account->loyalty_program_id)
-                ->where('status', \Modules\Loyalty\App\Enums\LoyaltyProgramVersionStatus::ACTIVE->value)->latest('version_number')->first();
+            $version = $this->programs->versionQueryForTenant($tenantId)->where('loyalty_program_id', $account->loyalty_program_id)
+                ->where('status', LoyaltyProgramVersionStatus::ACTIVE->value)->latest('version_number')->first();
             $floor = (int) ($version?->negative_floor ?? $cached);
             $cachedReserved = (int) $account->reserved_points;
             $ledgerSum = (int) $this->ledger->transactionQueryForTenant($tenantId)
@@ -58,10 +64,10 @@ final class LoyaltyReconciliationService
                 ->whereIn('status', [LoyaltyLotStatus::AVAILABLE->value, LoyaltyLotStatus::RESERVED->value])
                 ->get(['id', 'remaining_points', 'reserved_points'])->keyBy('id');
             $lotSum = (int) $lots->sum('remaining_points');
-            $holds = LoyaltyRedemptionReservation::where('tenant_id', $tenantId)->where('loyalty_account_id', $accountId)
+            $holds = $this->reservations->queryForTenant($tenantId)->where('loyalty_account_id', $accountId)
                 ->where('status', LoyaltyReservationStatus::ACTIVE->value)->get(['id', 'reserved_points']);
             $reservedSum = (int) $holds->sum('reserved_points');
-            $allocations = LoyaltyReservationAllocation::where('tenant_id', $tenantId)
+            $allocations = $this->reservations->allocationQueryForTenant($tenantId)
                 ->whereIn('reservation_id', $holds->modelKeys())->get(['reservation_id', 'point_lot_id', 'points']);
             $perHold = $allocations->groupBy('reservation_id')->map(fn ($rows) => (int) $rows->sum('points'));
             $perLot = $allocations->groupBy('point_lot_id')->map(fn ($rows) => (int) $rows->sum('points'));
@@ -70,7 +76,7 @@ final class LoyaltyReconciliationService
                 || $lots->contains(fn ($lot) => $perLot->get($lot->id, 0) !== (int) $lot->reserved_points
                     || $lot->reserved_points > $lot->remaining_points);
 
-            $alerts = LoyaltyRiskAlert::where('tenant_id', $tenantId)->where('loyalty_account_id', $accountId)
+            $alerts = $this->operations->riskAlertQueryForTenant($tenantId)->where('loyalty_account_id', $accountId)
                 ->where('type', 1)->whereNull('order_id')->whereNull('refund_id')
                 ->whereNull('adjustment_request_id')
                 ->whereIn('status', [LoyaltyRiskAlertStatus::OPEN->value, LoyaltyRiskAlertStatus::INVESTIGATING->value]);
@@ -99,9 +105,9 @@ final class LoyaltyReconciliationService
             ];
             $alert = $alerts->lockForUpdate()->first();
             if ($alert !== null) {
-                $alert->update(['evidence' => $evidence]);
+                $this->operations->updateRiskAlert($alert, ['evidence' => $evidence]);
             } else {
-                LoyaltyRiskAlert::create([
+                $this->operations->createRiskAlert([
                     'tenant_id' => $tenantId,
                     'public_id' => (string) Str::uuid(),
                     'loyalty_account_id' => $accountId,

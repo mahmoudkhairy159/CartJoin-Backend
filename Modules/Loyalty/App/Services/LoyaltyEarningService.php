@@ -4,22 +4,22 @@ declare(strict_types=1);
 
 namespace Modules\Loyalty\App\Services;
 
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Carbon;
-use Modules\Loyalty\App\Enums\LoyaltyAccountStatus;
-use Modules\Loyalty\App\Models\LoyaltyTierHistory;
+use Illuminate\Support\Facades\DB;
 use Modules\Loyalty\App\Contracts\LoyaltyEarningInterface;
+use Modules\Loyalty\App\Contracts\LoyaltyLedgerRepositoryInterface;
+use Modules\Loyalty\App\Contracts\LoyaltyOperationsRepositoryInterface;
+use Modules\Loyalty\App\Contracts\LoyaltyProgramRepositoryInterface;
 use Modules\Loyalty\App\DTOs\AwardedItemResult;
 use Modules\Loyalty\App\DTOs\AwardResult;
 use Modules\Loyalty\App\DTOs\DeliveredOrderData;
+use Modules\Loyalty\App\Enums\LoyaltyAccountStatus;
 use Modules\Loyalty\App\Enums\LoyaltyProgramStatus;
 use Modules\Loyalty\App\Enums\LoyaltyProgramVersionStatus;
 use Modules\Loyalty\App\Enums\LoyaltyTransactionType;
 use Modules\Loyalty\App\Exceptions\LoyaltyIneligibleException;
 use Modules\Loyalty\App\Models\LoyaltyProgramVersion;
 use Modules\Loyalty\App\Models\LoyaltyTier;
-use Modules\Loyalty\App\Repositories\LoyaltyLedgerRepository;
-use Modules\Loyalty\App\Repositories\LoyaltyProgramRepository;
 use Modules\Loyalty\App\Support\Money;
 
 /**
@@ -29,8 +29,10 @@ use Modules\Loyalty\App\Support\Money;
 final class LoyaltyEarningService implements LoyaltyEarningInterface
 {
     public function __construct(
-        private LoyaltyProgramRepository $programs,
-        private LoyaltyLedgerRepository $ledger,
+        private readonly LoyaltyOperationsRepositoryInterface $operations,
+
+        private LoyaltyProgramRepositoryInterface $programs,
+        private LoyaltyLedgerRepositoryInterface $ledger,
         private LoyaltyAccountService $accounts,
         private LoyaltyLedgerService $ledgerService,
         private LoyaltyTierEvaluationService $tiers,
@@ -59,7 +61,7 @@ final class LoyaltyEarningService implements LoyaltyEarningInterface
             }
             // The tier held at the successful qualification decision determines the earn multiplier; it
             // is snapshotted per award so the credit stays reproducible.
-            $tierId = $qualifiedAt === null ? $account->tier_id : LoyaltyTierHistory::where('tenant_id', $data->tenantId)
+            $tierId = $qualifiedAt === null ? $account->tier_id : $this->operations->tierHistoryQueryForTenant($data->tenantId)
                 ->where('loyalty_account_id', $account->id)->where('effective_from', '<=', $qualifiedAt)
                 ->latest('effective_from')->latest('id')->value('new_tier_id');
             $tier = $this->resolveTier($data->tenantId, $tierId === null ? null : (int) $tierId);

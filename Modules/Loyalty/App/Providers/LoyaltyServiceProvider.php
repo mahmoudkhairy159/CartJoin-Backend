@@ -7,6 +7,11 @@ namespace Modules\Loyalty\App\Providers;
 use App\Jobs\Tenancy\FanOutTenantsJob;
 use Illuminate\Console\Scheduling\Schedule;
 use Modules\Loyalty\App\Contracts;
+use Modules\Loyalty\App\Contracts\LoyaltyAccountRepositoryInterface;
+use Modules\Loyalty\App\Contracts\LoyaltyLedgerRepositoryInterface;
+use Modules\Loyalty\App\Contracts\LoyaltyOperationsRepositoryInterface;
+use Modules\Loyalty\App\Contracts\LoyaltyProgramRepositoryInterface;
+use Modules\Loyalty\App\Contracts\LoyaltyReservationRepositoryInterface;
 use Modules\Loyalty\App\Jobs\ExpireLoyaltyPointsJob;
 use Modules\Loyalty\App\Jobs\ExpireLoyaltyReservationsJob;
 use Modules\Loyalty\App\Jobs\NotifyExpiringPointsJob;
@@ -15,6 +20,11 @@ use Modules\Loyalty\App\Jobs\RecalculateLoyaltyTiersJob;
 use Modules\Loyalty\App\Jobs\ReconcileLoyaltyBalancesJob;
 use Modules\Loyalty\App\Jobs\ReconcileTenantOrderRewards;
 use Modules\Loyalty\App\Repositories;
+use Modules\Loyalty\App\Repositories\LoyaltyAccountRepository;
+use Modules\Loyalty\App\Repositories\LoyaltyLedgerRepository;
+use Modules\Loyalty\App\Repositories\LoyaltyOperationsRepository;
+use Modules\Loyalty\App\Repositories\LoyaltyProgramRepository;
+use Modules\Loyalty\App\Repositories\LoyaltyReservationRepository;
 use Modules\Loyalty\App\Services;
 use Nwidart\Modules\Support\ModuleServiceProvider;
 
@@ -45,6 +55,11 @@ class LoyaltyServiceProvider extends ModuleServiceProvider
      */
     public function register(): void
     {
+        $this->app->bind(LoyaltyOperationsRepositoryInterface::class, LoyaltyOperationsRepository::class);
+        $this->app->bind(LoyaltyAccountRepositoryInterface::class, LoyaltyAccountRepository::class);
+        $this->app->bind(LoyaltyLedgerRepositoryInterface::class, LoyaltyLedgerRepository::class);
+        $this->app->bind(LoyaltyProgramRepositoryInterface::class, LoyaltyProgramRepository::class);
+        $this->app->bind(LoyaltyReservationRepositoryInterface::class, LoyaltyReservationRepository::class);
         parent::register();
 
         $this->app->bind(Contracts\PlatformLoyaltyRepositoryInterface::class, Repositories\PlatformLoyaltyRepository::class);

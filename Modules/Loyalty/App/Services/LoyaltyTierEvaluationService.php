@@ -6,14 +6,14 @@ namespace Modules\Loyalty\App\Services;
 
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Modules\Loyalty\App\Contracts\LoyaltyAccountRepositoryInterface;
+use Modules\Loyalty\App\Contracts\LoyaltyLedgerRepositoryInterface;
+use Modules\Loyalty\App\Contracts\LoyaltyOperationsRepositoryInterface;
+use Modules\Loyalty\App\Contracts\LoyaltyProgramRepositoryInterface;
 use Modules\Loyalty\App\Enums\LoyaltyProgramVersionStatus;
 use Modules\Loyalty\App\Enums\LoyaltyQualificationMetric;
 use Modules\Loyalty\App\Enums\LoyaltyTierStatus;
 use Modules\Loyalty\App\Enums\LoyaltyTransactionType;
-use Modules\Loyalty\App\Models\LoyaltyTierHistory;
-use Modules\Loyalty\App\Models\LoyaltyTransaction;
-use Modules\Loyalty\App\Repositories\LoyaltyAccountRepository;
-use Modules\Loyalty\App\Repositories\LoyaltyProgramRepository;
 
 /**
  * Versioned qualification evaluation + append-only tier history. Redeeming
@@ -23,8 +23,12 @@ use Modules\Loyalty\App\Repositories\LoyaltyProgramRepository;
 final class LoyaltyTierEvaluationService
 {
     public function __construct(
-        private LoyaltyAccountRepository $accounts,
-        private LoyaltyProgramRepository $programs,
+        private readonly LoyaltyOperationsRepositoryInterface $operations,
+
+        private readonly LoyaltyLedgerRepositoryInterface $ledger,
+
+        private LoyaltyAccountRepositoryInterface $accounts,
+        private LoyaltyProgramRepositoryInterface $programs,
     ) {}
 
     public function evaluateForAccount(int $tenantId, int $accountId): void
@@ -49,8 +53,7 @@ final class LoyaltyTierEvaluationService
             // qualifies the account for a tier it did not really reach
             // (BR-LY-013.5). Points use the pre-multiplier base so a tier's own
             // multiplier cannot ratchet qualification upward.
-            $qualifyingTransactions = LoyaltyTransaction::query()
-                ->where('tenant_id', $tenantId)
+            $qualifyingTransactions = $this->ledger->transactionQueryForTenant($tenantId)
                 ->where('loyalty_account_id', $accountId)
                 ->whereIn('type', [
                     LoyaltyTransactionType::PURCHASE_EARN->value,
@@ -88,7 +91,7 @@ final class LoyaltyTierEvaluationService
                 // Re-qualified at the same tier: cancel any pending downgrade
                 // grace deadline so it cannot fire later against stale data.
                 if ($account->tier_expires_at !== null) {
-                    $account->update(['tier_expires_at' => null]);
+                    $this->accounts->updateAccount($account, ['tier_expires_at' => null]);
                 }
 
                 return; // no change, no history row
@@ -102,7 +105,7 @@ final class LoyaltyTierEvaluationService
 
             if ($isDowngrade && (int) $currentTier->grace_period_days > 0) {
                 if ($account->tier_expires_at === null) {
-                    $account->update([
+                    $this->accounts->updateAccount($account, [
                         'tier_expires_at' => now()->addDays((int) $currentTier->grace_period_days),
                     ]);
 
@@ -114,7 +117,7 @@ final class LoyaltyTierEvaluationService
                 }
             }
 
-            LoyaltyTierHistory::query()->create([
+            $this->operations->createTierHistory([
                 'tenant_id' => $tenantId,
                 'public_id' => (string) Str::uuid(),
                 'loyalty_account_id' => $accountId,
@@ -133,7 +136,7 @@ final class LoyaltyTierEvaluationService
                     'grace_period_days' => $isDowngrade ? (int) $currentTier?->grace_period_days : 0,
                 ],
             ]);
-            $account->update([
+            $this->accounts->updateAccount($account, [
                 'tier_id' => $newTierId,
                 'tier_qualified_at' => now(),
                 'tier_expires_at' => null,

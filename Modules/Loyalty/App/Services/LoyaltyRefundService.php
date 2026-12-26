@@ -6,22 +6,23 @@ namespace Modules\Loyalty\App\Services;
 
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Modules\Loyalty\App\Contracts\LoyaltyAccountRepositoryInterface;
+use Modules\Loyalty\App\Contracts\LoyaltyLedgerRepositoryInterface;
+use Modules\Loyalty\App\Contracts\LoyaltyOperationsRepositoryInterface;
+use Modules\Loyalty\App\Contracts\LoyaltyProgramRepositoryInterface;
 use Modules\Loyalty\App\Contracts\LoyaltyRefundInterface;
+use Modules\Loyalty\App\Contracts\LoyaltyReservationRepositoryInterface;
 use Modules\Loyalty\App\DTOs\RefundLoyaltyResult;
 use Modules\Loyalty\App\DTOs\SuccessfulRefundData;
 use Modules\Loyalty\App\Enums\LoyaltyAccountStatus;
 use Modules\Loyalty\App\Enums\LoyaltyOrderRedemptionStatus;
 use Modules\Loyalty\App\Enums\LoyaltyRiskAlertStatus;
 use Modules\Loyalty\App\Enums\LoyaltyTransactionType;
+use Modules\Loyalty\App\Exceptions\LoyaltyStateConflictException;
 use Modules\Loyalty\App\Models\LoyaltyAccount;
 use Modules\Loyalty\App\Models\LoyaltyProgramVersion;
-use Modules\Loyalty\App\Models\LoyaltyReservationAllocation;
-use Modules\Loyalty\App\Models\LoyaltyRiskAlert;
 use Modules\Loyalty\App\Models\OrderLoyaltyRedemption;
 use Modules\Loyalty\App\Models\OrderLoyaltyRedemptionAllocation;
-use Modules\Loyalty\App\Repositories\LoyaltyAccountRepository;
-use Modules\Loyalty\App\Repositories\LoyaltyLedgerRepository;
-use Modules\Loyalty\App\Repositories\LoyaltyReservationRepository;
 use Modules\Loyalty\App\Support\Money;
 use Modules\Loyalty\App\Support\RefundEarningTarget;
 
@@ -32,9 +33,13 @@ use Modules\Loyalty\App\Support\RefundEarningTarget;
 final class LoyaltyRefundService implements LoyaltyRefundInterface
 {
     public function __construct(
-        private LoyaltyReservationRepository $reservations,
-        private LoyaltyLedgerRepository $ledger,
-        private LoyaltyAccountRepository $accounts,
+        private readonly LoyaltyProgramRepositoryInterface $programs,
+
+        private readonly LoyaltyOperationsRepositoryInterface $operations,
+
+        private LoyaltyReservationRepositoryInterface $reservations,
+        private LoyaltyLedgerRepositoryInterface $ledger,
+        private LoyaltyAccountRepositoryInterface $accounts,
         private LoyaltyLedgerService $ledgerService,
         private LoyaltyTierEvaluationService $tiers,
         private LoyaltyLotAllocationService $lots,
@@ -126,8 +131,7 @@ final class LoyaltyRefundService implements LoyaltyRefundInterface
             return [0, 0];
         }
 
-        $existing = DB::table('loyalty_redemption_restorations')->where('tenant_id', $data->tenantId)
-            ->where('order_loyalty_redemption_id', $redemption->id)->where('source_key', $sourceKey)->exists()
+        $existing = $this->reservations->restorationExists($data->tenantId, (int) $redemption->id, $sourceKey)
             || $this->ledger->transactionQueryForTenant($data->tenantId)
                 ->where('source_event_key', 'like', $sourceKey.':redemption:lot:%')->exists();
         if ($existing) {
@@ -135,8 +139,7 @@ final class LoyaltyRefundService implements LoyaltyRefundInterface
         }
 
         $itemsById = collect($data->items)->keyBy('orderItemId');
-        $allocations = OrderLoyaltyRedemptionAllocation::query()
-            ->where('tenant_id', $data->tenantId)
+        $allocations = $this->reservations->orderAllocationQueryForTenant($data->tenantId)
             ->where('order_loyalty_redemption_id', $redemption->id)
             ->whereIn('order_item_id', $itemsById->keys())
             ->orderBy('allocation_order')
@@ -157,7 +160,7 @@ final class LoyaltyRefundService implements LoyaltyRefundInterface
                 continue;
             }
 
-            $allocation->update([
+            $this->reservations->updateOrderRedemptionAllocation($allocation, [
                 'restored_quantity' => (int) $allocation->restored_quantity + $quantity,
                 'restored_points' => (int) $allocation->restored_points + $allocationPoints,
                 'restored_value_minor' => (int) $allocation->restored_value_minor + $allocationValue,
@@ -177,7 +180,7 @@ final class LoyaltyRefundService implements LoyaltyRefundInterface
             $valueMinor,
         );
 
-        DB::table('loyalty_redemption_restorations')->insert([
+        $this->reservations->recordRestoration([
             'tenant_id' => $data->tenantId,
             'order_loyalty_redemption_id' => $redemption->id,
             'source_key' => $sourceKey,
@@ -190,11 +193,11 @@ final class LoyaltyRefundService implements LoyaltyRefundInterface
             return [0, 0];
         }
 
-        $redemption->increment('restored_points', $points);
-        $redemption->increment('restored_value_minor', $valueMinor);
-        $redemption->refresh();
-        $redemption->update([
-            'status' => (int) $redemption->restored_points >= (int) $redemption->points
+        $restoredPoints = (int) $redemption->restored_points + $points;
+        $this->reservations->updateOrderRedemption($redemption, [
+            'restored_points' => $restoredPoints,
+            'restored_value_minor' => (int) $redemption->restored_value_minor + $valueMinor,
+            'status' => $restoredPoints >= (int) $redemption->points
                 ? LoyaltyOrderRedemptionStatus::RESTORED->value
                 : LoyaltyOrderRedemptionStatus::PARTIALLY_RESTORED->value,
         ]);
@@ -216,8 +219,7 @@ final class LoyaltyRefundService implements LoyaltyRefundInterface
             return;
         }
 
-        $lotAllocations = LoyaltyReservationAllocation::query()
-            ->where('tenant_id', $data->tenantId)
+        $lotAllocations = $this->reservations->allocationQueryForTenant($data->tenantId)
             ->where('reservation_id', $redemption->reservation_id)
             ->with('pointLot')
             ->orderBy('id')
@@ -233,7 +235,12 @@ final class LoyaltyRefundService implements LoyaltyRefundInterface
             if ($restore === 0) {
                 continue;
             }
-            $originalExpiry = $allocation->pointLot?->expires_at;
+            $lot = $allocation->pointLot;
+            if ($lot === null || (int) $lot->tenant_id !== (int) $data->tenantId
+                || (int) $lot->loyalty_account_id !== (int) $account->id) {
+                throw LoyaltyStateConflictException::for('reservation_not_active');
+            }
+            $originalExpiry = $lot->expires_at;
             $expiresAt = $originalExpiry?->isPast()
                 ? now()->addDays(max(0, (int) $version->minimum_grace_days))
                 : $originalExpiry;
@@ -257,7 +264,7 @@ final class LoyaltyRefundService implements LoyaltyRefundInterface
                     ],
                 ],
             );
-            $allocation->update(['restored_points' => (int) $allocation->restored_points + $restore]);
+            $this->reservations->updateReservationAllocation($allocation, ['restored_points' => (int) $allocation->restored_points + $restore]);
             $remaining -= $restore;
         }
 
@@ -433,7 +440,7 @@ final class LoyaltyRefundService implements LoyaltyRefundInterface
             if ($points === 0 && $spend === 0 && $base === 0) {
                 continue;
             }
-            $version = LoyaltyProgramVersion::where('tenant_id', $data->tenantId)->whereKey($earnings->first()->program_version_id)->first()
+            $version = $this->programs->versionQueryForTenant($data->tenantId)->whereKey($earnings->first()->program_version_id)->first()
                 ?? $fallbackVersion;
             $current = $this->accounts->lockById($data->tenantId, (int) $account->id)
                 ?? throw new \RuntimeException('Loyalty account not found.');
@@ -476,7 +483,7 @@ final class LoyaltyRefundService implements LoyaltyRefundInterface
 
     private function recordClawbackRisk(SuccessfulRefundData $data, int $accountId, array $evidence): void
     {
-        $alert = LoyaltyRiskAlert::where('tenant_id', $data->tenantId)
+        $alert = $this->operations->riskAlertQueryForTenant($data->tenantId)
             ->where('loyalty_account_id', $accountId)->where('order_id', $data->orderId)->where('type', 1)
             ->whereIn('status', [LoyaltyRiskAlertStatus::OPEN->value,
                 LoyaltyRiskAlertStatus::INVESTIGATING->value])->first();
@@ -486,9 +493,9 @@ final class LoyaltyRefundService implements LoyaltyRefundInterface
         $payload = ['refund_id' => $data->refundId, 'severity' => 3,
             'evidence' => array_merge(['reason' => 'refund_clawback_constraint', 'ledger_source_keys' => $sources], $evidence)];
         if ($alert !== null) {
-            $alert->update($payload);
+            $this->operations->updateRiskAlert($alert, $payload);
         } else {
-            $alert = LoyaltyRiskAlert::create(array_merge($payload, ['tenant_id' => $data->tenantId,
+            $alert = $this->operations->createRiskAlert(array_merge($payload, ['tenant_id' => $data->tenantId,
                 'loyalty_account_id' => $accountId, 'order_id' => $data->orderId, 'type' => 1,
                 'status' => LoyaltyRiskAlertStatus::OPEN->value,
                 'public_id' => (string) Str::uuid()]));
@@ -497,7 +504,7 @@ final class LoyaltyRefundService implements LoyaltyRefundInterface
             $account = $this->accounts->lockById($data->tenantId, $accountId)
                 ?? throw new \RuntimeException('Loyalty account not found.');
             if ($account->status === LoyaltyAccountStatus::ACTIVE) {
-                $account->update(['status' => LoyaltyAccountStatus::SUSPENDED]);
+                $this->accounts->updateAccount($account, ['status' => LoyaltyAccountStatus::SUSPENDED]);
                 $this->audit->record($data->tenantId, 'account.suspended-for-clawback', 'loyalty_account', (string) $account->public_id,
                     actorType: 'system', reason: 'Reward reversal needs operator review before further redemption.',
                     before: ['status' => 1], after: ['status' => 2, 'risk_alert' => $alert->public_id, 'order_id' => $data->orderId]);
@@ -522,7 +529,7 @@ final class LoyaltyRefundService implements LoyaltyRefundInterface
         }
         $current = $this->accounts->lockById($data->tenantId, (int) $account->id)
             ?? throw new \RuntimeException('Loyalty account not found.');
-        $version = LoyaltyProgramVersion::where('tenant_id', $data->tenantId)->whereKey($bonuses->first()->program_version_id)->first() ?? $version;
+        $version = $this->programs->versionQueryForTenant($data->tenantId)->whereKey($bonuses->first()->program_version_id)->first() ?? $version;
         $released = $original > max(0, (int) $current->points_balance - (int) $current->reserved_points) && (int) $current->reserved_points > 0
             ? $this->redemptions->releaseAccountReservationsForClawback($data->tenantId, (int) $account->id) : [];
         $current = $this->accounts->lockById($data->tenantId, (int) $account->id) ?? throw new \RuntimeException('Loyalty account not found.');
@@ -590,8 +597,7 @@ final class LoyaltyRefundService implements LoyaltyRefundInterface
                 ->latest('id')
                 ->value('program_version_id');
 
-        return LoyaltyProgramVersion::query()
-            ->where('tenant_id', $tenantId)
+        return $this->programs->versionQueryForTenant($tenantId)
             ->whereKey($versionId)
             ->firstOrFail();
     }

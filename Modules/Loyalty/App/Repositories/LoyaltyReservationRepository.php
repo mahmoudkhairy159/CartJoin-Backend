@@ -6,16 +6,22 @@ namespace Modules\Loyalty\App\Repositories;
 
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
+use Modules\Loyalty\App\Contracts\LoyaltyReservationRepositoryInterface;
 use Modules\Loyalty\App\Enums\LoyaltyReservationStatus;
 use Modules\Loyalty\App\Models\LoyaltyRedemptionReservation;
+use Modules\Loyalty\App\Models\LoyaltyReservationAllocation;
 use Modules\Loyalty\App\Models\OrderLoyaltyRedemption;
 use Modules\Loyalty\App\Models\OrderLoyaltyRedemptionAllocation;
+use Modules\Loyalty\App\Repositories\Concerns\PersistsLoyaltyRecords;
 use Modules\Order\App\Models\Order;
 use Modules\Tenant\App\Models\Tenant;
 
-final class LoyaltyReservationRepository extends CustomBaseRepository
+final class LoyaltyReservationRepository extends CustomBaseRepository implements LoyaltyReservationRepositoryInterface
 {
+    use PersistsLoyaltyRecords;
+
     public function model(): string
     {
         return LoyaltyRedemptionReservation::class;
@@ -96,8 +102,7 @@ final class LoyaltyReservationRepository extends CustomBaseRepository
 
     public function findAllocationsForOrderRedemption(int $tenantId, int $orderRedemptionId): Collection
     {
-        return OrderLoyaltyRedemptionAllocation::query()
-            ->where('tenant_id', $tenantId)
+        return $this->orderAllocationQueryForTenant($tenantId)
             ->where('order_loyalty_redemption_id', $orderRedemptionId)
             ->orderBy('allocation_order')
             ->get();
@@ -105,12 +110,86 @@ final class LoyaltyReservationRepository extends CustomBaseRepository
 
     public function findAllocationsForOrder(int $tenantId, int $orderId): Collection
     {
-        return OrderLoyaltyRedemptionAllocation::query()
-            ->where('tenant_id', $tenantId)
-            ->whereHas('orderLoyaltyRedemption', function (Builder $q) use ($orderId): void {
-                $q->where('order_id', $orderId);
+        return $this->orderAllocationQueryForTenant($tenantId)
+            ->whereHas('orderLoyaltyRedemption', function (Builder $q) use ($tenantId, $orderId): void {
+                $q->where('tenant_id', $tenantId)->where('order_id', $orderId);
             })
             ->orderBy('allocation_order')
             ->get();
+    }
+
+    public function allocationQueryForTenant(int $tenantId): Builder
+    {
+        return LoyaltyReservationAllocation::query()->where('tenant_id', $tenantId);
+    }
+
+    public function orderAllocationQueryForTenant(int $tenantId): Builder
+    {
+        return OrderLoyaltyRedemptionAllocation::query()->where('tenant_id', $tenantId);
+    }
+
+    public function restorationExists(int $tenantId, int $redemptionId, string $sourceKey): bool
+    {
+        return DB::table('loyalty_redemption_restorations')->where('tenant_id', $tenantId)
+            ->where('order_loyalty_redemption_id', $redemptionId)->where('source_key', $sourceKey)->exists();
+    }
+
+    public function recordRestoration(array $attributes): void
+    {
+        if (! DB::table('loyalty_redemption_restorations')->insert($attributes)) {
+            throw new \RuntimeException('Loyalty redemption restoration was not recorded.');
+        }
+    }
+
+    public function createOrderRedemption(array $attributes): OrderLoyaltyRedemption
+    {
+        $record = new OrderLoyaltyRedemption($attributes);
+        $this->persist($record);
+
+        return $record;
+    }
+
+    public function createOrderRedemptionAllocation(array $attributes): OrderLoyaltyRedemptionAllocation
+    {
+        $record = new OrderLoyaltyRedemptionAllocation($attributes);
+        $this->persist($record);
+
+        return $record;
+    }
+
+    public function createReservation(array $attributes): LoyaltyRedemptionReservation
+    {
+        $record = new LoyaltyRedemptionReservation($attributes);
+        $this->persist($record);
+
+        return $record;
+    }
+
+    public function createReservationAllocation(array $attributes): LoyaltyReservationAllocation
+    {
+        $record = new LoyaltyReservationAllocation($attributes);
+        $this->persist($record);
+
+        return $record;
+    }
+
+    public function updateOrderRedemption(OrderLoyaltyRedemption $record, array $values): void
+    {
+        $this->persist($record->fill($values));
+    }
+
+    public function updateOrderRedemptionAllocation(OrderLoyaltyRedemptionAllocation $record, array $values): void
+    {
+        $this->persist($record->fill($values));
+    }
+
+    public function updateReservation(LoyaltyRedemptionReservation $record, array $values): void
+    {
+        $this->persist($record->fill($values));
+    }
+
+    public function updateReservationAllocation(LoyaltyReservationAllocation $record, array $values): void
+    {
+        $this->persist($record->fill($values));
     }
 }

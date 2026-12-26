@@ -5,9 +5,12 @@ declare(strict_types=1);
 namespace Modules\Loyalty\Tests\Feature;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Modules\Loyalty\App\Contracts\LoyaltyCheckoutInterface;
 use Modules\Loyalty\App\Enums\LoyaltyReservationStatus;
 use Modules\Loyalty\App\Enums\LoyaltyTransactionType;
+use Modules\Loyalty\App\Exceptions\LoyaltyStateConflictException;
+use Modules\Loyalty\App\Models\LoyaltyPointLot;
 use Modules\Loyalty\App\Models\LoyaltyRedemptionReservation;
 use Modules\Loyalty\App\Models\LoyaltyTransaction;
 use Modules\Loyalty\Tests\CreatesLoyaltyFixtures;
@@ -27,11 +30,14 @@ final class LoyaltyReservationLifecycleTest extends TestCase
 
         $preview = $service->preview($tenant->id, $user->id, 1, 1, 500, '500.00');
 
+        $this->travel(2)->minutes();
+        $this->freezeTime();
         $result = $service->reserve(
             $tenant->id, $user->id, cartId: 9001, currencyId: 1,
             pointsRequested: 500, cartTotal: '500.00',
             idempotencyKey: 'cart:9001:1', policyChecksum: $preview->policyChecksum,
         );
+        self::assertSame(now()->toDateTimeString(), $account->refresh()->last_activity_at->toDateTimeString());
 
         $this->assertSame(500, $result->reservedPoints);
         $this->assertFalse($result->wasReplay);
@@ -117,5 +123,43 @@ final class LoyaltyReservationLifecycleTest extends TestCase
         $reservation = LoyaltyRedemptionReservation::query()
             ->where('tenant_id', $tenant->id)->first();
         $this->assertSame(LoyaltyReservationStatus::RELEASED, $reservation->status);
+    }
+
+    public function test_release_cannot_free_a_lot_owned_by_another_account(): void
+    {
+        [$tenant, $currency, , , $user, $account] = $this->loyaltyFixture(accountBalance: 500);
+        [, , , , , $other] = $this->loyaltyFixture(accountBalance: 200);
+        $checkout = app(LoyaltyCheckoutInterface::class);
+        $preview = $checkout->preview($tenant->id, $user->id, 1, $currency->id, 100, '10.00');
+        $checkout->reserve($tenant->id, $user->id, 9011, $currency->id, 100, '10.00', 'cart:9011', $preview->policyChecksum);
+        $lot = LoyaltyPointLot::where('tenant_id', $tenant->id)->sole();
+        DB::table($lot->getTable())->where('id', $lot->id)->update(['loyalty_account_id' => $other->id]);
+
+        try {
+            $checkout->releaseCart($tenant->id, 9011, 'cart:9011:release');
+            self::fail('An unrelated lot must not be released.');
+        } catch (LoyaltyStateConflictException) {
+            self::assertSame(100, (int) $lot->refresh()->reserved_points);
+            self::assertSame(100, (int) $account->refresh()->reserved_points);
+            self::assertSame(LoyaltyReservationStatus::ACTIVE, LoyaltyRedemptionReservation::where('tenant_id', $tenant->id)->sole()->status);
+        }
+    }
+
+    public function test_rejected_reservation_transition_rolls_back_lot_release(): void
+    {
+        [$tenant, $currency, , , $user, $account] = $this->loyaltyFixture(accountBalance: 500);
+        $checkout = app(LoyaltyCheckoutInterface::class);
+        $preview = $checkout->preview($tenant->id, $user->id, 1, $currency->id, 100, '10.00');
+        $checkout->reserve($tenant->id, $user->id, 9012, $currency->id, 100, '10.00', 'cart:9012', $preview->policyChecksum);
+        LoyaltyRedemptionReservation::updating(static fn () => false);
+        try {
+            $checkout->releaseCart($tenant->id, 9012, 'cart:9012:release');
+            self::fail('A rejected hold transition must abort the release.');
+        } catch (\RuntimeException $error) {
+            self::assertSame('Loyalty record could not be persisted.', $error->getMessage());
+            self::assertSame(100, (int) LoyaltyPointLot::where('tenant_id', $tenant->id)->sole()->reserved_points);
+            self::assertSame(100, (int) $account->refresh()->reserved_points);
+            self::assertSame(LoyaltyReservationStatus::ACTIVE, LoyaltyRedemptionReservation::where('tenant_id', $tenant->id)->sole()->status);
+        }
     }
 }

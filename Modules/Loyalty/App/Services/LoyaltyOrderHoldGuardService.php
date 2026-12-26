@@ -10,13 +10,13 @@ use App\Enums\Tenancy\Surface;
 use Illuminate\Contracts\Container\Container;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
-use Modules\Loyalty\App\Repositories\LoyaltyReservationRepository;
+use Modules\Loyalty\App\Contracts\LoyaltyReservationRepositoryInterface;
 use Modules\Order\App\Contracts\PhysicalHandoffReadInterface;
 
 /** Called before account/reservation locks; keeps purchase locks until the outer commit. */
 final class LoyaltyOrderHoldGuardService
 {
-    public function __construct(private readonly LoyaltyReservationRepository $reservations,
+    public function __construct(private readonly LoyaltyReservationRepositoryInterface $reservations,
         private readonly TenantContextInterface $context, private readonly Container $container) {}
 
     public function isProtected(int $tenantId, int $orderId): bool

@@ -5,13 +5,13 @@ declare(strict_types=1);
 namespace Modules\Loyalty\App\Services;
 
 use Illuminate\Support\Facades\DB;
+use Modules\Loyalty\App\Contracts\LoyaltyAccountRepositoryInterface;
+use Modules\Loyalty\App\Contracts\LoyaltyLedgerRepositoryInterface;
+use Modules\Loyalty\App\Contracts\LoyaltyProgramRepositoryInterface;
 use Modules\Loyalty\App\Enums\LoyaltyLotStatus;
 use Modules\Loyalty\App\Enums\LoyaltyOutstandingPointsDisposition;
 use Modules\Loyalty\App\Enums\LoyaltyProgramStatus;
-use Modules\Loyalty\App\Models\LoyaltyProgram;
 use Modules\Loyalty\App\Enums\LoyaltyTransactionType;
-use Modules\Loyalty\App\Repositories\LoyaltyAccountRepository;
-use Modules\Loyalty\App\Repositories\LoyaltyLedgerRepository;
 
 /**
  * Idempotent tenant-timezone lot expiry. Reserved points are protected from
@@ -20,14 +20,16 @@ use Modules\Loyalty\App\Repositories\LoyaltyLedgerRepository;
 final class LoyaltyExpiryService
 {
     public function __construct(
-        private LoyaltyAccountRepository $accounts,
-        private LoyaltyLedgerRepository $ledger,
+        private readonly LoyaltyProgramRepositoryInterface $programs,
+
+        private LoyaltyAccountRepositoryInterface $accounts,
+        private LoyaltyLedgerRepositoryInterface $ledger,
         private LoyaltyLedgerService $ledgerService,
     ) {}
 
     public function applyWindDownDeadlines(int $tenantId): void
     {
-        $programs = LoyaltyProgram::where('tenant_id', $tenantId)->where('status', LoyaltyProgramStatus::WINDING_DOWN->value)
+        $programs = $this->programs->queryForTenant($tenantId)->where('status', LoyaltyProgramStatus::WINDING_DOWN->value)
             ->where('wind_down_ends_at', '<=', now())->get();
         foreach ($programs as $program) {
             if ((int) ($program->metadata['outstanding_points_disposition'] ?? 0)
@@ -91,7 +93,7 @@ final class LoyaltyExpiryService
                         'reference_id' => $lot->id,
                     ],
                 );
-                $lot->update([
+                $this->ledger->updatePointLot($lot, [
                     'remaining_points' => (int) $lot->remaining_points - $expirable,
                     'status' => (int) $lot->remaining_points - $expirable <= 0
                         ? LoyaltyLotStatus::EXPIRED->value

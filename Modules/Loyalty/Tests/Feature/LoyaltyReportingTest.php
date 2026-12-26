@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace Modules\Loyalty\Tests\Feature;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Modules\Admin\App\Models\Admin;
 use Modules\Loyalty\App\Contracts\LoyaltyReportingServiceInterface;
+use Modules\Loyalty\App\Models\LoyaltyPointLot;
 use Modules\Loyalty\Tests\CreatesLoyaltyFixtures;
 use Modules\TenantAdmin\App\Models\TenantAdmin;
 use Modules\TenantAdmin\App\Models\TenantRole;
@@ -93,5 +95,29 @@ final class LoyaltyReportingTest extends TestCase
         $result = $service->engagement($tenant->id);
 
         $this->assertGreaterThanOrEqual(1, $result['active_accounts']);
+    }
+
+    public function test_aging_counts_only_unreserved_points_at_each_inclusive_cutoff_in_one_query(): void
+    {
+        $this->freezeTime();
+        [$tenant] = $this->loyaltyFixture(accountBalance: 120);
+        [$other] = $this->loyaltyFixture(accountBalance: 900);
+        LoyaltyPointLot::where('tenant_id', $other->id)->update(['expires_at' => now()->addDay()]);
+        $lot = LoyaltyPointLot::where('tenant_id', $tenant->id)->sole();
+        $report = app(LoyaltyReportingServiceInterface::class);
+        foreach ([7 => [90, 90, 90, 90], 31 => [0, 0, 90, 90], 91 => [0, 0, 0, 0]] as $days => $expected) {
+            $lot->update(['reserved_points' => 30, 'expires_at' => now()->addDays($days)]);
+            DB::flushQueryLog();
+            DB::enableQueryLog();
+            try {
+                $buckets = $report->aging($tenant->id)['buckets'];
+                self::assertSame([7, 30, 60, 90], array_column($buckets, 'days'));
+                self::assertSame($expected, array_column($buckets, 'points'));
+                self::assertCount(1, DB::getQueryLog());
+            } finally {
+                DB::disableQueryLog();
+                DB::flushQueryLog();
+            }
+        }
     }
 }
