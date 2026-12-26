@@ -35,11 +35,11 @@ final readonly class InitializeCurrentTenant
             return $next($request);
         }
 
-        // Scoped APIs and the public help center still need a verified tenant
+        // Scoped APIs, help pages and design assets still need a verified tenant
         // when the package switch bypasses legacy storefront initialization.
         if (! (bool) config('tenancy.enabled', false)
             && ! in_array($surface, [Surface::CUSTOMER, Surface::TENANT_ADMIN, Surface::VENDOR_ADMIN], true)
-            && ! Str::is(['user-api.faqs.*', 'user-api.faq-categories.*'], (string) $request->route()?->getName())) {
+            && ! Str::is(['user-api.faqs.*', 'user-api.faq-categories.*', 'user-api.storefront.design.assets.show'], (string) $request->route()?->getName())) {
             return $next($request);
         }
 

@@ -46,3 +46,7 @@ A back-in-stock notice and removal of the customer's watch share one
 transaction. If removal fails, the watch remains available for retry and
 the failed attempt leaves no duplicate notice. See `StockWatchTest` and
 `StorefrontPublicationTest`.
+
+## Published design assets
+
+An image request on a configured central host may use the numeric store ID in the public design route without a custom header. The store must be active. A host, session or header that selects a different store produces 404. This rule also applies when legacy storefront initialization is disabled. Only logo, favicon and share image filenames in the design directory can be served. The response is immutable, so an upload uses a new filename. A missing file, unknown asset or mismatched store returns 404. See [asset request tests](Tests/Feature/StorefrontDesignAssetTest.php).

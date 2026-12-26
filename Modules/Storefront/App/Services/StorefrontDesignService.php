@@ -26,6 +26,7 @@ use Modules\Storefront\App\Models\StorefrontDesignPublication;
 use Modules\Storefront\App\Support\HomeConfigRules;
 use Modules\Tenant\App\Contracts\TenantDomainServiceInterface;
 use Modules\Tenant\App\Models\Tenant;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 
 final readonly class StorefrontDesignService implements StorefrontDesignServiceInterface
@@ -334,5 +335,20 @@ final readonly class StorefrontDesignService implements StorefrontDesignServiceI
         }, str_split(substr($color, 1), 2));
 
         return 0.2126 * $red + 0.7152 * $green + 0.0722 * $blue;
+    }
+
+    public function assetResponse(int $tenant, string $asset, string $file): StreamedResponse
+    {
+        abort_unless($tenant === $this->tenantContext->id(), 404);
+        abort_unless(in_array($asset, ['logo_url', 'favicon_url', 'share_image_url'], true), 404);
+        abort_unless(preg_match('/^[0-9a-f-]{36}\.(?:png|jpg|jpeg|gif|webp)$/iD', $file) === 1, 404);
+
+        $path = 'storefront-design/'.$tenant.'/'.$asset.'/'.$file;
+        $disk = Storage::disk('public');
+        abort_unless($disk->exists($path), 404);
+
+        return $disk->response($path, null, [
+            'Cache-Control' => 'public, max-age=31536000, immutable',
+        ]);
     }
 }

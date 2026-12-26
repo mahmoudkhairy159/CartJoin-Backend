@@ -4,9 +4,10 @@ declare(strict_types=1);
 
 namespace Modules\Storefront\App\Contracts;
 
+use Illuminate\Http\UploadedFile;
 use Modules\Storefront\App\Enums\StorefrontPublicationScope;
 use Modules\Tenant\App\Models\Tenant;
-use Illuminate\Http\UploadedFile;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 interface StorefrontDesignServiceInterface
 {
@@ -39,4 +40,6 @@ interface StorefrontDesignServiceInterface
     public function revisions(int $tenantId, StorefrontPublicationScope $scope): array;
 
     public function restoreRevision(int $tenantId, int $revision, int $publicationId, StorefrontPublicationScope $scope): array;
+
+    public function assetResponse(int $tenant, string $asset, string $file): StreamedResponse;
 }

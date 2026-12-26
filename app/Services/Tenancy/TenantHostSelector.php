@@ -23,7 +23,14 @@ final readonly class TenantHostSelector
             throw new TenantNotResolvable;
         }
 
+        // Public images are loaded without custom headers. Only their named,
+        // numeric asset route may supply an additional store selector.
+        $assetTenantId = $request->routeIs('user-api.storefront.design.assets.show')
+            ? (int) $request->route('tenant')
+            : null;
+
         $scopes = array_unique(array_filter([
+            $assetTenantId,
             $hostTenantId,
             $id,
             $code === null ? null : $this->idForCode($code),

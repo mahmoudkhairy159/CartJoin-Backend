@@ -9,8 +9,8 @@ use App\Traits\ApiResponseTrait;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
 use Modules\Banner\App\Enums\BannerPlacement;
+use Modules\Search\App\Contracts\SearchClickServiceInterface;
 use Modules\Search\App\Http\Requests\User\Search\RecordSearchClickRequest;
-use Modules\Search\App\Services\SearchClickService;
 use Modules\Storefront\App\Contracts\BannerMeasurementInterface;
 use Modules\Storefront\App\Contracts\ShoppingFunnelRecorderInterface;
 use Modules\Storefront\App\Contracts\ShoppingMeasurementRequestContextInterface;
@@ -45,7 +45,7 @@ final class ShoppingMeasurementController extends Controller
         return $response->header('Cache-Control', 'private, no-store');
     }
 
-    public function searchClick(RecordSearchClickRequest $request, SearchClickService $clicks)
+    public function searchClick(RecordSearchClickRequest $request, SearchClickServiceInterface $clicks)
     {
         $journey = app(ShoppingMeasurementRequestContextInterface::class)->forRequest($request);
         abort_if($journey === null, 404);
