@@ -40,7 +40,7 @@ final readonly class SeoSettingsService implements SeoSettingsServiceInterface
         }
 
         return DB::transaction(function () use ($tenantId, $values, $actor): TenantSetting {
-            DB::table('tenants')->where('id', $tenantId)->lockForUpdate()->firstOrFail();
+            abort_unless($this->repository->lockTenant($tenantId), 404);
             $setting = $this->repository->findByTenantId($tenantId) ?? $this->settings->provision($tenantId);
 
             if (array_key_exists('seo_sitemap_change_frequency', $values)) {
@@ -61,7 +61,7 @@ final readonly class SeoSettingsService implements SeoSettingsServiceInterface
                 return $setting;
             }
 
-            $setting->saveOrFail();
+            $this->repository->saveSettings($setting);
             $this->audit->recordTransactional($tenantId, 'seo.settings_changed', $setting, ['changes' => $changes], $actor);
             if (isset($changes['seo_noindex_out_of_stock'])) {
                 GenerateSitemapJob::dispatch($tenantId)->onQueue('maintenance')->afterCommit();

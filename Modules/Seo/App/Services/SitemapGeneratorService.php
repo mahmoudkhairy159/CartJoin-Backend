@@ -7,11 +7,7 @@ namespace Modules\Seo\App\Services;
 use Generator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
-use Modules\Brand\App\Models\Brand;
-use Modules\Category\App\Models\Category;
-use Modules\Cms\App\Models\CmsPage;
 use Modules\Cms\App\Support\CmsPageSlug;
-use Modules\Product\App\Models\Product;
 use Modules\Seo\App\Contracts\SeoMetaOverrideRepositoryInterface;
 use Modules\Seo\App\Contracts\SitemapGeneratorServiceInterface;
 use Modules\Seo\App\Enums\SeoEntityType;
@@ -19,9 +15,6 @@ use Modules\Seo\App\Models\SeoMetaOverride;
 use Modules\Seo\App\Support\ProductIndexability;
 use Modules\Seo\App\Support\SitemapArtifacts;
 use Modules\Seo\App\Support\StorefrontSeoUrls;
-use Modules\Tenant\App\Models\Tenant;
-use Modules\Tenant\App\Models\TenantSetting;
-use Modules\Vendor\App\Enums\TenantVendorStatus;
 use RuntimeException;
 
 final readonly class SitemapGeneratorService implements SitemapGeneratorServiceInterface
@@ -37,7 +30,7 @@ final readonly class SitemapGeneratorService implements SitemapGeneratorServiceI
 
     public function generateSitemap(int $tenantId): string
     {
-        $code = $this->tenantCode($tenantId);
+        $code = $this->metaRepository->tenantCode($tenantId);
         $origin = $this->urls->origin($tenantId, $code);
         if ($code === null || $origin === null) {
             throw new RuntimeException('The tenant has no sitemap origin.');
@@ -47,20 +40,15 @@ final readonly class SitemapGeneratorService implements SitemapGeneratorServiceI
         $published = [];
         $outOfStock = $this->productIndexability->outOfStockProductIds($tenantId);
         $sources = [
-            'products' => $this->entries(
-                Product::where('products.tenant_id', $tenantId)
-                    ->published()
-                    ->whereDoesntHave('vendor', fn (Builder $vendor) => $vendor->whereHas('tenantVendors', fn (Builder $link) => $link->where('tenant_id', $tenantId)->where('status', TenantVendorStatus::SUSPENDED->value)))
-                    ->when($outOfStock !== [], fn (Builder $query) => $query->whereIntegerNotInRaw('products.id', $outOfStock))
-                    ->select(['products.id', 'products.slug', 'products.updated_at'])->with('translations'),
-                SeoEntityType::PRODUCT, $tenantId, $origin,
-            ),
-            'categories' => $this->entries(Category::where('tenant_id', $tenantId)->active(), SeoEntityType::CATEGORY, $tenantId, $origin),
-            'pages' => $this->entries(CmsPage::where('tenant_id', $tenantId)->published()->with('translations'), SeoEntityType::PAGE, $tenantId, $origin),
-            'brands' => $this->entries(Brand::where('tenant_id', $tenantId)->active(), SeoEntityType::BRAND, $tenantId, $origin),
+            'products' => SeoEntityType::PRODUCT,
+            'categories' => SeoEntityType::CATEGORY,
+            'pages' => SeoEntityType::PAGE,
+            'brands' => SeoEntityType::BRAND,
         ];
 
-        foreach ($sources as $type => $entries) {
+        foreach ($sources as $type => $entityType) {
+            $query = $this->metaRepository->sitemapSource($tenantId, $entityType, $outOfStock);
+            $entries = $this->entries($query, $entityType, $tenantId, $origin);
             $chunk = [];
             $page = 1;
             foreach ($entries as $entry) {
@@ -140,7 +128,7 @@ final readonly class SitemapGeneratorService implements SitemapGeneratorServiceI
 
     public function getRobotsContent(int $tenantId): string
     {
-        $custom = TenantSetting::where('tenant_id', $tenantId)->value('seo_robots_custom');
+        $custom = $this->metaRepository->customRobots($tenantId);
         $content = is_string($custom) && trim($custom) !== '' ? rtrim($custom) : "User-agent: *\nAllow: /";
         $sitemapUrl = $this->status($tenantId, includeTimestamp: false)['sitemap_url'];
         $directive = 'Sitemap: '.$sitemapUrl;
@@ -154,7 +142,7 @@ final readonly class SitemapGeneratorService implements SitemapGeneratorServiceI
 
     public function status(int $tenantId, bool $includeTimestamp = true): array
     {
-        $code = $this->tenantCode($tenantId);
+        $code = $this->metaRepository->tenantCode($tenantId);
         $origin = $this->urls->origin($tenantId, $code);
         $current = $includeTimestamp && $code !== null ? $this->artifacts->current($code) : [];
 
@@ -166,7 +154,7 @@ final readonly class SitemapGeneratorService implements SitemapGeneratorServiceI
 
     public function read(int $tenantId, ?string $type = null, ?string $version = null): ?string
     {
-        $code = $this->tenantCode($tenantId);
+        $code = $this->metaRepository->tenantCode($tenantId);
         if ($code === null || ($version !== null && preg_match('/^'.SitemapArtifacts::VERSION_PATTERN.'$/D', $version) !== 1)) {
             return null;
         }
@@ -176,17 +164,12 @@ final readonly class SitemapGeneratorService implements SitemapGeneratorServiceI
 
     public function indexPath(int $tenantId): string
     {
-        return $this->artifacts->path($this->tenantCode($tenantId) ?? (string) $tenantId, 'sitemap.xml');
+        return $this->artifacts->path($this->metaRepository->tenantCode($tenantId) ?? (string) $tenantId, 'sitemap.xml');
     }
 
     public function subPath(int $tenantId, string $typeSlug): string
     {
-        return $this->artifacts->path($this->tenantCode($tenantId) ?? (string) $tenantId, 'sitemap-'.$typeSlug.'.xml');
-    }
-
-    private function tenantCode(int $tenantId): ?string
-    {
-        return Tenant::withoutActiveScope()->whereKey($tenantId)->value('code');
+        return $this->artifacts->path($this->metaRepository->tenantCode($tenantId) ?? (string) $tenantId, 'sitemap-'.$typeSlug.'.xml');
     }
 
     private function renderUrlSet(array $entries): string

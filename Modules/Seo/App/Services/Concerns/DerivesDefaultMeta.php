@@ -4,9 +4,6 @@ declare(strict_types=1);
 
 namespace Modules\Seo\App\Services\Concerns;
 
-use Modules\Brand\App\Models\Brand;
-use Modules\Category\App\Models\Category;
-use Modules\Cms\App\Models\CmsPage;
 use Modules\Cms\App\Support\CmsPageSlug;
 use Modules\Product\App\Models\Product;
 use Modules\Seo\App\Enums\SeoEntityType;
@@ -85,7 +82,7 @@ trait DerivesDefaultMeta
      */
     protected function deriveFromCategory(int $entityId, int $tenantId, string $locale): array
     {
-        $category = Category::where('id', $entityId)->where('tenant_id', $tenantId)->first();
+        $category = $this->metaRepository->findCategoryForMeta($tenantId, $entityId);
 
         if ($category === null) {
             return $this->buildBlock([]);
@@ -108,7 +105,7 @@ trait DerivesDefaultMeta
      */
     protected function deriveFromPage(int $entityId, int $tenantId, string $locale): array
     {
-        $page = CmsPage::where('id', $entityId)->where('tenant_id', $tenantId)->first();
+        $page = $this->metaRepository->findCmsPageForMeta($tenantId, $entityId);
 
         if ($page === null) {
             return $this->buildBlock([]);
@@ -129,7 +126,7 @@ trait DerivesDefaultMeta
      */
     protected function deriveFromBrand(int $entityId, int $tenantId, string $locale): array
     {
-        $brand = Brand::where('id', $entityId)->where('tenant_id', $tenantId)->first();
+        $brand = $this->metaRepository->findBrandForMeta($tenantId, $entityId);
 
         if ($brand === null) {
             return $this->buildBlock([]);

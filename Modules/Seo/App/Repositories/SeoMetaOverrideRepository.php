@@ -17,6 +17,9 @@ use Modules\Product\App\Models\Product;
 use Modules\Seo\App\Contracts\SeoMetaOverrideRepositoryInterface;
 use Modules\Seo\App\Enums\SeoEntityType;
 use Modules\Seo\App\Models\SeoMetaOverride;
+use Modules\Tenant\App\Models\Tenant;
+use Modules\Tenant\App\Models\TenantSetting;
+use Modules\Vendor\App\Enums\TenantVendorStatus;
 
 /**
  * Every tenant scoping rule for meta overrides lives here, so adopting a
@@ -102,7 +105,7 @@ class SeoMetaOverrideRepository extends CustomBaseRepository implements SeoMetaO
     {
         return $this->entityQuery(SeoEntityType::PRODUCT, $tenantId)
             ->with('translations')
-            ->when($withVariants, fn (Builder $query) => $query->with('variants'))
+            ->when($withVariants, fn (Builder $query) => $query->with(['variants' => fn ($variants) => $variants->where('tenant_id', $tenantId)]))
             ->find($productId);
     }
 
@@ -160,5 +163,44 @@ class SeoMetaOverrideRepository extends CustomBaseRepository implements SeoMetaO
         return SeoMetaOverride::filter($filters)
             ->latest()
             ->paginate(ApiPagination::limit($perPage));
+    }
+
+    public function findCategoryForMeta(int $tenantId, int $entityId): ?Category
+    {
+        return $this->entityQuery(SeoEntityType::CATEGORY, $tenantId)->with('translations')->find($entityId);
+    }
+
+    public function findCmsPageForMeta(int $tenantId, int $entityId): ?CmsPage
+    {
+        return $this->entityQuery(SeoEntityType::PAGE, $tenantId)->with('translations')->find($entityId);
+    }
+
+    public function findBrandForMeta(int $tenantId, int $entityId): ?Brand
+    {
+        return $this->entityQuery(SeoEntityType::BRAND, $tenantId)->with('translations')->find($entityId);
+    }
+
+    public function tenantCode(int $tenantId): ?string
+    {
+        return Tenant::withoutActiveScope()->whereKey($tenantId)->value('code');
+    }
+
+    public function customRobots(int $tenantId): ?string
+    {
+        return TenantSetting::where('tenant_id', $tenantId)->value('seo_robots_custom');
+    }
+
+    public function sitemapSource(int $tenantId, SeoEntityType $type, array $outOfStock = []): Builder
+    {
+        $query = $this->entityQuery($type, $tenantId);
+
+        return match ($type) {
+            SeoEntityType::PRODUCT => $query->published()
+                ->whereDoesntHave('vendor', fn (Builder $vendor) => $vendor->whereHas('tenantVendors', fn (Builder $link) => $link->where('tenant_id', $tenantId)->where('status', TenantVendorStatus::SUSPENDED->value)))
+                ->when($outOfStock !== [], fn (Builder $products) => $products->whereIntegerNotInRaw('products.id', $outOfStock))
+                ->select(['products.id', 'products.slug', 'products.updated_at'])->with('translations'),
+            SeoEntityType::PAGE => $query->published()->with('translations'),
+            SeoEntityType::CATEGORY, SeoEntityType::BRAND => $query->active(),
+        };
     }
 }

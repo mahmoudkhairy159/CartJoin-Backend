@@ -5,7 +5,11 @@ declare(strict_types=1);
 namespace Modules\Seo\App\Contracts;
 
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
+use Modules\Brand\App\Models\Brand;
+use Modules\Category\App\Models\Category;
+use Modules\Cms\App\Models\CmsPage;
 use Modules\Product\App\Models\Product;
 use Modules\Seo\App\Enums\SeoEntityType;
 use Modules\Seo\App\Models\SeoMetaOverride;
@@ -29,4 +33,16 @@ interface SeoMetaOverrideRepositoryInterface
     public function upsert(int $tenantId, SeoEntityType $entityType, int $entityId, array $data, string $locale = SeoMetaOverride::SHARED_LOCALE): SeoMetaOverride;
 
     public function listGlobal(array $filters = [], int $perPage = 15): LengthAwarePaginator;
+
+    public function findCategoryForMeta(int $tenantId, int $entityId): ?Category;
+
+    public function findCmsPageForMeta(int $tenantId, int $entityId): ?CmsPage;
+
+    public function findBrandForMeta(int $tenantId, int $entityId): ?Brand;
+
+    public function tenantCode(int $tenantId): ?string;
+
+    public function customRobots(int $tenantId): ?string;
+
+    public function sitemapSource(int $tenantId, SeoEntityType $type, array $outOfStock = []): Builder;
 }
