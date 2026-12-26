@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace Modules\OrderReturn\App\Services;
 
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
@@ -19,14 +21,15 @@ use Modules\Loyalty\App\Contracts\LoyaltyRefundInterface;
 use Modules\Loyalty\App\DTOs\RefundItemData;
 use Modules\Loyalty\App\DTOs\SuccessfulRefundData;
 use Modules\Order\App\Contracts\OrderReplacementInterface;
+use Modules\Order\App\Contracts\OrderRepositoryInterface;
 use Modules\Order\App\Contracts\PaidOrderItemBasisInterface;
 use Modules\Order\App\Enums\PaymentStatus as OrderPaymentStatus;
+use Modules\Order\App\Exceptions\ReplacementUnavailable;
 use Modules\Order\App\Models\Order;
 use Modules\Order\App\Models\OrderItem;
-use Modules\Order\App\Exceptions\ReplacementUnavailable;
-use Modules\Order\App\Repositories\OrderRepository;
-use Modules\OrderReturn\App\Contracts\ReturnPolicyServiceInterface;
+use Modules\OrderReturn\App\Contracts\ReturnItemRepositoryInterface;
 use Modules\OrderReturn\App\Contracts\ReturnPickupWorkReadInterface;
+use Modules\OrderReturn\App\Contracts\ReturnPolicyServiceInterface;
 use Modules\OrderReturn\App\Contracts\ReturnRequestRepositoryInterface;
 use Modules\OrderReturn\App\Contracts\ReturnServiceInterface;
 use Modules\OrderReturn\App\Enums\ReturnItemCondition;
@@ -41,13 +44,13 @@ use Modules\OrderReturn\App\Models\ReturnItem;
 use Modules\OrderReturn\App\Models\ReturnRequest;
 use Modules\OrderReturn\App\Models\ReturnShipment;
 use Modules\OrderReturn\App\Models\ReturnStatusHistory;
-use Modules\OrderReturn\App\Repositories\ReturnItemRepository;
 use Modules\Refund\App\Contracts\RefundServiceInterface;
 use Modules\Refund\App\Enums\RefundStatus;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\TenantAdmin\App\Models\TenantAdmin;
-use Throwable;
+use Modules\Wallet\App\Contracts\WalletRefundInterface;
 use Modules\Webhook\App\Contracts\WebhookPublicationInterface;
+use Throwable;
 
 /**
  * The return/RMA lifecycle.
@@ -64,9 +67,9 @@ use Modules\Webhook\App\Contracts\WebhookPublicationInterface;
  */
 class ReturnService implements ReturnServiceInterface
 {
-    public function __construct(
+    public function __construct(private readonly OrderRepositoryInterface $orders,
         protected readonly ReturnRequestRepositoryInterface $returnRequestRepository,
-        protected readonly ReturnItemRepository $returnItemRepository,
+        protected readonly ReturnItemRepositoryInterface $returnItemRepository,
         protected readonly ReturnPolicyServiceInterface $policy,
         // Both are real, always-bound implementations today (049 and 052);
         // no lazy container resolution or FeatureUnavailable dance.
@@ -222,7 +225,7 @@ class ReturnService implements ReturnServiceInterface
     private function availableRefundMethods(Order $order, ?ReturnRefundMethod $requested): array
     {
         $available = [ReturnRefundMethod::ORIGINAL_PAYMENT->value];
-        if (! $order->is_guest_checkout && app(\Modules\Wallet\App\Contracts\WalletRefundInterface::class)
+        if (! $order->is_guest_checkout && app(WalletRefundInterface::class)
             ->canCreditCustomer((int) $order->tenant_id, (int) $order->user_id, (int) $order->currency_id)) {
             $available[] = ReturnRefundMethod::STORE_CREDIT->value;
         }
@@ -236,7 +239,7 @@ class ReturnService implements ReturnServiceInterface
     public function create(Order $order, array $lines, int $userId, int $tenantId, ?string $reason = null, ?string $notes = null, ?ReturnRefundMethod $preference = null): ReturnRequest
     {
         return DB::transaction(function () use ($order, $lines, $userId, $tenantId, $reason, $notes, $preference): ReturnRequest {
-            $order = app(OrderRepository::class)->lockedForMutation($tenantId, (int) $order->id);
+            $order = $this->orders->lockedForMutation($tenantId, (int) $order->id);
             if ((int) $order->user_id !== $userId) {
                 throw new ModelNotFoundException;
             }
@@ -374,7 +377,7 @@ class ReturnService implements ReturnServiceInterface
 
     private function lockReturn(ReturnRequest $return): ReturnRequest
     {
-        app(OrderRepository::class)->lockedForMutation((int) $return->tenant_id, (int) $return->order_id);
+        $this->orders->lockedForMutation((int) $return->tenant_id, (int) $return->order_id);
 
         return ReturnRequest::where('tenant_id', $return->tenant_id)
             ->where('order_id', $return->order_id)->whereKey($return->id)->lockForUpdate()->firstOrFail();
@@ -455,7 +458,7 @@ class ReturnService implements ReturnServiceInterface
         }, 3);
     }
 
-    private function intakeDeadline(): ?\Illuminate\Support\Carbon
+    private function intakeDeadline(): ?Carbon
     {
         $days = (int) config('orderreturn.intake_expiration_days');
 
@@ -688,6 +691,7 @@ class ReturnService implements ReturnServiceInterface
 
                 $this->returnItemRepository->update($update, (int) $item->id);
             }
+
             return $this->returnRequestRepository->loadVendorItems($locked, $vendorId, $tenantId);
         }, 3);
     }
@@ -949,7 +953,7 @@ class ReturnService implements ReturnServiceInterface
         $this->recoverableRefundSource($tenantId, $orderId, $returnId)->update(['refund_next_attempt_at' => now()]);
     }
 
-    private function recoverableRefundSource(int $tenantId, int $orderId, int $returnId): \Illuminate\Database\Eloquent\Builder
+    private function recoverableRefundSource(int $tenantId, int $orderId, int $returnId): Builder
     {
         return ReturnRequest::query()->where('tenant_id', $tenantId)->where('order_id', $orderId)
             ->whereKey($returnId)->whereNotNull('refund_method')->whereIn('status', [
@@ -1114,7 +1118,7 @@ class ReturnService implements ReturnServiceInterface
                     ->where('tracking_number', $fields['tracking_number'])->orderBy('id')->first();
                 if ($tracked !== null) {
                     abort_unless($key === null && $tracked->tracking_url === $fields['tracking_url']
-                        && ($fields['shipped_at'] === null || $tracked->shipped_at?->equalTo(\Illuminate\Support\Carbon::parse($fields['shipped_at']))),
+                        && ($fields['shipped_at'] === null || $tracked->shipped_at?->equalTo(Carbon::parse($fields['shipped_at']))),
                         409, __('orderreturn::operations.tracking-conflict'));
 
                     return $tracked;

@@ -8,9 +8,10 @@ use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
+use Modules\OrderReturn\App\Contracts\ReturnItemRepositoryInterface;
 use Modules\OrderReturn\App\Models\ReturnItem;
 
-class ReturnItemRepository extends CustomBaseRepository
+class ReturnItemRepository extends CustomBaseRepository implements ReturnItemRepositoryInterface
 {
     public function model(): string
     {
