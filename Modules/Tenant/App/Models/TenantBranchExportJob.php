@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Tenant\App\Models;
 
-use Illuminate\Database\Eloquent\Model;
+use Modules\BaseModule\App\Models\PlatformSpreadsheetJob;
 use Modules\Tenant\App\Enums\TenantBranchExportJobStatus;
 use Modules\Tenant\App\Enums\TenantBranchExportJobType;
 
@@ -14,7 +14,7 @@ use Modules\Tenant\App\Enums\TenantBranchExportJobType;
  * Tracks Excel export generation and import-preview parsing so both run on
  * the named `exports`/`imports` queues instead of inside the API request.
  */
-class TenantBranchExportJob extends Model
+class TenantBranchExportJob extends PlatformSpreadsheetJob
 {
     protected $table = 'tenant_branch_export_jobs';
 
@@ -48,17 +48,4 @@ class TenantBranchExportJob extends Model
         'completed_at' => 'datetime',
         'expires_at' => 'datetime',
     ];
-
-    /**
-     * True when the requesting platform admin created this job.
-     */
-    public function belongsToRequester(?int $requesterId): bool
-    {
-        return (int) $this->requester_id === (int) $requesterId;
-    }
-
-    public function isExpired(): bool
-    {
-        return $this->expires_at !== null && $this->expires_at->isPast();
-    }
 }

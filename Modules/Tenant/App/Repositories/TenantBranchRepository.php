@@ -4,19 +4,24 @@ declare(strict_types=1);
 
 namespace Modules\Tenant\App\Repositories;
 
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\ValidationException;
+use Modules\Admin\App\Models\Admin;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\Inventory\App\Enums\InventoryReservationStatus;
 use Modules\Order\App\Enums\OrderStatusCode;
 use Modules\Order\App\Models\Order;
 use Modules\Tenant\App\Contracts\BranchStaffAccessInterface;
 use Modules\Tenant\App\Contracts\TenantBranchRepositoryInterface;
+use Modules\Tenant\App\Enums\TenantBranchExportJobStatus;
+use Modules\Tenant\App\Enums\TenantBranchExportJobType;
 use Modules\Tenant\App\Enums\TenantBranchStatus;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\Tenant\App\Models\TenantBranch;
+use Modules\Tenant\App\Models\TenantBranchExportJob;
 
 class TenantBranchRepository extends CustomBaseRepository implements TenantBranchRepositoryInterface
 {
@@ -175,5 +180,22 @@ class TenantBranchRepository extends CustomBaseRepository implements TenantBranc
             'order_history' => $hasOrderAttribution ? (clone $orderScope)->count() : 0,
             'open_orders' => $hasOrderAttribution ? $orderScope->whereIn('status', $openOrders)->count() : 0,
         ];
+    }
+
+    public function forPlatformExport(string $publicId): Builder
+    {
+        // The worker has no authenticated request. Only the claimed job can
+        // supply filters, and the originating administrator must still have access.
+        $job = TenantBranchExportJob::query()->where('public_id', $publicId)
+            ->where('type', TenantBranchExportJobType::EXPORT)
+            ->where('status', TenantBranchExportJobStatus::PROCESSING)->firstOrFail();
+        $actor = Admin::query()->with('role')->find($job->requester_id);
+        if (! $actor || ! $actor->is_active || $actor->blocked || ! $actor->hasPermission('tenant-branches.export')) {
+            throw new AuthorizationException;
+        }
+
+        return $this->model->newQuery()->filter($job->filters_snapshot ?? [])
+            ->with(['tenant.translations', 'translations', 'address.translations'])
+            ->orderByDesc('id');
     }
 }

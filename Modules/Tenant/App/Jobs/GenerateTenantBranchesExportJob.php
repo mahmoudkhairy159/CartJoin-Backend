@@ -10,14 +10,14 @@ use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
-use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Storage;
 use Maatwebsite\Excel\Facades\Excel;
+use Modules\BaseModule\App\Jobs\Concerns\ProcessesSpreadsheetRequests;
 use Modules\Tenant\App\Enums\TenantBranchExportJobStatus;
+use Modules\Tenant\App\Enums\TenantBranchExportJobType;
 use Modules\Tenant\App\Exports\TenantBranchesExport;
 use Modules\Tenant\App\Models\TenantBranchExportJob;
-use Modules\Tenant\App\Repositories\TenantBranchRepository;
 use Throwable;
 
 /**
@@ -26,7 +26,7 @@ use Throwable;
  */
 final class GenerateTenantBranchesExportJob implements RunsWithoutTenancy, ShouldQueue
 {
-    use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
+    use Dispatchable, InteractsWithQueue, ProcessesSpreadsheetRequests, Queueable, SerializesModels;
 
     public int $timeout = 900;
 
@@ -38,44 +38,16 @@ final class GenerateTenantBranchesExportJob implements RunsWithoutTenancy, Shoul
         $this->onQueue((string) config('tenant.queues.exports', 'exports'));
     }
 
-    public function handle(): void
-    {
-        $lock = Cache::lock(static::class.':'.$this->publicId, $this->timeout + 30);
-        if (! $lock->get()) {
-            return;
-        }
-
-        try {
-            $this->generate();
-        } finally {
-            $lock->release();
-        }
-    }
-
     private function generate(): void
     {
-        $job = DB::transaction(function (): ?TenantBranchExportJob {
-            $locked = TenantBranchExportJob::query()
-                ->where('public_id', $this->publicId)
-                ->lockForUpdate()
-                ->first();
-
-            if ($locked === null || $locked->status->isTerminal()) {
-                return null;
-            }
-
-            $locked->update(['status' => TenantBranchExportJobStatus::PROCESSING->value, 'started_at' => now()]);
-
-            return $locked;
-        });
+        $job = $this->claimSpreadsheet(TenantBranchExportJob::class, TenantBranchExportJobType::EXPORT, TenantBranchExportJobStatus::PROCESSING);
 
         if ($job === null) {
             return;
         }
 
         try {
-            $filters = $job->filters_snapshot ?? [];
-            $export = new TenantBranchesExport($filters, 1000);
+            $export = new TenantBranchesExport($job->public_id);
             $disk = (string) config('tenant.export_disk', 'local');
             $path = 'tenant_branch_exports/'.$job->public_id.'.xlsx';
 
@@ -83,9 +55,9 @@ final class GenerateTenantBranchesExportJob implements RunsWithoutTenancy, Shoul
                 throw new \RuntimeException('Export file could not be stored.');
             }
 
-            $rowCount = app(TenantBranchRepository::class)->getTenantBranchesCountForExport($filters);
+            $rowCount = $export->query()->count();
 
-            $job->update([
+            $this->recordProgress($job, [
                 'status' => TenantBranchExportJobStatus::COMPLETED->value,
                 'storage_disk' => $disk,
                 'file_path' => $path,
@@ -94,6 +66,9 @@ final class GenerateTenantBranchesExportJob implements RunsWithoutTenancy, Shoul
                 'expires_at' => now()->addHours((int) config('tenant.export_job_expiry_hours', 24)),
             ]);
         } catch (Throwable $e) {
+            if (isset($disk, $path)) {
+                Storage::disk($disk)->delete($path);
+            }
             Log::error('Tenant branch export generation failed.', [
                 'public_id' => $job->public_id,
                 'exception_type' => $e::class,
@@ -106,7 +81,7 @@ final class GenerateTenantBranchesExportJob implements RunsWithoutTenancy, Shoul
     public function failed(Throwable $exception): void
     {
         TenantBranchExportJob::query()
-            ->where('public_id', $this->publicId)
+            ->where('public_id', $this->publicId)->where('type', TenantBranchExportJobType::EXPORT)
             ->whereIn('status', [TenantBranchExportJobStatus::QUEUED->value, TenantBranchExportJobStatus::PROCESSING->value])
             ->update([
                 'status' => TenantBranchExportJobStatus::FAILED->value,

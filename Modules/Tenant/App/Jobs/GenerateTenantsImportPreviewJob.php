@@ -11,12 +11,12 @@ use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
-use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Maatwebsite\Excel\Facades\Excel;
+use Modules\BaseModule\App\Jobs\Concerns\ProcessesSpreadsheetRequests;
 use Modules\Tenant\App\Enums\TenantExportJobStatus;
+use Modules\Tenant\App\Enums\TenantExportJobType;
 use Modules\Tenant\App\Imports\TenantsImportPreview;
 use Modules\Tenant\App\Models\TenantExportJob;
 use RuntimeException;
@@ -28,7 +28,7 @@ use Throwable;
  */
 final class GenerateTenantsImportPreviewJob implements RunsWithoutTenancy, ShouldQueue
 {
-    use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
+    use Dispatchable, InteractsWithQueue, ProcessesSpreadsheetRequests, Queueable, SerializesModels;
 
     public int $timeout = 900;
 
@@ -43,42 +43,16 @@ final class GenerateTenantsImportPreviewJob implements RunsWithoutTenancy, Shoul
         $this->onQueue((string) config('tenant.queues.imports', 'imports'));
     }
 
-    public function handle(): void
-    {
-        $lock = Cache::lock(static::class.':'.$this->publicId, $this->timeout + 30);
-        if (! $lock->get()) {
-            return;
-        }
-
-        try {
-            $this->generate();
-        } finally {
-            $lock->release();
-        }
-    }
-
     private function generate(): void
     {
-        $job = DB::transaction(function (): ?TenantExportJob {
-            $locked = TenantExportJob::query()
-                ->where('public_id', $this->publicId)
-                ->lockForUpdate()
-                ->first();
-
-            if ($locked === null || $locked->status->isTerminal()) {
-                return null;
-            }
-
-            $locked->update(['status' => TenantExportJobStatus::PROCESSING->value, 'started_at' => now()]);
-
-            return $locked;
-        });
+        $job = $this->claimSpreadsheet(TenantExportJob::class, TenantExportJobType::IMPORT_PREVIEW, TenantExportJobStatus::PROCESSING);
 
         if ($job === null) {
             return;
         }
 
         try {
+            $this->requireAdminPermission($job->requester_id, 'tenants.import');
             if (! Storage::disk('local')->exists($this->filePath)) {
                 throw new RuntimeException("Import file not found: {$this->filePath}");
             }
@@ -86,7 +60,7 @@ final class GenerateTenantsImportPreviewJob implements RunsWithoutTenancy, Shoul
             $import = new TenantsImportPreview($this->chunkSize, $this->override);
             Excel::import($import, $this->filePath, 'local');
 
-            $job->update([
+            $this->recordProgress($job, [
                 'status' => TenantExportJobStatus::COMPLETED->value,
                 'stats_snapshot' => ImportPreviewResponse::fromImportStats($import->getStats()),
                 'completed_at' => now(),
@@ -106,8 +80,8 @@ final class GenerateTenantsImportPreviewJob implements RunsWithoutTenancy, Shoul
 
     public function failed(Throwable $exception): void
     {
-        TenantExportJob::query()
-            ->where('public_id', $this->publicId)
+        $failed = TenantExportJob::query()
+            ->where('public_id', $this->publicId)->where('type', TenantExportJobType::IMPORT_PREVIEW)
             ->whereIn('status', [TenantExportJobStatus::QUEUED->value, TenantExportJobStatus::PROCESSING->value])
             ->update([
                 'status' => TenantExportJobStatus::FAILED->value,
@@ -115,6 +89,8 @@ final class GenerateTenantsImportPreviewJob implements RunsWithoutTenancy, Shoul
                 'error_message' => null,
             ]);
 
-        Storage::disk('local')->delete($this->filePath);
+        if ($failed) {
+            Storage::disk('local')->delete($this->filePath);
+        }
     }
 }

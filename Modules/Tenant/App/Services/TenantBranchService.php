@@ -14,6 +14,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Modules\AuditLog\App\Contracts\AuditLogServiceInterface;
+use Modules\BaseModule\App\Contracts\PlatformSpreadsheetJobRepositoryInterface;
 use Modules\BaseModule\App\Services\BaseService;
 use Modules\Subscription\App\Contracts\EntitlementServiceInterface;
 use Modules\Subscription\App\Jobs\EvaluateSubscriptionQuotaWarning;
@@ -38,6 +39,8 @@ class TenantBranchService extends BaseService implements TenantBranchServiceInte
     private const MAX_IMPORT_FILE_SIZE_BYTES = 10 * 1024 * 1024;
 
     public function __construct(
+        private readonly PlatformSpreadsheetJobRepositoryInterface $spreadsheets,
+
         private readonly TenantBranchRepositoryInterface $tenantBranchRepository,
     ) {}
 
@@ -333,7 +336,7 @@ class TenantBranchService extends BaseService implements TenantBranchServiceInte
                 ];
             }
 
-            $job = TenantBranchExportJob::create([
+            $job = new TenantBranchExportJob([
                 'public_id' => Str::uuid()->toString(),
                 'type' => TenantBranchExportJobType::EXPORT->value,
                 'status' => TenantBranchExportJobStatus::QUEUED->value,
@@ -341,6 +344,7 @@ class TenantBranchService extends BaseService implements TenantBranchServiceInte
                 'filters_snapshot' => $filters,
                 'requested_at' => now(),
             ]);
+            $this->spreadsheets->enqueue($job);
 
             GenerateTenantBranchesExportJob::dispatch($job->public_id);
 
@@ -367,10 +371,10 @@ class TenantBranchService extends BaseService implements TenantBranchServiceInte
      * previously queued export/import-preview job. Scoped to the requesting
      * platform admin so no other admin can read a job that is not theirs.
      */
-    public function showExportJob(string $publicId, ?int $requesterId): array
+    public function showExportJob(string $publicId, ?int $requesterId, TenantBranchExportJobType $expectedType = TenantBranchExportJobType::EXPORT): array
     {
-        $job = $this->findOwnedExportJob($publicId, $requesterId);
-        if ($job === null) {
+        $job = $this->spreadsheets->owned(TenantBranchExportJob::class, $publicId, $requesterId);
+        if ($job === null || $job->type !== $expectedType) {
             return [
                 'success' => false,
                 'message' => __('basemodule::app.not-found'),
@@ -418,7 +422,7 @@ class TenantBranchService extends BaseService implements TenantBranchServiceInte
      */
     public function downloadExportJob(string $publicId, ?int $requesterId): array
     {
-        $job = $this->findOwnedExportJob($publicId, $requesterId);
+        $job = $this->spreadsheets->owned(TenantBranchExportJob::class, $publicId, $requesterId);
         if ($job === null || $job->type !== TenantBranchExportJobType::EXPORT) {
             return [
                 'success' => false,
@@ -450,16 +454,6 @@ class TenantBranchService extends BaseService implements TenantBranchServiceInte
             'path' => $job->file_path,
             'file_name' => 'tenant_branches_export_'.$job->public_id.'.xlsx',
         ];
-    }
-
-    private function findOwnedExportJob(string $publicId, ?int $requesterId): ?TenantBranchExportJob
-    {
-        $job = TenantBranchExportJob::query()->where('public_id', $publicId)->first();
-        if ($job === null || ! $job->belongsToRequester($requesterId)) {
-            return null;
-        }
-
-        return $job;
     }
 
     /**
@@ -514,13 +508,14 @@ class TenantBranchService extends BaseService implements TenantBranchServiceInte
 
             $filePath = $uploadResult['file_path'];
 
-            $job = TenantBranchExportJob::create([
+            $job = new TenantBranchExportJob([
                 'public_id' => Str::uuid()->toString(),
                 'type' => TenantBranchExportJobType::IMPORT_PREVIEW->value,
                 'status' => TenantBranchExportJobStatus::QUEUED->value,
                 'requester_id' => $requesterId,
                 'requested_at' => now(),
             ]);
+            $this->spreadsheets->enqueue($job);
 
             GenerateTenantBranchesImportPreviewJob::dispatch($job->public_id, $filePath, $chunkSize, $override);
 
@@ -535,6 +530,10 @@ class TenantBranchService extends BaseService implements TenantBranchServiceInte
                 ],
             ];
         } catch (\Exception $e) {
+            if (isset($filePath) && ! ($job->exists ?? false)) {
+                Storage::disk('local')->delete($filePath);
+            }
+
             return [
                 'success' => false,
                 'message' => __('tenant::app.import.failed_to_start'),

@@ -6,21 +6,18 @@ namespace Modules\Tenant\App\Exports;
 
 use Illuminate\Database\Eloquent\Builder;
 use Modules\BaseModule\App\Exports\BaseExportFile;
-use Modules\Tenant\App\Repositories\TenantBranchRepository;
+use Modules\Tenant\App\Contracts\TenantBranchRepositoryInterface;
 
 class TenantBranchesExport extends BaseExportFile
 {
-    /**
-     * Query for the export.
-     */
+    public function __construct(private readonly string $publicId)
+    {
+        parent::__construct();
+    }
+
     public function query(): Builder
     {
-        $repository = app(TenantBranchRepository::class);
-
-        // `address.translations` is eager-loaded so the per-locale columns
-        // below do not issue one query per exported row.
-        return $repository->getAll($this->filters, ['tenant', 'address', 'address.translations'])
-            ->orderBy('id', 'desc');
+        return app(TenantBranchRepositoryInterface::class)->forPlatformExport($this->publicId);
     }
 
     /**
@@ -73,7 +70,7 @@ class TenantBranchesExport extends BaseExportFile
         $row = [
             $tenantBranch->id,
             $tenantBranch->tenant_id,
-            $tenantBranch->name,
+            $tenantBranch->tenant?->name ?? 'N/A',
             $tenantBranch->tenant?->email ?? 'N/A',
             $tenantBranch->tenant?->phone ?? 'N/A',
             $tenantBranch->name,

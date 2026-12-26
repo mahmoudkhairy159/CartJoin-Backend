@@ -4,15 +4,24 @@ declare(strict_types=1);
 
 namespace Modules\Tenant\Tests\Feature;
 
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Modules\Admin\App\Models\Admin;
 use Modules\Admin\App\Models\Role;
+use Modules\Tenant\App\Enums\TenantBranchExportJobStatus;
+use Modules\Tenant\App\Enums\TenantBranchExportJobType;
 use Modules\Tenant\App\Enums\TenantBranchStatus;
+use Modules\Tenant\App\Exports\TenantBranchesExport;
+use Modules\Tenant\App\Jobs\GenerateTenantBranchesExportJob;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\Tenant\App\Models\TenantBranch;
+use Modules\Tenant\App\Models\TenantBranchExportJob;
 use Modules\TenantAdmin\App\Models\TenantAdmin;
 use Modules\TenantAdmin\App\Models\TenantRole;
 use Modules\User\App\Models\User;
+use PhpOffice\PhpSpreadsheet\IOFactory;
 use Tests\TestCase;
 
 /**
@@ -426,5 +435,63 @@ class TenantBranchControllerTest extends TestCase
             'role_id' => $restricted->id,
             'is_active' => 1,
         ]);
+    }
+
+    public function test_worker_exports_only_the_authorized_branch_snapshot_without_an_http_session(): void
+    {
+        Storage::fake('local');
+        config(['tenant.export_disk' => 'local']);
+        $tenant = Tenant::factory()->create();
+        $tenant->translateOrNew('en')->name = 'North Store';
+        $tenant->translateOrNew('en')->slug = 'north-store';
+        $tenant->save();
+        foreach ([$tenant, Tenant::factory()->create()] as $owner) {
+            TenantBranch::create([
+                'tenant_id' => $owner->id, 'email' => "branch{$owner->id}@example.test",
+                'phone' => '+20100000'.$owner->id, 'en' => ['name' => 'Main Branch', 'slug' => 'main-'.$owner->id],
+            ]);
+        }
+        $job = TenantBranchExportJob::create([
+            'public_id' => (string) Str::uuid(), 'type' => TenantBranchExportJobType::EXPORT,
+            'status' => TenantBranchExportJobStatus::QUEUED, 'requester_id' => $this->superAdmin->id,
+            'filters_snapshot' => ['tenantId' => $tenant->id], 'requested_at' => now(),
+        ]);
+        (new GenerateTenantBranchesExportJob($job->public_id))->handle();
+        self::assertSame(1, $job->refresh()->row_count);
+        $sheet = IOFactory::load(Storage::disk('local')->path($job->file_path))->getActiveSheet();
+        self::assertSame(2, $sheet->getHighestDataRow());
+        self::assertSame('North Store', $sheet->getCell('C2')->getValue());
+        self::assertSame('Main Branch', $sheet->getCell('F2')->getValue());
+    }
+
+    public function test_branch_worker_cannot_reuse_a_revoked_administrator(): void
+    {
+        $job = TenantBranchExportJob::create([
+            'public_id' => (string) Str::uuid(), 'type' => TenantBranchExportJobType::EXPORT,
+            'status' => TenantBranchExportJobStatus::PROCESSING, 'requester_id' => $this->superAdmin->id,
+            'requested_at' => now(),
+        ]);
+        $this->superAdmin->update(['is_active' => 0]);
+        $this->expectException(AuthorizationException::class);
+        (new TenantBranchesExport($job->public_id))->query();
+    }
+
+    public function test_a_rejected_export_completion_removes_its_private_workbook(): void
+    {
+        Storage::fake('local');
+        config(['tenant.export_disk' => 'local']);
+        $job = TenantBranchExportJob::create([
+            'public_id' => (string) Str::uuid(), 'type' => TenantBranchExportJobType::EXPORT,
+            'status' => TenantBranchExportJobStatus::QUEUED, 'requester_id' => $this->superAdmin->id,
+            'requested_at' => now(),
+        ]);
+        TenantBranchExportJob::updating(static fn ($row) => $row->status !== TenantBranchExportJobStatus::COMPLETED);
+        try {
+            (new GenerateTenantBranchesExportJob($job->public_id))->handle();
+            self::fail('Completion must abort.');
+        } catch (\RuntimeException $e) {
+            self::assertSame('Unable to persist spreadsheet progress.', $e->getMessage());
+        }
+        self::assertSame([], Storage::disk('local')->allFiles());
     }
 }

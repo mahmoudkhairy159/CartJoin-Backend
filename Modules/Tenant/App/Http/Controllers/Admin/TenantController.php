@@ -18,6 +18,7 @@ use Modules\Subscription\App\Contracts\MerchantOnboardingServiceInterface;
 use Modules\Subscription\App\Exceptions\OfferUnavailableException;
 use Modules\Tenant\App\Contracts\TenantLifecycleServiceInterface;
 use Modules\Tenant\App\Contracts\TenantServiceInterface;
+use Modules\Tenant\App\Enums\TenantExportJobType;
 use Modules\Tenant\App\Exceptions\TenantFinanceHistoryRetained;
 use Modules\Tenant\App\Exceptions\TenantLifecycleConflict;
 use Modules\Tenant\App\Http\Requests\Admin\ExportTenantsRequest;
@@ -382,7 +383,7 @@ class TenantController extends BaseController
     public function importPreviewStatus(string $job): JsonResponse
     {
         return $this->handleImportResult(
-            $this->tenantService->showExportJob($job, $this->authId())
+            $this->tenantService->showExportJob($job, $this->authId(), TenantExportJobType::IMPORT_PREVIEW)
         );
     }
 

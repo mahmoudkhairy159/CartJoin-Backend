@@ -7,6 +7,7 @@ namespace Modules\Tenant\App\Contracts;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\UploadedFile;
 use Modules\BaseModule\App\Contracts\BaseServiceInterface;
+use Modules\Tenant\App\Enums\TenantExportJobType;
 
 interface TenantServiceInterface extends BaseServiceInterface
 {
@@ -29,7 +30,7 @@ interface TenantServiceInterface extends BaseServiceInterface
      * Retrieve the status (and, once completed, a result reference) of a
      * previously queued export/import-preview job, scoped to the requester.
      */
-    public function showExportJob(string $publicId, ?int $requesterId): array;
+    public function showExportJob(string $publicId, ?int $requesterId, TenantExportJobType $expectedType = TenantExportJobType::EXPORT): array;
 
     /**
      * Resolve the storage disk/path for a completed export job's workbook.

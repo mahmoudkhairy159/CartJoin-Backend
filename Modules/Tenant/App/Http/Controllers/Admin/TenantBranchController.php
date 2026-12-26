@@ -15,6 +15,7 @@ use Illuminate\Validation\ValidationException;
 use Modules\BaseModule\App\Http\Controllers\BaseController;
 use Modules\BaseModule\App\Http\Requests\Admin\AdminResourceIndexRequest;
 use Modules\Tenant\App\Contracts\TenantBranchServiceInterface;
+use Modules\Tenant\App\Enums\TenantBranchExportJobType;
 use Modules\Tenant\App\Exceptions\BranchLifecycleConflict;
 use Modules\Tenant\App\Http\Controllers\Concerns\HandlesTenantBranchLifecycle;
 use Modules\Tenant\App\Http\Requests\Admin\ExportTenantBranchesRequest;
@@ -30,6 +31,7 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 class TenantBranchController extends BaseController
 {
     use HandlesTenantBranchLifecycle;
+
     protected $guard;
 
     public function __construct(
@@ -383,7 +385,7 @@ class TenantBranchController extends BaseController
     public function importPreviewStatus(string $job): JsonResponse
     {
         return $this->handleImportResult(
-            $this->branchService->showExportJob($job, $this->authId())
+            $this->branchService->showExportJob($job, $this->authId(), TenantBranchExportJobType::IMPORT_PREVIEW)
         );
     }
 
