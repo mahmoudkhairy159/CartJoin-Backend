@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Vendor\App\Http\Controllers\Vendor;
 
+use App\Contracts\Tenancy\TenantContextInterface;
 use App\Http\Controllers\Controller;
 use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
@@ -47,7 +48,7 @@ class VendorController extends Controller
     }
 
     public function workspaceCommerce(
-        \App\Contracts\Tenancy\TenantContextInterface $context,
+        TenantContextInterface $context,
         VendorFulfillmentInterface $fulfillment,
         SellerPlacementsInterface $placements,
     ): JsonResponse {
@@ -68,11 +69,7 @@ class VendorController extends Controller
 
             return $this->successResponse(new VendorResource($vendor));
         } catch (\Exception $e) {
-            return $this->errorResponse(
-                [$e->getMessage()],
-                __('vendor::app.vendor.vendors.not-found'),
-                404
-            );
+            return $this->errorResponse([], __('vendor::app.vendor.vendors.not-found'), 404);
         }
     }
 
@@ -87,11 +84,7 @@ class VendorController extends Controller
                 200
             );
         } catch (\Exception $e) {
-            return $this->errorResponse(
-                [$e->getMessage()],
-                __('vendor::app.vendor.vendors.updated-failed'),
-                500
-            );
+            return $this->operationFailure($e, 500, __('vendor::app.vendor.vendors.updated-failed'));
         }
     }
 }

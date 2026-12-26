@@ -78,11 +78,7 @@ class VendorController extends Controller
 
             return $this->successResponse(new VendorResource($vendor));
         } catch (\Exception $e) {
-            return $this->errorResponse(
-                [$e->getMessage()],
-                __('vendor::app.admin.vendors.not-found'),
-                404
-            );
+            return $this->errorResponse([], __('vendor::app.admin.vendors.not-found'), 404);
         }
     }
 
@@ -104,11 +100,7 @@ class VendorController extends Controller
 
             return $this->successResponse(new VendorResource($vendor));
         } catch (\Exception $e) {
-            return $this->errorResponse(
-                [$e->getMessage()],
-                __('vendor::app.admin.vendors.not-found'),
-                404
-            );
+            return $this->errorResponse([], __('vendor::app.admin.vendors.not-found'), 404);
         }
     }
 

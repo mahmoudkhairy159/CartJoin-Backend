@@ -71,11 +71,7 @@ class VendorAddressController extends Controller
 
             return $this->successResponse(new VendorAddressResource($address));
         } catch (\Exception $e) {
-            return $this->errorResponse(
-                [$e->getMessage()],
-                __('vendor::app.tenant.vendors.not-found'),
-                404
-            );
+            return $this->errorResponse([], __('vendor::app.tenant.vendors.not-found'), 404);
         }
     }
 }

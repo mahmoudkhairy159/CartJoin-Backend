@@ -108,7 +108,11 @@ class TenantVendorStateMachineTest extends TestCase
             'status' => TenantVendorStatus::PENDING,
         ]);
 
-        $this->postTransition($pending->id, 'approve')->assertUnprocessable();
+        $this->postTransition($pending->id, 'approve')->assertUnprocessable()
+            ->assertJsonPath('success', false)
+            ->assertJsonPath('statusCode', 422)
+            ->assertJsonPath('errors.code', 'platform_capacity_exceeded')
+            ->assertJsonStructure(['errors' => ['status']]);
         $this->assertSame(TenantVendorStatus::PENDING, $pending->fresh()->status);
 
         $this->postTransition($approved->id, 'suspend')->assertOk();
@@ -125,6 +129,20 @@ class TenantVendorStateMachineTest extends TestCase
             TenantVendorStatus::REJECTED->value,
             (int) $association->fresh()->status->value
         );
+    }
+
+    public function test_missing_association_returns_a_localized_404_for_commission_and_transition(): void
+    {
+        $this->actingAs($this->superAdmin, 'admin-api')->withHeader('Accept-Language', 'ar');
+
+        foreach (['commission' => ['commission_percentage' => '5.00'], 'approve' => []] as $action => $payload) {
+            $this->postJson('/api/admin/v1/tenant-vendors/99999/'.$action, $payload)
+                ->assertNotFound()
+                ->assertJsonPath('success', false)
+                ->assertJsonPath('statusCode', 404)
+                ->assertJsonPath('message', __('vendor::app.admin.tenant_vendors.not-found', [], 'ar'))
+                ->assertJsonMissingPath('errors');
+        }
     }
 
     public function test_vendor_without_a_usable_owner_stays_pending(): void

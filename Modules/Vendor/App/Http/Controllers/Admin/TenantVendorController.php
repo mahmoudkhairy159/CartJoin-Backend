@@ -99,9 +99,10 @@ class TenantVendorController extends BaseController
             $this->tenantVendorService->createOne($request->validated());
 
             return $this->messageResponse($this->createdMessage(), true, 201);
-        } catch (\Exception $e) {
-            // Duplicate association (SQLSTATE 23000) is surfaced as a 422 by the service.
+        } catch (InvalidTenantVendorTransitionException $e) {
             return $this->errorResponse([], $e->getMessage(), 422);
+        } catch (\Exception $e) {
+            return $this->operationFailure($e, 422);
         }
     }
 

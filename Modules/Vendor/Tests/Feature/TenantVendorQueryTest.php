@@ -54,6 +54,32 @@ final class TenantVendorQueryTest extends TestCase
         $this->getJson('/api/tenant/v1/vendor-addresses?type=3&countryId=1')->assertOk();
     }
 
+    public function test_foreign_association_is_hidden_in_arabic_across_reads_and_writes(): void
+    {
+        $tenant = Tenant::factory()->create();
+        $foreign = TenantVendor::factory()->create([
+            'tenant_id' => Tenant::factory()->create()->id,
+            'vendor_id' => Vendor::factory()->create()->id,
+            'status' => TenantVendorStatus::PENDING,
+            'commission_percentage' => '8.00',
+        ]);
+        $this->staff($tenant);
+        $this->withHeader('Accept-Language', 'ar');
+        $url = '/api/tenant/v1/tenant-vendors/'.$foreign->id;
+
+        foreach ([
+            $this->getJson($url),
+            $this->postJson($url.'/approve'),
+            $this->postJson($url.'/commission', ['commission_percentage' => '5.00']),
+        ] as $response) {
+            $response->assertNotFound()->assertJsonPath('statusCode', 404)
+                ->assertJsonPath('message', __('vendor::app.tenant.vendors.not-found', [], 'ar'))
+                ->assertJsonMissingPath('errors');
+        }
+        self::assertSame(TenantVendorStatus::PENDING, $foreign->refresh()->status);
+        self::assertSame('8.00', (string) $foreign->commission_percentage);
+    }
+
     private function staff(Tenant $tenant): void
     {
         $role = TenantRole::create(['tenant_id' => $tenant->id, 'permission_type' => TenantRole::PERMISSION_TYPE_ALL]);

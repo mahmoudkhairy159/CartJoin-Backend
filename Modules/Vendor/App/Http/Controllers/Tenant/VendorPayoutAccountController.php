@@ -86,11 +86,7 @@ class VendorPayoutAccountController extends Controller
 
             return $this->successResponse(new VendorPayoutAccountResource($account));
         } catch (\Exception $e) {
-            return $this->errorResponse(
-                [$e->getMessage()],
-                __('vendor::app.tenant.vendor_payout_accounts.not-found'),
-                404
-            );
+            return $this->errorResponse([], __('vendor::app.tenant.vendor_payout_accounts.not-found'), 404);
         }
     }
 }

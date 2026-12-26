@@ -8,6 +8,7 @@ use App\Support\ApiPagination;
 use Exception;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -83,7 +84,7 @@ class TenantVendorService extends BaseService implements TenantVendorServiceInte
             });
         } catch (QueryException $e) {
             if ($e->getCode() === '23000') {
-                throw new Exception(__('vendor::app.admin.tenant_vendors.duplicate-association'));
+                throw new InvalidTenantVendorTransitionException(__('vendor::app.admin.tenant_vendors.duplicate-association'));
             }
 
             throw $e;
@@ -116,7 +117,7 @@ class TenantVendorService extends BaseService implements TenantVendorServiceInte
      * @param  TenantVendorActorType|null  $actorType  Explicit actor type; falls back to
      *                                                 resolving the active guard set by the calling controller.
      *
-     * @throws Exception when the association is not found
+     * @throws ModelNotFoundException when the association is not found
      * @throws InvalidTenantVendorTransitionException when the edge is illegal
      *                                                or a concurrent writer already committed a
      *                                                different transition first.
@@ -134,7 +135,7 @@ class TenantVendorService extends BaseService implements TenantVendorServiceInte
         [$association, $previousStatus] = DB::transaction(function () use ($id, $status, $actorId, $actorType, $notesInput) {
             $association = $this->tenantVendorRepository->getOneById($id);
             if (! $association) {
-                throw new Exception(__('basemodule::app.not-found'));
+                throw (new ModelNotFoundException)->setModel(TenantVendor::class, [$id]);
             }
 
             // Checkout and link changes serialize on the same store row.
@@ -150,7 +151,7 @@ class TenantVendorService extends BaseService implements TenantVendorServiceInte
             $association = $this->tenantVendorRepository->lockForUpdateById($id);
 
             if (! $association) {
-                throw new Exception(__('basemodule::app.not-found'));
+                throw (new ModelNotFoundException)->setModel(TenantVendor::class, [$id]);
             }
 
             // The model casts `status` to the enum, so it is already a case.
@@ -287,7 +288,7 @@ class TenantVendorService extends BaseService implements TenantVendorServiceInte
      * Update the commission percentage for a tenant-vendor association,
      * wrapped in a transaction so the read-modify-write is atomic.
      *
-     * @throws Exception when the association is not found
+     * @throws ModelNotFoundException when the association is not found
      */
     public function updateCommission(int $id, string $commissionPercentage)
     {
@@ -295,7 +296,7 @@ class TenantVendorService extends BaseService implements TenantVendorServiceInte
             $association = $this->tenantVendorRepository->lockForUpdateById($id);
 
             if (! $association) {
-                throw new Exception(__('basemodule::app.not-found'));
+                throw (new ModelNotFoundException)->setModel(TenantVendor::class, [$id]);
             }
 
             $previous = (string) $association->commission_percentage;
@@ -316,7 +317,7 @@ class TenantVendorService extends BaseService implements TenantVendorServiceInte
         $association = $this->tenantVendorRepository->findOneByTenantId($tenantId, $id, $with);
 
         if (! $association) {
-            throw new Exception(__('basemodule::app.not-found'));
+            throw (new ModelNotFoundException)->setModel(TenantVendor::class, [$id]);
         }
 
         return $association;
