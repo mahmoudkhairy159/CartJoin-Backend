@@ -27,3 +27,7 @@ Signed offer email links open an unsubscribe confirmation in the recipient langu
 ## Inbox and transport boundaries
 
 The database channel commits acceptance or cancellation in [NotificationDeliveryService](App/Services/NotificationDeliveryService.php) after recipient, preference and campaign checks. It needs no external driver. Register only email, push and SMS transports in [the driver map](config/config.php). Per-channel rate limits and retry handling still apply. [Campaign coverage](Tests/Feature/NotificationEditableDataTest.php) dispatches through the queue and checks the selected inbox and cancellation.
+
+## Local test receipts
+
+Cart recovery and review reminders share a tenant-scoped test receipt reservation. A repeated key matches only its original delivery kind, including after the encrypted payload expires. Cart recovery returns a refusal for a malformed key or a collision. Review inbox retries do not create duplicate notices. The two test transports require an active store transaction, explicit test settings and a local or testing environment.

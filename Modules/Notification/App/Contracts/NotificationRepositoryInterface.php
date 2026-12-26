@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Collection;
 use Modules\BaseModule\App\Contracts\CrudRepositoryInterface;
+use Modules\Notification\App\Enums\MarketingTestAcceptanceKind;
 use Modules\Notification\App\Models\Notification;
 use Modules\Notification\App\Models\NotificationUser;
 
@@ -61,4 +62,6 @@ interface NotificationRepositoryInterface extends CrudRepositoryInterface
     public function visibleTopics(?int $tenantId, bool $canUseTenantTopics): Builder;
 
     public function removeDuplicate(Notification|NotificationUser $row): void;
+
+    public function reserveTestAcceptance(int $tenantId, string $key, MarketingTestAcceptanceKind $kind, array $payload): bool;
 }

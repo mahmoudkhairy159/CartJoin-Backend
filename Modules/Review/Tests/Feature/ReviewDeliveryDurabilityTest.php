@@ -265,4 +265,21 @@ final class ReviewDeliveryDurabilityTest extends TestCase
         self::assertNotNull($request->fresh()->skipped_at);
         self::assertNull($request->fresh()->sent_at);
     }
+
+    public function test_expired_test_payload_still_prevents_duplicate_review_inbox_delivery(): void
+    {
+        $transport = app(ReviewReminderTransportInterface::class);
+        $tenant = (int) $this->tenant->id;
+        $user = (int) $this->order->user_id;
+        $key = hash('sha256', 'durable-review-receipt');
+        $accept = fn () => $transport->acceptInbox($tenant, $user, $key, 'Review', 'Review your purchase', ['language' => 'en']);
+        $notices = DB::table('system_notifications')->where('tenant_id', $tenant)->where('user_id', $user);
+        $before = $notices->count();
+        self::assertTrue($accept());
+        self::assertSame(1, DB::table('marketing_test_acceptances')
+            ->where(['tenant_id' => $tenant, 'delivery_key' => $key, 'channel' => 3])
+            ->update(['encrypted_payload' => null]));
+        self::assertTrue($accept());
+        self::assertSame($before + 1, $notices->count());
+    }
 }

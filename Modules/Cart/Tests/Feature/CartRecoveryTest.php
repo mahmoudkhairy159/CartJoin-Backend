@@ -246,7 +246,7 @@ final class CartRecoveryTest extends TestCase
         $transport = \Mockery::mock(MarketingTestTransportInterface::class);
         $transport->shouldReceive('available')->andReturn(true);
         $transport->shouldReceive('accept')->once()->andReturnUsing(function (...$args): bool {
-            (new MarketingTestTransport)->accept(...$args);
+            app(MarketingTestTransport::class)->accept(...$args);
             throw new \RuntimeException('Injected post-insert failure');
         });
         $this->app->instance(MarketingTestTransportInterface::class, $transport);
@@ -414,5 +414,21 @@ final class CartRecoveryTest extends TestCase
         $otherStaff = TenantAdmin::factory()->create(['tenant_id' => $other->id, 'role_id' => $otherRole->id]);
         $this->actingAs($otherStaff, 'tenant-api')->withHeader('X-Tenant-ID', (string) $other->id);
         $this->postJson('/api/tenant/v1/cart-recovery/'.$work->id.'/retry', ['reason' => 'Wrong tenant must not reveal work'])->assertNotFound();
+    }
+
+    public function test_cart_adapter_only_acknowledges_its_own_delivery_kind_and_valid_keys(): void
+    {
+        $tenant = (int) $this->store->id;
+        $transport = app(MarketingTestTransportInterface::class);
+        $key = hash('sha256', 'receipt-key');
+        $accept = fn (string $id) => $transport->accept($tenant, $id, $this->buyer->phone, 'en');
+        $this->assertTrue($accept($key));
+        $this->assertTrue($accept($key));
+        $this->assertDatabaseCount('marketing_test_acceptances', 1);
+        DB::table('marketing_test_acceptances')->where('tenant_id', $tenant)->where('delivery_key', $key)
+            ->update(['channel' => 4, 'encrypted_payload' => null]);
+        $this->assertFalse($accept($key));
+        $this->assertFalse($accept('invalid'));
+        $this->assertDatabaseCount('marketing_test_acceptances', 1);
     }
 }

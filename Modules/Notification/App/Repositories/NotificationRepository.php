@@ -11,10 +11,12 @@ use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\Notification\App\Contracts\NotificationRepositoryInterface;
+use Modules\Notification\App\Enums\MarketingTestAcceptanceKind;
 use Modules\Notification\App\Enums\NotificationDeliveryStatus;
 use Modules\Notification\App\Enums\NotificationUserType;
 use Modules\Notification\App\Models\Notification;
@@ -619,5 +621,33 @@ class NotificationRepository extends CustomBaseRepository implements Notificatio
         if (! $row->delete()) {
             throw new RuntimeException('Duplicate notification record was not removed.');
         }
+    }
+
+    public function reserveTestAcceptance(int $tenantId, string $key, MarketingTestAcceptanceKind $kind, array $payload): bool
+    {
+        if (DB::transactionLevel() < 1 || app(TenantContextInterface::class)->id() !== $tenantId) {
+            throw new \DomainException('Test acceptance requires an active store transaction.');
+        }
+        $channel = $kind->value;
+        if (! preg_match('/^[a-f0-9]{64}$/D', $key)) {
+            throw new \DomainException('Invalid test delivery key.');
+        }
+        $inserted = DB::table('marketing_test_acceptances')->insertOrIgnore(['tenant_id' => $tenantId, 'delivery_key' => $key,
+            'channel' => $channel, 'encrypted_payload' => Crypt::encryptString(json_encode($payload + ['is_test' => true], JSON_THROW_ON_ERROR)),
+            'accepted_at' => now(), 'expires_at' => now()->addDay()]) === 1;
+        if (! $inserted) {
+            $receipt = DB::table('marketing_test_acceptances')->where('tenant_id', $tenantId)->where('delivery_key', $key)->lockForUpdate()->first();
+            if (! $receipt || (int) $receipt->channel !== $channel) {
+                throw new \DomainException('Acceptance identity collision.');
+            }
+            if (isset($payload['purpose']) && $receipt->encrypted_payload !== null) {
+                $retained = json_decode(Crypt::decryptString($receipt->encrypted_payload), true, flags: JSON_THROW_ON_ERROR);
+                if (($retained['purpose'] ?? null) !== $payload['purpose']) {
+                    throw new \DomainException('Acceptance purpose collision.');
+                }
+            }
+        }
+
+        return $inserted;
     }
 }
