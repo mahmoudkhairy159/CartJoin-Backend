@@ -12,6 +12,7 @@ use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\Auth;
 use Modules\Order\App\Contracts\OrderServiceInterface;
+use Modules\OrderReturn\App\Contracts\ReturnDetailReadInterface;
 use Modules\OrderReturn\App\Contracts\ReturnServiceInterface;
 use Modules\OrderReturn\App\Enums\ReturnRefundMethod;
 use Modules\OrderReturn\App\Http\Requests\User\OrderReturn\PreviewReturnRequest;
@@ -38,6 +39,7 @@ class OrderReturnController extends Controller
 
     public function __construct(
         protected readonly ReturnServiceInterface $returnService,
+        private readonly ReturnDetailReadInterface $details,
         protected readonly OrderServiceInterface $orderService,
     ) {
         Auth::setDefaultDriver('user-api');
@@ -120,7 +122,7 @@ class OrderReturnController extends Controller
         );
 
         return $this->successResponse(
-            new ReturnRequestResource($return->load(['items', 'shipments'])),
+            new ReturnRequestResource($this->details->customerCreation($return, $userId)),
             __('orderreturn::app.returns.created'),
             201,
         );
@@ -146,7 +148,7 @@ class OrderReturnController extends Controller
         $found = $this->findOwnOr404($return);
 
         return $this->successResponse(
-            new ReturnRequestResource($found->load(['items.orderItem', 'shipments'])),
+            new ReturnRequestResource($this->details->customerDetail($found, $this->resolvedUserId())),
             __('orderreturn::app.returns.retrieved'),
         );
     }

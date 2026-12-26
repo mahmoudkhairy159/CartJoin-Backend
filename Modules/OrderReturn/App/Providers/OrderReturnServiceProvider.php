@@ -6,10 +6,15 @@ namespace Modules\OrderReturn\App\Providers;
 
 use App\Jobs\Tenancy\FanOutTenantsJob;
 use Illuminate\Console\Scheduling\Schedule;
+use Modules\OrderReturn\App\Contracts\ReturnDetailReadInterface;
+use Modules\OrderReturn\App\Contracts\ReturnDetailRepositoryInterface;
 use Modules\OrderReturn\App\Contracts\ReturnPolicyServiceInterface;
+use Modules\OrderReturn\App\Contracts\ReturnRequestRepositoryInterface;
 use Modules\OrderReturn\App\Contracts\ReturnServiceInterface;
 use Modules\OrderReturn\App\Jobs\ReconcileReturnRefunds;
 use Modules\OrderReturn\App\Jobs\ExpireIdleReturns;
+use Modules\OrderReturn\App\Repositories\ReturnRequestRepository;
+use Modules\OrderReturn\App\Services\ReturnDetailReadService;
 use Modules\OrderReturn\App\Services\ReturnPolicyService;
 use Modules\OrderReturn\App\Services\ReturnService;
 use Nwidart\Modules\Support\ModuleServiceProvider;
@@ -38,10 +43,6 @@ class OrderReturnServiceProvider extends ModuleServiceProvider
 
     /**
      * Register module services.
-     *
-     * Both repositories are concrete-only (project convention) — the
-     * container resolves them unaided. Only the service interfaces need a
-     * binding.
      */
     public function register(): void
     {
@@ -51,6 +52,9 @@ class OrderReturnServiceProvider extends ModuleServiceProvider
 
     protected function registerServices(): void
     {
+        $this->app->bind(ReturnDetailRepositoryInterface::class, ReturnRequestRepository::class);
+        $this->app->bind(ReturnRequestRepositoryInterface::class, ReturnRequestRepository::class);
+        $this->app->bind(ReturnDetailReadInterface::class, ReturnDetailReadService::class);
         $this->app->bind(ReturnPolicyServiceInterface::class, ReturnPolicyService::class);
         $this->app->bind(ReturnServiceInterface::class, ReturnService::class);
     }

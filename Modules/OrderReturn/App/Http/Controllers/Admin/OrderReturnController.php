@@ -51,31 +51,6 @@ class OrderReturnController extends Controller
             abort(404, __('orderreturn::app.errors.not-found'));
         }
 
-        // The return row itself carries only soft ids — no tenant name, no
-        // order/invoice/customer/vendor context and no money at all. The
-        // platform-admin detail screen is an oversight surface, so the whole
-        // commercial context is resolved here in one pass rather than leaving
-        // the client to render raw foreign keys.
-        $found->load([
-            'tenant',              // translatable `name` — never a column projection
-            'items.orderItem',     // product name / sku / variant / line_total snapshot
-            'shipments',
-            'statusHistory',
-            'statusHistory.changedBy',
-            'order',
-            'order.vendor',        // null vendor = platform-owned order
-            'order.currency',
-            'order.user',
-            'order.payments',
-            'order.invoice',
-            'invoice',             // through the order (HasOneThrough)
-            'invoice.payments',    // checkout-originated umbrella payments
-            'exchangeOrder',
-            'approvedBy',
-            'refunds',             // through refund_commands.source_type = 'return'
-            'receipts',
-        ])->loadCount(['items', 'shipments', 'statusHistory']);
-
         return $this->successResponse(
             new ReturnRequestResource($found),
             __('orderreturn::app.returns.retrieved'),

@@ -27,6 +27,7 @@ use Modules\Order\App\Exceptions\ReplacementUnavailable;
 use Modules\Order\App\Repositories\OrderRepository;
 use Modules\OrderReturn\App\Contracts\ReturnPolicyServiceInterface;
 use Modules\OrderReturn\App\Contracts\ReturnPickupWorkReadInterface;
+use Modules\OrderReturn\App\Contracts\ReturnRequestRepositoryInterface;
 use Modules\OrderReturn\App\Contracts\ReturnServiceInterface;
 use Modules\OrderReturn\App\Enums\ReturnItemCondition;
 use Modules\OrderReturn\App\Enums\ReturnRefundMethod;
@@ -41,7 +42,6 @@ use Modules\OrderReturn\App\Models\ReturnRequest;
 use Modules\OrderReturn\App\Models\ReturnShipment;
 use Modules\OrderReturn\App\Models\ReturnStatusHistory;
 use Modules\OrderReturn\App\Repositories\ReturnItemRepository;
-use Modules\OrderReturn\App\Repositories\ReturnRequestRepository;
 use Modules\Refund\App\Contracts\RefundServiceInterface;
 use Modules\Refund\App\Enums\RefundStatus;
 use Modules\Tenant\App\Models\Tenant;
@@ -65,7 +65,7 @@ use Modules\Webhook\App\Contracts\WebhookPublicationInterface;
 class ReturnService implements ReturnServiceInterface
 {
     public function __construct(
-        protected readonly ReturnRequestRepository $returnRequestRepository,
+        protected readonly ReturnRequestRepositoryInterface $returnRequestRepository,
         protected readonly ReturnItemRepository $returnItemRepository,
         protected readonly ReturnPolicyServiceInterface $policy,
         // Both are real, always-bound implementations today (049 and 052);

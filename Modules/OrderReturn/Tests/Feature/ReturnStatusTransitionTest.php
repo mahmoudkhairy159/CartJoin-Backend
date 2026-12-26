@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace Modules\OrderReturn\Tests\Feature;
 
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use Modules\OrderReturn\App\Contracts\ReturnDetailReadInterface;
 use Modules\OrderReturn\App\Contracts\ReturnServiceInterface;
 use Modules\OrderReturn\App\Enums\ReturnItemCondition;
 use Modules\OrderReturn\App\Enums\ReturnStatus;
@@ -17,6 +19,7 @@ use Modules\OrderReturn\App\Models\ReturnStatusHistory;
 use Modules\OrderReturn\Tests\Feature\Concerns\BuildsReturnFixtures;
 use Modules\TenantAdmin\App\Models\TenantAdmin;
 use Modules\TenantAdmin\App\Models\TenantRole;
+use Modules\User\App\Models\User;
 use Tests\TestCase;
 
 /**
@@ -58,11 +61,66 @@ class ReturnStatusTransitionTest extends TestCase
         $role = TenantRole::create(['tenant_id' => $this->tenantId, 'permission_type' => TenantRole::PERMISSION_TYPE_ALL]);
         $this->actingAs(TenantAdmin::factory()->create(['tenant_id' => $this->tenantId, 'role_id' => $role->id]), 'tenant-api');
         $url = "/api/tenant/v1/returns/{$return->id}";
-        $this->putJson($url, ['notes' => 'Waiting for parcel'])->assertOk();
+        $this->getJson($url)->assertOk()
+            ->assertJsonStructure(['data' => [
+                'order_number', 'user_name', 'items' => [['product_name', 'sku', 'inspection_notes']],
+                'shipments', 'receipts', 'status_history',
+            ]]);
+        $this->putJson($url, ['notes' => 'Waiting for parcel'])->assertOk()
+            ->assertJsonPath('data.notes', 'Waiting for parcel')
+            ->assertJsonStructure(['data' => ['items' => [['product_name', 'sku']], 'shipments', 'status_history']])
+            ->assertJsonMissingPath('data.receipts');
         $this->putJson($url, ['notes' => 'Approved', 'status' => 'approved'])->assertUnprocessable();
         $return->refresh();
         self::assertSame('Waiting for parcel', $return->notes);
         self::assertSame(ReturnStatus::PENDING, $return->status);
+    }
+
+    public function test_customer_creation_and_detail_preserve_distinct_public_fields_and_ownership(): void
+    {
+        [$product, $variant] = $this->createProductWithVariant();
+        $buyer = User::factory()->create(['tenant_id' => $this->tenantId]);
+        $otherBuyer = User::factory()->create(['tenant_id' => $this->tenantId]);
+        $order = $this->createDeliveredOrder(userId: (int) $buyer->id);
+        $line = $this->createOrderItems($order, [
+            ['line_total' => '100.00', 'product_id' => $product->id, 'variant_id' => $variant->id],
+        ])[0];
+        $line->forceFill(['product_name' => 'Linen shirt'])->save();
+
+        $this->actingAs($buyer, 'user-api')->withHeader('X-Tenant-Id', (string) $this->tenantId);
+        $created = $this->postJson("/api/user/v1/orders/{$order->id}/returns", [
+            'lines' => [['order_item_id' => $line->id, 'quantity' => 1]],
+        ])->assertCreated()
+            ->assertJsonStructure(['data' => ['items' => [['product_name']], 'shipments']])
+            ->assertJsonPath('data.items.0.product_name', null)
+            ->assertJsonMissingPath('data.status_history');
+
+        $url = '/api/user/v1/returns/'.$created->json('data.id');
+        $this->getJson($url)->assertOk()
+            ->assertJsonPath('data.items.0.product_name', 'Linen shirt')
+            ->assertJsonPath('data.shipments', [])
+            ->assertJsonMissingPath('data.items.0.inspection_notes')
+            ->assertJsonMissingPath('data.receipts')
+            ->assertJsonMissingPath('data.notes')
+            ->assertJsonMissingPath('data.status_history');
+        $this->actingAs($otherBuyer, 'user-api')->getJson($url)->assertNotFound();
+    }
+
+    public function test_return_details_reject_a_foreign_store_before_loading_relations(): void
+    {
+        $return = $this->makePendingReturn()->withoutRelations();
+        $return->tenant_id = $this->tenantId + 1;
+
+        $this->expectException(ModelNotFoundException::class);
+        app(ReturnDetailReadInterface::class)->tenantIntake($return);
+    }
+
+    public function test_return_details_reject_a_different_buyer_even_in_the_same_store(): void
+    {
+        $return = $this->makePendingReturn()->withoutRelations();
+
+        $this->expectException(ModelNotFoundException::class);
+        app(ReturnDetailReadInterface::class)->customerDetail($return, (int) $return->user_id + 1);
     }
 
     public function test_create_opens_a_pending_return_with_a_number_items_and_a_history_row(): void
