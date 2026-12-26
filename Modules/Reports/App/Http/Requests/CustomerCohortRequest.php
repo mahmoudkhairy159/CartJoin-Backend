@@ -4,21 +4,14 @@ declare(strict_types=1);
 
 namespace Modules\Reports\App\Http\Requests;
 
-use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Validation\ValidationException;
-use Modules\BaseModule\App\Http\Requests\BaseFormRequest;
 use Modules\Reports\App\Support\CohortPeriod;
 
-final class CustomerCohortRequest extends BaseFormRequest
+final class CustomerCohortRequest extends SnapshotScopeRequest
 {
-    public function authorize(): bool
-    {
-        return true;
-    }
-
     public function rules(): array
     {
-        return ['period' => ['sometimes', 'in:monthly'], 'from' => ['sometimes', 'date_format:Y-m-d'], 'to' => ['sometimes', 'date_format:Y-m-d'], 'tenant_id' => ['prohibited']];
+        return [...parent::rules(), 'period' => ['sometimes', 'in:monthly'], 'from' => ['sometimes', 'date_format:Y-m-d'], 'to' => ['sometimes', 'date_format:Y-m-d']];
     }
 
     public function withValidator(\Illuminate\Validation\Validator $validator): void
@@ -37,10 +30,5 @@ final class CustomerCohortRequest extends BaseFormRequest
                 }
             }
         });
-    }
-
-    protected function failedValidation(Validator $validator): void
-    {
-        parent::failedValidation($validator);
     }
 }

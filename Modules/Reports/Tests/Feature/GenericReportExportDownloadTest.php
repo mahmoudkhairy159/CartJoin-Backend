@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Modules\Admin\App\Models\Admin;
 use Modules\Coupon\App\Enums\CouponType;
 use Modules\Coupon\App\Models\Coupon;
@@ -45,6 +46,31 @@ final class GenericReportExportDownloadTest extends TestCase
     {
         parent::setUp();
         Storage::fake('local');
+    }
+
+    public function test_export_history_cursors_keep_database_order_while_returning_public_ids(): void
+    {
+        $this->operator(Tenant::factory()->create());
+        Queue::fake([ExportTenantReportJob::class]);
+        $first = $this->postJson(self::BASE.'/orders/export', ['period' => 'daily', 'from' => '2026-11-18', 'to' => '2026-11-18'])
+            ->assertOk()->json('data.job_id');
+        $row = ReportExportFile::where('public_id', $first)->firstOrFail();
+        $ids = [$first];
+        for ($i = 1; $i < 27; $i++) {
+            $copy = $row->replicate();
+            $copy->public_id = (string) Str::uuid();
+            $copy->save();
+            array_unshift($ids, $copy->public_id);
+        }
+
+        $url = self::BASE.'/export-operations?status=queued';
+        $page = $this->getJson($url)->assertOk()->assertJsonPath('data.pagination.prev_cursor', null)->json('data');
+        self::assertSame(array_slice($ids, 0, 25), array_column($page['data'], 'id'));
+        $next = $this->getJson($url.'&cursor='.$page['pagination']['next_cursor'])->assertOk()
+            ->assertJsonPath('data.pagination.next_cursor', null)->json('data');
+        self::assertSame(array_slice($ids, 25), array_column($next['data'], 'id'));
+        $back = $this->getJson($url.'&cursor='.$next['pagination']['prev_cursor'])->assertOk()->json('data');
+        self::assertSame($page, $back);
     }
 
     public function test_download_streams_private_artifact_to_the_owning_actor_only(): void

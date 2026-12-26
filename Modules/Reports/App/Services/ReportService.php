@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace Modules\Reports\App\Services;
 
 use App\Contracts\Tenancy\TenantContextInterface;
+use App\Support\ApiPagination;
 use Carbon\CarbonImmutable;
-use Illuminate\Contracts\Pagination\CursorPaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
@@ -199,7 +199,7 @@ class ReportService implements ReportServiceInterface
         }
     }
 
-    public function exportOperations(string $guard, int $actorId, ?string $status = null): CursorPaginator
+    public function exportOperations(string $guard, int $actorId, ?string $status = null): array
     {
         $query = $this->operationQuery($guard, $actorId);
         if ($status === 'cancelled') {
@@ -214,8 +214,13 @@ class ReportService implements ReportServiceInterface
                 ->where(fn ($filter) => $filter->whereNull('failure_reason')->orWhere('failure_reason', '!=', 'cancelled'));
         }
 
-        return $query->orderByDesc('id')->cursorPaginate(25)
-            ->through(fn (ReportExportFile $row): array => $this->describeOperation($row));
+        // Derive cursors from the numeric sort key before replacing it with the public UUID.
+        $page = $query->orderByDesc('id')->cursorPaginate(25);
+
+        return [
+            'data' => array_map($this->describeOperation(...), $page->items()),
+            'pagination' => ApiPagination::metadata($page),
+        ];
     }
 
     public function exportOperation(string $id, string $guard, int $actorId): array

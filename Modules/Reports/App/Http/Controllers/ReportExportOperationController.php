@@ -9,6 +9,7 @@ use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Modules\Reports\App\Contracts\ReportServiceInterface;
+use Modules\Reports\App\Http\Requests\ListExportOperationsRequest;
 
 final class ReportExportOperationController extends Controller
 {
@@ -16,12 +17,11 @@ final class ReportExportOperationController extends Controller
 
     public function __construct(private readonly ReportServiceInterface $reports) {}
 
-    public function index(Request $request): JsonResponse
+    public function index(ListExportOperationsRequest $request): JsonResponse
     {
         $guard = $request->route('operation_guard');
 
-        $status = $request->query('status');
-        abort_if($status !== null && ! in_array($status, ['queued', 'processing', 'ready', 'failed', 'cancelling', 'cancelled', 'expired'], true), 422);
+        $status = $request->validated('status');
 
         return $this->successResponse($this->reports->exportOperations($guard, (int) $request->user($guard)->getAuthIdentifier(), $status))
             ->header('Cache-Control', 'private, no-store');

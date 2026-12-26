@@ -20,7 +20,7 @@ interface ReportServiceInterface
 
     public function artifactContents(string $type, array $data): string;
 
-    public function exportOperations(string $guard, int $actorId, ?string $status = null): \Illuminate\Contracts\Pagination\CursorPaginator;
+    public function exportOperations(string $guard, int $actorId, ?string $status = null): array;
 
     public function exportOperation(string $id, string $guard, int $actorId): array;
 
