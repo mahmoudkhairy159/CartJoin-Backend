@@ -25,10 +25,10 @@ class GuestShoppingRepository extends CustomBaseRepository implements GuestShopp
 
     public function startSession(int $tenantId, int $userId, string $tokenHash, DateTimeInterface $expiresAt): GuestShoppingSession
     {
-        return $this->create([
+        return $this->requireStored($this->create([
             'tenant_id' => $tenantId, 'user_id' => $userId,
             'token_hash' => $tokenHash, 'expires_at' => $expiresAt,
-        ]);
+        ]));
     }
 
     public function lockGuest(GuestShoppingSession $session): User
@@ -39,12 +39,19 @@ class GuestShoppingRepository extends CustomBaseRepository implements GuestShopp
 
     public function recordContact(User $guest, string $name, string $phone, ?string $email): void
     {
-        $guest->update(['name' => $name, 'guest_phone' => $phone, 'guest_email' => $email]);
+        $this->updateGuest($guest, ['name' => $name, 'guest_phone' => $phone, 'guest_email' => $email]);
     }
 
     public function promoteGuest(User $guest, array $account): void
     {
-        $guest->update($account + ['guest_phone' => null, 'guest_email' => null]);
+        $this->updateGuest($guest, $account + ['guest_phone' => null, 'guest_email' => null]);
+    }
+
+    private function updateGuest(User $guest, array $changes): void
+    {
+        if (! $guest->update($changes)) {
+            throw new \RuntimeException('Guest account changes were not persisted.');
+        }
     }
 
     public function guestOrder(int $tenantId, string $number): ?Order

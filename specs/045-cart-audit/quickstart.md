@@ -61,7 +61,11 @@ grep -L "declare(strict_types=1);" Modules/Cart/App/Providers/*.php
 ## Regression check — existing correct behavior untouched
 
 ```bash
-php artisan test Modules/Cart/tests/Feature/CartControllerTest.php
+php artisan test Modules/Cart/Tests/Feature/CartControllerTest.php
 # Server-side price recalculation, lazy expiry-reset, coupon apply/remove,
 # and positive-stock quantity clamping must all still pass unchanged.
 ```
+
+## Guest purchase recovery
+
+Run `php vendor/bin/phpunit Modules/Cart/Tests/Feature/GuestShoppingTest.php`. If account promotion fails, the guest session and receipt remain accessible, no membership is created, and the same unexpired proof can be retried. A successful single-purchase claim creates the membership and revokes guest access. Incorrect codes still count toward the attempt limit.

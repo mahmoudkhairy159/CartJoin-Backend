@@ -158,6 +158,28 @@ class GuestShoppingTest extends TestCase
         $this->postJson('/api/user/v1/guest/checkout', $payload, $headers)->assertUnprocessable()->assertJsonMissingValidationErrors(['email', 'shipping_address.phone']);
     }
 
+    public function test_refused_account_promotion_keeps_the_receipt_and_proof_for_retry(): void
+    {
+        [$tenant, $session, $headers] = $this->purchaseFixture();
+        $issued = $this->issueClaimProof($session);
+        $payload = ['code' => $issued->code, 'password' => 'PhoneGuest@123', 'password_confirmation' => 'PhoneGuest@123'];
+        $attempts = 0;
+        User::updating(static function (User $user) use (&$attempts): bool {
+            return ! $user->isDirty('is_guest') || ++$attempts > 1;
+        });
+
+        $this->postJson('/api/user/v1/guest/claim', $payload, $headers)->assertStatus(500);
+        $this->assertSame(1, $attempts);
+        $this->assertDatabaseHas('users', ['id' => $session->user_id, 'is_guest' => 1]);
+        $this->assertDatabaseMissing('tenant_customers', ['tenant_id' => $tenant->id, 'user_id' => $session->user_id]);
+        $this->getJson('/api/user/v1/guest/cart', $headers)->assertOk();
+
+        $this->postJson('/api/user/v1/guest/claim', $payload, $headers)->assertOk()->assertJsonPath('data.claimed', true);
+        $this->assertDatabaseHas('users', ['id' => $session->user_id, 'is_guest' => 0]);
+        $this->assertDatabaseHas('tenant_customers', ['tenant_id' => $tenant->id, 'user_id' => $session->user_id]);
+        $this->getJson('/api/user/v1/guest/cart', $headers)->assertNotFound();
+    }
+
     public function test_phone_verification_creates_a_phone_only_account_and_revokes_guest_access(): void
     {
         [$tenant, $session, $headers] = $this->purchaseFixture();
