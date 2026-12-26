@@ -37,7 +37,6 @@ final class WebhookTlsReceiverProofTest extends TestCase
     use RefreshDatabase;
     use RunsUntransactedDatabase {
         RunsUntransactedDatabase::refreshDatabase insteadof RefreshDatabase;
-        RunsUntransactedDatabase::beginDatabaseTransaction insteadof RefreshDatabase;
     }
 
     private const RECEIVER_HOST = 'webhook-receiver.cartjoin.test';

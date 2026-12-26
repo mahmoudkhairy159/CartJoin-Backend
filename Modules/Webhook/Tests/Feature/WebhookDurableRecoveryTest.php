@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Webhook\Tests\Feature;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Foundation\Testing\RefreshDatabaseState;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Config;
@@ -57,7 +58,6 @@ final class WebhookDurableRecoveryTest extends TestCase
     use RefreshDatabase;
     use RunsUntransactedDatabase {
         RunsUntransactedDatabase::refreshDatabase insteadof RefreshDatabase;
-        RunsUntransactedDatabase::beginDatabaseTransaction insteadof RefreshDatabase;
     }
 
     protected function setUp(): void
@@ -71,6 +71,12 @@ final class WebhookDurableRecoveryTest extends TestCase
         $this->cleanWebhookTables();
         Config::set('queue.default', 'sync');
         parent::tearDown();
+    }
+
+    public function test_committed_webhook_fixtures_never_share_the_transactional_suite_database(): void
+    {
+        self::assertSame(0, DB::connection()->transactionLevel());
+        self::assertNotContains(DB::connection()->getPdo(), RefreshDatabaseState::$inMemoryConnections);
     }
 
     public function test_initial_dispatch_executes_after_commit_with_tenant_and_automatic_trigger(): void
