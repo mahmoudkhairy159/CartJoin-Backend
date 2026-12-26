@@ -126,7 +126,7 @@ final class WebhookService implements WebhookServiceInterface
                     'previous_secret_expires_at' => null,
                 ];
             }
-            $webhook->update($data);
+            $this->webhooks->updateEndpoint($webhook, $data);
 
             return $webhook->fresh();
         });
@@ -140,7 +140,7 @@ final class WebhookService implements WebhookServiceInterface
                 return false;
             }
 
-            return $webhook->update([
+            $this->webhooks->updateEndpoint($webhook, [
                 'removed_at' => now(),
                 'is_active' => 0,
                 'destination_generation' => $webhook->destination_generation + 1,
@@ -149,6 +149,8 @@ final class WebhookService implements WebhookServiceInterface
                 'previous_secret_expires_at' => null,
                 'url' => $webhook->url_origin ?? 'https://removed.invalid',
             ]);
+
+            return true;
         });
     }
 
@@ -166,7 +168,7 @@ final class WebhookService implements WebhookServiceInterface
             $now = now()->toImmutable();
             abort_if($overlapHours > 0 && $webhook->hasSecretOverlap($now), 409, __('webhook::app.errors.rotation-in-progress'));
             $secret = $this->newSecret();
-            $webhook->update([
+            $this->webhooks->updateEndpoint($webhook, [
                 'secret' => $secret,
                 'secret_version' => $webhook->secret_version + 1,
                 'previous_secret' => $overlapHours > 0 ? $webhook->secret : null,
@@ -187,7 +189,7 @@ final class WebhookService implements WebhookServiceInterface
         return DB::transaction(function () use ($tenantId, $id): ?TenantWebhook {
             $webhook = $this->webhooks->queryForTenant($tenantId)->whereKey($id)->lockForUpdate()->first();
             if ($webhook !== null && $webhook->previous_secret !== null) {
-                $webhook->update(['previous_secret' => null, 'previous_secret_expires_at' => null]);
+                $this->webhooks->updateEndpoint($webhook, ['previous_secret' => null, 'previous_secret_expires_at' => null]);
                 app(AuditLogServiceInterface::class)->recordTransactional($tenantId, 'webhook.previous-signing-key-revoked', $webhook, actor: auth('tenant-api')->user());
             }
 
@@ -330,7 +332,7 @@ final class WebhookService implements WebhookServiceInterface
             if (! $webhook) {
                 return null;
             }
-            $webhook->update([
+            $this->webhooks->updateEndpoint($webhook, [
                 'is_active' => 0,
                 'destination_generation' => $webhook->destination_generation + 1,
                 'verified_generation' => $webhook->verified_generation === $webhook->destination_generation
@@ -350,7 +352,7 @@ final class WebhookService implements WebhookServiceInterface
         if (! $webhook) {
             return null;
         }
-        $webhook->update(['blocked_at' => null, 'blocked_by_admin_id' => null, 'block_reason' => null]);
+        $this->webhooks->updateEndpoint($webhook, ['blocked_at' => null, 'blocked_by_admin_id' => null, 'block_reason' => null]);
 
         return $webhook->fresh();
     }

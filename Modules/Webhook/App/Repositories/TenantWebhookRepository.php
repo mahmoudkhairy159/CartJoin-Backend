@@ -68,4 +68,9 @@ final class TenantWebhookRepository extends CustomBaseRepository implements Tena
     {
         DB::table('tenants')->where('id', $tenantId)->lockForUpdate()->firstOrFail(['id']);
     }
+
+    public function updateEndpoint(TenantWebhook $record, array $changes): void
+    {
+        $this->updateStoredModel($record, $changes);
+    }
 }

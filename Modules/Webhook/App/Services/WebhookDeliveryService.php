@@ -14,6 +14,7 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Modules\Webhook\App\Contracts\TenantWebhookDeliveryRepositoryInterface;
 use Modules\Webhook\App\Contracts\TenantWebhookReplayRequestRepositoryInterface;
+use Modules\Webhook\App\Contracts\TenantWebhookRepositoryInterface;
 use Modules\Webhook\App\Enums\TenantWebhookDeliveryStatus;
 use Modules\Webhook\App\Enums\WebhookAttemptTrigger;
 use Modules\Webhook\App\Exceptions\UnsafeWebhookUrlException;
@@ -26,6 +27,8 @@ use Modules\Webhook\App\Support\WebhookSignatures;
 final class WebhookDeliveryService
 {
     public function __construct(
+        private readonly TenantWebhookRepositoryInterface $webhooks,
+
         private readonly SubscriberUrlValidator $urlValidator,
         private readonly TenantWebhookDeliveryRepositoryInterface $deliveries,
         private readonly TenantWebhookReplayRequestRepositoryInterface $replayRequests,
@@ -326,7 +329,7 @@ final class WebhookDeliveryService
             }
             $webhook = $this->deliveries->lockEndpoint($delivery);
             if ($webhook?->isDeliverable() && $delivery->targets($webhook)) {
-                $webhook->update([
+                $this->webhooks->updateEndpoint($webhook, [
                     'failure_started_at' => $webhook->failure_started_at ?? now(),
                     'consecutive_failures' => (int) $webhook->consecutive_failures + 1,
                     'last_triggered_at' => now(),

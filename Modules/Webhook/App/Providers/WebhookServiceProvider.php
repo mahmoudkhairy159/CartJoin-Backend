@@ -12,6 +12,7 @@ use Modules\Webhook\App\Contracts\TenantWebhookReplayRequestRepositoryInterface;
 use Modules\Webhook\App\Contracts\TenantWebhookRepositoryInterface;
 use Modules\Webhook\App\Contracts\WebhookDispatcherServiceInterface;
 use Modules\Webhook\App\Contracts\WebhookPublicationInterface;
+use Modules\Webhook\App\Contracts\WebhookRetentionRepositoryInterface;
 use Modules\Webhook\App\Contracts\WebhookServiceInterface;
 use Modules\Webhook\App\Jobs\PruneWebhookDataJob;
 use Modules\Webhook\App\Jobs\RetryFailedWebhookDeliveriesJob;
@@ -19,6 +20,7 @@ use Modules\Webhook\App\Repositories\TenantWebhookDeliveryRepository;
 use Modules\Webhook\App\Repositories\TenantWebhookEventRepository;
 use Modules\Webhook\App\Repositories\TenantWebhookReplayRequestRepository;
 use Modules\Webhook\App\Repositories\TenantWebhookRepository;
+use Modules\Webhook\App\Repositories\WebhookRetentionRepository;
 use Modules\Webhook\App\Services\WebhookDispatcherService;
 use Modules\Webhook\App\Services\WebhookPublicationService;
 use Modules\Webhook\App\Services\WebhookService;
@@ -40,6 +42,7 @@ final class WebhookServiceProvider extends ModuleServiceProvider
         $this->app->bind(TenantWebhookEventRepositoryInterface::class, TenantWebhookEventRepository::class);
         parent::register();
         $this->app->bind(WebhookServiceInterface::class, WebhookService::class);
+        $this->app->bind(WebhookRetentionRepositoryInterface::class, WebhookRetentionRepository::class);
         $this->app->bind(WebhookPublicationInterface::class, WebhookPublicationService::class);
         $this->app->bind(WebhookDispatcherServiceInterface::class, WebhookDispatcherService::class);
     }

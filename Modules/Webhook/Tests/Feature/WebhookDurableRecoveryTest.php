@@ -20,23 +20,25 @@ use Modules\TenantAdmin\App\Models\TenantAdmin;
 use Modules\TenantAdmin\App\Models\TenantRole;
 use Modules\User\App\Events\UserRegistered;
 use Modules\User\App\Models\User;
+use Modules\Webhook\App\Contracts\WebhookRetentionRepositoryInterface;
 use Modules\Webhook\App\Enums\TenantWebhookDeliveryStatus;
 use Modules\Webhook\App\Enums\WebhookAttemptTrigger;
+use Modules\Webhook\App\Http\Resources\Tenant\Webhook\TenantWebhookDeliveryResource;
+use Modules\Webhook\App\Http\Resources\Tenant\Webhook\WebhookReconciliationResource;
 use Modules\Webhook\App\Jobs\DeliverWebhookJob;
 use Modules\Webhook\App\Jobs\PublishWebhookEventJob;
 use Modules\Webhook\App\Jobs\RetryFailedWebhookDeliveriesJob;
+use Modules\Webhook\App\Models\TenantWebhook;
 use Modules\Webhook\App\Models\TenantWebhookDelivery;
 use Modules\Webhook\App\Models\TenantWebhookEvent;
 use Modules\Webhook\App\Models\TenantWebhookReplayRequest;
-use Modules\Webhook\App\Http\Resources\Tenant\Webhook\TenantWebhookDeliveryResource;
-use Modules\Webhook\App\Repositories\WebhookRetentionRepository;
-use Modules\Webhook\App\Support\WebhookSignatures;
 use Modules\Webhook\App\Services\SubscriberUrlValidator;
 use Modules\Webhook\App\Services\WebhookDispatcherService;
 use Modules\Webhook\App\Services\WebhookPublicationService;
 use Modules\Webhook\App\Services\WebhookRecoveryService;
 use Modules\Webhook\App\Services\WebhookService;
 use Modules\Webhook\App\Support\WebhookEventCatalog;
+use Modules\Webhook\App\Support\WebhookSignatures;
 use Modules\Webhook\Tests\Feature\Concerns\BuildsWebhookFixtures;
 use Modules\Webhook\Tests\Feature\Concerns\RunsUntransactedDatabase;
 use Modules\Webhook\Tests\Unit\FakeDnsValidator;
@@ -337,7 +339,7 @@ final class WebhookDurableRecoveryTest extends TestCase
         Http::assertNothingSent();
 
         Config::set('queue.default', 'sync');
-        (new RetryFailedWebhookDeliveriesJob((int) $tenant->getKey()))->handle($this->recovery(), app(\Modules\Webhook\App\Services\WebhookPublicationService::class));
+        (new RetryFailedWebhookDeliveriesJob((int) $tenant->getKey()))->handle($this->recovery(), app(WebhookPublicationService::class));
 
         $delivery = $delivery->refresh();
         $this->assertSame(TenantWebhookDeliveryStatus::DELIVERED, $delivery->status);
@@ -360,7 +362,7 @@ final class WebhookDurableRecoveryTest extends TestCase
         }
         $this->attemptFor($delivery, 5, ['started_at' => now()->subMinutes(20)]);
 
-        (new RetryFailedWebhookDeliveriesJob((int) $tenant->getKey()))->handle($this->recovery(), app(\Modules\Webhook\App\Services\WebhookPublicationService::class));
+        (new RetryFailedWebhookDeliveriesJob((int) $tenant->getKey()))->handle($this->recovery(), app(WebhookPublicationService::class));
 
         $delivery = $delivery->refresh();
         $this->assertSame(TenantWebhookDeliveryStatus::DELIVERED, $delivery->status, 'recovery must re-drive the interrupted attempt');
@@ -654,7 +656,7 @@ final class WebhookDurableRecoveryTest extends TestCase
         $live = $this->deliveryFor($webhook, ['event_key' => hash('sha256', 'live'), 'next_retry_at' => now()->addMinute()]);
         $live->forceFill(['created_at' => now()->subDays(91)])->save();
 
-        app(WebhookRetentionRepository::class)->prune($tenantId);
+        app(WebhookRetentionRepositoryInterface::class)->prune($tenantId);
 
         self::assertNull($expired->refresh()->payload);
         self::assertNull($expired->response_body);
@@ -759,7 +761,7 @@ final class WebhookDurableRecoveryTest extends TestCase
 
         $page = app(WebhookService::class)->reconcileForTenant((int) $tenant->id, 15);
         self::assertSame(1, $page->total());
-        $row = (new \Modules\Webhook\App\Http\Resources\Tenant\Webhook\WebhookReconciliationResource($page->items()[0]))
+        $row = (new WebhookReconciliationResource($page->items()[0]))
             ->toArray(Request::create('/webhooks/reconciliation'));
         self::assertSame($failed->public_id, $row['id']);
         self::assertSame($failed->event_key, $row['event_id']);
@@ -777,5 +779,25 @@ final class WebhookDurableRecoveryTest extends TestCase
     private function recovery(): WebhookRecoveryService
     {
         return app(WebhookRecoveryService::class);
+    }
+
+    public function test_cancelled_endpoint_update_never_issues_an_unstored_secret(): void
+    {
+        $tenant = $this->webhookTenant();
+        $webhook = $this->webhookFor($tenant);
+        TenantWebhook::updating(fn () => false);
+        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessage('Required record update was rejected.');
+        app(WebhookService::class)->rotateSecretForTenant((int) $tenant->id, (int) $webhook->id, 24);
+    }
+
+    public function test_cancelled_outbox_insert_is_not_treated_as_an_existing_event(): void
+    {
+        $tenant = $this->webhookTenant();
+        $user = (new User)->forceFill(['id' => 42, 'tenant_id' => $tenant->id, 'name' => 'Customer']);
+        TenantWebhookEvent::creating(fn () => false);
+        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessage('Unable to record the webhook event.');
+        app(WebhookPublicationService::class)->record(new UserRegistered($user));
     }
 }

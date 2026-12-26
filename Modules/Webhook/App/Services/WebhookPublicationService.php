@@ -36,14 +36,14 @@ final class WebhookPublicationService implements WebhookPublicationInterface
                 continue;
             }
             $eventKey = hash('sha256', $entry['event_key']);
-            $stored = $this->events->forTenant($tenantId)->firstOrCreate(
-                ['event_key' => $eventKey],
+            $stored = $this->events->reserveEvent(
+                $tenantId,
+                $eventKey,
                 function () use ($entry, $tenantId): array {
                     $destinations = $this->webhooks->activeForEvent($tenantId, $entry['event_type'])
                         ->pluck('destination_generation', 'id')->all();
 
                     return [
-                        'tenant_id' => $tenantId,
                         'event_type' => $entry['event_type'],
                         'occurred_at' => $entry['occurred_at'],
                         'snapshot' => $destinations === [] ? [] : ['data' => $entry['data'], 'destinations' => $destinations],
@@ -88,7 +88,7 @@ final class WebhookPublicationService implements WebhookPublicationInterface
                 return;
             }
             $this->dispatcher->dispatchSnapshot($event);
-            $event->update(['published_at' => now(), 'snapshot' => [], 'snapshot_purged_at' => now()]);
+            $this->events->markPublished($event, ['published_at' => now(), 'snapshot' => [], 'snapshot_purged_at' => now()]);
         });
     }
 }

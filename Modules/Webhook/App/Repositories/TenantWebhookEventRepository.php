@@ -20,4 +20,22 @@ final class TenantWebhookEventRepository extends CustomBaseRepository implements
     {
         return $this->model->newQuery()->where('tenant_id', $tenantId);
     }
+
+    public function markPublished(TenantWebhookEvent $record, array $changes): void
+    {
+        $this->updateStoredModel($record, $changes);
+    }
+
+    public function reserveEvent(int $tenantId, string $key, \Closure $snapshot): TenantWebhookEvent
+    {
+        $event = $this->forTenant($tenantId)->firstOrCreate(
+            ['tenant_id' => $tenantId, 'event_key' => $key],
+            $snapshot,
+        );
+        if (! $event->exists) {
+            throw new \RuntimeException('Unable to record the webhook event.');
+        }
+
+        return $event;
+    }
 }

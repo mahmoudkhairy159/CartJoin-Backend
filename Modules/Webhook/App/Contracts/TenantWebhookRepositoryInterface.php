@@ -22,4 +22,6 @@ interface TenantWebhookRepositoryInterface
     public function activeForEvent(int $tenantId, string $eventType): Builder;
 
     public function lockTenant(int $tenantId): void;
+
+    public function updateEndpoint(TenantWebhook $record, array $changes): void;
 }

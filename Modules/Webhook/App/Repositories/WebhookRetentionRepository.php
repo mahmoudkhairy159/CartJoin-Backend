@@ -8,11 +8,13 @@ use DateTimeInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
+use Modules\Tenant\App\Models\Tenant;
+use Modules\Webhook\App\Contracts\WebhookRetentionRepositoryInterface;
 use Modules\Webhook\App\Enums\TenantWebhookDeliveryStatus as Status;
 use Modules\Webhook\App\Models\TenantWebhookDelivery;
 use Modules\Webhook\App\Support\WebhookEventCatalog;
 
-final class WebhookRetentionRepository extends CustomBaseRepository
+final class WebhookRetentionRepository extends CustomBaseRepository implements WebhookRetentionRepositoryInterface
 {
     public function model(): string
     {
@@ -59,7 +61,7 @@ final class WebhookRetentionRepository extends CustomBaseRepository
 
         DB::table('tenant_webhook_deliveries')->where('tenant_id', $tenantId)->whereNotNull('response_body')
             ->select('id')->chunkById(250, fn ($rows) => DB::table('tenant_webhook_deliveries')
-                ->where('tenant_id', $tenantId)->whereIn('id', $rows->pluck('id'))->update(['response_body' => null]));
+            ->where('tenant_id', $tenantId)->whereIn('id', $rows->pluck('id'))->update(['response_body' => null]));
         $published = DB::table('tenant_webhook_events')->where('tenant_id', $tenantId)->where('published_at', '<=', $cutoff);
         $published->select('id')->whereNull('snapshot_purged_at')->chunkById(250, fn ($rows) => DB::table('tenant_webhook_events')
             ->where('tenant_id', $tenantId)->whereIn('id', $rows->pluck('id'))->update(['snapshot' => encrypt('[]', false), 'snapshot_purged_at' => now()]));
@@ -109,6 +111,14 @@ final class WebhookRetentionRepository extends CustomBaseRepository
                     $delivery->update($fields);
                 }
             });
+        }
+    }
+
+    /** Include suspended tenants so a status change cannot prevent expiration. */
+    public function tenantIds(): iterable
+    {
+        foreach (Tenant::withoutActiveScope()->select('id')->lazyById(100) as $tenant) {
+            yield (int) $tenant->id;
         }
     }
 }

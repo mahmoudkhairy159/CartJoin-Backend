@@ -8,8 +8,7 @@ use App\Contracts\Tenancy\RunsWithoutTenancy;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
-use Modules\Tenant\App\Models\Tenant;
-use Modules\Webhook\App\Repositories\WebhookRetentionRepository;
+use Modules\Webhook\App\Contracts\WebhookRetentionRepositoryInterface;
 
 final class PruneWebhookDataJob implements RunsWithoutTenancy, ShouldBeUnique, ShouldQueue
 {
@@ -17,10 +16,10 @@ final class PruneWebhookDataJob implements RunsWithoutTenancy, ShouldBeUnique, S
 
     public int $uniqueFor = 3600;
 
-    public function handle(WebhookRetentionRepository $retention): void
+    public function handle(WebhookRetentionRepositoryInterface $retention): void
     {
-        foreach (Tenant::withoutActiveScope()->select('id')->lazyById(100) as $tenant) {
-            $retention->prune((int) $tenant->id);
+        foreach ($retention->tenantIds() as $tenantId) {
+            $retention->prune($tenantId);
         }
     }
 }
