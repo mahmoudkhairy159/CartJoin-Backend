@@ -11,6 +11,7 @@ use Illuminate\Database\RecordNotFoundException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Auth;
 use Modules\Storefront\App\Contracts\StorefrontSettingsServiceInterface;
+use Modules\Storefront\App\Http\Requests\Admin\ShowStorefrontSettingsRequest;
 use Modules\Storefront\App\Http\Resources\Admin\Storefront\StorefrontSettingsResource;
 
 /**
@@ -35,20 +36,10 @@ class StorefrontSettingsController extends Controller
         $this->middleware(['permission:storefront.settings.show']);
     }
 
-    public function show(): JsonResponse
+    public function show(ShowStorefrontSettingsRequest $request): JsonResponse
     {
         try {
-            $tenantId = filter_var(request()->query('tenant_id'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
-
-            if ($tenantId === false) {
-                return $this->errorResponse(
-                    [],
-                    __('storefront::app.settings.tenant-id-required'),
-                    422,
-                );
-            }
-
-            $settings = $this->settingsService->get($tenantId);
+            $settings = $this->settingsService->get((int) $request->validated('tenant_id'));
 
             return $this->successResponse(new StorefrontSettingsResource($settings));
         } catch (RecordNotFoundException) {

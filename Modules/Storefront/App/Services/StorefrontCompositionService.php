@@ -6,6 +6,7 @@ namespace Modules\Storefront\App\Services;
 
 use App\Support\ApiPagination;
 use Carbon\CarbonInterface;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Modules\Search\App\Services\SearchClickService;
@@ -269,6 +270,22 @@ class StorefrontCompositionService implements StorefrontCompositionServiceInterf
         return $sections;
     }
 
+    public function hasPublishedProduct(string $slug, int $tenantId): bool
+    {
+        return $this->publishedProduct($slug, $tenantId)->exists();
+    }
+
+    private function publishedProduct(string $slug, int $tenantId): Builder
+    {
+        return Product::query()->where('tenant_id', $tenantId)
+            ->where(function (Builder $query) use ($slug): void {
+                // Seeded products may have only a translated slug.
+                $query->where('slug', $slug)
+                    ->orWhereHas('translations', fn ($t) => $t->where('slug', $slug));
+            })
+            ->published();
+    }
+
     /**
      * Compose a product detail page. Returns an empty `product` when the
      * product is not found / not published / belongs to a suspended vendor,
@@ -278,7 +295,7 @@ class StorefrontCompositionService implements StorefrontCompositionServiceInterf
      */
     protected function composeProductDetail(string $slug, int $tenantId, string $locale): array
     {
-        $product = Product::query()
+        $product = $this->publishedProduct($slug, $tenantId)
             ->select([...StorefrontProductProjection::CARD_COLUMNS, 'products.tenant_id'])
             ->with([
                 'translations:id,product_id,locale,name,slug,description,short_description,meta_title,meta_description',
@@ -287,15 +304,6 @@ class StorefrontCompositionService implements StorefrontCompositionServiceInterf
                 'variants.attributeValues:id,color_hex',
                 'variants.attributeValues.translations:id,attribute_value_id,locale,label,value',
             ])
-            ->where('tenant_id', $tenantId)
-            // Slugs are translatable and live in product_translations
-            // (products.slug is a denormalized convenience that seeders leave
-            // NULL) — match either, same rule as UserRepository::slugExistsInTenant.
-            ->where(function ($query) use ($slug) {
-                $query->where('slug', $slug)
-                    ->orWhereHas('translations', fn ($t) => $t->where('slug', $slug));
-            })
-            ->published()
             ->orderByRaw('CASE WHEN products.slug = ? THEN 0 ELSE 1 END', [$slug])
             ->orderBy('products.id')
             ->first();

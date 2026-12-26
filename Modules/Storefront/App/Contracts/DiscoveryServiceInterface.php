@@ -10,6 +10,8 @@ interface DiscoveryServiceInterface
 
     public function browseStores(int $after = 0, int $perPage = 24, string $keyword = ''): array;
 
+    public function assertApprovedVendor(int $tenantId, int $vendorId): void;
+
     public function workspace(int $tenantId, ?int $vendorId = null, int $page = 1, int $perPage = 20): array;
 
     public function catalog(int $tenantId, string $search, int $page, int $perPage = 20): array;

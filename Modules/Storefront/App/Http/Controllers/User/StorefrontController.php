@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Modules\Storefront\App\Http\Controllers\User;
 
 use App\Http\Controllers\Controller;
-use App\Support\ApiPagination;
 use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -13,6 +12,10 @@ use Modules\Cms\App\Support\StorefrontTenantResolver;
 use Modules\Storefront\App\Contracts\StorefrontCompositionServiceInterface;
 use Modules\Storefront\App\Contracts\StorefrontDesignServiceInterface;
 use Modules\Storefront\App\Contracts\StorefrontSettingsServiceInterface;
+use Modules\Storefront\App\Http\Requests\User\StorefrontCurrencyRequest;
+use Modules\Storefront\App\Http\Requests\User\StorefrontFacetsRequest;
+use Modules\Storefront\App\Http\Requests\User\StorefrontProductRequest;
+use Modules\Storefront\App\Http\Requests\User\StorefrontProductsRequest;
 use Modules\Storefront\App\Http\Resources\User\Storefront\AnnouncementBarResource;
 use Modules\Subscription\App\Contracts\EntitlementServiceInterface;
 
@@ -41,67 +44,45 @@ class StorefrontController extends Controller
         // No auth middleware — storefront browsing is public (guests allowed).
     }
 
-    public function home(Request $request): JsonResponse
+    public function home(StorefrontCurrencyRequest $request): JsonResponse
     {
-        $tenantId = $this->resolveTenant($request);
-        if ($tenantId instanceof JsonResponse) {
-            return $tenantId;
-        }
-
         $payload = $this->compositionService->home(
-            $tenantId,
+            $request->storeId(),
             app()->getLocale(),
-            $this->currencyId($request),
+            $request->currencyId(),
         );
         return $this->successResponse($payload)->header('Cache-Control', 'no-store, private');
     }
 
-    public function facets(Request $request): JsonResponse
+    public function facets(StorefrontFacetsRequest $request): JsonResponse
     {
-        $tenantId = $this->resolveTenant($request);
-        if ($tenantId instanceof JsonResponse) {
-            return $tenantId;
-        }
-
-        return $this->successResponse($this->compositionService->facets($tenantId,
-            $request->only(['search', 'categoryId', 'brandId', 'vendorId', 'inStock', 'minRating']), $this->currencyId($request)))
-            ->header('Cache-Control', 'private, no-store');
+        return $this->successResponse($this->compositionService->facets(
+            $request->storeId(), $request->filters(), $request->currencyId(),
+        ))->header('Cache-Control', 'private, no-store');
     }
 
-    public function products(Request $request): JsonResponse
+    public function products(StorefrontProductsRequest $request): JsonResponse
     {
-        $tenantId = $this->resolveTenant($request);
-        if ($tenantId instanceof JsonResponse) {
-            return $tenantId;
-        }
-
-        $perPage = min(48, ApiPagination::limit($request->query('per_page'), 12));
-
         $journey = app(\Modules\Storefront\App\Contracts\ShoppingMeasurementRequestContextInterface::class)->forRequest($request);
         $payload = $this->compositionService->productListing(
-            $request->only(['search', 'categoryId', 'brandId', 'minRating', 'attributeValueId', 'vendorId', 'minPrice', 'maxPrice', 'sort', 'inStock', 'page']),
-            $tenantId,
+            $request->filters(),
+            $request->storeId(),
             app()->getLocale(),
-            $this->currencyId($request),
-            $perPage,
+            $request->currencyId(),
+            $request->perPage(),
             $journey?->journeyId,
         );
 
         return $this->successResponse($payload)->header('Cache-Control', 'private, no-store');
     }
 
-    public function productDetail(Request $request, string $slug): JsonResponse
+    public function productDetail(StorefrontProductRequest $request, string $slug): JsonResponse
     {
-        $tenantId = $this->resolveTenant($request);
-        if ($tenantId instanceof JsonResponse) {
-            return $tenantId;
-        }
-
         $payload = $this->compositionService->productDetail(
             $slug,
-            $tenantId,
+            $request->storeId(),
             app()->getLocale(),
-            $this->currencyId($request),
+            $request->currencyId(),
         );
 
         // A null product means not-found / unpublished / suspended-vendor.
@@ -192,10 +173,5 @@ class StorefrontController extends Controller
         }
 
         return $tenantId;
-    }
-
-    protected function currencyId(Request $request): int
-    {
-        return (int) $request->integer('currency_id', 0);
     }
 }

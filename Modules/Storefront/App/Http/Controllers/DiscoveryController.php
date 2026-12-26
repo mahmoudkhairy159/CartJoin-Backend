@@ -5,15 +5,18 @@ declare(strict_types=1);
 namespace Modules\Storefront\App\Http\Controllers;
 
 use App\Contracts\Tenancy\TenantContextInterface;
-use App\Support\ApiPagination;
 use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 use Modules\Storefront\App\Contracts\DiscoveryServiceInterface;
+use Modules\Storefront\App\Http\Requests\Admin\DiscoveryQueueRequest;
 use Modules\Storefront\App\Http\Requests\Discovery\BrowseOffersRequest;
 use Modules\Storefront\App\Http\Requests\Discovery\BrowseStoresRequest;
 use Modules\Storefront\App\Http\Requests\Discovery\PublicationRequest;
 use Modules\Storefront\App\Http\Requests\Discovery\ReviewRequest;
+use Modules\Storefront\App\Http\Requests\Platform\CustomerPurchasesRequest;
+use Modules\Storefront\App\Http\Requests\Tenant\DiscoveryCatalogRequest;
+use Modules\Storefront\App\Http\Requests\Tenant\DiscoveryWorkspaceRequest;
+use Modules\Storefront\App\Http\Requests\Vendor\DiscoveryVendorRequest;
 
 final class DiscoveryController
 {
@@ -35,22 +38,19 @@ final class DiscoveryController
         return $this->cursorResponse($result['stores'], $result['next_cursor'], $request->perPage());
     }
 
-    public function purchases(Request $request): JsonResponse
+    public function purchases(CustomerPurchasesRequest $request): JsonResponse
     {
-        $user = auth('user-api')->user();
-        abort_unless($user && $user->is_active && ! $user->is_guest && ! $user->blocked && ! $user->deleted_by_user_at, 403);
-
-        return $this->successResponse($this->service->purchases((int) auth('user-api')->id(), max(1, $request->integer('page', 1)), ApiPagination::limit($request->query('per_page'), 20)))->header('Cache-Control', 'private, no-store');
+        return $this->successResponse($this->service->purchases((int) $request->user('user-api')->id, $request->page(), $request->perPage()))->header('Cache-Control', 'private, no-store');
     }
 
-    public function workspace(Request $request): JsonResponse
+    public function workspace(DiscoveryWorkspaceRequest $request): JsonResponse
     {
-        return $this->successResponse($this->service->workspace($this->tenantId(), null, max(1, $request->integer('page', 1)), ApiPagination::limit($request->query('per_page'), 20)));
+        return $this->successResponse($this->service->workspace($this->tenantId(), null, $request->page(), $request->perPage()));
     }
 
-    public function catalog(Request $request): JsonResponse
+    public function catalog(DiscoveryCatalogRequest $request): JsonResponse
     {
-        return $this->successResponse($this->service->catalog($this->tenantId(), $request->string('search')->toString(), max(1, $request->integer('page', 1)), ApiPagination::limit($request->query('per_page'), 20)));
+        return $this->successResponse($this->service->catalog($this->tenantId(), (string) $request->validated('search'), $request->page(), $request->perPage()));
     }
 
     public function store(PublicationRequest $request): JsonResponse
@@ -63,9 +63,9 @@ final class DiscoveryController
         return $this->successResponse($this->service->optInOffer($this->tenantId(), $product, $request->boolean('opted_in')));
     }
 
-    public function vendor(Request $request): JsonResponse
+    public function vendor(DiscoveryVendorRequest $request): JsonResponse
     {
-        return $this->successResponse($this->service->workspace($this->tenantId(), $this->vendorId(), max(1, $request->integer('page', 1)), ApiPagination::limit($request->query('per_page'), 20)));
+        return $this->successResponse($this->service->workspace($this->tenantId(), $this->vendorId(), $request->page(), $request->perPage()));
     }
 
     public function consent(PublicationRequest $request): JsonResponse
@@ -73,9 +73,9 @@ final class DiscoveryController
         return $this->successResponse($this->service->vendorConsent($this->tenantId(), $this->vendorId(), $request->boolean('opted_in')));
     }
 
-    public function queue(Request $request): JsonResponse
+    public function queue(DiscoveryQueueRequest $request): JsonResponse
     {
-        return $this->successResponse($this->service->reviewQueue(max(1, $request->integer('page', 1)), ApiPagination::limit($request->query('per_page'), 20)));
+        return $this->successResponse($this->service->reviewQueue($request->page(), $request->perPage()));
     }
 
     public function reviewStore(ReviewRequest $request, int $tenant): JsonResponse

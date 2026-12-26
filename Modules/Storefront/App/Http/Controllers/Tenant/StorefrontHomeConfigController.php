@@ -11,7 +11,6 @@ use App\Traits\ApiResponseTrait;
 use Exception;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\ValidationException;
 use Modules\Category\App\Contracts\CategoryServiceInterface;
@@ -20,6 +19,7 @@ use Modules\Storefront\App\Contracts\StorefrontCompositionServiceInterface;
 use Modules\Storefront\App\Contracts\StorefrontDesignServiceInterface;
 use Modules\Storefront\App\Contracts\StorefrontSettingsServiceInterface;
 use Modules\Storefront\App\Enums\StorefrontPublicationScope;
+use Modules\Storefront\App\Http\Requests\Tenant\ListHomeCategoriesRequest;
 use Modules\Storefront\App\Http\Requests\Tenant\Storefront\StorefrontDesignRevisionRequest;
 use Modules\Storefront\App\Http\Requests\Tenant\Storefront\UpdateHomeConfigRequest;
 use Modules\Storefront\App\Http\Requests\Tenant\Storefront\UpdateHomeDraftRequest;
@@ -82,14 +82,14 @@ class StorefrontHomeConfigController extends Controller
         }
     }
 
-    public function categories(Request $request, CategoryServiceInterface $categoryService): JsonResponse
+    public function categories(ListHomeCategoriesRequest $request, CategoryServiceInterface $categoryService): JsonResponse
     {
         $tenantId = $this->tenantId();
         if ($tenantId === null) {
             return $this->errorResponse([], __('basemodule::app.not-found'), 404);
         }
 
-        $search = $request->query('search');
+        $search = $request->validated('search');
         $filters = ['tenantId' => $tenantId];
         if (is_string($search) && trim($search) !== '') {
             $filters['search'] = trim($search);
@@ -97,7 +97,7 @@ class StorefrontHomeConfigController extends Controller
 
         $categories = $categoryService->listForDropdown(
             $filters,
-            ApiPagination::limit($request->query('per_page'), 100),
+            ApiPagination::limit($request->validated('per_page'), 100),
         );
 
         return $this->successResponse(new CategoryDropdownCollection($categories));

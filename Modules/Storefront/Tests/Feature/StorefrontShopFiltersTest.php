@@ -165,6 +165,45 @@ class StorefrontShopFiltersTest extends TestCase
         $this->assertCount(ProductFilter::MAX_FILTER_IDS, ProductFilter::idList(range(1, 500)));
     }
 
+    public function test_storefront_page_filters_validate_shapes_but_keep_sale_filters_and_aliases(): void
+    {
+        $this->shop('page=0&perPage[]=2&sort=unknown&search[]=1&minPrice=free&maxPrice=-1&currencyId[]=1')
+            ->assertUnprocessable()->assertJsonPath('success', false)->assertJsonPath('statusCode', 422)
+            ->assertJsonValidationErrors(['page', 'per_page', 'sort', 'search', 'minPrice', 'maxPrice', 'currency_id']);
+        $this->shop('brandId[][]=1&minRating=6&inStock=maybe')->assertUnprocessable()
+            ->assertJsonValidationErrors(['brandId', 'minRating', 'inStock']);
+        $this->shop('minPrice=1e2&maxPrice=3.333')->assertUnprocessable()
+            ->assertJsonValidationErrors(['minPrice', 'maxPrice']);
+        $this->shop('brand_id='.$this->brandB->id.'&min_price=1.00&sort=price_asc&perPage=99')
+            ->assertOk()->assertJsonPath('data.pagination.per_page', 48)
+            ->assertJsonCount(1, 'data.data')->assertJsonPath('data.data.0.id', $this->grandchildProduct->id);
+        $this->shop('')->assertOk()->assertJsonPath('data.pagination.per_page', 12);
+        $this->getJson('/api/user/v1/storefront/facets?min_rating=0&search[]=bad')
+            ->assertUnprocessable()->assertJsonValidationErrors(['minRating', 'search']);
+        $this->getJson('/api/user/v1/storefront/facets?brand_id[]='.$this->brandB->id.'&in_stock=false')
+            ->assertOk()->assertJsonCount(5, 'data.ratings');
+    }
+
+    public function test_storefront_currency_validation_does_not_mask_missing_tenants_or_unpublished_products(): void
+    {
+        $api = '/api/user/v1/storefront/';
+        $this->withHeader('X-Tenant-ID', '999999')->getJson($api.'products?page=0')->assertNotFound();
+        $this->withHeader('X-Tenant-ID', (string) $this->tenant->id);
+        $this->getJson($api.'products/missing?currency_id[]=1')->assertNotFound();
+        $this->getJson($api.'products/alpha-kettle?currency_id[]=1')->assertUnprocessable()
+            ->assertJsonValidationErrors('currency_id');
+        $this->getJson($api.'home?currency_id=oops')->assertUnprocessable()->assertJsonValidationErrors('currency_id');
+        $this->rootProduct->forceFill(['published_at' => null])->save();
+        $this->getJson($api.'products/alpha-kettle?currency_id[]=1')->assertNotFound();
+    }
+
+    public function test_storefront_long_search_uses_the_trimmed_keyword_prefix(): void
+    {
+        $query = rawurlencode('  '.str_repeat('ز', 255).'tail  ');
+        $this->shop('search='.$query)->assertOk();
+        $this->getJson('/api/user/v1/storefront/facets?search='.$query)->assertOk();
+    }
+
     public function test_single_brand_id_is_unchanged(): void
     {
         $this->assertSame($this->expected([$this->grandchildProduct]), $this->ids('brandId='.$this->brandB->id));

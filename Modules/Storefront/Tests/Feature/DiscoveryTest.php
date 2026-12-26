@@ -139,6 +139,56 @@ final class DiscoveryTest extends TestCase
         $tenant->run(fn () => $this->assertSame(1, DiscoveryStore::query()->first()->status));
     }
 
+    public function test_discovery_page_queries_validate_paging_only_after_the_actor_is_allowed(): void
+    {
+        $purchases = '/api/platform/v1/customer/purchases';
+        $this->getJson($purchases.'?page=0')->assertUnauthorized();
+        $this->actingAs(User::factory()->create(['is_guest' => 1]), 'user-api')->getJson($purchases.'?page=0')->assertForbidden();
+        $this->actingAs(User::factory()->create(), 'user-api')->getJson($purchases.'?page=0&per_page[]=1')
+            ->assertUnprocessable()->assertJsonValidationErrors(['page', 'per_page']);
+        $this->getJson($purchases.'?perPage=200')->assertOk()->assertJsonPath('data.pagination.per_page', 100);
+    }
+
+    public function test_discovery_catalog_and_category_pages_are_scoped_and_validated(): void
+    {
+        [$tenant] = $this->fixture();
+        $this->actingAs($this->staff($tenant), 'tenant-api');
+        foreach (['discovery', 'discovery/catalog', 'storefront/home-config/categories'] as $path) {
+            $url = '/api/tenant/v1/'.$path;
+            $this->getJson($url.'?page=0&perPage[]=2')->assertUnprocessable()
+                ->assertJsonValidationErrors(['page', 'per_page']);
+            $this->getJson($url.'?perPage=7')->assertOk()->assertJsonPath('data.pagination.per_page', 7);
+            if ($path !== 'discovery') {
+                $this->getJson($url.'?search[]=bad')->assertUnprocessable()->assertJsonValidationErrors('search');
+            }
+        }
+    }
+
+    public function test_discovery_admin_queries_validate_filters_and_settings_store_selector(): void
+    {
+        $admin = Admin::factory()->superAdmin()->create();
+        $this->actingAs($admin, 'admin-api')->getJson('/api/admin/v1/discovery?page=0')->assertUnprocessable()
+            ->assertJsonValidationErrors('page');
+        $this->getJson('/api/admin/v1/discovery?perPage=7')->assertOk()->assertJsonPath('data.pagination.per_page', 7);
+        $settings = '/api/admin/v1/storefront/settings';
+        $this->getJson($settings.'?tenant_id[]=1')->assertUnprocessable()->assertJsonValidationErrors('tenant_id');
+        $tenant = Tenant::factory()->create();
+        $this->getJson($settings.'?tenantId='.$tenant->id)->assertOk();
+        $this->getJson($settings.'?tenant_id='.$tenant->id.'&tenantId=0'.$tenant->id)->assertOk();
+        $this->getJson($settings.'?tenant_id='.$tenant->id.'&tenantId='.Tenant::factory()->create()->id)
+            ->assertUnprocessable()->assertJsonValidationErrors('tenant_id');
+        $this->getJson($settings.'?tenant_id='.$tenant->id.'&tenantId[]=1')
+            ->assertUnprocessable()->assertJsonValidationErrors('tenant_id');
+    }
+
+    public function test_discovery_catalog_preserves_long_text_search(): void
+    {
+        [$tenant] = $this->fixture();
+        $this->actingAs($this->staff($tenant), 'tenant-api')
+            ->getJson('/api/tenant/v1/discovery/catalog?search='.str_repeat('a', 110))
+            ->assertOk();
+    }
+
     public function test_tenant_routes_enforce_permissions_validation_and_resource_ownership(): void
     {
         [$tenant, $variant] = $this->fixture();
@@ -188,11 +238,14 @@ final class DiscoveryTest extends TestCase
         $this->assertSame([], $service->browse()['offers']);
         $staff = VendorAdmin::factory()->forVendor($vendor->id)->create();
         $this->actingAs($staff, 'vendor-api')->withHeader('X-Tenant-ID', (string) $tenant->id)->putJson('/api/vendor/v1/discovery/consent', ['opted_in' => true])->assertOk();
+        $this->getJson('/api/vendor/v1/discovery?page=0')->assertUnprocessable()->assertJsonValidationErrors('page');
+        $this->getJson('/api/vendor/v1/discovery?perPage=4')->assertOk()->assertJsonPath('data.pagination.per_page', 4);
         $tenant->run(fn () => $service->reconcile($tenant->id));
         $this->assertCount(1, $service->browse()['offers']);
         DB::table('tenant_vendors')->where('tenant_id', $tenant->id)->where('vendor_id', $vendor->id)->update(['status' => 3]);
         $this->assertSame([], $service->browse()['offers']);
         $this->putJson('/api/vendor/v1/discovery/consent', ['opted_in' => true])->assertNotFound();
+        $this->getJson('/api/vendor/v1/discovery?page=0')->assertNotFound();
     }
 
     public function test_purchase_handoff_requires_a_reviewed_store_origin_and_an_invoice_owned_by_that_buyer_and_store(): void

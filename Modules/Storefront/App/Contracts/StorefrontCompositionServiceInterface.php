@@ -32,6 +32,8 @@ interface StorefrontCompositionServiceInterface
      */
     public function productDetail(string $slug, int $tenantId, string $locale, int $currencyId): array;
 
+    public function hasPublishedProduct(string $slug, int $tenantId): bool;
+
     /**
      * Composed, filterable product listing (reuses Product's own filter).
      *

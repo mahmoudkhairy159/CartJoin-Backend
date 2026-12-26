@@ -118,9 +118,16 @@ final class DiscoveryService implements DiscoveryServiceInterface
         return true;
     }
 
+    public function assertApprovedVendor(int $tenantId, int $vendorId): void
+    {
+        abort_unless($this->repo->approvedVendor($tenantId, $vendorId), 404);
+    }
+
     public function workspace(int $tenantId, ?int $vendorId = null, int $page = 1, int $perPage = 20): array
     {
-        abort_if($vendorId !== null && ! $this->repo->approvedVendor($tenantId, $vendorId), 404);
+        if ($vendorId !== null) {
+            $this->assertApprovedVendor($tenantId, $vendorId);
+        }
         $offers = $this->repo->offers($tenantId)->when($vendorId !== null, fn ($q) => $q->whereIn('product_id', DB::table('products')->where('tenant_id', $tenantId)->where('vendor_id', $vendorId)->select('id')))
             ->select('product_id', 'opted_in', 'status', 'revision', 'review_notes', 'synced_at', 'sync_error')->orderBy('id')->paginate($perPage, ['*'], 'page', $page);
         $names = $this->repo->productNames($tenantId, $offers->pluck('product_id')->all());
@@ -191,7 +198,7 @@ final class DiscoveryService implements DiscoveryServiceInterface
 
     public function vendorConsent(int $tenantId, int $vendorId, bool $optIn): array
     {
-        abort_unless($this->repo->approvedVendor($tenantId, $vendorId), 404);
+        $this->assertApprovedVendor($tenantId, $vendorId);
         $this->repo->vendorConsents($tenantId)->updateOrInsert(['tenant_id' => $tenantId, 'vendor_id' => $vendorId], ['opted_in' => (int) $optIn, 'updated_at' => now(), 'created_at' => now()]);
         if (! $optIn) {
             $this->repo->offers($tenantId)->whereIn('product_id', DB::table('products')->where('tenant_id', $tenantId)->where('vendor_id', $vendorId)->select('id'))->update(['public_payload' => null]);
