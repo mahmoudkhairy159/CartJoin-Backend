@@ -5,13 +5,17 @@ declare(strict_types=1);
 namespace Modules\Review\Tests\Feature;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Modules\Admin\App\Models\Admin;
+use Modules\AuditLog\App\Models\AuditLog;
 use Modules\Product\App\Models\Product;
 use Modules\Review\App\Contracts\ReviewModerationServiceInterface;
 use Modules\Review\App\Enums\ReviewModerationAction;
 use Modules\Review\App\Enums\ReviewStatus;
+use Modules\Review\App\Enums\ReviewVoteType;
 use Modules\Review\App\Models\Review;
 use Modules\Review\App\Repositories\ProductRatingSummaryRepository;
+use Modules\Review\App\Services\ReviewCustomerDisposition;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\TenantAdmin\App\Models\TenantAdmin;
 use Modules\TenantAdmin\App\Models\TenantRole;
@@ -159,5 +163,56 @@ final class RatingSummaryAtomicityTest extends TestCase
             ->assertOk()->assertJsonPath('data.status', ReviewStatus::PENDING->value)->assertJsonPath('data.revision', 5);
         $summary = app(ProductRatingSummaryRepository::class)->findForProduct((int) $tenant->id, (int) $product->id);
         $this->assertSame(0, (int) $summary?->review_count);
+    }
+
+    public function test_customer_vote_erasure_recounts_all_affected_products_in_one_aggregate(): void
+    {
+        $voter = User::factory()->create();
+        $other = User::factory()->create();
+        $ids = [];
+        foreach ([0, 1, 2] as $index) {
+            $tenant = Tenant::factory()->create();
+            $review = Review::factory()->create([
+                'tenant_id' => $tenant->id,
+                'product_id' => Product::factory()->create(['tenant_id' => $tenant->id])->id,
+                'user_id' => User::factory()->create()->id, 'rating' => 4,
+                'status' => ReviewStatus::PENDING, 'helpful_count' => $index === 0 ? 2 : 1,
+            ]);
+            $review->votes()->create(['user_id' => $voter->id, 'vote' => ReviewVoteType::HELPFUL]);
+            if ($index === 0) {
+                $review->votes()->create(['user_id' => $other->id, 'vote' => ReviewVoteType::HELPFUL]);
+            }
+            $ids[] = $review->id;
+        }
+
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        DB::transaction(fn () => app(ReviewCustomerDisposition::class)->erase($voter->id, $voter));
+        $aggregates = collect(DB::getQueryLog())->pluck('query')->filter(
+            fn (string $sql) => str_contains($sql, 'review_votes') && str_contains(strtolower($sql), 'count(')
+        );
+        DB::disableQueryLog();
+        self::assertSame([1, 0, 0], Review::whereIn('id', $ids)->orderBy('id')->pluck('helpful_count')->all());
+        self::assertCount(1, $aggregates);
+    }
+
+    public function test_a_refused_withdrawal_rolls_back_the_disposition_audit(): void
+    {
+        $tenant = Tenant::factory()->create();
+        $customer = User::factory()->create();
+        $review = Review::factory()->create([
+            'tenant_id' => $tenant->id, 'product_id' => Product::factory()->create(['tenant_id' => $tenant->id])->id,
+            'user_id' => $customer->id, 'rating' => 5, 'status' => ReviewStatus::PENDING,
+        ]);
+        Review::deleting(static fn () => false);
+
+        try {
+            DB::transaction(fn () => app(ReviewCustomerDisposition::class)->erase($customer->id, $customer));
+            self::fail('Withdrawal must abort when the review was retained.');
+        } catch (\RuntimeException $e) {
+            self::assertSame('Review withdrawal was rejected.', $e->getMessage());
+        }
+        self::assertNotNull($review->fresh());
+        self::assertFalse(AuditLog::query()->where('event', 'review.customer_disposition_withdrawn')->exists());
     }
 }

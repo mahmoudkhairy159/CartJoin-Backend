@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Review\App\Contracts;
 
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Modules\Review\App\Enums\ReviewModerationAction;
 use Modules\Review\App\Enums\ReviewStatus;
@@ -69,4 +70,14 @@ interface ReviewRepositoryInterface
     public function findGlobal(int $reviewId): ?Review;
 
     public function existsForUserProduct(int $userId, int $tenantId, int $productId): bool;
+
+    public function lockReviews(int ...$ids): Collection;
+
+    public function transferReview(Review $review, int $survivorId): void;
+
+    public function withdraw(Review $review): void;
+
+    public function disposeQuestions(int $customerId, ?int $survivorId = null): void;
+
+    public function removeVotesBy(int $customerId, ?int $reviewId = null): void;
 }

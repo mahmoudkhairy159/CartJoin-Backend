@@ -7,16 +7,17 @@ namespace Modules\Review\App\Repositories;
 use App\Support\ApiPagination;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\Order\App\Enums\OrderStatus;
-use Modules\Order\App\Enums\OrderStatusCode;
 use Modules\Product\App\Models\Product;
 use Modules\Review\App\Contracts\ReviewRepositoryInterface;
 use Modules\Review\App\Enums\ReviewModerationAction;
 use Modules\Review\App\Enums\ReviewStatus;
+use Modules\Review\App\Enums\ReviewVoteType;
 use Modules\Review\App\Filters\ReviewTextFilter;
 use Modules\Review\App\Models\Review;
 use Modules\Review\App\Support\ReviewPurchaseEligibility;
@@ -335,5 +336,62 @@ class ReviewRepository extends CustomBaseRepository implements ReviewRepositoryI
             ->where('product_id', $productId)
             ->where('user_id', $userId)
             ->exists();
+    }
+
+    public function lockReviews(int ...$ids): Collection
+    {
+        // Both identities were proved and locked by the platform account service.
+        // Tenant and product remain part of each review's identity during reconciliation.
+        return Review::query()->with('images:id,review_id,path')->whereIn('user_id', $ids)->orderBy('id')->lockForUpdate()->get();
+    }
+
+    public function transferReview(Review $review, int $survivorId): void
+    {
+        if (! $review->forceFill(['user_id' => $survivorId, 'revision' => $review->revision + 1])->save()) {
+            throw new \RuntimeException('Review transfer was rejected.');
+        }
+    }
+
+    public function withdraw(Review $review): void
+    {
+        if (! $review->delete()) {
+            throw new \RuntimeException('Review withdrawal was rejected.');
+        }
+    }
+
+    public function disposeQuestions(int $customerId, ?int $survivorId = null): void
+    {
+        $questions = DB::table('product_questions')->where('user_id', $customerId);
+        if ($survivorId === null) {
+            $questions->delete();
+
+            return;
+        }
+
+        $questions->update(['user_id' => $survivorId]);
+    }
+
+    public function removeVotesBy(int $customerId, ?int $reviewId = null): void
+    {
+        $votes = DB::table('review_votes')->where('user_id', $customerId);
+        if ($reviewId !== null) {
+            $votes->where('review_id', $reviewId);
+        }
+        $reviews = Review::query()->whereIn('id', (clone $votes)->select('review_id'))
+            ->orderBy('id')->lockForUpdate()->get();
+        if ($reviews->isEmpty()) {
+            return;
+        }
+
+        $ids = $reviews->modelKeys();
+        $votes->whereIntegerInRaw('review_id', $ids)->delete();
+        $counts = DB::table('review_votes')->whereIntegerInRaw('review_id', $ids)
+            ->where('vote', ReviewVoteType::HELPFUL->value)->groupBy('review_id')
+            ->selectRaw('review_id, count(*) as helpful')->pluck('helpful', 'review_id');
+        foreach ($reviews as $review) {
+            if (! $review->forceFill(['helpful_count' => (int) ($counts[$review->id] ?? 0)])->save()) {
+                throw new \RuntimeException('Review vote count was not persisted.');
+            }
+        }
     }
 }
