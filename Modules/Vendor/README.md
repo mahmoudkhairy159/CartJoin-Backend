@@ -27,3 +27,17 @@ Guests can list addresses with `GET /api/user/v1/vendor-addresses?vendor_id=42` 
 The list returns an empty page for a valid seller ID with no visible addresses. Missing and inaccessible details return HTTP 404. Invalid list inputs, including array values, return HTTP 422 with field errors. Unexpected failures return a generic HTTP 500 response.
 
 `VendorAddressRepository::listPublicByVendorForTenant` keeps public search separate from the staff filter. Searching by address phone, vendor contact information or store code would disclose private data through result counts. `Tests/Feature/PublicVendorAddressTest.php` covers this boundary, literal search, visibility rules and the error responses.
+
+## Seller applications and workspace selling settings
+
+`VendorServiceProvider` binds the service and repository contracts. The services own validation decisions, transactions and audit events. The repositories own the queries, row locks and writes.
+
+| Workflow | Persistence and scope |
+| --- | --- |
+| Seller applications | `SellerApplicationRepository` locks the global intake record by normalized email. Verification consumes one unexpired challenge. Only pending applications can be reviewed. The 25-row review list excludes credential hashes, and review clears the password hash. Mail runs after commit. |
+| Sponsored placements | `SellerPlacementRepository` scopes placements by store and linked seller. Booking locks the store before checking availability and published product ownership. Payment references and overlapping slots are checked across that store. The creator cannot verify their own placement. |
+| Fulfillment | `VendorFulfillmentRepository` locks the store and seller link before replacing the schedule. All branch IDs must belong to active branches in that store. The validated set of up to 100 assignments is inserted in one statement. An empty set restores the store policy. Inventory queries distinguish stock and fulfillment access. |
+
+`GET /api/vendor/v1/vendors/me/commerce?page=2` requires an approved workspace and `my-vendor.show`. The active tenant and authenticated vendor determine the link. The response combines `fulfillment` with `placements.records` (20 per page, newest first) and `placements.last_page`. Missing or null hours mean always open. An empty hours array means closed. Weekly windows use ISO days 1–7 in the configured timezone and may run overnight.
+
+`Tests/Feature/SellerCommercePersistenceTest.php` checks review replay, branch replacement query count, cross-store and cross-seller access, placement pagination, verification and cancellation. `VendorFulfillmentRulesTest.php` covers overnight hours and restricted warehouse access.

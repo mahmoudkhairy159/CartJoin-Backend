@@ -9,6 +9,7 @@ use App\Http\Controllers\Controller;
 use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Auth;
+use Modules\Vendor\App\Contracts\VendorFulfillmentInterface;
 use Modules\Vendor\App\Contracts\VendorServiceInterface;
 use Modules\Vendor\App\Http\Requests\User\ListVendorsRequest;
 use Modules\Vendor\App\resources\User\Vendor\VendorCollection;
@@ -29,7 +30,8 @@ class VendorController extends Controller
     protected string $guard;
 
     public function __construct(
-        protected VendorServiceInterface $vendorService
+        protected VendorServiceInterface $vendorService,
+        private readonly VendorFulfillmentInterface $fulfillment,
     ) {
         $this->guard = 'user-api';
 
@@ -72,7 +74,7 @@ class VendorController extends Controller
 
             $vendor = $this->vendorService->findOneApprovedForTenant($id, $tenantId, with: ['translations']);
 
-            $vendor->setAttribute('public_fulfillment', app(\Modules\Vendor\App\Services\VendorFulfillment::class)->publicSchedule($tenantId, (int) $vendor->id));
+            $vendor->setAttribute('public_fulfillment', $this->fulfillment->publicSchedule($tenantId, (int) $vendor->id));
 
             return $this->successResponse(new VendorResource($vendor));
         } catch (\Exception $e) {
@@ -98,7 +100,7 @@ class VendorController extends Controller
             }
 
             $vendor = $this->vendorService->findBySlugApprovedForTenant($slug, $tenantId, with: ['translations']);
-            $vendor->setAttribute('public_fulfillment', app(\Modules\Vendor\App\Services\VendorFulfillment::class)->publicSchedule($tenantId, (int) $vendor->id));
+            $vendor->setAttribute('public_fulfillment', $this->fulfillment->publicSchedule($tenantId, (int) $vendor->id));
 
             return $this->successResponse(new VendorResource($vendor));
         } catch (\Exception $e) {

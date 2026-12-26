@@ -7,40 +7,39 @@ namespace Modules\Vendor\App\Services;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
-use Modules\Tenant\App\Enums\TenantBranchStatus;
+use Modules\AuditLog\App\Contracts\AuditLogServiceInterface;
+use Modules\Vendor\App\Contracts\VendorFulfillmentInterface;
+use Modules\Vendor\App\Contracts\VendorFulfillmentRepositoryInterface;
 use Modules\Vendor\App\Models\TenantVendor;
 
-final class VendorFulfillment
+final class VendorFulfillment implements VendorFulfillmentInterface
 {
+    public function __construct(
+        private readonly VendorFulfillmentRepositoryInterface $fulfillment,
+        private readonly AuditLogServiceInterface $audit,
+    ) {}
+
     public function linkId(int $tenantId, int $vendorId): int
     {
-        return (int) TenantVendor::query()->where('tenant_id', $tenantId)->where('vendor_id', $vendorId)->firstOrFail()->id;
+        return $this->fulfillment->linkId($tenantId, $vendorId);
     }
 
     public function publicSchedule(int $tenantId, int $vendorId): array
     {
-        return TenantVendor::query()->where('tenant_id', $tenantId)->where('vendor_id', $vendorId)
-            ->first()?->fulfillment_settings ?? [];
+        return $this->fulfillment->publicSchedule($tenantId, $vendorId);
     }
 
     public function settings(int $tenantId, int $linkId): array
     {
-        $link = TenantVendor::query()->where('tenant_id', $tenantId)->findOrFail($linkId);
-
-        return ($link->fulfillment_settings ?? []) + ['branches' => DB::table('branch_vendor_access')
-            ->where('tenant_id', $tenantId)->where('vendor_id', $link->vendor_id)
-            ->orderBy('branch_id')->get(['branch_id', 'can_stock', 'can_fulfill'])->all()];
+        return $this->settingsFor($this->fulfillment->linkForSettings($tenantId, $linkId));
     }
 
     public function replace(int $tenantId, int $linkId, array $data): array
     {
         return DB::transaction(function () use ($tenantId, $linkId, $data): array {
-            DB::table('tenants')->where('id', $tenantId)->lockForUpdate()->firstOrFail();
-            $link = TenantVendor::query()->where('tenant_id', $tenantId)->lockForUpdate()->findOrFail($linkId);
+            $link = $this->fulfillment->linkForSettings($tenantId, $linkId, forUpdate: true);
             $branches = $data['branches'];
-            $ids = array_column($branches, 'branch_id');
-            abort_unless(DB::table('tenant_branches')->where('tenant_id', $tenantId)
-                ->where('status', TenantBranchStatus::ACTIVE->value)->whereIn('id', $ids)->count() === count($ids), 404);
+            abort_unless($this->fulfillment->allBranchesActive($tenantId, array_column($branches, 'branch_id')), 404);
 
             foreach ($data['hours'] ?? [] as $window) {
                 if ($window['opens'] === $window['closes']) {
@@ -48,24 +47,19 @@ final class VendorFulfillment
                 }
             }
 
-            DB::table('branch_vendor_access')->where('tenant_id', $tenantId)->where('vendor_id', $link->vendor_id)->delete();
-            foreach ($branches as $branch) {
-                DB::table('branch_vendor_access')->insert([
-                    'tenant_id' => $tenantId, 'vendor_id' => $link->vendor_id, 'branch_id' => (int) $branch['branch_id'],
-                    'can_stock' => (int) $branch['can_stock'], 'can_fulfill' => (int) $branch['can_fulfill'],
-                    'created_at' => now(), 'updated_at' => now(),
-                ]);
-            }
             unset($data['branches']);
-            $link->fulfillment_settings = $data;
-            $link->requires_branch_assignment = (int) ($branches !== []);
-            $link->save();
-            app(\Modules\AuditLog\App\Contracts\AuditLogServiceInterface::class)->recordTransactional(
+            $this->fulfillment->replaceSettings($link, $branches, $data);
+            $this->audit->recordTransactional(
                 $tenantId, 'tenant_vendor.fulfillment_updated', $link, [], auth('tenant-api')->user(),
             );
 
-            return $this->settings($tenantId, $linkId);
+            return $this->settingsFor($link);
         }, 3);
+    }
+
+    private function settingsFor(TenantVendor $link): array
+    {
+        return ($link->fulfillment_settings ?? []) + ['branches' => $this->fulfillment->branches($link)];
     }
 
     public function unavailableReason(int $tenantId, int $vendorId, array $address): ?string
@@ -98,28 +92,11 @@ final class VendorFulfillment
 
     public function hasBranchRestrictions(int $tenantId, int $vendorId): bool
     {
-        return DB::table('tenant_vendors')->where('tenant_id', $tenantId)->where('vendor_id', $vendorId)
-            ->where('requires_branch_assignment', 1)->exists()
-            || DB::table('branch_vendor_access')->where('tenant_id', $tenantId)->where('vendor_id', $vendorId)->exists();
+        return $this->fulfillment->hasBranchRestrictions($tenantId, $vendorId);
     }
 
-    /** Legacy vendors inherit the tenant location policy until assignments are configured. */
     public function scopeLocations(\Illuminate\Database\Eloquent\Builder $locations, int|Builder $vendor, bool $stock = false): \Illuminate\Database\Eloquent\Builder
     {
-        $assignments = DB::table('branch_vendor_access')->selectRaw('1')
-            ->whereColumn('tenant_id', 'inventory_locations.tenant_id')->where('vendor_id', '=', $vendor);
-        $restricted = DB::table('tenant_vendors')->selectRaw('1')
-            ->whereColumn('tenant_vendors.tenant_id', 'inventory_locations.tenant_id')
-            ->where('tenant_vendors.vendor_id', '=', $vendor)->where('requires_branch_assignment', 1);
-        $activeBranches = DB::table('tenant_branches')->selectRaw('1')
-            ->whereColumn('tenant_branches.tenant_id', 'inventory_locations.tenant_id')
-            ->whereColumn('tenant_branches.id', 'inventory_locations.tenant_branch_id')
-            ->where('tenant_branches.status', TenantBranchStatus::ACTIVE->value);
-        $permitted = (clone $assignments)->whereColumn('branch_id', 'inventory_locations.tenant_branch_id')
-            ->where($stock ? 'can_stock' : 'can_fulfill', 1)->whereExists($activeBranches);
-
-        return $locations->where(fn ($query) => $query
-            ->where(fn ($fallback) => $fallback->whereNotExists($restricted)->whereNotExists($assignments))
-            ->orWhereExists($permitted));
+        return $this->fulfillment->scopeLocations($locations, $vendor, $stock);
     }
 }

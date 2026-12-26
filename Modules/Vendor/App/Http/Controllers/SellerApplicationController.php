@@ -6,16 +6,16 @@ namespace Modules\Vendor\App\Http\Controllers;
 
 use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
+use Modules\Vendor\App\Contracts\SellerApplicationsInterface;
 use Modules\Vendor\App\Http\Requests\Admin\SellerApplication\ReviewSellerApplicationRequest;
 use Modules\Vendor\App\Http\Requests\Platform\SellerApplication\SubmitSellerApplicationRequest;
 use Modules\Vendor\App\Http\Requests\Platform\SellerApplication\VerifySellerApplicationRequest;
-use Modules\Vendor\App\Services\SellerApplications;
 
 final class SellerApplicationController
 {
     use ApiResponseTrait;
 
-    public function __construct(private readonly SellerApplications $applications) {}
+    public function __construct(private readonly SellerApplicationsInterface $applications) {}
 
     public function submit(SubmitSellerApplicationRequest $request): JsonResponse
     {

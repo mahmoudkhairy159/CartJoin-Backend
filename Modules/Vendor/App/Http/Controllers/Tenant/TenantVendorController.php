@@ -10,12 +10,12 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Auth;
 use Modules\BaseModule\App\Http\Controllers\BaseController;
 use Modules\Vendor\App\Contracts\TenantVendorServiceInterface;
+use Modules\Vendor\App\Contracts\VendorFulfillmentInterface;
 use Modules\Vendor\App\Exceptions\InvalidTenantVendorTransitionException;
 use Modules\Vendor\App\Http\Requests\Tenant\TenantVendor\ListTenantVendorsRequest;
 use Modules\Vendor\App\Http\Requests\Tenant\TenantVendor\UpdateTenantVendorCommissionRequest;
 use Modules\Vendor\App\Http\Requests\Tenant\TenantVendor\UpdateTenantVendorStatusRequest;
 use Modules\Vendor\App\Http\Requests\Tenant\UpdateVendorFulfillmentRequest;
-use Modules\Vendor\App\Services\VendorFulfillment;
 use Modules\Vendor\App\resources\Tenant\TenantVendor\TenantVendorCollection;
 use Modules\Vendor\App\resources\Tenant\TenantVendor\TenantVendorResource;
 
@@ -48,12 +48,12 @@ class TenantVendorController extends BaseController
         $this->middleware('tenantPermission:tenant-vendors.fulfillment-update')->only('updateFulfillment');
     }
 
-    public function fulfillment(int $id, VendorFulfillment $service): JsonResponse
+    public function fulfillment(int $id, VendorFulfillmentInterface $service): JsonResponse
     {
         return $this->successResponse($service->settings($this->resolvedTenantId(), $id));
     }
 
-    public function updateFulfillment(UpdateVendorFulfillmentRequest $request, int $id, VendorFulfillment $service): JsonResponse
+    public function updateFulfillment(UpdateVendorFulfillmentRequest $request, int $id, VendorFulfillmentInterface $service): JsonResponse
     {
         return $this->successResponse($service->replace($this->resolvedTenantId(), $id, $request->validated()));
     }

@@ -14,6 +14,7 @@ use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Modules\Admin\App\Models\Admin;
+use Modules\Currency\App\Models\Currency;
 use Modules\Product\App\Enums\ProductReviewAction;
 use Modules\Product\App\Enums\ProductReviewActorType;
 use Modules\Product\App\Enums\ProductStatus;
@@ -97,12 +98,15 @@ final class SellerCatalogJourneyTest extends TestCase
         $this->getJson(self::STOREFRONT.'/trail-bag', $this->workspace($second))->assertNotFound();
         $this->getJson(self::STOREFRONT.'/travel-cup', $this->workspace($first))->assertNotFound();
 
+        $this->checkPlacement($seller, $first, $second, $firstLink, $bag, $cup);
+
         $this->assumeRole($first, 'tenant-api');
         $this->postJson("/api/tenant/v1/tenant-vendors/{$firstLink}/suspend")->assertOk();
         $this->assertDatabaseHas('tenant_vendors', ['id' => $firstLink, 'status' => TenantVendorStatus::SUSPENDED->value]);
         $this->assertDatabaseHas('tenant_vendors', ['id' => $secondLink, 'status' => TenantVendorStatus::APPROVED->value]);
         $this->assumeRole($seller, 'vendor-api');
         $this->getJson(self::VENDOR_PRODUCTS, $this->workspace($first))->assertNotFound();
+        $this->getJson('/api/vendor/v1/vendors/me/commerce', $this->workspace($first))->assertNotFound();
         $this->getJson(self::WORKSPACES)->assertOk()->assertJsonCount(1, 'data.data')
             ->assertJsonPath('data.data.0.tenant.id', $second->tenant_id);
         $this->assumeRole($customer, 'user-api');
@@ -110,6 +114,35 @@ final class SellerCatalogJourneyTest extends TestCase
         $this->getJson(self::STOREFRONT.'/trail-bag', $this->workspace($first))->assertNotFound();
         $this->assertCatalog($second, $cup, 'travel-cup', '12.25');
         Http::assertNothingSent();
+    }
+
+    private function checkPlacement(
+        VendorAdmin $seller, TenantAdmin $first, TenantAdmin $second, int $linkId, int $bag, int $cup,
+    ): void {
+        $this->assumeRole($first, 'tenant-api');
+        $currencyId = Currency::factory()->create()->id;
+        DB::table('tenant_settings')->where('tenant_id', $first->tenant_id)->update(['currency_id' => $currencyId]);
+        $url = "/api/tenant/v1/tenant-vendors/{$linkId}/placements";
+        $dates = [
+            'amount' => '10.00', 'starts_at' => now()->addHour()->toIso8601String(),
+            'ends_at' => now()->addDay()->toIso8601String(),
+        ];
+        $this->postJson($url, ['product_id' => $cup] + $dates)->assertNotFound();
+        $id = $this->postJson($url, ['product_id' => $bag] + $dates)->assertCreated()->json('data.id');
+        $this->assertDatabaseHas('seller_placements', [
+            'id' => $id, 'tenant_id' => $first->tenant_id, 'vendor_id' => $seller->vendor_id,
+            'product_id' => $bag, 'currency_id' => $currencyId, 'created_by' => $first->id,
+        ]);
+        $this->postJson($url, ['product_id' => $bag] + $dates)
+            ->assertUnprocessable()->assertJsonValidationErrors('starts_at');
+
+        $this->assumeRole($seller, 'vendor-api');
+        $commerce = '/api/vendor/v1/vendors/me/commerce';
+        $this->getJson($commerce, $this->workspace($first))->assertOk()
+            ->assertJsonPath('data.placements.records.0.product_id', $bag)
+            ->assertJsonPath('data.placements.last_page', 1)->assertJsonPath('data.fulfillment.branches', [])
+            ->assertJsonMissingPath('data.placements.records.0.created_by');
+        $this->getJson($commerce, $this->workspace($second))->assertOk()->assertJsonCount(0, 'data.placements.records');
     }
 
     private function registerSeller(Admin $reviewer): VendorAdmin
@@ -163,7 +196,7 @@ final class SellerCatalogJourneyTest extends TestCase
         $role = TenantRole::create([
             'tenant_id' => $tenant->id, 'permission_type' => TenantRole::PERMISSION_TYPE_CUSTOM,
             'permissions' => ['tenant-vendors.show', 'tenant-vendors.approve', 'tenant-vendors.suspend', 'catalog.products.show',
-                'catalog.products.update', 'catalog.products.publish'],
+                'tenant-vendors.placements-manage', 'catalog.products.update', 'catalog.products.publish'],
         ]);
 
         return TenantAdmin::factory()->create(['tenant_id' => $tenant->id, 'role_id' => $role->id]);

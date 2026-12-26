@@ -8,6 +8,8 @@ use App\Http\Controllers\Controller;
 use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Auth;
+use Modules\Vendor\App\Contracts\SellerPlacementsInterface;
+use Modules\Vendor\App\Contracts\VendorFulfillmentInterface;
 use Modules\Vendor\App\Contracts\VendorServiceInterface;
 use Modules\Vendor\App\Http\Requests\Vendor\Vendor\UpdateVendorRequest;
 use Modules\Vendor\App\resources\Vendor\Vendor\VendorResource;
@@ -46,8 +48,8 @@ class VendorController extends Controller
 
     public function workspaceCommerce(
         \App\Contracts\Tenancy\TenantContextInterface $context,
-        \Modules\Vendor\App\Services\VendorFulfillment $fulfillment,
-        \Modules\Vendor\App\Services\SellerPlacements $placements,
+        VendorFulfillmentInterface $fulfillment,
+        SellerPlacementsInterface $placements,
     ): JsonResponse {
         $tenantId = (int) $context->id();
         $linkId = $fulfillment->linkId($tenantId, (int) auth('vendor-api')->user()->vendor_id);

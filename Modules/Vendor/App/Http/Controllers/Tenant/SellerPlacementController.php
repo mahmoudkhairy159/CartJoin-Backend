@@ -7,15 +7,18 @@ namespace Modules\Vendor\App\Http\Controllers\Tenant;
 use App\Contracts\Tenancy\TenantContextInterface;
 use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
+use Modules\Vendor\App\Contracts\SellerPlacementsInterface;
 use Modules\Vendor\App\Http\Requests\Tenant\SellerPlacement\StoreSellerPlacementRequest;
 use Modules\Vendor\App\Http\Requests\Tenant\SellerPlacement\VerifySellerPlacementRequest;
-use Modules\Vendor\App\Services\SellerPlacements;
 
 final class SellerPlacementController
 {
     use ApiResponseTrait;
 
-    public function __construct(private readonly TenantContextInterface $context, private readonly SellerPlacements $placements) {}
+    public function __construct(
+        private readonly TenantContextInterface $context,
+        private readonly SellerPlacementsInterface $placements,
+    ) {}
 
     public function index(int $link): JsonResponse
     {

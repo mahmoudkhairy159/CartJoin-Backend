@@ -6,34 +6,35 @@ namespace Modules\Vendor\App\Services;
 
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
-use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use Modules\AuditLog\App\Contracts\AuditLogServiceInterface;
+use Modules\Vendor\App\Contracts\SellerApplicationRepositoryInterface;
+use Modules\Vendor\App\Contracts\SellerApplicationsInterface;
 use Modules\Vendor\App\Contracts\VendorServiceInterface;
 use Modules\Vendor\App\Enums\SellerApplicationStatus as Status;
-use Modules\VendorAdmin\App\Models\VendorAdmin;
-use Modules\VendorAdmin\App\Models\VendorRole;
 
-final class SellerApplications
+final class SellerApplications implements SellerApplicationsInterface
 {
+    public function __construct(
+        private readonly SellerApplicationRepositoryInterface $applications,
+        private readonly VendorServiceInterface $vendors,
+        private readonly AuditLogServiceInterface $audit,
+    ) {}
+
     public function submit(array $data): void
     {
         $email = mb_strtolower(trim($data['email']));
         $proof = Str::random(48);
         DB::transaction(function () use ($data, $email, $proof): void {
-            $rows = DB::table('seller_applications');
-            $rows->insertOrIgnore([
-                ...$data, 'email' => $email, 'reference' => (string) Str::uuid(),
-                'challenge_expires_at' => now(), 'created_at' => now(), 'updated_at' => now(),
-            ]);
-            $application = $rows->where('email', $email)->lockForUpdate()->firstOrFail();
+            $application = $this->applications->lockSubmission($data, $email, (string) Str::uuid());
             if ((int) $application->status !== Status::VerificationRequired->value
                 || ($application->challenge_hash !== null && now()->diffInSeconds($application->updated_at, true) < 60)) {
                 return;
             }
-            $rows->update([...$data, 'email' => $email, 'challenge_hash' => hash('sha256', $proof),
-                'challenge_expires_at' => now()->addMinutes(30), 'updated_at' => now()]);
+            $this->applications->issueChallenge($data, $email, hash('sha256', $proof), now()->addMinutes(30));
             DB::afterCommit(fn () => Mail::raw(
                 "Seller application verification / تأكيد طلب البائع\n\n{$proof}\n\n30 minutes / ٣٠ دقيقة",
                 fn ($mail) => $mail->to($email)->subject('CartJoin seller application / طلب بائع'),
@@ -43,19 +44,16 @@ final class SellerApplications
 
     public function verify(string $email, string $proof, string $password): void
     {
-        $updated = DB::table('seller_applications')->where('email', mb_strtolower(trim($email)))
-            ->where('status', Status::VerificationRequired->value)->where('challenge_expires_at', '>', now())
-            ->where('challenge_hash', hash('sha256', $proof))
-            ->update(['status' => Status::Pending->value, 'challenge_hash' => null, 'password_hash' => Hash::make($password), 'updated_at' => now()]);
-        if ($updated !== 1) {
+        if (! $this->applications->consumeChallenge(
+            mb_strtolower(trim($email)), hash('sha256', $proof), Hash::make($password),
+        )) {
             throw ValidationException::withMessages(['code' => __('vendor::seller.invalid-code')]);
         }
     }
 
     public function pending(): array
     {
-        $page = DB::table('seller_applications')->where('status', Status::Pending->value)
-            ->orderBy('id')->paginate(25, ['reference', 'email', 'phone', 'owner_name', 'name_en', 'name_ar']);
+        $page = $this->applications->pendingPage();
 
         return ['records' => $page->items(), 'last_page' => $page->lastPage()];
     }
@@ -63,32 +61,24 @@ final class SellerApplications
     public function review(string $reference, bool $approve): void
     {
         DB::transaction(function () use ($reference, $approve): void {
-            $query = DB::table('seller_applications')->where('reference', $reference)->where('status', Status::Pending->value);
-            $application = $query->lockForUpdate()->firstOrFail();
+            $application = $this->applications->lockPending($reference);
             $vendor = null;
             if ($approve) {
-                if (DB::table('vendors')->where('email', $application->email)->orWhere('phone', $application->phone)->exists()
-                    || DB::table('vendor_admins')->where('email', $application->email)->orWhere('phone', $application->phone)->exists()) {
+                if ($this->applications->identityExists($application->email, $application->phone)) {
                     throw ValidationException::withMessages(['email' => __('vendor::seller.identity-conflict')]);
                 }
-                $vendor = app(VendorServiceInterface::class)->createOne([
+                $vendor = $this->vendors->createOne([
                     'email' => $application->email, 'phone' => $application->phone, 'is_active' => 1,
                     'en' => ['name' => $application->name_en], 'ar' => ['name' => $application->name_ar],
                 ]);
-                $role = VendorRole::create(['vendor_id' => $vendor->id, 'permission_type' => VendorRole::PERMISSION_TYPE_ALL,
-                    'en' => ['name' => 'Owner'], 'ar' => ['name' => 'المالك']]);
-                $owner = new VendorAdmin;
-                $owner->fill(['vendor_id' => $vendor->id, 'role_id' => $role->id, 'email' => $application->email,
-                    'phone' => $application->phone, 'name' => $application->owner_name, 'is_owner' => 1, 'is_active' => 1]);
-                $owner->setRawAttributes($owner->getAttributes() + ['password' => $application->password_hash]);
-                $owner->save();
-                app(\Modules\AuditLog\App\Contracts\AuditLogServiceInterface::class)->recordTransactional(
+                $this->applications->createOwner((int) $vendor->id, $application);
+                $this->audit->recordTransactional(
                     null, 'vendor.seller_application_approved', $vendor, ['reference' => $reference], auth('admin-api')->user(),
                 );
             }
-            $query->update(['status' => $approve ? Status::Approved->value : Status::Rejected->value,
-                'vendor_id' => $vendor?->id, 'password_hash' => null, 'reviewed_by' => auth('admin-api')->id(),
-                'reviewed_at' => now(), 'updated_at' => now()]);
+            $this->applications->recordDecision(
+                $reference, $approve ? Status::Approved : Status::Rejected, $vendor?->id, auth('admin-api')->id(),
+            );
             DB::afterCommit(function () use ($approve, $application): void {
                 try {
                     Mail::raw(
