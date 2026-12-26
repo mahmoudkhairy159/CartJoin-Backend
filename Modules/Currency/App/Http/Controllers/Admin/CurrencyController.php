@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Currency\App\Http\Controllers\Admin;
 
-use App\Support\AdminDropdown;
+use App\Support\ApiPagination;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Auth;
 use Modules\BaseModule\App\Http\Controllers\BaseController;
@@ -99,15 +99,15 @@ class CurrencyController extends BaseController
         return $this->handleIndex($request);
     }
 
-    public function listDropdown(): JsonResponse
+    public function listDropdown(AdminResourceIndexRequest $request): JsonResponse
     {
         try {
-            $filters = request()->only(['search', 'isActive']);
+            $filters = $request->safe()->only(['search', 'isActive']);
             $selected = ['id', 'code', 'symbol', 'is_active'];
             $data = $this->currencyService->listDropdown(
                 filters: $filters,
                 selected: $selected,
-                perPage: AdminDropdown::perPageFromRequestDefault(10),
+                perPage: ApiPagination::limit($request->validated('per_page'), 10),
             );
 
             return $this->successResponse(new CurrencyDropdownCollection($data));

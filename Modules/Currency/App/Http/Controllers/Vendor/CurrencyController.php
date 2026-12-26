@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Currency\App\Http\Controllers\Vendor;
 
+use App\Support\ApiPagination;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -83,13 +84,13 @@ class CurrencyController extends BaseController
      * Mirrors `Tenant\CurrencyController::listDropdown` — vendors only ever
      * see active currencies (REQ-062-004 pricing/FX context).
      */
-    public function listDropdown(): JsonResponse
+    public function listDropdown(VendorResourceIndexRequest $request): JsonResponse
     {
         try {
             $data = $this->currencyService->listDropdown(
-                filters: ['isActive' => 1, ...request()->only(['search'])],
+                filters: ['isActive' => 1, ...$request->safe()->only(['search'])],
                 selected: ['id', 'code', 'symbol'],
-                perPage: (int) request()->get('per_page', 10),
+                perPage: ApiPagination::limit($request->validated('per_page'), 10),
             );
 
             return $this->successResponse(new CurrencyDropdownCollection($data));

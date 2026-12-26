@@ -21,11 +21,11 @@ Route::prefix('v1')->name('admin-api.')->group(function () {
         Route::get('', 'index')->name('index');
         Route::get('/list-dropdown', 'listDropdown')->name('listDropdown');
         Route::post('/', 'store')->name('store');
-        Route::put('/{id}', 'update')->name('update');
-        Route::delete('/{id}', 'destroy')->name('destroy');
-        Route::post('/{id}/activate', 'activate')->name('activate');
-        Route::post('/{id}/deactivate', 'deactivate')->name('deactivate');
-        Route::get('/{id}', 'show')->name('show');
+        Route::put('/{id}', 'update')->whereNumber('id')->name('update');
+        Route::delete('/{id}', 'destroy')->whereNumber('id')->name('destroy');
+        Route::post('/{id}/activate', 'activate')->whereNumber('id')->name('activate');
+        Route::post('/{id}/deactivate', 'deactivate')->whereNumber('id')->name('deactivate');
+        Route::get('/{id}', 'show')->whereNumber('id')->name('show');
     });
 
 });

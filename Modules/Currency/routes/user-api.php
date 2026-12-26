@@ -18,7 +18,7 @@ Route::prefix('v1')->name('user-api.')->group(function () {
 
     Route::controller(CurrencyController::class)->name('currencies.')->prefix('/currencies')->group(function () {
         Route::get('/', 'index')->name('index');
-        Route::get('/{id}', 'show')->name('show');
+        Route::get('/{id}', 'show')->whereNumber('id')->name('show');
     });
 
 });

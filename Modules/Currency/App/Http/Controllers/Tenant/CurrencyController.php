@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Currency\App\Http\Controllers\Tenant;
 
+use App\Support\ApiPagination;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -95,13 +96,13 @@ class CurrencyController extends BaseController
         return $this->handleIndex($request);
     }
 
-    public function listDropdown(): JsonResponse
+    public function listDropdown(TenantResourceIndexRequest $request): JsonResponse
     {
         try {
             $data = $this->currencyService->listDropdown(
-                filters: ['isActive' => 1, ...request()->only(['search'])],
+                filters: ['isActive' => 1, ...$request->safe()->only(['search'])],
                 selected: ['id', 'code', 'symbol'],
-                perPage: (int) request()->get('per_page', 10),
+                perPage: ApiPagination::limit($request->validated('per_page'), 10),
             );
 
             return $this->successResponse(new CurrencyDropdownCollection($data));
