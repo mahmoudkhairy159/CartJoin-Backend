@@ -113,7 +113,7 @@ final readonly class AutomaticSubscriptionRenewal
                 return null;
             }
             if ($invoice->status === BillingInvoiceStatus::FAILED) {
-                $invoice->update(['status' => BillingInvoiceStatus::PENDING, 'failure_code' => null]);
+                $this->billing->saveInvoiceStatus($invoice, ['status' => BillingInvoiceStatus::PENDING, 'failure_code' => null]);
             }
             $attempt = $this->attempts->startAttempt($tenantId, $invoiceId, [
                 'payer_id' => $actor->id, 'public_id' => (string) Str::uuid(), 'status' => HostedPaymentSessionStatus::STARTING,
@@ -140,13 +140,21 @@ final readonly class AutomaticSubscriptionRenewal
                     $bound = $this->attempts->bindVerifiedReference('CJ-SUB-'.$attempt->public_id, $order);
                     $authorized = $this->attempts->mandateAuthorized($tenantId, (int) $mandate->revision);
                     $current = $this->billing->invoice($tenantId, (int) $invoice->id, true);
-                    abort_unless($bound !== null && $authorized && $this->billing->tenantActive($tenantId)
+                    abort_unless($bound !== null && $bound->resolved_at === null && $bound->status === HostedPaymentSessionStatus::STARTING
+                        && $authorized && $this->billing->tenantActive($tenantId)
                         && self::available() && $this->subscriptions->canCollectInvoice($tenantId, $current), 409);
                 }, 3);
             });
         } catch (\Throwable) {
-            $attempt->update(['status' => HostedPaymentSessionStatus::REVIEW]);
-            $this->billing->audit($tenantId, 'automatic_renewal_requires_review', ['invoice_id' => $invoiceId, 'attempt_id' => $attempt->id]);
+            DB::transaction(function () use ($tenantId, $attempt, $invoiceId): void {
+                $this->billing->lockTenant($tenantId);
+                $current = $this->attempts->lockSession($attempt);
+                if ($current->resolved_at !== null || $current->status !== HostedPaymentSessionStatus::STARTING) {
+                    return;
+                }
+                $this->attempts->saveSession($current, ['status' => HostedPaymentSessionStatus::REVIEW]);
+                $this->billing->audit($tenantId, 'automatic_renewal_requires_review', ['invoice_id' => $invoiceId, 'attempt_id' => $current->id]);
+            }, 3);
         }
     }
 

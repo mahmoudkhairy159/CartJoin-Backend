@@ -6,6 +6,7 @@ namespace Modules\Subscription\App\Contracts;
 
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Modules\Subscription\App\Models\MerchantApplication;
+use Modules\Tenant\App\Models\Tenant;
 
 interface MerchantApplicationRepositoryInterface
 {
@@ -31,5 +32,7 @@ interface MerchantApplicationRepositoryInterface
 
     public function readiness(int $tenantId): array;
 
-    public function ownerMayLaunch(int $tenantId, int $ownerId): bool;
+    public function markLaunched(Tenant $tenant): void;
+
+    public function saveDecision(MerchantApplication $application, array $changes): void;
 }

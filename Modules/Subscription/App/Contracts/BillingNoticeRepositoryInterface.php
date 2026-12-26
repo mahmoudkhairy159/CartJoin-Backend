@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\LazyCollection;
 use Modules\Subscription\App\Enums\BillingNoticeChannel;
+use Modules\Subscription\App\Enums\BillingNoticeDeliveryStatus as DeliveryStatus;
 use Modules\Subscription\App\Enums\BillingNoticeMode;
 use Modules\Subscription\App\Models\SubscriptionNotice;
 use Modules\Subscription\App\Models\SubscriptionNoticeDelivery;
@@ -58,4 +59,10 @@ interface BillingNoticeRepositoryInterface
     public function reconcileInterrupted(): void;
 
     public function recoverableFailures(Carbon $retryBefore, Carbon $recentSince): Collection;
+
+    public function markProcessed(SubscriptionNotice $notice): void;
+
+    public function reopen(SubscriptionNotice $notice): void;
+
+    public function setDeliveryStatus(SubscriptionNoticeDelivery $delivery, DeliveryStatus $status, bool $countAttempt = false): void;
 }

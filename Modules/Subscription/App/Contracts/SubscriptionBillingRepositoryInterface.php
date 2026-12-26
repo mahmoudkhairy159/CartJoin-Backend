@@ -41,4 +41,8 @@ interface SubscriptionBillingRepositoryInterface
     public function workspaceCode(int $tenantId): ?string;
 
     public function billingPayer(int $tenantId, int $actorId): ?TenantAdmin;
+
+    public function saveTerms(TenantSubscription $subscription, array $changes): void;
+
+    public function saveInvoiceStatus(SubscriptionInvoice $invoice, array $changes): void;
 }

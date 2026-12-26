@@ -34,3 +34,17 @@ tenant-scoped refund reviews. A capture must match both the tenant and invoice.
 The service verifies the second reviewer and processor evidence before locking
 and approving the review. A replay returns the recorded approval. A partial
 refund preserves any existing review flag on the original capture.
+
+Owner setup, application corrections and store launch commit only after the
+required records and their audit entries have been saved. A rejected write
+rolls back the change so the operator can retry it.
+
+Collection requires an invoice for the current tenant and subscription.
+Payment evidence, invoice status and changes to the paid term commit together.
+If a provider callback cannot be marked processed, the retained observation
+can be replayed. An attempt that a callback already resolved cannot be reopened
+by a late redirect or transport error.
+
+An in-app billing notice and its delivery receipt share a transaction.
+A rejected receipt rolls back the inbox entry and records a failed attempt.
+Retrying the failed delivery then creates a single inbox entry.

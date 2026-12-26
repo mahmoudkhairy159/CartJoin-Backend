@@ -77,7 +77,7 @@ final readonly class PaymobSubscriptionPayment implements LiveSubscriptionPaymen
                 throw ValidationException::withMessages(['email' => __('subscription::billing.live_email_required')]);
             }
             if ($invoice->status === BillingInvoiceStatus::FAILED) {
-                $invoice->update(['status' => BillingInvoiceStatus::PENDING, 'failure_code' => null]);
+                $this->billing->saveInvoiceStatus($invoice, ['status' => BillingInvoiceStatus::PENDING, 'failure_code' => null]);
             }
             $session = $this->sessions->startAttempt($tenantId, $invoiceId, [
                 'public_id' => (string) Str::uuid(), 'status' => HostedPaymentSessionStatus::STARTING,
@@ -102,19 +102,35 @@ final readonly class PaymobSubscriptionPayment implements LiveSubscriptionPaymen
                     throw new \UnexpectedValueException;
                 }
                 $bound = $this->sessions->bindVerifiedReference('CJ-SUB-'.$session->public_id, $intent['provider_intent_id']);
-                if ($bound === null) {
+                if ($bound === null || (int) $bound->id !== (int) $session->id) {
                     throw new \UnexpectedValueException;
                 }
-                $session->update(['redirect_url' => $intent['redirect_url'], 'status' => HostedPaymentSessionStatus::READY]);
+                $session = DB::transaction(function () use ($tenantId, $session, $intent): SubscriptionPaymentSession {
+                    $this->billing->lockTenant($tenantId);
+                    $current = $this->sessions->lockSession($session);
+                    if ($current->resolved_at === null && $current->status === HostedPaymentSessionStatus::STARTING) {
+                        $this->sessions->saveSession($current, ['redirect_url' => $intent['redirect_url'], 'status' => HostedPaymentSessionStatus::READY]);
+                    }
+
+                    return $current;
+                }, 3);
             } catch (\Throwable) {
-                $session->update(['status' => HostedPaymentSessionStatus::REVIEW]);
-                $this->billing->audit($tenantId, 'live_payment_session_review_required', ['invoice_id' => $invoiceId, 'session_id' => $session->public_id]);
+                DB::transaction(function () use ($tenantId, $session, $invoiceId): void {
+                    $this->billing->lockTenant($tenantId);
+                    $current = $this->sessions->lockSession($session);
+                    if ($current->resolved_at !== null || $current->status !== HostedPaymentSessionStatus::STARTING) {
+                        return;
+                    }
+                    $this->sessions->saveSession($current, ['status' => HostedPaymentSessionStatus::REVIEW]);
+                    $this->billing->audit($tenantId, 'live_payment_session_review_required', ['invoice_id' => $invoiceId, 'session_id' => $current->public_id]);
+                }, 3);
                 abort(503, __('subscription::billing.live_review'));
             }
         }
 
         $current = $this->billing->invoice($tenantId, $invoiceId);
-        abort_unless($this->billing->tenantActive($tenantId) && $this->subscriptions->canCollectInvoice($tenantId, $current),
+        abort_unless($session->resolved_at === null && $session->status === HostedPaymentSessionStatus::READY
+            && filled($session->redirect_url) && $this->billing->tenantActive($tenantId) && $this->subscriptions->canCollectInvoice($tenantId, $current),
             409, __('subscription::billing.invoice_stale'));
 
         return ['session_id' => $session->public_id, 'redirect_url' => $session->redirect_url];
@@ -163,7 +179,7 @@ final readonly class PaymobSubscriptionPayment implements LiveSubscriptionPaymen
                 }
             }
             if ($session === null) {
-                $observation->update(['retry_at' => now()->addMinutes(10)]);
+                $this->finance->saveObservation($observation, ['retry_at' => now()->addMinutes(10)]);
 
                 return;
             }
@@ -187,8 +203,9 @@ final readonly class PaymobSubscriptionPayment implements LiveSubscriptionPaymen
                 && in_array($order['paid_amount_cents'] ?? null, [0, '0'], true)) {
                 DB::transaction(function () use ($tenantId, $invoiceId, $session): void {
                     $this->billing->lockTenant($tenantId);
-                    if (! $this->billing->hasSuccessfulPayment($tenantId, $invoiceId)) {
-                        $session->update(['resolved_at' => now(), 'redirect_url' => null]);
+                    $session = $this->sessions->lockSession($session);
+                    if ($session->resolved_at === null && ! $this->billing->hasSuccessfulPayment($tenantId, $invoiceId)) {
+                        $this->sessions->saveSession($session, ['resolved_at' => now(), 'redirect_url' => null]);
                         $this->billing->audit($tenantId, 'live_payment_provider_order_closed', ['invoice_id' => $invoiceId]);
                     }
                 }, 3);
@@ -230,8 +247,10 @@ final readonly class PaymobSubscriptionPayment implements LiveSubscriptionPaymen
             if ($observation->processed_at !== null) {
                 return;
             }
-            if ((int) $observation->integration_id !== $this->sessionIntegration($session)) {
-                $observation->update(['retry_at' => now()->addHours(6)]);
+            $session = $this->sessions->lockSession($session);
+            if ($observation->provider_order_id !== $session->provider_order_id
+                || (int) $observation->integration_id !== $this->sessionIntegration($session)) {
+                $this->finance->saveObservation($observation, ['retry_at' => now()->addHours(6)]);
 
                 return;
             }
@@ -239,7 +258,7 @@ final readonly class PaymobSubscriptionPayment implements LiveSubscriptionPaymen
                 $this->billing->audit((int) $session->tenant_id, 'live_payment_provider_observation', [
                     'invoice_id' => $session->invoice_id, 'event_id' => $observation->provider_transaction_id, 'event_type' => $observation->event_type,
                 ]);
-                $observation->update(['processed_at' => now(),
+                $this->finance->saveObservation($observation, ['processed_at' => now(),
                     'review_reason' => $observation->event_type === 'payment.refunded' ? 'refund_observed' : null]);
 
                 return;
@@ -252,7 +271,7 @@ final readonly class PaymobSubscriptionPayment implements LiveSubscriptionPaymen
             $invoice = $this->billing->invoice((int) $session->tenant_id, (int) $session->invoice_id);
             if (($succeeded && $invoice->payment_reference === 'paymob:'.$observation->provider_transaction_id)
                 || (! $succeeded && $session->is_automatic && $invoice->failure_code === 'paymob_declined')) {
-                $session->update(['resolved_at' => now(), 'redirect_url' => null]);
+                $this->sessions->saveSession($session, ['resolved_at' => now(), 'redirect_url' => null]);
             }
             $term = $this->billing->subscription((int) $session->tenant_id);
             $review = null;
@@ -265,9 +284,9 @@ final readonly class PaymobSubscriptionPayment implements LiveSubscriptionPaymen
                 };
             }
             if ($succeeded && $review !== null && $invoice->payment_reference !== 'paymob:'.$observation->provider_transaction_id) {
-                $session->update(['resolved_at' => null, 'redirect_url' => null, 'status' => HostedPaymentSessionStatus::REVIEW]);
+                $this->sessions->saveSession($session, ['resolved_at' => null, 'redirect_url' => null, 'status' => HostedPaymentSessionStatus::REVIEW]);
             }
-            $observation->update(['processed_at' => now(), 'review_reason' => $review]);
+            $this->finance->saveObservation($observation, ['processed_at' => now(), 'review_reason' => $review]);
         }, 3);
     }
 

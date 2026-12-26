@@ -77,7 +77,7 @@ final readonly class SubscriptionCapacityPacks
                 }
             }
             if ($packs !== ($subscription->pending_capacity_packs ?? $subscription->capacity_packs ?? [])) {
-                $subscription->update(['pending_capacity_packs' => $packs, 'terms_revision' => $subscription->terms_revision + 1]);
+                $this->billing->saveTerms($subscription, ['pending_capacity_packs' => $packs, 'terms_revision' => $subscription->terms_revision + 1]);
                 $this->billing->audit($tenantId, 'capacity_pack_change_scheduled', ['pack_ids' => $ids]);
             }
 

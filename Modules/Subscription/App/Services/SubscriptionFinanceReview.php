@@ -77,15 +77,16 @@ final readonly class SubscriptionFinanceReview
             $this->finance->approveRefund($tenantId, $id, $actor);
 
             $subscription = $this->billing->subscription($tenantId, true);
-            if ($subscription !== null && $invoice->payment_reference === 'paymob:'.$review->capture_reference
+            if ($subscription !== null && (int) $invoice->subscription_id === (int) $subscription->id
+                && $invoice->payment_reference === 'paymob:'.$review->capture_reference
                 && bccomp($refunded, (string) $capture->amount, 2) === 0) {
                 if ((int) $subscription->prepaid_invoice_id === (int) $invoice->id) {
-                    $subscription->update(['prepaid_invoice_id' => null, 'terms_revision' => $subscription->terms_revision + 1]);
+                    $this->billing->saveTerms($subscription, ['prepaid_invoice_id' => null, 'terms_revision' => $subscription->terms_revision + 1]);
                 } elseif ((int) $subscription->plan_id === (int) $invoice->plan_id
                     && ($subscription->period_ends_at->equalTo($invoice->period_ends_at)
                         || (($invoice->request_snapshot['period_starts_on_settlement'] ?? false) && $invoice->paid_at !== null
                             && $subscription->period_starts_at->equalTo($invoice->paid_at)))) {
-                    $subscription->update(['status' => SubscriptionStatus::SUSPENDED, 'exception_code' => 'term_funding_reversed',
+                    $this->billing->saveTerms($subscription, ['status' => SubscriptionStatus::SUSPENDED, 'exception_code' => 'term_funding_reversed',
                         'terms_revision' => $subscription->terms_revision + 1]);
                 }
             }

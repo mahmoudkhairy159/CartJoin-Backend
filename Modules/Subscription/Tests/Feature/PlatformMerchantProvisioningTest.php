@@ -11,11 +11,16 @@ use Illuminate\Support\Str;
 use Modules\Admin\App\Models\Admin;
 use Modules\Admin\App\Models\Role;
 use Modules\Notification\App\Contracts\SmsTransportInterface;
+use Modules\Payment\App\Models\PaymentGateway;
+use Modules\Product\App\Models\Product;
+use Modules\Subscription\App\Contracts\MerchantOnboardingServiceInterface;
 use Modules\Subscription\App\Contracts\SubscriptionServiceInterface;
 use Modules\Subscription\App\Enums\SubscriptionStatus;
 use Modules\Subscription\App\Models\MerchantApplication;
 use Modules\Subscription\App\Models\SubscriptionPlan;
+use Modules\Tenant\App\Models\Tenant;
 use Modules\TenantAdmin\App\Enums\TenantRolePermissionType;
+use Modules\TenantAdmin\App\Models\TenantAdmin;
 use Tests\TestCase;
 
 final class PlatformMerchantProvisioningTest extends TestCase
@@ -28,6 +33,37 @@ final class PlatformMerchantProvisioningTest extends TestCase
     {
         parent::setUp();
         config(['notification.test_sms_enabled' => true, 'subscription.test_adapter_enabled' => true]);
+    }
+
+    public function test_refused_launch_leaves_the_workspace_staged_and_no_launch_audit(): void
+    {
+        $service = app(MerchantOnboardingServiceInterface::class);
+        $result = $service->provisionFromPlatform($this->payload($this->plan()->id), $this->platformAdmin()->id, (string) Str::uuid());
+        $tenant = $result['tenant'];
+        $owner = TenantAdmin::query()->where('tenant_id', $tenant->id)->where('is_owner', 1)->sole();
+        $owner->forceFill(['phone_verified_at' => now(), 'last_login_at' => now()])->save();
+        DB::table('tenant_settings')->where('tenant_id', $tenant->id)->update(['currency_id' => 1, 'shipping_origin_country_id' => 1]);
+        PaymentGateway::factory()->cod()->create(['tenant_id' => $tenant->id]);
+        $product = Product::factory()->create(['tenant_id' => $tenant->id, 'status' => 2, 'published_at' => now()]);
+        $product->variants()->update(['price' => '10.00', 'is_active' => 1]);
+        self::assertTrue($service->readiness($tenant->id)['can_launch']);
+        $veto = true;
+        Tenant::updating(static function (Tenant $store) use (&$veto): bool {
+            return ! $veto || ! $store->isDirty('launched_at');
+        });
+        try {
+            $service->launch($tenant->id, $owner);
+            self::fail('Launch must persist the timestamp before recording success.');
+        } catch (\RuntimeException $error) {
+            self::assertSame('Tenant write was rejected.', $error->getMessage());
+        }
+        self::assertTrue($tenant->fresh()->awaitsLaunch());
+        $this->assertDatabaseMissing('audit_logs', ['tenant_id' => $tenant->id, 'event' => 'merchant.storefront_launched']);
+        $veto = false;
+        $service->launch($tenant->id, $owner);
+        $service->launch($tenant->id, $owner);
+        self::assertNotNull($tenant->fresh()->launched_at);
+        self::assertSame(1, DB::table('audit_logs')->where('tenant_id', $tenant->id)->where('event', 'merchant.storefront_launched')->count());
     }
 
     public function test_direct_provisioning_creates_one_staged_store_and_delivers_verified_setup_in_the_sandbox(): void

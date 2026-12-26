@@ -13,4 +13,8 @@ interface ApplicationCorrectionRepositoryInterface
     public function hasOutstandingUploads(int $applicationId): bool;
 
     public function review(MerchantApplication $application, ?int $reviewerId, string $notes): void;
+
+    public function saveCorrection(MerchantApplication $application, array $changes): void;
+
+    public function recordCorrectionFailure(MerchantApplication $application): void;
 }

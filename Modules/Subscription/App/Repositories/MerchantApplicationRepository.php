@@ -34,7 +34,12 @@ final class MerchantApplicationRepository extends BaseRepository implements Appl
 
     public function createApplication(array $data): MerchantApplication
     {
-        return $this->model->create($data);
+        $application = $this->model->create($data);
+        if (! $application->exists) {
+            throw new \RuntimeException('MerchantApplication write was rejected.');
+        }
+
+        return $application;
     }
 
     public function lookupStatus(string $reference, string $phone): int
@@ -148,11 +153,14 @@ final class MerchantApplicationRepository extends BaseRepository implements Appl
 
     public function registerOwnerSetup(MerchantApplication $application, int $ownerId): void
     {
-        MerchantOwnerSetup::query()->create([
+        $setup = MerchantOwnerSetup::query()->create([
             'tenant_id' => $application->tenant_id,
             'application_id' => $application->id,
             'owner_id' => $ownerId,
         ]);
+        if (! $setup->exists) {
+            throw new \RuntimeException('MerchantOwnerSetup write was rejected.');
+        }
     }
 
     public function applications(?int $status = null, int $perPage = 20): LengthAwarePaginator
@@ -209,9 +217,31 @@ final class MerchantApplicationRepository extends BaseRepository implements Appl
         ];
     }
 
-    public function ownerMayLaunch(int $tenantId, int $ownerId): bool
+    public function markLaunched(Tenant $tenant): void
     {
-        return DB::table('tenant_admins')->where('tenant_id', $tenantId)->where('id', $ownerId)
-            ->where('is_active', 1)->where('is_owner', 1)->where('blocked', 0)->whereNull('deleted_by_user_at')->exists();
+        if (! $tenant->forceFill(['launched_at' => now()])->save()) {
+            throw new \RuntimeException('Tenant write was rejected.');
+        }
+    }
+
+    public function saveDecision(MerchantApplication $application, array $changes): void
+    {
+        if (! $application->update($changes)) {
+            throw new \RuntimeException('MerchantApplication write was rejected.');
+        }
+    }
+
+    public function saveCorrection(MerchantApplication $application, array $changes): void
+    {
+        if (! $application->exists || ! $application->forceFill($changes)->save()) {
+            throw new \RuntimeException('MerchantApplication write was rejected.');
+        }
+    }
+
+    public function recordCorrectionFailure(MerchantApplication $application): void
+    {
+        if (! $application->exists || $application->increment('correction_attempts') !== 1) {
+            throw new \RuntimeException('MerchantApplication write was rejected.');
+        }
     }
 }

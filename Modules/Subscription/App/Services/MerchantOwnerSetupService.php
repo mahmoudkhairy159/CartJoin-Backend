@@ -60,8 +60,7 @@ final readonly class MerchantOwnerSetupService implements MerchantOwnerSetupServ
             }
 
             $code = str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT);
-            $setup->update(['challenge_id' => $challengeId, 'otp_hash' => OtpHash::make($code), 'attempts' => 0,
-                'delivery_status' => MerchantOwnerSetup::QUEUED, 'expires_at' => $expiresAt]);
+            $this->setups->recordChallenge($setup, $challengeId, OtpHash::make($code), $expiresAt);
 
             DeliverMerchantOwnerSetupCode::dispatch($tenantId, (int) $setup->id, $challengeId, $code)->afterCommit();
 
@@ -87,7 +86,7 @@ final readonly class MerchantOwnerSetupService implements MerchantOwnerSetupServ
             }
 
             if (! OtpHash::matches($code, $setup->otp_hash)) {
-                $setup->increment('attempts');
+                $this->setups->recordFailure($setup);
 
                 return null;
             }
@@ -109,8 +108,7 @@ final readonly class MerchantOwnerSetupService implements MerchantOwnerSetupServ
                 return Hash::check($password, $owner->getAuthPassword()) ? $workspace : null;
             }
 
-            $owner->forceFill(['password' => $password, 'phone_verified_at' => now()])->saveOrFail();
-            $setup->update(['completed_at' => now()]);
+            $this->setups->completeSetup($setup, $owner, $password);
             $this->audit->recordTransactional($tenantId, 'merchant.owner_setup_completed', $owner, ['application_id' => $application->id], $owner);
 
             return $workspace;
@@ -131,7 +129,7 @@ final readonly class MerchantOwnerSetupService implements MerchantOwnerSetupServ
             $phone = $this->setups->deliveryPhone($setup);
             $sent = $phone !== null && $this->setups->owner($tenantId, $phone, (int) $setup->owner_id) !== null
                 && $this->sms->send($phone, $code);
-            $setup->update(['delivery_status' => $sent ? MerchantOwnerSetup::SENT : MerchantOwnerSetup::FAILED]);
+            $this->setups->recordDelivery($setup, $sent ? MerchantOwnerSetup::SENT : MerchantOwnerSetup::FAILED);
         });
     }
 }

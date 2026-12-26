@@ -27,19 +27,25 @@ use Modules\Subscription\App\Models\MerchantApplication;
 use Modules\Subscription\App\Support\ApplicationDuplicateKey;
 use Modules\Subscription\App\Support\BillingEnvironment;
 use Modules\Tenant\App\Contracts\MerchantLifecycleWriteInterface;
+use Modules\Tenant\App\Contracts\TenantRepositoryInterface;
 use Modules\Tenant\App\Contracts\TenantServiceInterface;
 use Modules\Tenant\App\Enums\CommerceMode;
 use Modules\Tenant\App\Exceptions\TenantLifecycleConflict;
-use Modules\Tenant\App\Models\Tenant;
-use Modules\Tenant\App\Repositories\TenantRepository;
 use Modules\TenantAdmin\App\Contracts\TenantAdminServiceInterface;
 use Modules\TenantAdmin\App\Contracts\TenantRoleServiceInterface;
 use Modules\TenantAdmin\App\Models\TenantAdmin;
 
 final readonly class MerchantOnboardingService implements MerchantOnboardingServiceInterface
 {
-    public function __construct(private MerchantApplicationRepositoryInterface $repository, private SubscriptionRepositoryInterface $subscriptions,
-        private SubscriptionServiceInterface $billing, private TenantServiceInterface $tenants, private TenantAdminServiceInterface $admins, private TenantRoleServiceInterface $roles) {}
+    public function __construct(
+        private MerchantApplicationRepositoryInterface $repository,
+        private SubscriptionRepositoryInterface $subscriptions,
+        private SubscriptionServiceInterface $billing,
+        private TenantServiceInterface $tenants,
+        private TenantAdminServiceInterface $admins,
+        private TenantRoleServiceInterface $roles,
+        private TenantRepositoryInterface $tenantRepository,
+    ) {}
 
     public function submit(array $data): MerchantApplication
     {
@@ -143,7 +149,7 @@ final readonly class MerchantOnboardingService implements MerchantOnboardingServ
             if ($requestedId !== null && (int) $requestedId !== $planId && (int) $application->accepted_offer_plan_id !== $planId
                 && $this->hasMaterialOfferChange((int) $requestedId, $planId)) {
                 $this->assertApplicationOffer($planId, (int) $application->requested_mode);
-                $application->update(['pending_offer_plan_id' => $planId, 'status' => ApplicationStatus::CHANGES_REQUESTED,
+                $this->repository->saveDecision($application, ['pending_offer_plan_id' => $planId, 'status' => ApplicationStatus::CHANGES_REQUESTED,
                     'reviewer_id' => $reviewerId, 'review_notes' => $notes, 'reviewed_at' => now(), 'revision' => $application->revision + 1]);
                 $this->repository->review($application, $reviewerId, $notes);
                 $this->notifyApplicationDecision($application);
@@ -195,10 +201,10 @@ final readonly class MerchantOnboardingService implements MerchantOnboardingServ
                     if ($existing !== null) {
                         return $this->platformProvisioningResult($existing, $fingerprint);
                     }
-                    if (app(TenantRepository::class)->findByProvisioningKey($tenantKey) !== null) {
+                    if ($this->tenantRepository->findByProvisioningKey($tenantKey) !== null) {
                         throw new TenantLifecycleConflict('provisioning_key_reused');
                     }
-                    if (app(TenantRepository::class)->provisioningConflicts($tenantData) !== []) {
+                    if ($this->tenantRepository->provisioningConflicts($tenantData) !== []) {
                         throw ValidationException::withMessages(['code' => __('validation.unique', ['attribute' => 'code'])]);
                     }
 
@@ -225,10 +231,10 @@ final readonly class MerchantOnboardingService implements MerchantOnboardingServ
                 if ($existing !== null) {
                     return $this->platformProvisioningResult($existing, $fingerprint);
                 }
-                if (app(TenantRepository::class)->findByProvisioningKey($tenantKey) !== null) {
+                if ($this->tenantRepository->findByProvisioningKey($tenantKey) !== null) {
                     throw new TenantLifecycleConflict('provisioning_key_reused');
                 }
-                if (app(TenantRepository::class)->provisioningConflicts($tenantData) !== []) {
+                if ($this->tenantRepository->provisioningConflicts($tenantData) !== []) {
                     throw ValidationException::withMessages(['code' => __('validation.unique', ['attribute' => 'code'])]);
                 }
 
@@ -246,7 +252,7 @@ final readonly class MerchantOnboardingService implements MerchantOnboardingServ
             throw ValidationException::withMessages(['application' => __('subscription::lifecycle.application_closed')]);
         }
 
-        $tenant = app(TenantRepository::class)->lifecycleTenant((int) $application->tenant_id);
+        $tenant = $this->tenantRepository->lifecycleTenant((int) $application->tenant_id);
 
         return ['tenant' => $tenant, 'onboarding' => $this->readiness((int) $tenant->id), 'owner_setup_reference' => $application->reference];
     }
@@ -270,7 +276,7 @@ final readonly class MerchantOnboardingService implements MerchantOnboardingServ
             'email' => $application->email, 'password' => Str::random(64), 'is_active' => 1, 'blocked' => 0, 'is_owner' => 1], includeRequestImage: false);
         $this->billing->enroll($tenantId, $planId);
         $settings->update($tenantId, ['vendor_marketplace_enabled' => $application->requested_mode === CommerceMode::MARKETPLACE->value]);
-        $application->update(['status' => ApplicationStatus::PROVISIONED->value, 'tenant_id' => $tenantId, 'plan_id' => $planId, 'requested_offer' => $requestedOffer,
+        $this->repository->saveDecision($application, ['status' => ApplicationStatus::PROVISIONED->value, 'tenant_id' => $tenantId, 'plan_id' => $planId, 'requested_offer' => $requestedOffer,
             'reviewer_id' => $reviewerId, 'review_notes' => $notes, 'reviewed_at' => now()]);
         $this->repository->registerOwnerSetup($application, (int) $owner->id);
 
@@ -301,7 +307,7 @@ final readonly class MerchantOnboardingService implements MerchantOnboardingServ
             $this->checkReviewRevision($application, $reviewerId, null);
             app(MerchantApplicationDocuments::class)->finish($id, approved: false);
             $application->revision++;
-            $application->update(['status' => ApplicationStatus::REJECTED->value, 'reviewer_id' => $reviewerId, 'review_notes' => $notes, 'reviewed_at' => now()]);
+            $this->repository->saveDecision($application, ['status' => ApplicationStatus::REJECTED->value, 'reviewer_id' => $reviewerId, 'review_notes' => $notes, 'reviewed_at' => now()]);
             $this->repository->review($application, $reviewerId, $notes);
             app(MerchantApplicationLifecycleRepositoryInterface::class)->rejected($application);
             $this->notifyApplicationDecision($application);
@@ -318,7 +324,7 @@ final readonly class MerchantOnboardingService implements MerchantOnboardingServ
             if (! in_array($application->status, [ApplicationStatus::SUBMITTED, ApplicationStatus::UNDER_REVIEW], true)) {
                 throw ValidationException::withMessages(['application' => __('subscription::lifecycle.application_closed')]);
             }
-            $application->update(['status' => ApplicationStatus::CHANGES_REQUESTED, 'reviewer_id' => $reviewerId,
+            $this->repository->saveDecision($application, ['status' => ApplicationStatus::CHANGES_REQUESTED, 'reviewer_id' => $reviewerId,
                 'review_notes' => $notes, 'correction_message' => $notes, 'reviewed_at' => now(), 'revision' => $revision + 1]);
             $this->repository->review($application, $reviewerId, $notes);
             $this->notifyApplicationDecision($application);
@@ -339,7 +345,7 @@ final readonly class MerchantOnboardingService implements MerchantOnboardingServ
             $existing = $this->repository->lockDuplicateGroup($key, $id);
             abort_unless($existing !== null, 422);
             app(MerchantApplicationDocuments::class)->finish($id, approved: false);
-            $application->update(['linked_application_id' => $existing->id, 'status' => ApplicationStatus::CLOSED,
+            $this->repository->saveDecision($application, ['linked_application_id' => $existing->id, 'status' => ApplicationStatus::CLOSED,
                 'reviewer_id' => $reviewerId, 'review_notes' => $notes, 'reviewed_at' => now(), 'revision' => $revision + 1]);
             $this->repository->review($application, $reviewerId, $notes);
             $this->notifyApplicationDecision($application);
@@ -356,7 +362,7 @@ final readonly class MerchantOnboardingService implements MerchantOnboardingServ
             if ($application->status !== ApplicationStatus::SUBMITTED) {
                 throw ValidationException::withMessages(['application' => __('subscription::lifecycle.application_closed')]);
             }
-            $application->update(['status' => ApplicationStatus::UNDER_REVIEW,
+            $this->repository->saveDecision($application, ['status' => ApplicationStatus::UNDER_REVIEW,
                 'reviewer_id' => $reviewerId, 'revision' => $revision + 1]);
             $this->repository->review($application, $reviewerId, '');
 
@@ -398,7 +404,7 @@ final readonly class MerchantOnboardingService implements MerchantOnboardingServ
 
     public function readiness(int $tenantId): array
     {
-        $tenant = app(TenantRepository::class)->lifecycleTenant($tenantId);
+        $tenant = $this->tenantRepository->lifecycleTenant($tenantId);
         $steps = $this->repository->readiness($tenantId);
         $billing = $this->billing->overview($tenantId);
         $steps['package'] = $billing['subscription'] !== null;
@@ -416,8 +422,8 @@ final readonly class MerchantOnboardingService implements MerchantOnboardingServ
     public function launch(int $tenantId, TenantAdmin $actor): array
     {
         return DB::transaction(function () use ($tenantId, $actor): array {
-            $tenant = app(TenantRepository::class)->lifecycleTenant($tenantId, lock: true);
-            if (! $this->repository->ownerMayLaunch($tenantId, (int) $actor->id)) {
+            $tenant = $this->tenantRepository->lifecycleTenant($tenantId, lock: true);
+            if (! $this->tenantRepository->isActiveOwner($tenantId, (int) $actor->id)) {
                 throw new AuthorizationException;
             }
 
@@ -429,7 +435,7 @@ final readonly class MerchantOnboardingService implements MerchantOnboardingServ
                 throw ValidationException::withMessages(['steps' => array_keys(array_filter($state['steps'], fn (bool $passed): bool => ! $passed))]);
             }
 
-            $tenant->forceFill(['launched_at' => now()])->saveOrFail();
+            $this->repository->markLaunched($tenant);
             app(AuditLogServiceInterface::class)->recordTransactional($tenantId, 'merchant.storefront_launched', $tenant, ['steps' => $state['steps']], $actor);
 
             return $this->readiness($tenantId);

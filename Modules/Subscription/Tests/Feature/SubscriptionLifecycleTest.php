@@ -35,6 +35,7 @@ use Modules\Subscription\App\Models\SubscriptionPaymentEvent;
 use Modules\Subscription\App\Models\SubscriptionPaymentSession;
 use Modules\Subscription\App\Models\SubscriptionProviderObservation;
 use Modules\Subscription\App\Models\SubscriptionPlan;
+use Modules\Subscription\App\Models\TenantSubscription;
 use Modules\Subscription\App\Repositories\MerchantApplicationRepository;
 use Modules\Subscription\App\Repositories\SubscriptionFinanceRepository;
 use Modules\Subscription\App\Repositories\SubscriptionPaymentSessionRepository;
@@ -48,6 +49,7 @@ use Modules\TenantAdmin\App\Models\TenantAdmin;
 use Modules\TenantAdmin\App\Models\TenantRole;
 use Modules\Vendor\App\Models\TenantVendor;
 use Modules\Vendor\App\Models\Vendor;
+use PHPUnit\Framework\Attributes\TestWith;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 use Tests\TestCase;
 
@@ -221,6 +223,86 @@ final class SubscriptionLifecycleTest extends TestCase
         self::assertSame($first->id, $again->id);
         self::assertSame(SubscriptionStatus::TRIALING, $first->status);
         self::assertTrue(app(EntitlementServiceInterface::class)->canStartSales((int) $tenant->id));
+    }
+
+    #[TestWith([SubscriptionPaymentEvent::class])]
+    #[TestWith([SubscriptionInvoice::class])]
+    #[TestWith([TenantSubscription::class])]
+    #[TestWith([SubscriptionAuditEntry::class])]
+    public function test_refused_payment_write_can_be_replayed_once_without_partial_activation(string $model): void
+    {
+        $tenant = Tenant::factory()->create();
+        $plan = $this->plan();
+        $this->billing->enroll($tenant->id, $plan->id);
+        $quote = $this->billing->quote($tenant->id, $plan->id);
+        $change = $this->billing->requestChange($tenant->id, $quote['quote_id'], (string) Str::uuid());
+        $event = (string) Str::uuid();
+        $veto = true;
+        $model::saving(static function () use (&$veto): bool {
+            return ! $veto;
+        });
+        try {
+            $this->billing->testPayment($tenant->id, $change['invoice_id'], $event, true);
+            self::fail('Payment cannot activate a plan without durable evidence.');
+        } catch (\RuntimeException $error) {
+            self::assertSame(class_basename($model).' write was rejected.', $error->getMessage());
+        }
+        self::assertSame(0, SubscriptionPaymentEvent::count());
+        self::assertSame(BillingInvoiceStatus::PENDING, SubscriptionInvoice::sole()->status);
+        self::assertSame(SubscriptionStatus::TRIALING, TenantSubscription::sole()->status);
+        $veto = false;
+        $this->billing->testPayment($tenant->id, $change['invoice_id'], $event, true);
+        $this->billing->testPayment($tenant->id, $change['invoice_id'], $event, true);
+        self::assertSame(1, SubscriptionPaymentEvent::count());
+        self::assertSame(SubscriptionStatus::ACTIVE, TenantSubscription::sole()->status);
+    }
+
+    #[TestWith(['replace'])]
+    #[TestWith(['publish'])]
+    #[TestWith(['retire'])]
+    public function test_refused_plan_write_keeps_the_last_offer_available(string $action): void
+    {
+        $plan = $this->plan();
+        $replacement = ['slug' => $plan->slug, 'version' => 2];
+        $draft = $action === 'publish' ? $this->plan($replacement + ['is_published' => 0])->fresh() : null;
+        SubscriptionPlan::saving(static fn () => false);
+        try {
+            match ($action) {
+                'replace' => $this->plan($replacement),
+                'publish' => $this->billing->publishDraft($draft->id, (int) $draft->draft_revision),
+                'retire' => $this->billing->retirePlan($plan->id),
+            };
+            self::fail('The original offer must remain active if the requested change was rejected.');
+        } catch (\RuntimeException $error) {
+            self::assertSame('SubscriptionPlan write was rejected.', $error->getMessage());
+        }
+        self::assertSame([$plan->id], $this->billing->plans(true)->pluck('id')->all());
+        self::assertNull($plan->fresh()->retired_at);
+    }
+
+    public function test_publishing_a_second_version_loads_translations_before_plan_validation(): void
+    {
+        $plan = $this->plan();
+        $draft = $this->plan(['slug' => $plan->slug, 'version' => 2, 'is_published' => 0])->fresh();
+        $published = $this->billing->publishDraft($draft->id, (int) $draft->draft_revision);
+        self::assertTrue($published->is_published);
+        self::assertTrue($published->relationLoaded('translations'));
+        self::assertFalse($plan->fresh()->is_active);
+        self::assertSame([$published->id], $this->billing->plans(true)->pluck('id')->all());
+    }
+
+    public function test_invoice_for_another_subscription_is_not_collectible(): void
+    {
+        $tenant = Tenant::factory()->create();
+        $plan = $this->plan();
+        $this->billing->enroll($tenant->id, $plan->id);
+        $other = $this->billing->enroll(Tenant::factory()->create()->id, $plan->id);
+        $quote = $this->billing->quote($tenant->id, $plan->id);
+        $change = $this->billing->requestChange($tenant->id, $quote['quote_id'], (string) Str::uuid());
+        $invoice = SubscriptionInvoice::query()->findOrFail($change['invoice_id']);
+        self::assertTrue($this->billing->canCollectInvoice($tenant->id, $invoice));
+        $invoice->update(['subscription_id' => $other->id]);
+        self::assertFalse($this->billing->canCollectInvoice($tenant->id, $invoice->fresh()));
     }
 
     public function test_confirmed_quote_and_payment_replays_do_not_duplicate_activation(): void
@@ -575,7 +657,32 @@ final class SubscriptionLifecycleTest extends TestCase
         $this->billing->cancel($tenantId, false);
     }
 
-    public function test_verified_callback_is_retained_before_payment_attempt_can_be_bound(): void
+    #[TestWith(['claim'])]
+    #[TestWith(['bind'])]
+    public function test_refused_automatic_payment_claim_or_binding_cannot_authorize_a_charge(string $step): void
+    {
+        $tenant = Tenant::factory()->create();
+        $invoice = $this->activate($tenant, $this->plan());
+        $sessions = app(SubscriptionPaymentSessionRepositoryInterface::class);
+        $reference = (string) Str::uuid();
+        SubscriptionPaymentSession::saving(static fn (SubscriptionPaymentSession $session) => $step === 'bind' && ! $session->exists);
+        try {
+            $sessions->startAttempt($tenant->id, $invoice->id, [
+                'public_id' => $reference, 'is_automatic' => 1, 'integration_id' => 123,
+                'status' => HostedPaymentSessionStatus::STARTING,
+            ]);
+            $sessions->bindVerifiedReference('CJ-SUB-'.$reference, '902');
+            self::fail('Only a persisted automatic attempt may bind a provider reference.');
+        } catch (\RuntimeException $error) {
+            self::assertSame('SubscriptionPaymentSession write was rejected.', $error->getMessage());
+        }
+        self::assertSame($step === 'claim' ? 0 : 1, SubscriptionPaymentSession::count());
+        self::assertFalse(SubscriptionPaymentSession::whereNotNull('provider_order_id')->exists());
+    }
+
+    #[TestWith([false])]
+    #[TestWith([true])]
+    public function test_verified_callback_is_retained_before_payment_attempt_can_be_bound(bool $veto): void
     {
         Queue::fake();
         $this->partialMock(PaymobGateway::class, fn ($gateway) => $gateway->shouldReceive('verifyWebhookSignature')->andReturnTrue());
@@ -599,6 +706,21 @@ final class SubscriptionLifecycleTest extends TestCase
         SubscriptionPaymentSession::create(['tenant_id' => $tenantId, 'invoice_id' => $invoiceId,
             'public_id' => (string) Str::uuid(), 'provider_order_id' => '900', 'integration_id' => 123,
             'status' => HostedPaymentSessionStatus::STARTING]);
+        if ($veto) {
+            SubscriptionProviderObservation::updating(static function (SubscriptionProviderObservation $observation) use (&$veto): bool {
+                return ! $veto || ! $observation->isDirty('processed_at');
+            });
+            try {
+                $payments->processObservation((int) $observation->id);
+                self::fail('Expected the rejected callback receipt to abort settlement.');
+            } catch (\RuntimeException $error) {
+                self::assertSame('SubscriptionProviderObservation write was rejected.', $error->getMessage());
+            }
+            self::assertNull($observation->fresh()->processed_at);
+            self::assertNull(SubscriptionPaymentSession::sole()->resolved_at);
+            self::assertSame(0, SubscriptionPaymentEvent::count());
+            $veto = false;
+        }
         $payments->processObservation((int) $observation->id);
         $payments->processObservation((int) $observation->id);
 

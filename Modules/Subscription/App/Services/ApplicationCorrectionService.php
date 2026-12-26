@@ -36,8 +36,8 @@ final readonly class ApplicationCorrectionService implements ApplicationCorrecti
             }
 
             $code = str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT);
-            $application->forceFill(['correction_challenge' => $id, 'correction_code_hash' => OtpHash::make($code),
-                'correction_attempts' => 0, 'correction_expires_at' => now()->addMinutes(10)])->saveOrFail();
+            $this->applications->saveCorrection($application, ['correction_challenge' => $id, 'correction_code_hash' => OtpHash::make($code),
+                'correction_attempts' => 0, 'correction_expires_at' => now()->addMinutes(10)]);
             SendApplicationCorrectionCode::dispatch((int) $application->id, $id, $code)->afterCommit();
 
             return ['challenge_id' => $id];
@@ -54,7 +54,7 @@ final readonly class ApplicationCorrectionService implements ApplicationCorrecti
             return null;
         }
         if (! OtpHash::matches($identity['code'], $application->correction_code_hash)) {
-            $application->increment('correction_attempts');
+            $this->applications->recordCorrectionFailure($application);
 
             return null;
         }
@@ -77,14 +77,14 @@ final readonly class ApplicationCorrectionService implements ApplicationCorrecti
             if ($offer !== null && (int) ($data['accept_offer_id'] ?? 0) !== (int) $offer) {
                 throw ValidationException::withMessages(['accept_offer_id' => __('subscription::app.application-offer-required')]);
             }
-            $application->forceFill([
+            $this->applications->saveCorrection($application, [
                 'pending_offer_plan_id' => null, 'correction_message' => null, 'accepted_offer_plan_id' => $offer ?? $application->accepted_offer_plan_id,
                 'submission_snapshot' => $application->submission_snapshot ?? $application->only(['business_name', 'owner_name', 'phone', 'email', 'requested_mode']),
                 'business_name' => $data['business_name'], 'owner_name' => $data['owner_name'], 'email' => $data['email'] ?? null,
                 'duplicate_key' => ApplicationDuplicateKey::make($data['business_name'], $application->phone),
                 'revision' => $application->revision + 1, 'status' => ApplicationStatus::SUBMITTED,
                 'reviewer_id' => null, 'correction_challenge' => null, 'correction_code_hash' => null, 'correction_expires_at' => null,
-            ])->saveOrFail();
+            ]);
             $this->applications->review($application, null, __('subscription::app.application-resubmitted'));
 
             return ['status' => $application->status->value];

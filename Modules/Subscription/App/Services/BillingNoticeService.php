@@ -219,7 +219,7 @@ final readonly class BillingNoticeService implements BillingNoticeServiceInterfa
             $deliveries = $this->repository->deliveries($notice);
             if ($deliveries->isEmpty()) {
                 if (! $this->relevant($notice)) {
-                    $notice->update(['sent_at' => now()]);
+                    $this->repository->markProcessed($notice);
 
                     return [];
                 }
@@ -246,7 +246,7 @@ final readonly class BillingNoticeService implements BillingNoticeServiceInterfa
     {
         if ($notice->sent_at === null && $deliveries->isNotEmpty()
             && $deliveries->whereIn('status', [DeliveryStatus::PENDING, DeliveryStatus::SENDING])->isEmpty()) {
-            $notice->update(['sent_at' => now()]);
+            $this->repository->markProcessed($notice);
         }
     }
 
@@ -288,11 +288,10 @@ final readonly class BillingNoticeService implements BillingNoticeServiceInterfa
     private function queueRetry(SubscriptionNotice $notice, iterable $failures): void
     {
         foreach ($failures as $delivery) {
-            $delivery->update(['status' => DeliveryStatus::PENDING]);
+            $this->repository->setDeliveryStatus($delivery, DeliveryStatus::PENDING);
         }
         // Keep a pending event discoverable and put its next queue attempt behind older work.
-        $notice->sent_at = null;
-        $notice->touch();
+        $this->repository->reopen($notice);
         DB::afterCommit(fn () => $this->dispatch((int) $notice->tenant_id, (int) $notice->id));
     }
 
@@ -357,7 +356,7 @@ final readonly class BillingNoticeService implements BillingNoticeServiceInterfa
         }
         $account = $this->repository->eligibleAccount($tenantId, (int) $delivery->admin_id);
         if ($account === null || ! $this->settings->isRecipient($account) || ! $this->relevant($notice)) {
-            $delivery->update(['status' => DeliveryStatus::SKIPPED]);
+            $this->repository->setDeliveryStatus($delivery, DeliveryStatus::SKIPPED);
 
             return null;
         }
@@ -365,17 +364,17 @@ final readonly class BillingNoticeService implements BillingNoticeServiceInterfa
         $translations = $this->translations($notice);
         if ($delivery->channel === BillingNoticeChannel::IN_APP) {
             $this->notifications->storeBillingInbox($tenantId, (int) $account->id, $translations, $locale);
-            $delivery->update(['status' => DeliveryStatus::SENT, 'attempts' => $delivery->attempts + 1]);
+            $this->repository->setDeliveryStatus($delivery, DeliveryStatus::SENT, true);
 
             return null;
         }
         $address = $this->emailAddress($account, $delivery);
         if ($address === null) {
-            $delivery->update(['status' => DeliveryStatus::SKIPPED]);
+            $this->repository->setDeliveryStatus($delivery, DeliveryStatus::SKIPPED);
 
             return null;
         }
-        $delivery->update(['status' => DeliveryStatus::SENDING, 'attempts' => $delivery->attempts + 1]);
+        $this->repository->setDeliveryStatus($delivery, DeliveryStatus::SENDING, true);
 
         return [
             'address' => $address,
@@ -402,7 +401,7 @@ final readonly class BillingNoticeService implements BillingNoticeServiceInterfa
         DB::transaction(function () use ($tenantId, $noticeId, $id, $expected, $status, $countAttempt): void {
             $delivery = $this->repository->lockDelivery($tenantId, $noticeId, $id);
             if ($delivery->status === $expected) {
-                $delivery->update(['status' => $status, 'attempts' => $delivery->attempts + (int) $countAttempt]);
+                $this->repository->setDeliveryStatus($delivery, $status, $countAttempt);
             }
         });
     }

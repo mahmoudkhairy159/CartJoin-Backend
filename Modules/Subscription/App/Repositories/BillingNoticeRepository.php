@@ -32,10 +32,15 @@ final class BillingNoticeRepository extends BaseRepository implements BillingNot
 
     public function enqueue(int $tenantId, string $key, string $action, array $data, bool $email): SubscriptionNotice
     {
-        return $this->model->newQuery()->lockForUpdate()->firstOrCreate(
+        $notice = $this->model->newQuery()->lockForUpdate()->firstOrCreate(
             ['tenant_id' => $tenantId, 'source_key' => $key],
             ['action' => $action, 'data' => $data, 'email_requested' => $email],
         );
+        if (! $notice->exists) {
+            throw new \RuntimeException('SubscriptionNotice write was rejected.');
+        }
+
+        return $notice;
     }
 
     public function pending(Carbon $retryBefore, Carbon $recentSince): Collection
@@ -176,11 +181,14 @@ final class BillingNoticeRepository extends BaseRepository implements BillingNot
 
     public function addDelivery(SubscriptionNotice $notice, int $adminId, BillingNoticeChannel $channel, ?string $addressHash = null): void
     {
-        $notice->deliveries()->firstOrCreate([
+        $delivery = $notice->deliveries()->firstOrCreate([
             'tenant_id' => $notice->tenant_id,
             'admin_id' => $adminId,
             'channel' => $channel,
         ], ['status' => DeliveryStatus::PENDING, 'address_hash' => $addressHash]);
+        if (! $delivery->exists) {
+            throw new \RuntimeException('SubscriptionNoticeDelivery write was rejected.');
+        }
     }
 
     public function lockDelivery(int $tenantId, int $noticeId, int $deliveryId): SubscriptionNoticeDelivery
@@ -201,5 +209,27 @@ final class BillingNoticeRepository extends BaseRepository implements BillingNot
             ->where('attempts', '<', 3)->where('created_at', '>=', $recentSince)->where('updated_at', '<=', $retryBefore)
             ->groupBy('tenant_id', 'notice_id')->orderByRaw('MIN(updated_at)')->orderBy('notice_id')
             ->limit(self::RECOVERY_BATCH_SIZE)->get(['notice_id as id', 'tenant_id']);
+    }
+
+    public function markProcessed(SubscriptionNotice $notice): void
+    {
+        if (! $notice->update(['sent_at' => now()])) {
+            throw new \RuntimeException('SubscriptionNotice write was rejected.');
+        }
+    }
+
+    public function reopen(SubscriptionNotice $notice): void
+    {
+        $notice->sent_at = null;
+        if (! $notice->touch()) {
+            throw new \RuntimeException('SubscriptionNotice write was rejected.');
+        }
+    }
+
+    public function setDeliveryStatus(SubscriptionNoticeDelivery $delivery, DeliveryStatus $status, bool $countAttempt = false): void
+    {
+        if (! $delivery->update(['status' => $status, 'attempts' => $delivery->attempts + (int) $countAttempt])) {
+            throw new \RuntimeException('SubscriptionNoticeDelivery write was rejected.');
+        }
     }
 }

@@ -69,8 +69,11 @@ final class SubscriptionFinanceRepository extends CustomBaseRepository implement
 
     public function approveRefund(int $tenantId, int $id, int $actor): void
     {
-        DB::table('subscription_refund_reviews')->where('tenant_id', $tenantId)->where('id', $id)
-            ->update(['approved_by' => $actor, 'approved_at' => now(), 'updated_at' => now()]);
+        $approved = DB::table('subscription_refund_reviews')->where('tenant_id', $tenantId)->where('id', $id)
+            ->whereNull('approved_at')->update(['approved_by' => $actor, 'approved_at' => now(), 'updated_at' => now()]);
+        if ($approved !== 1) {
+            throw new \RuntimeException('Subscription refund approval was rejected.');
+        }
     }
 
     public function clearReviewedEvent(int $tenantId, int $invoiceId, string $transactionId, string $eventType): void
@@ -94,8 +97,20 @@ final class SubscriptionFinanceRepository extends CustomBaseRepository implement
 
     public function retainObservation(string $transactionId, string $eventType, array $attributes): SubscriptionProviderObservation
     {
-        return $this->model->newQuery()->firstOrCreate([
+        $observation = $this->model->newQuery()->firstOrCreate([
             'provider_transaction_id' => $transactionId, 'event_type' => $eventType,
         ], $attributes);
+        if (! $observation->exists) {
+            throw new \RuntimeException('SubscriptionProviderObservation write was rejected.');
+        }
+
+        return $observation;
+    }
+
+    public function saveObservation(SubscriptionProviderObservation $observation, array $changes): void
+    {
+        if (! $observation->update($changes)) {
+            throw new \RuntimeException('SubscriptionProviderObservation write was rejected.');
+        }
     }
 }

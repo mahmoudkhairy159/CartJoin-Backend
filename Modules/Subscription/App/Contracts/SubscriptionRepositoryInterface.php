@@ -83,4 +83,12 @@ interface SubscriptionRepositoryInterface
     public function scopeVendorOffers(Builder $query): Builder;
 
     public function tenantExists(int $tenantId): bool;
+
+    public function retirePlan(SubscriptionPlan $plan): void;
+
+    public function saveTerms(TenantSubscription $subscription, array $changes): void;
+
+    public function saveInvoiceStatus(SubscriptionInvoice $invoice, array $changes): void;
+
+    public function refreshedTerms(TenantSubscription $subscription): TenantSubscription;
 }

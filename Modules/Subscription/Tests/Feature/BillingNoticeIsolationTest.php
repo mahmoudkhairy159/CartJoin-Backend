@@ -22,6 +22,7 @@ use Modules\Subscription\App\Enums\BillingNoticeMode;
 use Modules\Subscription\App\Enums\SubscriptionStatus;
 use Modules\Subscription\App\Jobs\DeliverBillingNoticeJob;
 use Modules\Subscription\App\Models\SubscriptionNotice;
+use Modules\Subscription\App\Models\SubscriptionNoticeDelivery;
 use Modules\Subscription\App\Models\SubscriptionPlan;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\TenantAdmin\App\Models\TenantAdmin;
@@ -31,6 +32,30 @@ use Tests\TestCase;
 final class BillingNoticeIsolationTest extends TestCase
 {
     use RefreshDatabase;
+
+    public function test_refused_inbox_delivery_receipt_rolls_back_the_notice_before_retry(): void
+    {
+        Queue::fake();
+        $tenant = Tenant::factory()->create();
+        $this->billingStaff($tenant, true);
+        $service = app(BillingNoticeServiceInterface::class);
+        $service->enqueue($tenant->id, 'invoice:paid:5', 'test_payment_paid', ['invoice_id' => 5]);
+        $notice = SubscriptionNotice::sole();
+        $veto = true;
+        SubscriptionNoticeDelivery::updating(static function (SubscriptionNoticeDelivery $delivery) use (&$veto): bool {
+            return ! $veto || $delivery->status !== DeliveryStatus::SENT;
+        });
+        $service->deliver($tenant->id, $notice->id);
+        self::assertSame(0, Notification::count());
+        self::assertSame(DeliveryStatus::FAILED, $notice->deliveries()->sole()->status);
+        $veto = false;
+        $service->retry($tenant->id, $notice->id);
+        $service->deliver($tenant->id, $notice->id);
+        $service->deliver($tenant->id, $notice->id);
+        self::assertSame(1, Notification::count());
+        self::assertSame(DeliveryStatus::SENT, $notice->deliveries()->sole()->status);
+        self::assertSame(2, $notice->deliveries()->sole()->attempts);
+    }
 
     public function test_billing_notice_is_idempotent_private_and_bilingual(): void
     {

@@ -33,4 +33,6 @@ interface SubscriptionFinanceRepositoryInterface
     public function observation(int $id, bool $lock = false): SubscriptionProviderObservation;
 
     public function retainObservation(string $transactionId, string $eventType, array $attributes): SubscriptionProviderObservation;
+
+    public function saveObservation(SubscriptionProviderObservation $observation, array $changes): void;
 }

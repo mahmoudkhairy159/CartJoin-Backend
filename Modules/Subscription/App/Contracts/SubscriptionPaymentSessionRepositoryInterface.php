@@ -36,4 +36,8 @@ interface SubscriptionPaymentSessionRepositoryInterface
     public function mandateAuthorized(int $tenantId, int $revision): bool;
 
     public function dueAutomaticInvoices(): iterable;
+
+    public function lockSession(SubscriptionPaymentSession $session): SubscriptionPaymentSession;
+
+    public function saveSession(SubscriptionPaymentSession $session, array $changes): void;
 }

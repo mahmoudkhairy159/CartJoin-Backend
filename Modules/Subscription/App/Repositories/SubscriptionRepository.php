@@ -7,6 +7,7 @@ namespace Modules\Subscription\App\Repositories;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Collection as SupportCollection;
 use Illuminate\Support\Facades\DB;
@@ -159,13 +160,13 @@ final class SubscriptionRepository extends BaseRepository implements Subscriptio
 
         $data['feature_catalog_version'] = PackageFeatureCatalog::VERSION;
         $data['published_at'] = $data['is_published'] ? now() : null;
-        $plan = SubscriptionPlan::create($data)->load('translations');
+        $plan = SubscriptionPlan::create($data);
+        $this->ensureCreated($plan);
+        $plan->load('translations');
         $retired = $plan->is_published && $plan->is_active
             ? $versions->filter(fn (SubscriptionPlan $version): bool => $version->is_test === $plan->is_test && $version->is_active)->values()
             : new Collection;
-        if ($retired->isNotEmpty()) {
-            SubscriptionPlan::query()->whereKey($retired->modelKeys())->update(['is_active' => 0, 'retired_at' => now()]);
-        }
+        $this->retireSuperseded($retired);
 
         return [$plan, $retired];
     }
@@ -177,7 +178,7 @@ final class SubscriptionRepository extends BaseRepository implements Subscriptio
             || (int) $plan->version !== (int) $data['version'] || (int) $plan->draft_revision !== (int) ($data['draft_revision'] ?? 0)) {
             throw ValidationException::withMessages(['draft_revision' => __('subscription::billing.plan_draft_changed')]);
         }
-        $plan->update(array_replace($data, ['is_published' => 0, 'draft_revision' => (int) $plan->draft_revision + 1]));
+        $this->savePlan($plan, array_replace($data, ['is_published' => 0, 'draft_revision' => (int) $plan->draft_revision + 1]));
 
         return $plan->load('translations');
     }
@@ -193,14 +194,15 @@ final class SubscriptionRepository extends BaseRepository implements Subscriptio
                 && $other->version > $plan->version)) {
             throw ValidationException::withMessages(['draft_revision' => __('subscription::billing.plan_draft_changed')]);
         }
+        $plan->loadMissing('translations');
         $validate($plan->attributesToArray());
-        $plan->update(['is_published' => 1, 'is_active' => 1, 'published_at' => now(),
+        $this->savePlan($plan, ['is_published' => 1, 'is_active' => 1, 'published_at' => now(),
             'max_vendors' => $plan->marketplace_enabled ? $plan->max_vendors : 0]);
         $retired = $versions->filter(fn (SubscriptionPlan $other) => $other->id !== $id && $other->is_published
             && $other->is_active && $other->is_test === $plan->is_test)->values();
-        SubscriptionPlan::query()->whereKey($retired->modelKeys())->update(['is_active' => 0, 'retired_at' => now()]);
+        $this->retireSuperseded($retired);
 
-        return [$plan->load('translations'), $retired];
+        return [$plan, $retired];
     }
 
     public function subscription(int $tenantId, bool $lock = false): ?TenantSubscription
@@ -217,7 +219,10 @@ final class SubscriptionRepository extends BaseRepository implements Subscriptio
 
     public function createSubscription(array $data): TenantSubscription
     {
-        return TenantSubscription::create($data);
+        $subscription = TenantSubscription::create($data);
+        $this->ensureCreated($subscription);
+
+        return $subscription->load('plan.translations');
     }
 
     public function invoices(int $tenantId, int $perPage = 20): LengthAwarePaginator
@@ -237,7 +242,10 @@ final class SubscriptionRepository extends BaseRepository implements Subscriptio
 
     public function createInvoice(array $data): SubscriptionInvoice
     {
-        return SubscriptionInvoice::create($data);
+        $invoice = SubscriptionInvoice::create($data);
+        $this->ensureCreated($invoice);
+
+        return $invoice;
     }
 
     public function event(string $provider, string $id): ?SubscriptionPaymentEvent
@@ -247,12 +255,15 @@ final class SubscriptionRepository extends BaseRepository implements Subscriptio
 
     public function createEvent(array $data): SubscriptionPaymentEvent
     {
-        return SubscriptionPaymentEvent::create($data);
+        $event = SubscriptionPaymentEvent::create($data);
+        $this->ensureCreated($event);
+
+        return $event;
     }
 
     public function audit(int $tenantId, string $action, array $data): void
     {
-        SubscriptionAuditEntry::create(['tenant_id' => $tenantId, 'action' => $action, 'actor_guard' => auth()->getDefaultDriver(), 'actor_id' => auth()->id(), 'data' => $data]);
+        $this->ensureCreated(SubscriptionAuditEntry::create(['tenant_id' => $tenantId, 'action' => $action, 'actor_guard' => auth()->getDefaultDriver(), 'actor_id' => auth()->id(), 'data' => $data]));
     }
 
     public function usage(int $tenantId, bool $lock = false): array
@@ -306,7 +317,10 @@ final class SubscriptionRepository extends BaseRepository implements Subscriptio
 
     public function saveQuote(array $data): SubscriptionQuote
     {
-        return SubscriptionQuote::create($data);
+        $quote = SubscriptionQuote::create($data);
+        $this->ensureCreated($quote);
+
+        return $quote;
     }
 
     public function quote(int $tenantId, string $reference): SubscriptionQuote
@@ -326,7 +340,7 @@ final class SubscriptionRepository extends BaseRepository implements Subscriptio
 
     public function saveChangeRequest(array $data): void
     {
-        SubscriptionChangeRequest::create($data);
+        $this->ensureCreated(SubscriptionChangeRequest::create($data));
     }
 
     /** @return Collection<int, SubscriptionInvoice> */
@@ -381,5 +395,56 @@ final class SubscriptionRepository extends BaseRepository implements Subscriptio
     public function tenantExists(int $tenantId): bool
     {
         return DB::table('tenants')->where('id', $tenantId)->exists();
+    }
+
+    public function retirePlan(SubscriptionPlan $plan): void
+    {
+        $this->savePlan($plan, ['is_active' => 0, 'retired_at' => now()]);
+    }
+
+    public function saveTerms(TenantSubscription $subscription, array $changes): void
+    {
+        if (! $subscription->update($changes)) {
+            throw new \RuntimeException('TenantSubscription write was rejected.');
+        }
+    }
+
+    public function saveInvoiceStatus(SubscriptionInvoice $invoice, array $changes): void
+    {
+        if (! $invoice->update($changes)) {
+            throw new \RuntimeException('SubscriptionInvoice write was rejected.');
+        }
+    }
+
+    public function refreshedTerms(TenantSubscription $subscription): TenantSubscription
+    {
+        return $this->model->newQuery()->where('tenant_id', $subscription->tenant_id)
+            ->with('plan.translations')->findOrFail($subscription->id);
+    }
+
+    private function savePlan(SubscriptionPlan $plan, array $changes): void
+    {
+        if (! $plan->update($changes)) {
+            throw new \RuntimeException('SubscriptionPlan write was rejected.');
+        }
+    }
+
+    private function retireSuperseded(Collection $retired): void
+    {
+        if ($retired->isEmpty()) {
+            return;
+        }
+
+        $count = SubscriptionPlan::query()->whereKey($retired->modelKeys())->update(['is_active' => 0, 'retired_at' => now()]);
+        if ($count !== $retired->count()) {
+            throw new \RuntimeException('Superseded plan retirement was incomplete.');
+        }
+    }
+
+    private function ensureCreated(Model $record): void
+    {
+        if (! $record->exists) {
+            throw new \RuntimeException(class_basename($record).' write was rejected.');
+        }
     }
 }
