@@ -10,9 +10,10 @@ use Illuminate\Database\Query\Builder;
 use Illuminate\Database\Query\JoinClause;
 use Illuminate\Support\Facades\DB;
 use Modules\Banner\App\Models\Banner;
+use Modules\Storefront\App\Contracts\BannerMeasurementRepositoryInterface;
 use Modules\Storefront\App\DTOs\ShoppingJourneyContext;
 
-final class BannerMeasurementRepository
+final class BannerMeasurementRepository implements BannerMeasurementRepositoryInterface
 {
     public function journeyImpressions(ShoppingJourneyContext $context): Builder
     {

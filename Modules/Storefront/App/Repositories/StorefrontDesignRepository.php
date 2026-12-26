@@ -5,12 +5,13 @@ declare(strict_types=1);
 namespace Modules\Storefront\App\Repositories;
 
 use Illuminate\Support\Facades\DB;
+use Modules\Storefront\App\Contracts\StorefrontDesignRepositoryInterface;
 use Modules\Storefront\App\Contracts\StorefrontDesignRevisionInterface;
 use Modules\Storefront\App\Models\StorefrontDesign;
 use Prettus\Repository\Eloquent\BaseRepository;
 
 /** @property StorefrontDesign $model */
-class StorefrontDesignRepository extends BaseRepository implements StorefrontDesignRevisionInterface
+class StorefrontDesignRepository extends BaseRepository implements StorefrontDesignRepositoryInterface, StorefrontDesignRevisionInterface
 {
     public function model(): string
     {

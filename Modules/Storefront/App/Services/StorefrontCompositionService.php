@@ -6,34 +6,31 @@ namespace Modules\Storefront\App\Services;
 
 use App\Support\ApiPagination;
 use Carbon\CarbonInterface;
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
-use Illuminate\Support\Facades\DB;
-use Modules\Search\App\Services\SearchClickService;
-use Modules\Search\App\Services\SearchQueryRecorder;
 use Modules\Banner\App\Contracts\BannerServiceInterface;
 use Modules\Banner\App\Enums\BannerPlacement;
 use Modules\Banner\App\resources\User\Banner\BannerResource;
 use Modules\Core\App\Services\ReferenceDataCache;
 use Modules\Currency\App\Support\CatalogCurrency;
 use Modules\FlashSale\App\Contracts\FlashSaleStorefrontInterface;
-use Modules\Inventory\App\Models\InventoryBalance;
 use Modules\Product\App\Contracts\ProductServiceInterface;
 use Modules\Product\App\Filters\ProductFilter;
-use Modules\Product\App\Models\AttributeValue;
 use Modules\Product\App\Models\Product;
-use Modules\Product\App\Models\ProductVariant;
 use Modules\Product\App\Support\StorefrontProductProjection;
+use Modules\Search\App\Services\SearchClickService;
+use Modules\Search\App\Services\SearchQueryRecorder;
 use Modules\Seo\App\Contracts\SeoServiceInterface;
 use Modules\Seo\App\Contracts\SeoStructuredDataServiceInterface;
 use Modules\Seo\App\Enums\SeoEntityType;
 use Modules\Seo\App\Support\ProductIndexability;
 use Modules\Seo\App\Support\StorefrontSeoUrls;
+use Modules\Storefront\App\Contracts\StorefrontCatalogRepositoryInterface;
 use Modules\Storefront\App\Contracts\StorefrontCompositionServiceInterface;
 use Modules\Storefront\App\Contracts\StorefrontDesignServiceInterface;
 use Modules\Storefront\App\Contracts\StorefrontSettingsServiceInterface;
 use Modules\Storefront\App\Http\Resources\User\Storefront\AnnouncementBarResource;
 use Modules\Storefront\App\Models\StorefrontSettings;
+use Modules\Vendor\App\Services\SellerPlacements;
 use Throwable;
 
 /**
@@ -50,6 +47,7 @@ use Throwable;
 class StorefrontCompositionService implements StorefrontCompositionServiceInterface
 {
     public function __construct(
+        private readonly StorefrontCatalogRepositoryInterface $catalog,
         protected StorefrontSettingsServiceInterface $settingsService,
         protected ProductServiceInterface $productService,
         protected BannerServiceInterface $bannerService,
@@ -81,7 +79,7 @@ class StorefrontCompositionService implements StorefrontCompositionServiceInterf
             'description' => ($design->sections['hero'] ?? true) ? ($design->hero[$locale]['description'] ?? null) : null,
             'og_image_url' => $design->chrome['share_image_url'] ?? null,
         ]);
-        $bundle['sponsored_products'] = app(\Modules\Vendor\App\Services\SellerPlacements::class)->visible($tenantId)
+        $bundle['sponsored_products'] = app(SellerPlacements::class)->visible($tenantId)
             ->map(fn (Product $product): array => ['id' => $product->id, 'name' => $product->name, 'slug' => $product->slug])->all();
 
         // Schedule eligibility and offers depend on the current time and catalog.
@@ -140,23 +138,11 @@ class StorefrontCompositionService implements StorefrontCompositionServiceInterf
     {
         $filters = $this->applyKeywordFilters($filters, rankByRelevance: false);
         $filters = array_merge($filters, ['tenantId' => $tenantId, 'categoryIncludeDescendants' => true]);
-        $products = Product::query()->where('tenant_id', $tenantId)->published()->filter($filters)->select('products.id');
-        $variants = ProductVariant::query()->where('tenant_id', $tenantId)
-            ->whereIn('product_id', $products)->matchingShopOptions($filters);
-        $range = (clone $variants)->selectRaw('MIN(price) AS min_price, MAX(price) AS max_price')->first();
-        $counts = (clone $variants)->join('product_variant_attributes AS pva', 'pva.variant_id', '=', 'product_variants.id')
-            ->groupBy('pva.attribute_value_id')->selectRaw('pva.attribute_value_id, COUNT(DISTINCT product_variants.product_id) AS count')
-            ->pluck('count', 'attribute_value_id');
-        $attributes = AttributeValue::with(['translations', 'attribute.translations'])
-            ->whereIn('id', $counts->keys())->orderBy('attribute_id')->orderBy('sort_order')->get()->map(fn ($v) => [
-                'id' => $v->id, 'label' => trim($v->attribute?->name.' '.$v->label.' '.$v->value), 'count' => $counts[$v->id],
-            ]);
+        [$range, $counts, $values, $ratings] = $this->catalog->facetData($tenantId, $filters);
+        $attributes = $values->map(fn ($v) => [
+            'id' => $v->id, 'label' => trim($v->attribute?->name.' '.$v->label.' '.$v->value), 'count' => $counts[$v->id],
+        ]);
 
-        $ratingQuery = DB::table('product_rating_summaries')
-            ->where('tenant_id', $tenantId)->whereIn('product_id', $products);
-        $ratings = $ratingQuery->selectRaw(implode(', ', array_map(
-            fn ($n) => "COUNT(CASE WHEN avg_rating >= {$n} THEN 1 END) AS rating_{$n}", range(1, 5)
-        )))->first();
         $currency = CatalogCurrency::resolve($currencyId);
 
         return ['ratings' => array_map(fn ($score) => ['score' => $score, 'count' => (int) $ratings->{'rating_'.$score}], range(1, 5)), 'attributes' => $attributes, 'min_price' => $currency->price($range?->min_price), 'max_price' => $currency->price($range?->max_price), 'currency' => $currency->code];
@@ -272,18 +258,7 @@ class StorefrontCompositionService implements StorefrontCompositionServiceInterf
 
     public function hasPublishedProduct(string $slug, int $tenantId): bool
     {
-        return $this->publishedProduct($slug, $tenantId)->exists();
-    }
-
-    private function publishedProduct(string $slug, int $tenantId): Builder
-    {
-        return Product::query()->where('tenant_id', $tenantId)
-            ->where(function (Builder $query) use ($slug): void {
-                // Seeded products may have only a translated slug.
-                $query->where('slug', $slug)
-                    ->orWhereHas('translations', fn ($t) => $t->where('slug', $slug));
-            })
-            ->published();
+        return $this->catalog->hasPublishedProduct($slug, $tenantId);
     }
 
     /**
@@ -295,27 +270,13 @@ class StorefrontCompositionService implements StorefrontCompositionServiceInterf
      */
     protected function composeProductDetail(string $slug, int $tenantId, string $locale): array
     {
-        $product = $this->publishedProduct($slug, $tenantId)
-            ->select([...StorefrontProductProjection::CARD_COLUMNS, 'products.tenant_id'])
-            ->with([
-                'translations:id,product_id,locale,name,slug,description,short_description,meta_title,meta_description',
-                'images:id,product_id,path,image_variants,alt_text,sort_order,is_primary',
-                'variants:id,product_id,sku,price,compare_at_price,is_active',
-                'variants.attributeValues:id,color_hex',
-                'variants.attributeValues.translations:id,attribute_value_id,locale,label,value',
-            ])
-            ->orderByRaw('CASE WHEN products.slug = ? THEN 0 ELSE 1 END', [$slug])
-            ->orderBy('products.id')
-            ->first();
-
+        $product = $this->catalog->detail($tenantId, $slug);
         if (! $product instanceof Product) {
             return ['product' => null];
         }
 
-        $balances = InventoryBalance::query()->atCheckoutLocation()
-            ->where('tenant_id', $tenantId)
-            ->whereIn('variant_id', $product->variants->filter(fn ($variant) => $variant->is_active && bccomp((string) $variant->price, '0', 2) > 0)->modelKeys())
-            ->get(['variant_id', 'on_hand', 'reserved'])->keyBy('variant_id');
+        $variants = $product->variants->filter(fn ($variant) => $variant->is_active && bccomp((string) $variant->price, '0', 2) > 0);
+        $balances = $this->catalog->checkoutBalances($tenantId, $variants->modelKeys());
         $available = $balances->map(fn ($balance) => max(0, $balance->available))->all();
         $stockStatus = ! $available ? 'unknown' : (max($available) > 0 ? 'in_stock' : 'out_of_stock');
 
@@ -495,7 +456,6 @@ class StorefrontCompositionService implements StorefrontCompositionServiceInterf
     }
 
     /**
-     * @param  Product  $product
      * @return array<string, mixed>
      */
     protected function productSeo(Product $product, int $tenantId, string $locale, array $available): array

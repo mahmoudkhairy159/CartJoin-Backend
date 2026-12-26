@@ -8,11 +8,12 @@ use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\Product\App\Models\Product;
+use Modules\Storefront\App\Contracts\ShoppingMeasurementRepositoryInterface;
 use Modules\Storefront\App\Enums\ShoppingFunnelStage;
 use Modules\Storefront\App\Models\ShoppingJourney;
 use Modules\Vendor\App\Enums\TenantVendorStatus;
 
-final class ShoppingMeasurementRepository extends CustomBaseRepository
+final class ShoppingMeasurementRepository extends CustomBaseRepository implements ShoppingMeasurementRepositoryInterface
 {
     public function model(): string
     {

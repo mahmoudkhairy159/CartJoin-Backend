@@ -9,18 +9,18 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Modules\Cart\App\Contracts\GuestShoppingIdentityReadInterface;
+use Modules\Storefront\App\Contracts\ShoppingMeasurementRepositoryInterface;
 use Modules\Storefront\App\Contracts\ShoppingMeasurementRequestContextInterface;
 use Modules\Storefront\App\Contracts\ShoppingMeasurementServiceInterface;
 use Modules\Storefront\App\DTOs\ShoppingJourneyContext;
 use Modules\Storefront\App\DTOs\ShoppingMeasurementState;
 use Modules\Storefront\App\Enums\ShoppingMeasurementActor;
 use Modules\Storefront\App\Models\ShoppingJourney;
-use Modules\Storefront\App\Repositories\ShoppingMeasurementRepository;
 use Modules\Storefront\App\Support\ShoppingMeasurementTransaction;
 
 final class ShoppingMeasurementService implements ShoppingMeasurementRequestContextInterface, ShoppingMeasurementServiceInterface
 {
-    public function __construct(private readonly ShoppingMeasurementRepository $repo, private readonly TenantContextInterface $tenant, private readonly GuestShoppingIdentityReadInterface $guests) {}
+    public function __construct(private readonly ShoppingMeasurementRepositoryInterface $repo, private readonly TenantContextInterface $tenant, private readonly GuestShoppingIdentityReadInterface $guests) {}
 
     public function policy(int $tenantId): array
     {

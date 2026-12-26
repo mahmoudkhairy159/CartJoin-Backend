@@ -6,13 +6,14 @@ namespace Modules\Storefront\App\Repositories;
 
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
+use Modules\Storefront\App\Contracts\StorefrontDesignPublicationRepositoryInterface;
 use Modules\Storefront\App\Enums\StorefrontPublicationScope;
 use Modules\Storefront\App\Models\StorefrontDesign;
 use Modules\Storefront\App\Models\StorefrontDesignPublication;
 use Prettus\Repository\Eloquent\BaseRepository;
 
 /** @property StorefrontDesignPublication $model */
-class StorefrontDesignPublicationRepository extends BaseRepository
+class StorefrontDesignPublicationRepository extends BaseRepository implements StorefrontDesignPublicationRepositoryInterface
 {
     public function model(): string
     {

@@ -12,9 +12,9 @@ use Modules\Banner\App\Contracts\BannerServiceInterface;
 use Modules\Banner\App\Enums\BannerPlacement;
 use Modules\Banner\App\Models\Banner;
 use Modules\Storefront\App\Contracts\BannerMeasurementInterface;
+use Modules\Storefront\App\Contracts\BannerMeasurementRepositoryInterface;
+use Modules\Storefront\App\Contracts\ShoppingMeasurementRepositoryInterface;
 use Modules\Storefront\App\DTOs\ShoppingJourneyContext;
-use Modules\Storefront\App\Repositories\BannerMeasurementRepository;
-use Modules\Storefront\App\Repositories\ShoppingMeasurementRepository;
 use Modules\Storefront\App\Support\ShoppingMeasurementTransaction;
 
 final readonly class BannerMeasurementService implements BannerMeasurementInterface
@@ -25,9 +25,9 @@ final readonly class BannerMeasurementService implements BannerMeasurementInterf
 
     public function __construct(
         private TenantContextInterface $tenant,
-        private ShoppingMeasurementRepository $journeys,
+        private ShoppingMeasurementRepositoryInterface $journeys,
         private ShoppingMeasurementService $measurement,
-        private BannerMeasurementRepository $impressions,
+        private BannerMeasurementRepositoryInterface $impressions,
         private BannerServiceInterface $banners,
         private BannerDestinationServiceInterface $destinations,
     ) {}

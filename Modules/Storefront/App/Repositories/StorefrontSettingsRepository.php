@@ -6,6 +6,7 @@ namespace Modules\Storefront\App\Repositories;
 
 use Illuminate\Support\Facades\DB;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
+use Modules\Storefront\App\Contracts\StorefrontSettingsRepositoryInterface;
 use Modules\Storefront\App\Models\StorefrontSettings;
 
 /**
@@ -16,7 +17,7 @@ use Modules\Storefront\App\Models\StorefrontSettings;
  * change here and nowhere else (constitution — "centralize tenant filtering in
  * the Repository").
  */
-class StorefrontSettingsRepository extends CustomBaseRepository
+class StorefrontSettingsRepository extends CustomBaseRepository implements StorefrontSettingsRepositoryInterface
 {
     public function model(): string
     {

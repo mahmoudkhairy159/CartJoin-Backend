@@ -16,11 +16,11 @@ use Modules\Order\App\Enums\OrderStatusCode;
 use Modules\Order\App\Enums\PaymentStatusCode;
 use Modules\Order\App\Enums\ShippingStatusCode;
 use Modules\Product\App\Models\Product;
+use Modules\Storefront\App\Contracts\DiscoveryRepositoryInterface;
 use Modules\Storefront\App\Contracts\DiscoveryServiceInterface;
 use Modules\Storefront\App\Enums\DiscoveryStatus;
 use Modules\Storefront\App\Jobs\ReconcileDiscovery;
 use Modules\Storefront\App\Models\DiscoveryStore;
-use Modules\Storefront\App\Repositories\DiscoveryRepository;
 use Modules\Storefront\App\Support\DiscoveryOrigin;
 use Modules\Subscription\App\Contracts\EntitlementServiceInterface;
 use Modules\Tenant\App\Contracts\CommercePolicyInterface;
@@ -30,7 +30,7 @@ use Modules\Tenant\App\Models\Tenant;
 final class DiscoveryService implements DiscoveryServiceInterface
 {
     public function __construct(
-        private DiscoveryRepository $repo,
+        private DiscoveryRepositoryInterface $repo,
         private TenantContextInterface $context,
         private EntitlementServiceInterface $entitlements,
         private CommercePolicyInterface $commerce,
@@ -128,7 +128,7 @@ final class DiscoveryService implements DiscoveryServiceInterface
         if ($vendorId !== null) {
             $this->assertApprovedVendor($tenantId, $vendorId);
         }
-        $offers = $this->repo->offers($tenantId)->when($vendorId !== null, fn ($q) => $q->whereIn('product_id', DB::table('products')->where('tenant_id', $tenantId)->where('vendor_id', $vendorId)->select('id')))
+        $offers = $this->repo->offers($tenantId, $vendorId)
             ->select('product_id', 'opted_in', 'status', 'revision', 'review_notes', 'synced_at', 'sync_error')->orderBy('id')->paginate($perPage, ['*'], 'page', $page);
         $names = $this->repo->productNames($tenantId, $offers->pluck('product_id')->all());
         $data = [];
@@ -201,7 +201,7 @@ final class DiscoveryService implements DiscoveryServiceInterface
         $this->assertApprovedVendor($tenantId, $vendorId);
         $this->repo->vendorConsents($tenantId)->updateOrInsert(['tenant_id' => $tenantId, 'vendor_id' => $vendorId], ['opted_in' => (int) $optIn, 'updated_at' => now(), 'created_at' => now()]);
         if (! $optIn) {
-            $this->repo->offers($tenantId)->whereIn('product_id', DB::table('products')->where('tenant_id', $tenantId)->where('vendor_id', $vendorId)->select('id'))->update(['public_payload' => null]);
+            $this->repo->offers($tenantId, $vendorId)->update(['public_payload' => null]);
         }
 
         return $this->workspace($tenantId, $vendorId);

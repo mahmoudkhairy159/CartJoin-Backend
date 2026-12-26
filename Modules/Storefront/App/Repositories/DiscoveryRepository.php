@@ -11,12 +11,13 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Modules\Product\App\Models\Product;
 use Modules\Product\App\Models\ProductVariant;
+use Modules\Storefront\App\Contracts\DiscoveryRepositoryInterface;
 use Modules\Storefront\App\Enums\DiscoveryStatus;
 use Modules\Storefront\App\Models\DiscoveryOffer;
 use Modules\Storefront\App\Models\DiscoveryStore;
 use Prettus\Repository\Eloquent\BaseRepository;
 
-final class DiscoveryRepository extends BaseRepository
+final class DiscoveryRepository extends BaseRepository implements DiscoveryRepositoryInterface
 {
     private const SOURCE_FIELDS = ['id', 'vendor_id', 'slug', 'image', 'status', 'published_at', 'review_revision'];
 
@@ -30,9 +31,11 @@ final class DiscoveryRepository extends BaseRepository
         return DiscoveryStore::query()->where('tenant_id', $tenantId);
     }
 
-    public function offers(int $tenantId): Builder
+    public function offers(int $tenantId, ?int $vendorId = null): Builder
     {
-        return DiscoveryOffer::query()->where('tenant_id', $tenantId);
+        return DiscoveryOffer::query()->where('tenant_id', $tenantId)
+            ->when($vendorId !== null, fn (Builder $offers) => $offers->whereIn('product_id',
+                DB::table('products')->where('tenant_id', $tenantId)->where('vendor_id', $vendorId)->select('id')));
     }
 
     public function product(int $tenantId, int $id): ?Product

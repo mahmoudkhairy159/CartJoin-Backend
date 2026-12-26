@@ -48,6 +48,20 @@ final class StockWatchTest extends TestCase
         $this->assertSame('999.50', $listing['data'][0]['variants'][0]['price']);
     }
 
+    public function test_product_details_do_not_expose_a_foreign_variant_with_a_stale_parent(): void
+    {
+        config(['cart.default_currency' => 'USD']);
+        $usd = Currency::create(['code' => 'USD', 'name' => 'Dollar', 'symbol' => '$', 'exchange_rate' => '1.00', 'is_active' => 1]);
+        $tenant = Tenant::factory()->create();
+        $variant = $this->createActiveVariant($tenant->id);
+        $variant->product->forceFill(['slug' => 'owned-product', 'published_at' => now()->subMinute()])->save();
+        $other = $this->createActiveVariant(Tenant::factory()->create()->id);
+        DB::table('product_variants')->where('id', $other->id)->update(['product_id' => $variant->product_id]);
+
+        $detail = app(StorefrontCompositionServiceInterface::class)->productDetail('owned-product', $tenant->id, 'en', $usd->id);
+        self::assertSame([$variant->id], collect($detail['product']['variants'])->pluck('id')->all());
+    }
+
     public function test_only_subscribed_buyer_is_notified_once_after_stock_returns(): void
     {
         $tenant = Tenant::factory()->create();
@@ -64,6 +78,13 @@ final class StockWatchTest extends TestCase
         $service->update($tenant->id, $buyer->id, $variant->id, true);
         $service->notifyAvailable($tenant->id);
         $this->assertDatabaseCount('stock_watches', 1);
+        foreach ([['blocked' => 1], ['is_active' => 0]] as $suspension) {
+            $suspended = User::factory()->create();
+            DB::table('tenant_customers')->insert(['tenant_id' => $tenant->id, 'user_id' => $suspended->id]);
+            $service->update($tenant->id, $suspended->id, $variant->id, true);
+            DB::table('tenant_customers')->where('tenant_id', $tenant->id)->where('user_id', $suspended->id)->update($suspension);
+        }
+        $this->assertDatabaseCount('stock_watches', 3);
         $balance->update(['on_hand' => 2]);
         $service->notifyAvailable($tenant->id);
         $service->notifyAvailable($tenant->id);

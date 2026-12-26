@@ -5,24 +5,24 @@ declare(strict_types=1);
 namespace Modules\Storefront\App\Services;
 
 use App\Contracts\Tenancy\TenantContextInterface;
-use Illuminate\Support\Arr;
 use Illuminate\Http\UploadedFile;
-use Illuminate\Support\Facades\Storage;
-use Illuminate\Support\Str;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Modules\AuditLog\App\Contracts\AuditLogServiceInterface;
 use Modules\Banner\App\Contracts\BannerServiceInterface;
 use Modules\Settings\App\Services\SettingRevisions;
+use Modules\Storefront\App\Contracts\StorefrontDesignPublicationRepositoryInterface;
+use Modules\Storefront\App\Contracts\StorefrontDesignRepositoryInterface;
 use Modules\Storefront\App\Contracts\StorefrontDesignServiceInterface;
+use Modules\Storefront\App\Contracts\StorefrontSettingsRepositoryInterface;
 use Modules\Storefront\App\Enums\StorefrontPublicationScope;
 use Modules\Storefront\App\Models\StorefrontDesign;
 use Modules\Storefront\App\Models\StorefrontDesignPublication;
-use Modules\Storefront\App\Repositories\StorefrontDesignPublicationRepository;
-use Modules\Storefront\App\Repositories\StorefrontDesignRepository;
-use Modules\Storefront\App\Repositories\StorefrontSettingsRepository;
 use Modules\Storefront\App\Support\HomeConfigRules;
 use Modules\Tenant\App\Contracts\TenantDomainServiceInterface;
 use Modules\Tenant\App\Models\Tenant;
@@ -36,12 +36,12 @@ final readonly class StorefrontDesignService implements StorefrontDesignServiceI
     ];
 
     public function __construct(
-        private StorefrontDesignRepository $repository,
+        private StorefrontDesignRepositoryInterface $repository,
         private TenantContextInterface $tenantContext,
         private BannerServiceInterface $banners,
         private TenantDomainServiceInterface $domains,
-        private StorefrontDesignPublicationRepository $publications,
-        private StorefrontSettingsRepository $settings,
+        private StorefrontDesignPublicationRepositoryInterface $publications,
+        private StorefrontSettingsRepositoryInterface $settings,
         private AuditLogServiceInterface $audit,
         private SettingRevisions $settingRevisions,
     ) {}

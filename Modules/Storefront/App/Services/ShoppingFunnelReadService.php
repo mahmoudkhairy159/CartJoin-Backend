@@ -8,11 +8,11 @@ use App\Contracts\Tenancy\TenantContextInterface;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Modules\Storefront\App\Contracts\ShoppingFunnelReadInterface;
-use Modules\Storefront\App\Repositories\ShoppingMeasurementRepository;
+use Modules\Storefront\App\Contracts\ShoppingMeasurementRepositoryInterface;
 
 final readonly class ShoppingFunnelReadService implements ShoppingFunnelReadInterface
 {
-    public function __construct(private ShoppingMeasurementRepository $repo, private TenantContextInterface $tenant) {}
+    public function __construct(private ShoppingMeasurementRepositoryInterface $repo, private TenantContextInterface $tenant) {}
 
     private function scope(?int $tenantId, ?int $vendorId): void
     {

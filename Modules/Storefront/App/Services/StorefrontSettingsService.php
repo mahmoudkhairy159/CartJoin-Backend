@@ -8,11 +8,11 @@ use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
 use Modules\Core\App\Services\ReferenceDataCache;
 use Modules\Settings\App\Services\SettingRevisions;
+use Modules\Storefront\App\Contracts\StorefrontDesignRepositoryInterface;
 use Modules\Storefront\App\Contracts\StorefrontDesignRevisionInterface;
+use Modules\Storefront\App\Contracts\StorefrontSettingsRepositoryInterface;
 use Modules\Storefront\App\Contracts\StorefrontSettingsServiceInterface;
 use Modules\Storefront\App\Models\StorefrontSettings;
-use Modules\Storefront\App\Repositories\StorefrontDesignRepository;
-use Modules\Storefront\App\Repositories\StorefrontSettingsRepository;
 use Modules\Storefront\App\Support\AnnouncementPages;
 
 /**
@@ -31,11 +31,11 @@ class StorefrontSettingsService implements StorefrontSettingsServiceInterface
     private const FOOTER_FIELDS = ['footer_copyright_text', 'social_links'];
 
     public function __construct(
-        protected StorefrontSettingsRepository $settingsRepository,
+        protected StorefrontSettingsRepositoryInterface $settingsRepository,
         protected ReferenceDataCache $cache,
         protected SettingRevisions $revisions,
         protected StorefrontDesignRevisionInterface $designRevisions,
-        protected StorefrontDesignRepository $designs,
+        protected StorefrontDesignRepositoryInterface $designs,
     ) {}
 
     public function get(int $tenantId): StorefrontSettings

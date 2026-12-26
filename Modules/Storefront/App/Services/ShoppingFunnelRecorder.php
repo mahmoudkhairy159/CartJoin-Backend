@@ -6,15 +6,15 @@ namespace Modules\Storefront\App\Services;
 
 use Illuminate\Support\Facades\DB;
 use Modules\Storefront\App\Contracts\ShoppingFunnelRecorderInterface;
+use Modules\Storefront\App\Contracts\ShoppingMeasurementRepositoryInterface;
 use Modules\Storefront\App\DTOs\ShoppingJourneyContext;
 use Modules\Storefront\App\Enums\ShoppingFunnelStage;
 use Modules\Storefront\App\Enums\ShoppingMeasurementActor;
-use Modules\Storefront\App\Repositories\ShoppingMeasurementRepository;
 use Modules\Storefront\App\Support\ShoppingMeasurementTransaction;
 
 final readonly class ShoppingFunnelRecorder implements ShoppingFunnelRecorderInterface
 {
-    public function __construct(private ShoppingMeasurementRepository $repo, private ShoppingMeasurementService $measurement) {}
+    public function __construct(private ShoppingMeasurementRepositoryInterface $repo, private ShoppingMeasurementService $measurement) {}
 
     public function productViewed(ShoppingJourneyContext $context, int $productId, string $eventId): array
     {

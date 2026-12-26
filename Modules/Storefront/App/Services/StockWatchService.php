@@ -7,14 +7,13 @@ namespace Modules\Storefront\App\Services;
 use Illuminate\Support\Facades\DB;
 use Modules\Notification\App\Contracts\NotificationServiceInterface;
 use Modules\Settings\App\Contracts\FeaturePolicyServiceInterface;
+use Modules\Storefront\App\Contracts\StockWatchRepositoryInterface;
 use Modules\Storefront\App\Contracts\StockWatchServiceInterface;
-use Modules\Storefront\App\Repositories\StockWatchRepository;
-use Modules\User\App\Models\User;
 
 final class StockWatchService implements StockWatchServiceInterface
 {
     public function __construct(
-        private StockWatchRepository $repo,
+        private StockWatchRepositoryInterface $repo,
         private NotificationServiceInterface $notifications,
         private FeaturePolicyServiceInterface $featurePolicies,
     ) {}
@@ -56,7 +55,7 @@ final class StockWatchService implements StockWatchServiceInterface
                         return;
                     }
                     $variant = $this->repo->variant($tenantId, (int) $row->variant_id);
-                    $buyer = User::query()->where('blocked', 0)->where('is_active', 1)->find($row->user_id);
+                    $buyer = $this->repo->activeBuyer($tenantId, (int) $row->user_id);
                     if ($variant && $buyer) {
                         $name = $variant->product->name ?: $variant->sku;
                         $translations = ['en' => ['title' => 'Back in stock', 'message' => $name.' is available again.'],
