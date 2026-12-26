@@ -53,7 +53,7 @@ final class FlashSaleMarketplaceService implements FlashSaleMarketplaceInterface
 
     public function proposals(int $tenantId, int $campaignId, ?int $vendorId, int $perPage): LengthAwarePaginator
     {
-        $this->visibleCampaign($tenantId, $campaignId, $vendorId);
+        $this->assertCampaignVisible($tenantId, $campaignId, $vendorId);
 
         return $this->repository->proposals($tenantId, $campaignId, $vendorId)->orderByDesc('id')->paginate(ApiPagination::limit($perPage));
     }
@@ -181,12 +181,12 @@ final class FlashSaleMarketplaceService implements FlashSaleMarketplaceInterface
 
     public function report(int $tenantId, int $campaignId, ?int $vendorId): array
     {
-        $this->visibleCampaign($tenantId, $campaignId, $vendorId);
+        $this->assertCampaignVisible($tenantId, $campaignId, $vendorId);
 
         return $this->reports->forCampaign($tenantId, $campaignId, $vendorId);
     }
 
-    private function visibleCampaign(int $tenantId, int $campaignId, ?int $vendorId): void
+    public function assertCampaignVisible(int $tenantId, int $campaignId, ?int $vendorId): void
     {
         $campaign = FlashSale::query()->where('tenant_id', $tenantId)->findOrFail($campaignId);
         if ($vendorId !== null && ! $this->acceptsProposals($campaign)) {

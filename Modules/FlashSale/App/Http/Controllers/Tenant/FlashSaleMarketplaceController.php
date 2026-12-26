@@ -8,8 +8,8 @@ use App\Contracts\Tenancy\TenantContextInterface;
 use App\Http\Controllers\Controller;
 use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 use Modules\FlashSale\App\Contracts\FlashSaleMarketplaceInterface;
+use Modules\FlashSale\App\Http\Requests\Tenant\ListProposalsRequest;
 use Modules\FlashSale\App\Http\Requests\Marketplace\DecideFlashSaleProposalRequest;
 use Modules\FlashSale\App\resources\Marketplace\FlashSaleProposalResource;
 
@@ -25,9 +25,9 @@ final class FlashSaleMarketplaceController extends Controller
         $this->middleware('tenantPermission:reports.show')->only('report');
     }
 
-    public function proposals(Request $request, int $id): JsonResponse
+    public function proposals(ListProposalsRequest $request, int $id): JsonResponse
     {
-        $page = $this->marketplace->proposals($this->tenantId(), $id, null, min(50, max(1, $request->integer('per_page', 15))));
+        $page = $this->marketplace->proposals($this->tenantId(), $id, null, $request->pageSize());
 
         return $this->successResponse($page->through(fn ($proposal) => new FlashSaleProposalResource($proposal)));
     }

@@ -11,6 +11,8 @@ interface FlashSaleMarketplaceInterface
 {
     public function vendorCampaigns(int $tenantId, int $vendorId, int $perPage): LengthAwarePaginator;
 
+    public function assertCampaignVisible(int $tenantId, int $campaignId, ?int $vendorId): void;
+
     public function proposals(int $tenantId, int $campaignId, ?int $vendorId, int $perPage): LengthAwarePaginator;
 
     public function submit(int $tenantId, int $campaignId, int $vendorId, int $actorId, array $terms): FlashSaleProposal;

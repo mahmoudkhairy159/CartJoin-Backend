@@ -80,6 +80,26 @@ class FlashSaleStorefrontTest extends TestCase
 
     // ─── No tenant source → 404 ────────────────────────────────────────
 
+    public function test_storefront_ignores_untrusted_store_ids_before_validating_sale_pages(): void
+    {
+        $sale = $this->createActiveFlashSale($this->tenantA->id);
+        $root = '/api/user/v1/flash-sales/';
+        $store = ['X-Tenant-ID' => (string) $this->tenantA->id];
+        $this->getJson($root.'active?tenant_id='.$this->tenantA->id.'&page[]=1')->assertNotFound();
+        $this->getJson($root.$sale->id.'?products_page[]=1', ['X-Tenant-ID' => (string) $this->tenantB->id])
+            ->assertNotFound()->assertHeader('Cache-Control', 'no-store, private');
+        foreach (['active', 'upcoming'] as $list) {
+            $this->getJson($root.$list.'?currency_id[]=1&per_page[]=2&page=0', $store)
+                ->assertUnprocessable()->assertJsonPath('success', false)
+                ->assertJsonValidationErrors(['currency_id', 'per_page', 'page']);
+        }
+        $this->getJson($root.$sale->id.'?products_page[]=1&products_per_page=0', $store)
+            ->assertUnprocessable()->assertJsonValidationErrors(['products_page', 'products_per_page']);
+        $this->getJson($root.$sale->id.'?products_page=1&products_per_page=51', $store)
+            ->assertOk()->assertJsonPath('data.id', $sale->id)
+            ->assertHeader('Cache-Control', 'no-store, private');
+    }
+
     public function test_no_header_no_auth_returns_404(): void
     {
         $this->createActiveFlashSale($this->tenantA->id);

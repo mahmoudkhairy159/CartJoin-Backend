@@ -8,8 +8,8 @@ use App\Contracts\Tenancy\TenantContextInterface;
 use App\Http\Controllers\Controller;
 use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 use Modules\FlashSale\App\Contracts\FlashSaleMarketplaceInterface;
+use Modules\FlashSale\App\Http\Requests\Vendor\ListCampaignsRequest;
 use Modules\FlashSale\App\Http\Requests\Marketplace\SubmitFlashSaleProposalRequest;
 use Modules\FlashSale\App\resources\Marketplace\FlashSaleProposalResource;
 
@@ -24,16 +24,16 @@ final class FlashSaleMarketplaceController extends Controller
         $this->middleware('vendorPermission:flash-sales.propose')->only(['store', 'withdraw']);
     }
 
-    public function index(Request $request): JsonResponse
+    public function index(ListCampaignsRequest $request): JsonResponse
     {
-        $campaigns = $this->marketplace->vendorCampaigns($this->tenantId(), $this->vendorId(), $this->perPage($request));
+        $campaigns = $this->marketplace->vendorCampaigns($this->tenantId(), $this->vendorId(), $request->pageSize());
 
         return $this->successResponse($campaigns)->header('Cache-Control', 'private, no-store');
     }
 
-    public function proposals(Request $request, int $id): JsonResponse
+    public function proposals(ListCampaignsRequest $request, int $id): JsonResponse
     {
-        $page = $this->marketplace->proposals($this->tenantId(), $id, $this->vendorId(), $this->perPage($request));
+        $page = $this->marketplace->proposals($this->tenantId(), $id, $this->vendorId(), $request->pageSize());
 
         return $this->successResponse($page->through(fn ($proposal) => new FlashSaleProposalResource($proposal)));
     }
@@ -65,10 +65,5 @@ final class FlashSaleMarketplaceController extends Controller
     private function vendorId(): int
     {
         return (int) auth('vendor-api')->user()->vendor_id;
-    }
-
-    private function perPage(Request $request): int
-    {
-        return min(50, max(1, $request->integer('per_page', 15)));
     }
 }

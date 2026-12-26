@@ -54,11 +54,10 @@ final readonly class FlashSaleStorefrontService implements FlashSaleStorefrontIn
         ));
     }
 
-    public function detail(int $tenantId, string $slug, int $currencyId, int $page, int $perPage): FlashSale
+    public function visibleSale(int $tenantId, string $slug, ?CarbonImmutable $at = null): FlashSale
     {
         abort_unless($this->allocations->enabledForTenant($tenantId), 404);
-        $at = CarbonImmutable::now('UTC');
-        $currency = CatalogCurrency::resolve($currencyId);
+        $at ??= CarbonImmutable::now('UTC');
         $campaigns = FlashSale::query()->published()->where('tenant_id', $tenantId)->where('ends_at', '>', $at)
             ->whereColumn('ends_at', '>', 'starts_at')
             ->with('translations')->orderBy('starts_at')->orderBy('id');
@@ -67,6 +66,15 @@ final readonly class FlashSaleStorefrontService implements FlashSaleStorefrontIn
             abort_unless(ctype_digit($slug), 404);
             $sale = $campaigns->findOrFail($slug);
         }
+
+        return $sale;
+    }
+
+    public function detail(int $tenantId, string $slug, int $currencyId, int $page, int $perPage): FlashSale
+    {
+        $at = CarbonImmutable::now('UTC');
+        $sale = $this->visibleSale($tenantId, $slug, $at);
+        $currency = CatalogCurrency::resolve($currencyId);
         $rows = $this->visibleEnrollments($sale->products(), $tenantId)
             ->with('variant.product.translations')->orderBy('id')
             ->paginate(ApiPagination::limit($perPage), ['*'], 'products_page', $page);

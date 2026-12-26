@@ -1,0 +1,13 @@
+# Flash sales
+
+## Storefront and proposal pagination
+
+Active and upcoming sales use a positive page number and default to 10 rows, capped at 30.
+A detail request accepts the slug or numeric ID and uses separate `products_page` and `products_per_page`
+fields, with 24 products by default and a maximum of 50. The selected currency is optional.
+The host or trusted tenant context selects the store. A query parameter cannot change it.
+
+Staff and seller proposal pages default to 15 rows and allow up to 50. A seller can read
+only its own proposals. Page arrays and nonpositive values return the standard validation
+response. Missing stores and inaccessible campaigns still return 404. Both valid and
+invalid lookups use the same visibility checks.

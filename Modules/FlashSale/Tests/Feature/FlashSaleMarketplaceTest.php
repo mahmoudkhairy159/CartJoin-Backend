@@ -53,12 +53,19 @@ final class FlashSaleMarketplaceTest extends TestCase
         $id = $retry->json('data.id');
         $this->postJson($campaignPath, [...$terms, 'variant_id' => $otherVariant->id], $headers)->assertNotFound();
         $this->actingAs($otherSeller, 'vendor-api')->getJson($campaignPath, $headers)->assertOk()->assertJsonCount(0, 'data.data');
+        $this->getJson($campaignPath.'?page=0&per_page[]=2', $headers)
+            ->assertUnprocessable()->assertJsonValidationErrors(['page', 'per_page']);
+        $this->getJson($campaignPath.'?perPage=90', $headers)->assertOk()->assertJsonPath('data.pagination.per_page', 50);
+        $this->getJson('/api/vendor/v1/flash-sales/'.$this->campaign($outside)->id.'/proposals?page[]=1', $headers)
+            ->assertNotFound();
         $this->deleteJson($campaignPath.'/'.$id, [], $headers)->assertNotFound();
 
         $role = TenantRole::create(['tenant_id' => $tenant->id, 'permission_type' => 1]);
         $reviewer = TenantAdmin::factory()->create(['tenant_id' => $tenant->id, 'role_id' => $role->id]);
         $decisionPath = '/api/tenant/v1/flash-sales/'.$sale->id.'/proposals/'.$id.'/approve';
         $this->actingAs($reviewer, 'tenant-api')->postJson($decisionPath, ['revision' => 2])->assertUnprocessable();
+        $this->getJson('/api/tenant/v1/flash-sales/'.$sale->id.'/proposals?per_page[]=2')
+            ->assertUnprocessable()->assertJsonValidationErrors('per_page');
         $approved = $this->postJson($decisionPath, ['revision' => 1])->assertOk()->assertJsonPath('data.status', FlashSaleProposalStatus::APPROVED->value);
         $approvedEnrollmentId = $approved->json('data.approved_enrollment_id');
         $this->postJson($decisionPath, ['revision' => 1])->assertOk()->assertJsonPath('data.approved_enrollment_id', $approvedEnrollmentId);
