@@ -8,18 +8,17 @@ use App\Contracts\Tenancy\TenantContextInterface;
 use Exception;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Auth;
-use Modules\BaseModule\App\Repositories\CustomBaseRepository;
+use Modules\BaseModule\App\Contracts\CrudRepositoryInterface;
 use Modules\BaseModule\App\Services\BaseService;
 use Modules\Product\App\Contracts\AttributeServiceInterface;
-use Modules\Product\App\Repositories\AttributeRepository;
 
 class AttributeService extends BaseService implements AttributeServiceInterface
 {
     public function __construct(
-        protected AttributeRepository $attributeRepository
+        protected CrudRepositoryInterface $attributeRepository
     ) {}
 
-    protected function getRepository(): CustomBaseRepository
+    protected function getRepository(): CrudRepositoryInterface
     {
         return $this->attributeRepository;
     }

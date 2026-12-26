@@ -8,11 +8,12 @@ use App\Support\AdminDropdown;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
+use Modules\Product\App\Contracts\ProductRepositoryInterface;
 use Modules\Product\App\Models\Product;
 use Modules\Product\App\Support\ProductSlug;
 use Modules\Product\App\Support\StorefrontProductProjection;
 
-class ProductRepository extends CustomBaseRepository
+class ProductRepository extends CustomBaseRepository implements ProductRepositoryInterface
 {
     public function reviewQuery(): Builder
     {

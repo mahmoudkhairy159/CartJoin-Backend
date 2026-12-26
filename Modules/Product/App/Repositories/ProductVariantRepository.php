@@ -7,9 +7,10 @@ namespace Modules\Product\App\Repositories;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Collection;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
+use Modules\Product\App\Contracts\ProductVariantRepositoryInterface;
 use Modules\Product\App\Models\ProductVariant;
 
-class ProductVariantRepository extends CustomBaseRepository
+class ProductVariantRepository extends CustomBaseRepository implements ProductVariantRepositoryInterface
 {
     private const RESOURCE_RELATIONS = ['translations', 'attributeValues.translations', 'attributeValues.attribute.translations', 'image'];
 

@@ -17,10 +17,10 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Maatwebsite\Excel\Facades\Excel;
-use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\BaseModule\App\Services\BaseService;
 use Modules\Currency\App\Support\CatalogCurrency;
 use Modules\Product\App\Contracts\ProductImportServiceInterface;
+use Modules\Product\App\Contracts\ProductRepositoryInterface;
 use Modules\Product\App\Contracts\ProductReviewRepositoryInterface;
 use Modules\Product\App\Contracts\ProductReviewServiceInterface;
 use Modules\Product\App\Contracts\ProductServiceInterface;
@@ -28,7 +28,6 @@ use Modules\Product\App\Enums\ProductStatus;
 use Modules\Product\App\Events\ProductSlugsChanged;
 use Modules\Product\App\Exports\ProductsExport;
 use Modules\Product\App\Models\Product;
-use Modules\Product\App\Repositories\ProductRepository;
 use Modules\Product\App\Services\ProductMedia\ProductMediaInputHandler;
 use Modules\Product\App\Support\ProductSlug;
 use Modules\Product\App\Support\StorefrontProductProjection;
@@ -37,12 +36,12 @@ use Symfony\Component\HttpFoundation\BinaryFileResponse;
 class ProductService extends BaseService implements ProductServiceInterface
 {
     public function __construct(
-        protected ProductRepository $productRepository,
+        protected ProductRepositoryInterface $productRepository,
         protected ProductMediaInputHandler $mediaInputHandler,
         protected ProductActivationQuota $activationQuota,
     ) {}
 
-    protected function getRepository(): CustomBaseRepository
+    protected function getRepository(): ProductRepositoryInterface
     {
         return $this->productRepository;
     }

@@ -10,6 +10,7 @@ use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use Modules\Product\App\Contracts\ProductReviewRepositoryInterface;
 use Modules\Product\App\Contracts\ProductReviewServiceInterface;
 use Modules\Product\App\DTOs\ProductReviewContext;
 use Modules\Product\App\Enums\ProductReviewAction;
@@ -18,7 +19,6 @@ use Modules\Product\App\Enums\ProductStatus;
 use Modules\Product\App\Exceptions\ProductReviewConflict;
 use Modules\Product\App\Models\Product;
 use Modules\Product\App\Models\ProductReviewEvent;
-use Modules\Product\App\Repositories\ProductReviewRepository;
 
 final class ProductReviewService implements ProductReviewServiceInterface
 {
@@ -46,7 +46,7 @@ final class ProductReviewService implements ProductReviewServiceInterface
         }
     }
 
-    public function __construct(private readonly ProductReviewRepository $repository, private readonly ProductActivationQuota $quota) {}
+    public function __construct(private readonly ProductReviewRepositoryInterface $repository, private readonly ProductActivationQuota $quota) {}
 
     public function state(int $productId): array
     {

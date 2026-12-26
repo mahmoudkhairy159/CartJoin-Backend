@@ -9,21 +9,20 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\ValidationException;
-use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\BaseModule\App\Services\BaseService;
 use Modules\Product\App\Contracts\ProductReviewServiceInterface;
+use Modules\Product\App\Contracts\ProductVariantRepositoryInterface;
 use Modules\Product\App\Contracts\ProductVariantServiceInterface;
 use Modules\Product\App\Enums\ProductStatus;
 use Modules\Product\App\Models\Product;
-use Modules\Product\App\Repositories\ProductVariantRepository;
 
 class ProductVariantService extends BaseService implements ProductVariantServiceInterface
 {
     public function __construct(
-        protected ProductVariantRepository $variantRepository
+        protected ProductVariantRepositoryInterface $variantRepository
     ) {}
 
-    protected function getRepository(): CustomBaseRepository
+    protected function getRepository(): ProductVariantRepositoryInterface
     {
         return $this->variantRepository;
     }

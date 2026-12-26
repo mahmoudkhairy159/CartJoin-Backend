@@ -9,9 +9,10 @@ use App\Exceptions\Tenancy\TenantContextMissing;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
+use Modules\Product\App\Contracts\AttributeValueRepositoryInterface;
 use Modules\Product\App\Models\AttributeValue;
 
-class AttributeValueRepository extends CustomBaseRepository
+class AttributeValueRepository extends CustomBaseRepository implements AttributeValueRepositoryInterface
 {
     public function model(): string
     {

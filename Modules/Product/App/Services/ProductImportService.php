@@ -11,20 +11,20 @@ use Illuminate\Support\Facades\Lang;
 use Illuminate\Support\Facades\Storage;
 use Maatwebsite\Excel\Facades\Excel;
 use Modules\Admin\App\Models\Admin;
+use Modules\Product\App\Contracts\ProductImportRepositoryInterface;
 use Modules\Product\App\Contracts\ProductImportServiceInterface;
 use Modules\Product\App\Contracts\ProductReviewServiceInterface;
 use Modules\Product\App\DTOs\ProductReviewContext;
 use Modules\Product\App\Enums\ProductReviewActorType;
 use Modules\Product\App\Imports\ProductImportSheet;
 use Modules\Product\App\Jobs\ImportProductsJob;
-use Modules\Product\App\Repositories\ProductImportRepository;
 use Modules\Settings\App\Contracts\FeaturePolicyServiceInterface;
 use Modules\Settings\App\Exceptions\FeatureUnavailableException;
 use Modules\TenantAdmin\App\Models\TenantAdmin;
 
 final class ProductImportService implements ProductImportServiceInterface
 {
-    public function __construct(private readonly ProductImportRepository $repository, private readonly ProductReviewServiceInterface $reviews) {}
+    public function __construct(private readonly ProductImportRepositoryInterface $repository, private readonly ProductReviewServiceInterface $reviews) {}
 
     public function queue(UploadedFile $file, bool $override = true): array
     {

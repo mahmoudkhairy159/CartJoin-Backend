@@ -8,18 +8,17 @@ use App\Contracts\Tenancy\TenantContextInterface;
 use Exception;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Auth;
-use Modules\BaseModule\App\Repositories\CustomBaseRepository;
+use Modules\BaseModule\App\Contracts\CrudRepositoryInterface;
 use Modules\BaseModule\App\Services\BaseService;
 use Modules\Product\App\Contracts\AttributeGroupServiceInterface;
-use Modules\Product\App\Repositories\AttributeGroupRepository;
 
 class AttributeGroupService extends BaseService implements AttributeGroupServiceInterface
 {
     public function __construct(
-        protected AttributeGroupRepository $groupRepository
+        protected CrudRepositoryInterface $groupRepository
     ) {}
 
-    protected function getRepository(): CustomBaseRepository
+    protected function getRepository(): CrudRepositoryInterface
     {
         return $this->groupRepository;
     }

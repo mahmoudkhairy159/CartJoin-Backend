@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Product\Tests\Feature;
 
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Http;
@@ -17,6 +18,7 @@ use Modules\Product\App\Jobs\ImportSeedProductImage;
 use Modules\Product\App\Models\Product;
 use Modules\Product\App\Models\ProductImage;
 use Modules\Product\App\Models\ProductTranslation;
+use Modules\Product\App\Repositories\ProductImageRepository;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\TenantAdmin\App\Models\TenantAdmin;
 use Modules\TenantAdmin\App\Models\TenantRole;
@@ -204,6 +206,46 @@ class ProductImageOwnershipTest extends TestCase
             ->assertJsonValidationErrors(['file', 'alt_text']);
     }
 
+    public function test_multipart_gallery_upload_stores_the_original_exactly_once(): void
+    {
+        $disk = Storage::disk('s3');
+        $recording = \Mockery::mock($disk);
+        $writes = [];
+        $recording->shouldReceive('putFileAs')->andReturnUsing(
+            static function (...$args) use ($disk, &$writes) {
+                $path = $disk->putFileAs(...$args);
+                $writes[] = $path;
+
+                return $path;
+            }
+        );
+        Storage::set('s3', $recording);
+        $file = UploadedFile::fake()->image('front.jpg', 128, 128);
+        $response = $this->actingAs($this->tenantAdmin, 'tenant-api')
+            ->post("/api/tenant/v1/product/products/{$this->productA->id}/images",
+                ['file' => $file, 'alt_text' => 'Front'], ['Accept' => 'application/json'])
+            ->assertCreated();
+        $image = ProductImage::query()->where('product_id', $this->productA->id)->findOrFail($response->json('data.id'));
+
+        self::assertSame('Front', $image->alt_text);
+        self::assertSame([$image->path], $writes, 'Repeated writes to the same hashed key count as separate uploads.');
+        $disk->assertExists($image->path);
+    }
+
+    public function test_vetoed_multipart_gallery_insert_removes_the_upload_on_rollback(): void
+    {
+        ProductImage::creating(static fn (ProductImage $image): bool => $image->alt_text !== 'Veto this image');
+
+        $this->actingAs($this->tenantAdmin, 'tenant-api')
+            ->post("/api/tenant/v1/product/products/{$this->productA->id}/images",
+                ['file' => UploadedFile::fake()->image('front.jpg', 128, 128), 'alt_text' => 'Veto this image'],
+                ['Accept' => 'application/json'])
+            ->assertStatus(500)->assertJsonPath('success', false);
+
+        self::assertSame([], Storage::disk('s3')->allFiles());
+        $this->assertDatabaseCount('product_images', 3);
+    }
+
     public function test_gallery_accepts_supported_raster_formats_at_five_mib(): void
     {
         $url = "/api/tenant/v1/product/products/{$this->productA->id}/images";
@@ -297,6 +339,45 @@ class ProductImageOwnershipTest extends TestCase
         $this->assertDatabaseMissing('product_images', [
             'id' => $this->imageA2->id,
         ]);
+    }
+
+    public function test_vetoed_primary_delete_cannot_schedule_file_removal_or_change_the_primary(): void
+    {
+        ProductImage::deleting(fn (ProductImage $image): bool => $image->id !== $this->imageA1->id);
+        $this->actingAs($this->tenantAdmin, 'tenant-api')
+            ->deleteJson("/api/tenant/v1/product/products/{$this->productA->id}/images/{$this->imageA1->id}")
+            ->assertStatus(500)->assertJsonPath('success', false);
+        $this->assertDatabaseHas('product_images', ['id' => $this->imageA1->id, 'is_primary' => 1]);
+        $this->assertDatabaseHas('product_images', ['id' => $this->imageA2->id, 'is_primary' => 0]);
+    }
+
+    public function test_primary_promotion_cannot_use_an_image_from_another_product(): void
+    {
+        $repository = app(ProductImageRepository::class);
+        try {
+            $repository->markPrimary($this->imageA2->id, $this->productB->id);
+            self::fail('An image outside the parent was accepted.');
+        } catch (ModelNotFoundException) {
+            $this->assertDatabaseHas('product_images', ['id' => $this->imageB1->id, 'is_primary' => 1]);
+            $this->assertDatabaseHas('product_images', ['id' => $this->imageA2->id, 'is_primary' => 0]);
+        }
+    }
+
+    public function test_reordering_one_gallery_batches_position_updates(): void
+    {
+        $repository = app(ProductImageRepository::class);
+        \DB::flushQueryLog();
+        \DB::enableQueryLog();
+        try {
+            $repository->reorder($this->productA->id, [$this->imageA2->id, $this->imageA1->id]);
+            $updates = array_filter(\DB::getQueryLog(), static fn (array $entry): bool => str_starts_with(strtolower($entry['query']), 'update') && str_contains($entry['query'], 'product_images'));
+        } finally {
+            \DB::disableQueryLog();
+            \DB::flushQueryLog();
+        }
+        self::assertSame(0, $this->imageA2->fresh()->sort_order);
+        self::assertSame(1, $this->imageA1->fresh()->sort_order);
+        self::assertCount(1, $updates);
     }
 
     public function test_delete_primary_image_promotes_next_image(): void
