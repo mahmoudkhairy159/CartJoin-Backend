@@ -51,17 +51,14 @@ class ReviewController extends Controller
 
     public function show(int $review): JsonResponse
     {
-        $found = $this->reviewService->findGlobal($review);
+        $found = $this->reviewService->findGlobalDetail($review);
 
         if (! $found) {
             abort(404, __('review::app.errors.not-found'));
         }
 
-        // `product`/`user` feed the resource's display-only product/user
-        // names; product is translatable, so its translations load with it.
         return $this->successResponse(
-            new ReviewResource($found->load(['images', 'responses', 'product.translations', 'user',
-                'moderationHistory' => fn ($events) => $events->where('tenant_id', $found->tenant_id)->limit(50)])),
+            new ReviewResource($found),
             __('review::app.reviews.retrieved'),
         );
     }

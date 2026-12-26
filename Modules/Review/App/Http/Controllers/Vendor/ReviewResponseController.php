@@ -50,10 +50,7 @@ class ReviewResponseController
         $found = $this->findOwnOr404($request, $review);
 
         return $this->successResponse(
-            // loadMissing, not load: findForVendor() already eager-loads
-            // `responses` (and `product`) for the has_vendor_response flag, so
-            // an unconditional load() would re-query it for no change in shape.
-            new ReviewResource($found->loadMissing(['images', 'responses'])),
+            new ReviewResource($found),
             __('review::app.reviews.retrieved'),
         );
     }
@@ -95,7 +92,7 @@ class ReviewResponseController
 
     protected function findOwnOr404(Request $request, int $reviewId)
     {
-        $found = $this->reviewService->findForVendor(
+        $found = $this->reviewService->findVendorDetail(
             $this->resolveVendorId(),
             $this->resolveTenantId($request),
             $reviewId,

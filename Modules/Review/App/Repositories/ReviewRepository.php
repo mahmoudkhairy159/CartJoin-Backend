@@ -14,6 +14,7 @@ use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\Order\App\Enums\OrderStatus;
 use Modules\Order\App\Enums\OrderStatusCode;
 use Modules\Product\App\Models\Product;
+use Modules\Review\App\Contracts\ReviewRepositoryInterface;
 use Modules\Review\App\Enums\ReviewModerationAction;
 use Modules\Review\App\Enums\ReviewStatus;
 use Modules\Review\App\Filters\ReviewTextFilter;
@@ -26,7 +27,7 @@ use Modules\Tenant\App\Models\TenantSetting;
  * global tenant scope later is a change to this file rather than a hunt
  * through controllers (per the constitution's tenant-isolation guidance).
  */
-class ReviewRepository extends CustomBaseRepository
+class ReviewRepository extends CustomBaseRepository implements ReviewRepositoryInterface
 {
     public function model(): string
     {
@@ -295,6 +296,27 @@ class ReviewRepository extends CustomBaseRepository
             ->with(['product.translations', 'user:id,name'])
             ->latest()
             ->paginate(ApiPagination::limit($perPage));
+    }
+
+    public function loadModerationDetail(Review $review): Review
+    {
+        // The relation orders revisions newest first. Always constrain the history
+        // to the review's own tenant, including on the global admin surface.
+        return $review->loadMissing(['product.translations', 'user'])->load([
+            'images',
+            'responses',
+            'moderationHistory' => fn ($events) => $events->where('tenant_id', $review->tenant_id)->limit(50),
+        ]);
+    }
+
+    public function loadVendorDetail(Review $review): Review
+    {
+        return $review->loadMissing(['images', 'responses']);
+    }
+
+    public function loadDecisionReferences(Review $review): Review
+    {
+        return $review->loadMissing(['product.translations', 'user:id,name']);
     }
 
     public function findGlobal(int $reviewId): ?Review

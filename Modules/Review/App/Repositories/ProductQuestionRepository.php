@@ -8,10 +8,11 @@ use App\Support\ApiPagination;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
+use Modules\Review\App\Contracts\ProductQuestionRepositoryInterface;
 use Modules\Review\App\Enums\ProductQuestionStatus;
 use Modules\Review\App\Models\ProductQuestion;
 
-class ProductQuestionRepository extends CustomBaseRepository
+class ProductQuestionRepository extends CustomBaseRepository implements ProductQuestionRepositoryInterface
 {
     public function model(): string
     {
@@ -54,6 +55,16 @@ class ProductQuestionRepository extends CustomBaseRepository
             ->paginate(ApiPagination::limit($perPage));
     }
 
+    public function loadTenantDetail(ProductQuestion $question): ProductQuestion
+    {
+        return $question->load('answers');
+    }
+
+    public function loadDecisionReferences(ProductQuestion $question): ProductQuestion
+    {
+        return $question->loadMissing(['product.translations', 'user:id,name']);
+    }
+
     public function findForTenant(int $tenantId, int $questionId): ?ProductQuestion
     {
         return ProductQuestion::where('id', $questionId)
@@ -74,6 +85,7 @@ class ProductQuestionRepository extends CustomBaseRepository
                     ->from('product_questions')
                     ->join('products', 'products.id', '=', 'product_questions.product_id')
                     ->where('products.vendor_id', $vendorId)
+                    ->where('products.tenant_id', $tenantId)
                     ->where('product_questions.tenant_id', $tenantId);
             });
     }

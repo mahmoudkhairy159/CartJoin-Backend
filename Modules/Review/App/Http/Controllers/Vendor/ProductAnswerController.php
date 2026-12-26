@@ -49,9 +49,7 @@ class ProductAnswerController
         $found = $this->findOwnOr404($request, $question);
 
         return $this->successResponse(
-            // loadMissing: findQuestionForVendor() already eager-loads
-            // `answers` (and `product`) for the has_answer flag.
-            new ProductQuestionResource($found->loadMissing('answers')),
+            new ProductQuestionResource($found),
             __('review::app.questions.retrieved'),
         );
     }
