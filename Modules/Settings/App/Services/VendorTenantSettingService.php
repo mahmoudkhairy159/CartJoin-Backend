@@ -8,8 +8,8 @@ use App\Support\MasksSensitiveReference;
 use Illuminate\Contracts\Encryption\DecryptException;
 use Modules\Settings\App\Contracts\TenantSettingServiceInterface;
 use Modules\Settings\App\Contracts\VendorTenantSettingServiceInterface;
-use Modules\Vendor\App\Enums\TenantVendorStatus;
-use Modules\Vendor\App\Models\TenantVendor;
+use Modules\Vendor\App\Contracts\TenantVendorRepositoryInterface;
+use Modules\Vendor\App\Contracts\VendorPayoutAccountRepositoryInterface;
 use Modules\Vendor\App\Models\VendorPayoutAccount;
 
 /**
@@ -33,16 +33,16 @@ use Modules\Vendor\App\Models\VendorPayoutAccount;
 class VendorTenantSettingService implements VendorTenantSettingServiceInterface
 {
     public function __construct(
+        private readonly VendorPayoutAccountRepositoryInterface $accounts,
+
+        private readonly TenantVendorRepositoryInterface $links,
+
         protected TenantSettingServiceInterface $tenantSettingService,
     ) {}
 
     public function termsFor(int $vendorId, int $tenantId): ?array
     {
-        $relationship = TenantVendor::query()
-            ->where('vendor_id', $vendorId)
-            ->where('tenant_id', $tenantId)
-            ->where('status', TenantVendorStatus::APPROVED->value)
-            ->first();
+        $relationship = $this->links->findApprovedWorkspace($vendorId, $tenantId);
 
         // Should be unreachable behind ResolveVendorTenantMiddleware (which
         // already 404s a non-approved pair); kept so a direct service caller
@@ -53,10 +53,7 @@ class VendorTenantSettingService implements VendorTenantSettingServiceInterface
 
         $tenantSetting = $this->tenantSettingService->findByTenantId($tenantId);
 
-        $payoutAccounts = VendorPayoutAccount::query()
-            ->where('vendor_id', $vendorId)
-            ->where('tenant_id', $tenantId)
-            ->get();
+        $payoutAccounts = $this->accounts->listByVendorAndTenantId($vendorId, $tenantId)->get();
 
         return [
             'tenant_id' => $tenantId,

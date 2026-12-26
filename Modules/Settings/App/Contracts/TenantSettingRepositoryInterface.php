@@ -17,4 +17,8 @@ interface TenantSettingRepositoryInterface
     public function updateForTenant(int $tenantId, array $attributes): ?TenantSetting;
 
     public function tenantIdsMissingSettings(): array;
+
+    public function lockTenant(int $tenantId): bool;
+
+    public function saveSettings(TenantSetting $setting): void;
 }

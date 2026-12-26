@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Settings\App\Repositories;
 
+use Illuminate\Support\Facades\DB;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\Settings\App\Contracts\TenantSettingRepositoryInterface;
 use Modules\Tenant\App\Models\Tenant;
@@ -49,9 +50,10 @@ class TenantSettingRepository extends CustomBaseRepository implements TenantSett
     {
         // tenant_id is stamped from the caller's resolved context and can
         // never be overridden by a stray key in $attributes.
-        return $this->model->newQuery()->create(
-            array_merge($attributes, ['tenant_id' => $tenantId])
-        );
+        $setting = $this->model->newInstance(array_merge($attributes, ['tenant_id' => $tenantId]));
+        $this->saveSettings($setting);
+
+        return $setting;
     }
 
     /**
@@ -70,7 +72,7 @@ class TenantSettingRepository extends CustomBaseRepository implements TenantSett
 
         unset($attributes['tenant_id']);
 
-        $setting->update($attributes);
+        $this->saveSettings($setting->fill($attributes));
 
         return $setting->refresh();
     }
@@ -88,5 +90,17 @@ class TenantSettingRepository extends CustomBaseRepository implements TenantSett
             ->pluck('id')
             ->map(static fn ($id): int => (int) $id)
             ->all();
+    }
+
+    public function lockTenant(int $tenantId): bool
+    {
+        return DB::table('tenants')->where('id', $tenantId)->lockForUpdate()->first(['id']) !== null;
+    }
+
+    public function saveSettings(TenantSetting $setting): void
+    {
+        if (! $setting->save()) {
+            throw new \RuntimeException('Unable to persist tenant settings.');
+        }
     }
 }

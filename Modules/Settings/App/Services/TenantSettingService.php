@@ -60,7 +60,10 @@ class TenantSettingService implements TenantSettingServiceInterface
     public function update(int $tenantId, array $values, ?int $expectedRevision = null): ?array
     {
         return DB::transaction(function () use ($tenantId, $values, $expectedRevision): ?array {
-            DB::table('tenants')->where('id', $tenantId)->lockForUpdate()->first();
+            if (! $this->tenantSettingRepository->lockTenant($tenantId)) {
+                return null;
+            }
+
             $existing = $this->findByTenantId($tenantId);
 
             if ($existing === null) {

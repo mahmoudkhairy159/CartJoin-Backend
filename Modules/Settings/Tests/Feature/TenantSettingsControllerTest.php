@@ -302,4 +302,15 @@ class TenantSettingsControllerTest extends TestCase
 
         $this->assertDatabaseHas('tenant_settings', ['tenant_id' => $this->tenantB->id]);
     }
+
+    public function test_a_vetoed_setting_cannot_publish_a_successful_revision(): void
+    {
+        TenantSetting::updating(static fn (): bool => false);
+        $this->actingAs($this->adminA, 'tenant-api')
+            ->putJson('/api/tenant/v1/settings', ['return_window_days' => 21])
+            ->assertServerError();
+        $this->assertDatabaseHas('tenant_settings', ['tenant_id' => $this->tenantA->id, 'return_window_days' => 14]);
+        $this->assertFalse(AuditLog::query()->where('tenant_id', $this->tenantA->id)
+            ->where('event', 'settings.revised')->exists());
+    }
 }
