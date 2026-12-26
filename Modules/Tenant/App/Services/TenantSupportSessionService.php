@@ -53,7 +53,7 @@ final readonly class TenantSupportSessionService implements TenantSupportSession
             $actor = $this->authorizedActor($requester);
             $session = $this->sessions->activeFor($tenantId, $sessionId, $actor);
             $tenant = $this->tenants->lifecycleTenant($tenantId);
-            $session->update(['revoked_at' => now()]);
+            $this->sessions->revoke($session);
             $this->audit->recordTransactional($tenantId, 'tenant_support.revoked', $tenant, ['session_id' => $session->public_id], $actor);
         }, 3);
     }

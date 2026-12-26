@@ -19,7 +19,7 @@ interface TenantDomainRepositoryInterface
 
     public function lockClaim(int $tenantId, string $hostname): ?TenantDomain;
 
-    public function createClaim(array $data): TenantDomain;
+    public function saveDomain(int $tenantId, ?TenantDomain $domain, array $changes): TenantDomain;
 
     public function clearPrimary(int $tenantId): void;
 }

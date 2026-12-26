@@ -16,4 +16,6 @@ interface TenantSupportSessionRepositoryInterface
     public function activeFor(int $tenantId, string $sessionId, Admin $actor): TenantSupportSession;
 
     public function counts(int $tenantId): array;
+
+    public function revoke(TenantSupportSession $session): void;
 }

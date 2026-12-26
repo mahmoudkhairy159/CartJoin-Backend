@@ -72,7 +72,9 @@ class TenantRepository extends CustomBaseRepository implements TenantRepositoryI
     public function deleteEmptyTenant(Tenant $tenant): void
     {
         $image = $tenant->image;
-        $tenant->delete();
+        if (! $tenant->delete()) {
+            throw new \RuntimeException('Tenant deletion was rejected.');
+        }
 
         if ($image) {
             DB::afterCommit(fn () => $this->deleteFile($image));
@@ -96,5 +98,12 @@ class TenantRepository extends CustomBaseRepository implements TenantRepositoryI
         }
 
         return $query->count();
+    }
+
+    public function saveLifecycle(Tenant $tenant, array $changes): void
+    {
+        if (! $tenant->exists || ! $tenant->forceFill($changes)->save()) {
+            throw new \RuntimeException('Tenant lifecycle update was rejected.');
+        }
     }
 }

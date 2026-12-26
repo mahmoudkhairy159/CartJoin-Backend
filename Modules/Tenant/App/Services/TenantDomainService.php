@@ -56,13 +56,15 @@ final readonly class TenantDomainService implements TenantDomainServiceInterface
                     return $domain;
                 }
 
-                $data = ['tenant_id' => $tenantId, 'hostname' => $hostname, 'status' => TenantDomainStatus::PENDING,
-                    'verification_token' => Str::random(48), 'primary_tenant_id' => null, 'verified_at' => null, 'revoked_at' => null];
-                if ($domain === null) {
-                    $domain = $this->domains->createClaim($data);
-                } else {
-                    $domain->forceFill($data)->saveOrFail();
-                }
+                $domain = $this->domains->saveDomain($tenantId, $domain, [
+                    'hostname' => $hostname,
+                    'status' => TenantDomainStatus::PENDING,
+                    'verification_token' => Str::random(48),
+                    'primary_tenant_id' => null,
+                    'verified_hostname' => null,
+                    'verified_at' => null,
+                    'revoked_at' => null,
+                ]);
 
                 $this->record($domain, $actor, 'domain.claimed');
 
@@ -98,7 +100,7 @@ final readonly class TenantDomainService implements TenantDomainServiceInterface
                     throw ValidationException::withMessages(['hostname' => __('tenant::app.domains.unavailable')]);
                 }
 
-                $domain->update(['status' => TenantDomainStatus::VERIFIED, 'verified_hostname' => $domain->hostname,
+                $this->domains->saveDomain($tenantId, $domain, ['status' => TenantDomainStatus::VERIFIED, 'verified_hostname' => $domain->hostname,
                     'verified_at' => now()]);
                 $this->record($domain, $actor, 'domain.verified');
 
@@ -121,7 +123,7 @@ final readonly class TenantDomainService implements TenantDomainServiceInterface
             }
             if ($domain->primary_tenant_id === null) {
                 $this->domains->clearPrimary($tenantId);
-                $domain->update(['primary_tenant_id' => $tenantId]);
+                $this->domains->saveDomain($tenantId, $domain, ['primary_tenant_id' => $tenantId]);
                 $this->record($domain, $actor, 'domain.primary_changed');
                 event(new TenantCanonicalDomainChanged($tenantId));
             }
@@ -139,7 +141,7 @@ final readonly class TenantDomainService implements TenantDomainServiceInterface
             $domain = $this->domains->findForTenant($tenantId, $domainId, lock: true);
             if ($domain->status !== TenantDomainStatus::REVOKED) {
                 $wasPrimary = $domain->primary_tenant_id !== null;
-                $domain->update(['status' => TenantDomainStatus::REVOKED, 'verified_hostname' => null, 'primary_tenant_id' => null, 'revoked_at' => now()]);
+                $this->domains->saveDomain($tenantId, $domain, ['status' => TenantDomainStatus::REVOKED, 'verified_hostname' => null, 'primary_tenant_id' => null, 'revoked_at' => now()]);
                 $this->record($domain, $actor, 'domain.revoked');
                 if ($wasPrimary) {
                     event(new TenantCanonicalDomainChanged($tenantId));

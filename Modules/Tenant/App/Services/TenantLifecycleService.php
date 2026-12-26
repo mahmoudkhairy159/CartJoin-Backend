@@ -39,13 +39,13 @@ final readonly class TenantLifecycleService implements TenantLifecycleServiceInt
             };
 
             $changedAt = now();
-            $tenant->forceFill([
+            $this->tenants->saveLifecycle($tenant, [
                 'is_active' => (int) ($nextState === 'active'),
                 'lifecycle_version' => $expectedVersion + 1,
                 'lifecycle_reason' => $reason,
                 'lifecycle_changed_at' => $changedAt,
                 'archived_at' => $nextState === 'archived' ? $changedAt : null,
-            ])->saveOrFail();
+            ]);
             $this->tenants->revokeTenantStaffSessions($tenantId);
             $after = $this->describe($tenant);
             $this->audit->recordTransactional($tenantId, 'tenant.'.$action, $tenant, ['before' => $before, 'after' => $after], $actor);

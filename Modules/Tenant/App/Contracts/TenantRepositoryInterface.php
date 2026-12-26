@@ -28,4 +28,6 @@ interface TenantRepositoryInterface extends CrudRepositoryInterface
     public function deleteEmptyTenant(Tenant $tenant): void;
 
     public function getTenantsCountForExport(array $filters = []): int;
+
+    public function saveLifecycle(Tenant $tenant, array $changes): void;
 }

@@ -47,9 +47,18 @@ final class TenantDomainRepository extends BaseRepository implements TenantDomai
         return TenantDomain::query()->where('tenant_id', $tenantId)->where('hostname', $hostname)->lockForUpdate()->first();
     }
 
-    public function createClaim(array $data): TenantDomain
+    public function saveDomain(int $tenantId, ?TenantDomain $domain, array $changes): TenantDomain
     {
-        return TenantDomain::query()->create($data);
+        $domain ??= new TenantDomain(['tenant_id' => $tenantId]);
+        if ((int) $domain->tenant_id !== $tenantId) {
+            throw new \LogicException('A domain cannot move between tenants.');
+        }
+
+        if (! $domain->forceFill(['tenant_id' => $tenantId] + $changes)->save()) {
+            throw new \RuntimeException('Tenant domain write was rejected.');
+        }
+
+        return $domain;
     }
 
     public function clearPrimary(int $tenantId): void

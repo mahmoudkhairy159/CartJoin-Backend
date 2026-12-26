@@ -25,8 +25,13 @@ final class TenantSupportSessionRepository extends CustomBaseRepository implemen
 
     public function openFor(int $tenantId, Admin $actor, string $id, string $reason): TenantSupportSession
     {
-        return TenantSupportSession::create(['tenant_id' => $tenantId, 'admin_id' => $actor->id, 'public_id' => $id,
+        $session = TenantSupportSession::create(['tenant_id' => $tenantId, 'admin_id' => $actor->id, 'public_id' => $id,
             'admin_token_version' => $actor->token_version, 'reason' => $reason, 'expires_at' => now()->addMinutes(15)]);
+        if (! $session->exists) {
+            throw new \RuntimeException('Support session creation was rejected.');
+        }
+
+        return $session;
     }
 
     public function activeFor(int $tenantId, string $sessionId, Admin $actor): TenantSupportSession
@@ -47,5 +52,12 @@ final class TenantSupportSessionRepository extends CustomBaseRepository implemen
             'staff' => (clone $staff)->count(),
             'active_staff' => $staff->where('is_active', 1)->where('blocked', 0)->count(),
         ];
+    }
+
+    public function revoke(TenantSupportSession $session): void
+    {
+        if (! $session->update(['revoked_at' => now()])) {
+            throw new \RuntimeException('Support session revocation was rejected.');
+        }
     }
 }
