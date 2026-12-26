@@ -5,10 +5,12 @@ declare(strict_types=1);
 namespace Modules\Loyalty\Tests\Feature;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Modules\Admin\App\Models\Admin;
 use Modules\Loyalty\App\Contracts\LoyaltyReportingServiceInterface;
 use Modules\Loyalty\Tests\CreatesLoyaltyFixtures;
 use Modules\TenantAdmin\App\Models\TenantAdmin;
 use Modules\TenantAdmin\App\Models\TenantRole;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 /**
@@ -27,6 +29,32 @@ final class LoyaltyReportingTest extends TestCase
         $this->getJson($url.'?status=1&tierId=1')->assertOk();
         $this->getJson($url.'?status[]=1&tierId[]=2&per_page[]=10')->assertUnprocessable()
             ->assertJsonValidationErrors(['status', 'tierId', 'per_page']);
+    }
+
+    public static function staffLists(): array
+    {
+        return [
+            ['tenant', 'accounts', 1, 1, 1],
+            ['tenant', 'adjustments', 20, 20, null],
+            ['admin', 'risk-alerts', 101, 100, null],
+        ];
+    }
+
+    #[DataProvider('staffLists')]
+    public function test_staff_pagination_reports_the_actual_page_size_and_range(
+        string $surface, string $list, int $requested, int $perPage, ?int $position
+    ): void {
+        if ($surface === 'admin') {
+            $this->actingAs(Admin::factory()->superAdmin()->create(), 'admin-api');
+        } else {
+            [$tenant] = $this->loyaltyFixture();
+            $role = TenantRole::create(['tenant_id' => $tenant->id, 'permission_type' => TenantRole::PERMISSION_TYPE_ALL]);
+            $this->actingAs(TenantAdmin::factory()->create(['tenant_id' => $tenant->id, 'role_id' => $role->id]), 'tenant-api');
+        }
+
+        $this->getJson("/api/$surface/v1/loyalty/$list?per_page=$requested")
+            ->assertOk()->assertJsonPath('data.pagination.per_page', $perPage)
+            ->assertJsonPath('data.pagination.from', $position)->assertJsonPath('data.pagination.to', $position);
     }
 
     public function test_liability_sums_outstanding_points(): void

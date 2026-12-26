@@ -320,7 +320,7 @@ final class LoyaltyReportingService implements LoyaltyReportingServiceInterface
 
         return [
             'items' => $items->all(),
-            'pagination' => ['current_page' => $p->currentPage(), 'last_page' => $p->lastPage(), 'total' => $p->total()],
+            'pagination' => ApiPagination::metadata($p),
         ];
     }
 

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Loyalty\App\Services;
 
 use App\Support\ApiPagination;
+use App\Support\ListDateRange;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Modules\Loyalty\App\Contracts\LoyaltyAccountServiceInterface;
@@ -138,7 +139,7 @@ final class LoyaltyAccountService implements LoyaltyAccountServiceInterface
             ->where('loyalty_account_id', $account->id)
             ->when($filters['type'] ?? null, fn ($q, $type) => $q->where('type', (int) $type))
             ->when($filters['from'] ?? null, fn ($q, $from) => $q->where('effective_at', '>=', $from))
-            ->when($filters['to'] ?? null, fn ($q, $to) => $q->where('effective_at', '<=', $to))
+            ->when($filters['to'] ?? null, fn ($q, $to) => ListDateRange::through($q, $to, 'effective_at'))
             ->latest('effective_at')->latest('id')
             ->paginate(max(1, min($perPage, 100)));
 
@@ -150,11 +151,7 @@ final class LoyaltyAccountService implements LoyaltyAccountServiceInterface
                 'effective_at' => $transaction->effective_at?->toIso8601String(),
                 'expires_at' => $transaction->expires_at?->toIso8601String(),
             ])->all(),
-            'pagination' => [
-                'current_page' => $paginator->currentPage(),
-                'last_page' => $paginator->lastPage(),
-                'total' => $paginator->total(),
-            ],
+            'pagination' => ApiPagination::metadata($paginator),
         ];
     }
 
@@ -195,11 +192,7 @@ final class LoyaltyAccountService implements LoyaltyAccountServiceInterface
 
         return [
             'items' => $paginator->items(),
-            'pagination' => [
-                'current_page' => $paginator->currentPage(),
-                'last_page' => $paginator->lastPage(),
-                'total' => $paginator->total(),
-            ],
+            'pagination' => ApiPagination::metadata($paginator),
         ];
     }
 

@@ -11,6 +11,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Modules\Loyalty\App\Contracts\LoyaltyAccountServiceInterface;
+use Modules\Loyalty\App\Http\Requests\User\ListTransactionsRequest;
 
 final class LoyaltyController extends Controller
 {
@@ -31,15 +32,15 @@ final class LoyaltyController extends Controller
         return $this->successResponse($account);
     }
 
-    public function transactions(Request $request): JsonResponse
+    public function transactions(ListTransactionsRequest $request): JsonResponse
     {
         $tenantId = $this->tenantId($request);
         $userId = (int) $request->user()->id;
         $history = $this->accountService->ownHistory(
             $tenantId,
             $userId,
-            $request->only(['type', 'from', 'to']),
-            (int) $request->integer('per_page', 15)
+            $request->filters(),
+            (int) $request->validated('per_page', 15)
         );
 
         return $this->successResponse($history);
