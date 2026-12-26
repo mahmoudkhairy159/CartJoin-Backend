@@ -19,7 +19,8 @@ class StoreInventoryAdjustmentRequest extends BaseFormRequest
             'reason' => ['required', 'string', 'max:255'],
             'notes' => ['nullable', 'string'],
             'items' => ['required', 'array', 'min:1'],
-            'items.*.variant_id' => ['required', 'integer', 'exists:product_variants,id'],
+            // Ownership and existence share one locked lookup and the same 404.
+            'items.*.variant_id' => ['bail', 'required', 'integer', 'min:1', 'distinct'],
             'items.*.quantity_change' => ['required', 'integer', 'not_in:0'],
         ];
     }

@@ -8,6 +8,7 @@ return [
     'not-found' => 'سجل المخزون غير موجود.',
     'create-failed' => 'فشل إنشاء سجل المخزون.',
     'insufficient-stock' => 'المخزون غير كافٍ.',
+    'unavailable-variant' => 'خيار المنتج المحدد غير متاح في هذا المتجر.',
     'adjustment-applied' => 'تم تعديل رصيد المخزون.',
 
     'vendor-acl' => [

@@ -5,36 +5,27 @@ declare(strict_types=1);
 namespace Modules\Inventory\App\Http\Controllers\Tenant;
 
 use App\Contracts\Tenancy\TenantContextInterface;
-use App\Support\ApiPagination;
 use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
-use Modules\Inventory\App\Models\InventoryMovement;
+use Modules\Inventory\App\Contracts\InventoryMovementServiceInterface;
+use Modules\Inventory\App\Http\Requests\Tenant\InventoryMovement\ListInventoryMovementRequest;
 use Modules\Inventory\App\resources\Tenant\InventoryMovement\InventoryMovementCollection;
 
 class InventoryMovementController extends Controller
 {
     use ApiResponseTrait;
 
-    public function __construct()
+    public function __construct(private readonly InventoryMovementServiceInterface $movements)
     {
         $this->middleware('auth:tenant-api');
         $this->middleware('tenantPermission:inventory.movements.show')->only(['index']);
     }
 
-    public function index(Request $request): JsonResponse
+    public function index(ListInventoryMovementRequest $request): JsonResponse
     {
-        $tenantId = app(TenantContextInterface::class)->id();
-        $filters = array_merge(
-            $request->only(['type', 'variantId', 'locationId', 'dateRange', 'search']),
-            ['tenantId' => $tenantId]
-        );
-
-        $movements = InventoryMovement::filter($filters)
-            ->orderByDesc('created_at')
-            ->with(['variant.product.translations', 'location.translations'])
-            ->paginate(ApiPagination::limit($request->input('perPage', 15)));
+        $tenantId = (int) app(TenantContextInterface::class)->id();
+        $movements = $this->movements->listForTenant($tenantId, $request->validated());
 
         return $this->successResponse(new InventoryMovementCollection($movements));
     }
