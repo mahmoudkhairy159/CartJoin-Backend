@@ -5,16 +5,16 @@ declare(strict_types=1);
 namespace Modules\Order\App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
-use App\Support\AdminDropdown;
 use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Modules\Order\App\Contracts\AdminOrderDropdownServiceInterface;
 use Modules\Order\App\Contracts\OrderServiceInterface;
+use Modules\Order\App\Http\Requests\Admin\Order\ListOrderDropdownRequest;
 use Modules\Order\App\Http\Resources\Admin\Order\OrderCollection;
 use Modules\Order\App\Http\Resources\Admin\Order\OrderDropdownCollection;
 use Modules\Order\App\Http\Resources\Admin\Order\OrderResource;
-use Modules\Order\App\Models\Order;
 
 class OrderController extends Controller
 {
@@ -50,30 +50,10 @@ class OrderController extends Controller
         );
     }
 
-    /**
-     * `GET /orders/list-dropdown` — `{id, name}` options for an order picker.
-     *
-     * Deliberately not `index`: `OrderResource` embeds the buyer, the shipping
-     * addresses, the notes and the payment trail, none of which belongs in a
-     * list of choices. Only the snapshot columns behind the label are selected.
-     *
-     * `search` reuses `OrderFilter::search()` — it matches the order number and
-     * the buyer's name/email/phone, which is how an operator actually finds an
-     * order. Matching on PII server-side is fine; **returning** it is not, and
-     * the dropdown resource returns none of it.
-     */
-    public function listDropdown(Request $request): JsonResponse
+    /** Admins can search by buyer details. Results contain only the order ID and label. */
+    public function listDropdown(ListOrderDropdownRequest $request, AdminOrderDropdownServiceInterface $dropdowns): JsonResponse
     {
-        $filters = $request->only([
-            'search', 'tenantId', 'vendorId', 'userId', 'currencyId', 'status', 'paymentStatus', 'dateRange',
-        ]);
-
-        $paginator = Order::query()
-            ->select(['id', 'order_number', 'grand_total', 'currency_id', 'tenant_id', 'vendor_id'])
-            ->with('currency:id,code')
-            ->filter($filters)
-            ->orderByDesc('id')
-            ->paginate(AdminDropdown::perPageFromRequestDefault(20));
+        $paginator = $dropdowns->orders($request->validated());
 
         return $this->successResponse(new OrderDropdownCollection($paginator));
     }
