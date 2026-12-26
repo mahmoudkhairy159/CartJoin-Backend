@@ -4,6 +4,12 @@ One checkout creates one initial payment operation per tenant and invoice.
 Explicit payment retries remain separate attempts against that invoice. They
 never create orders or reuse a previous provider operation.
 
+## Tenant gateway list
+
+`GET /api/tenant/v1/payment-gateways` requires `payment-gateways.show` and always uses the signed-in tenant. The query accepts `search` (up to 500 characters), a `provider` wire name from `PaymentGatewayProvider` and `isActive` (`true/false`, `1/0`, `on/off` or `yes/no`). Internal numeric provider codes are invalid. A valid provider with no configurable gateway returns an empty page.
+
+Use positive `page` and `per_page` values. Page size defaults to 15 and is capped at 100. Both `perPage` and `is_active` are accepted aliases. Invalid filters return 422 with field errors. See [gateway query tests](Tests/Feature/PaymentGatewayQueryTest.php).
+
 ## First attempt
 
 1. During checkout, record the order events and call
