@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Shipping\App\Repositories;
 
 use App\Contracts\Tenancy\TenantContextInterface;
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Collection;
@@ -14,6 +15,7 @@ use Modules\Shipping\App\Contracts\ShipmentRepositoryInterface;
 use Modules\Shipping\App\Models\Shipment;
 use Modules\Shipping\App\Models\ShippingMethod;
 use Modules\Tenant\App\Contracts\BranchStaffAccessInterface;
+use Modules\Vendor\App\Enums\TenantVendorStatus;
 
 class ShipmentRepository extends CustomBaseRepository implements ShipmentRepositoryInterface
 {
@@ -76,13 +78,10 @@ class ShipmentRepository extends CustomBaseRepository implements ShipmentReposit
      */
     public function findOneForTenant(int $tenantId, int $id): ?Shipment
     {
-        return $this->restrictStaffBranches($this->scopeForTenant($tenantId), $tenantId)
-            ->where('id', $id)
-            ->with(['order', 'shippingMethod', 'vendor', 'events', 'deliveryException'])
-            ->first();
+        return $this->staffRead($this->model->newQuery(), $tenantId)->whereKey($id)->first();
     }
 
-    public function restrictStaffBranches(Builder $query, int $tenantId): Builder
+    private function restrictStaffBranches(Builder $query, int $tenantId): Builder
     {
         $branches = app(BranchStaffAccessInterface::class)->currentBranchIds($tenantId);
         if ($branches !== null) {
@@ -99,17 +98,10 @@ class ShipmentRepository extends CustomBaseRepository implements ShipmentReposit
      */
     public function findOneForVendor(int $tenantId, int $vendorId, int $id): ?Shipment
     {
-        return $this->scopeForTenant($tenantId)
-            ->where('vendor_id', $vendorId)
-            ->where('id', $id)
-            ->with(['order', 'shippingMethod', 'events', 'deliveryException'])
-            ->first();
+        return $this->staffRead($this->model->newQuery(), $tenantId, $vendorId)->whereKey($id)->first();
     }
 
-    /**
-     * All shipments for an order (no tenant filter — the caller has already
-     * verified the user owns the order via the order_items check).
-     */
+    /** Lock the buyer's order in the active store before reading parcel progress. */
     public function lockUserOrder(int $userId, int $orderId): void
     {
         $tenantId = app(TenantContextInterface::class)->id();
@@ -128,11 +120,10 @@ class ShipmentRepository extends CustomBaseRepository implements ShipmentReposit
 
     public function listForOrder(int $orderId): Collection
     {
-        return $this->model
-            ->where('order_id', $orderId)
-            ->where('tenant_id', (int) app(TenantContextInterface::class)->id())
-            ->with(['events' => fn ($query) => $query->where('is_test', 0), 'deliveryException'])
-            ->get();
+        $tenantId = (int) app(TenantContextInterface::class)->id();
+
+        return $this->scopeForTenant($tenantId)->where('order_id', $orderId)
+            ->with($this->customerRelations($tenantId))->get();
     }
 
     /**
@@ -140,14 +131,11 @@ class ShipmentRepository extends CustomBaseRepository implements ShipmentReposit
      */
     public function findForUser(int $userId, int $shipmentId): ?Shipment
     {
-        return $this->model
-            ->where('id', $shipmentId)
-            ->where('tenant_id', (int) app(TenantContextInterface::class)->id())
-            ->whereHas('order', function (Builder $q) use ($userId): void {
-                $q->where('user_id', $userId);
-            })
-            ->with(['events' => fn ($query) => $query->where('is_test', 0), 'deliveryException'])
-            ->first();
+        $tenantId = (int) app(TenantContextInterface::class)->id();
+
+        return $this->scopeForTenant($tenantId)->whereKey($shipmentId)
+            ->whereHas('order', fn (Builder $orders) => $orders->where('tenant_id', $tenantId)->where('user_id', $userId))
+            ->with($this->customerRelations($tenantId))->first();
     }
 
     /**
@@ -158,6 +146,9 @@ class ShipmentRepository extends CustomBaseRepository implements ShipmentReposit
     {
         /** @var Shipment $shipment */
         $shipment = $this->createOne($data);
+        if (! $shipment instanceof Shipment || ! $shipment->exists) {
+            throw new \RuntimeException('Failed to persist Shipment.');
+        }
 
         return $shipment;
     }
@@ -168,5 +159,77 @@ class ShipmentRepository extends CustomBaseRepository implements ShipmentReposit
     protected function scopeForTenant(int $tenantId): Builder
     {
         return $this->model->where('tenant_id', $tenantId);
+    }
+
+    public function parcelPage(int $tenantId, array $filters, ?int $vendorId = null): LengthAwarePaginator
+    {
+        $filters['tenantId'] = $tenantId;
+        if ($vendorId !== null) {
+            $filters['vendorId'] = $vendorId;
+        }
+
+        return $this->staffRead($this->getAll(filters: $filters), $tenantId, $vendorId)->paginate(15);
+    }
+
+    public function buyerOwnsOrder(int $userId, int $orderId): bool
+    {
+        return DB::table('orders')->where('tenant_id', (int) app(TenantContextInterface::class)->id())
+            ->where('id', $orderId)->where('user_id', $userId)->exists();
+    }
+
+    public function vendorOwnsOrder(int $tenantId, int $vendorId, int $orderId): bool
+    {
+        return DB::table('orders')->where('tenant_id', $tenantId)
+            ->where('id', $orderId)->where('vendor_id', $vendorId)->exists();
+    }
+
+    public function vendorApproved(int $tenantId, int $vendorId): bool
+    {
+        return DB::table('tenant_vendors')->where('tenant_id', $tenantId)
+            ->where('vendor_id', $vendorId)->where('status', TenantVendorStatus::APPROVED->value)->exists();
+    }
+
+    public function saveParcel(Shipment $shipment): void
+    {
+        if (! $shipment->save()) {
+            throw new \RuntimeException('Failed to persist Shipment.');
+        }
+    }
+
+    public function currentParcel(Shipment $shipment): Shipment
+    {
+        return $this->scopeForTenant((int) $shipment->tenant_id)
+            ->where('order_id', $shipment->order_id)->whereKey($shipment->id)->firstOrFail();
+    }
+
+    public function parcelDetails(Shipment $shipment, ?int $vendorId = null): Shipment
+    {
+        return $this->staffRead($this->model->newQuery(), (int) $shipment->tenant_id, $vendorId)
+            ->where('order_id', $shipment->order_id)->whereKey($shipment->id)->firstOrFail();
+    }
+
+    private function staffRead(Builder $parcels, int $tenantId, ?int $vendorId = null): Builder
+    {
+        $orders = fn ($query) => $query->where('orders.tenant_id', $tenantId)
+            ->when($vendorId !== null, fn ($query) => $query->where('orders.vendor_id', $vendorId));
+        $parcels->where('shipments.tenant_id', $tenantId)->whereHas('order', $orders)
+            ->with([
+                'order' => $orders,
+                'shippingMethod' => fn ($query) => $query->where('shipping_methods.tenant_id', $tenantId),
+                'events' => fn ($query) => $query->where('shipment_events.tenant_id', $tenantId),
+                'deliveryException' => fn ($query) => $query->where('shipment_delivery_exceptions.tenant_id', $tenantId),
+            ]);
+
+        return $vendorId === null
+            ? $this->restrictStaffBranches($parcels, $tenantId)->with('vendor')
+            : $parcels->where('shipments.vendor_id', $vendorId);
+    }
+
+    private function customerRelations(int $tenantId): array
+    {
+        return [
+            'events' => fn ($query) => $query->where('shipment_events.tenant_id', $tenantId)->where('is_test', 0),
+            'deliveryException' => fn ($query) => $query->where('shipment_delivery_exceptions.tenant_id', $tenantId),
+        ];
     }
 }

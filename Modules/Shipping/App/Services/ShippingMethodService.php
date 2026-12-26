@@ -28,11 +28,7 @@ class ShippingMethodService extends BaseService implements ShippingMethodService
 
     public function listForTenant(int $tenantId, array $filters = [], int $perPage = 15, ?string $sortBy = null, string $sortDirection = 'desc'): LengthAwarePaginator
     {
-        $filters = array_merge($filters, ['tenantId' => $tenantId]);
-
-        return $this->methodRepository
-            ->getAll(filters: $filters, with: ['translations', 'shippingZone.translations'], sortBy: $sortBy, sortDirection: $sortDirection)
-            ->paginate(ApiPagination::limit($perPage));
+        return $this->methodRepository->methodPage($tenantId, $filters, ApiPagination::limit($perPage), $sortBy, $sortDirection);
     }
 
     public function listForZone(int $tenantId, int $zoneId): Collection
@@ -58,24 +54,21 @@ class ShippingMethodService extends BaseService implements ShippingMethodService
     {
         $this->ensureZoneOwnedByTenant($tenantId, $zoneId);
 
-        $data['tenant_id'] = $tenantId;
-        $data['shipping_zone_id'] = $zoneId;
-
-        return $this->methodRepository->createOne($data);
+        return $this->methodRepository->createMethod($tenantId, $zoneId, $data);
     }
 
     public function updateForTenant(int $tenantId, int $id, array $data): bool
     {
         $method = $this->findOneForTenant($tenantId, $id);
 
-        return (bool) $method->update($data);
+        return $this->methodRepository->updateMethod($method, $data);
     }
 
     public function deleteForTenant(int $tenantId, int $id): bool
     {
         $method = $this->findOneForTenant($tenantId, $id);
 
-        return (bool) $method->delete();
+        return $this->methodRepository->deleteMethod($method);
     }
 
     /**

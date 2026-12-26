@@ -25,11 +25,7 @@ class ShippingZoneService extends BaseService implements ShippingZoneServiceInte
 
     public function listForTenant(int $tenantId, array $filters = []): LengthAwarePaginator
     {
-        $filters = array_merge($filters, ['tenantId' => $tenantId]);
-
-        return $this->zoneRepository
-            ->getAll(filters: $filters, with: ['regions.regionable'])
-            ->paginate(15);
+        return $this->zoneRepository->zonePage($tenantId, $filters);
     }
 
     public function findOneForTenant(int $tenantId, int $id): ShippingZone
@@ -48,32 +44,32 @@ class ShippingZoneService extends BaseService implements ShippingZoneServiceInte
         $regions = $data['regions'] ?? [];
         unset($data['regions']);
 
-        $data['tenant_id'] = $tenantId;
-
-        return DB::transaction(function () use ($data, $regions): ShippingZone {
-            $zone = $this->zoneRepository->createOne($data);
+        return DB::transaction(function () use ($tenantId, $data, $regions): ShippingZone {
+            $zone = $this->zoneRepository->createZone($tenantId, $data);
             $this->syncRegions($zone, $regions);
 
-            return $zone->fresh(['regions.regionable']);
+            return $this->findOneForTenant($tenantId, (int) $zone->id);
         });
     }
 
     public function updateForTenant(int $tenantId, int $id, array $data): bool
     {
-        $zone = $this->findOneForTenant($tenantId, $id);
-
         $regions = $data['regions'] ?? null;
         unset($data['regions']);
 
-        return DB::transaction(function () use ($zone, $data, $regions): bool {
-            $updated = $zone->update($data);
+        return DB::transaction(function () use ($tenantId, $id, $data, $regions): bool {
+            $zone = $this->zoneRepository->lockZone($tenantId, $id)
+                ?? throw new ModelNotFoundException(__('shipping::app.errors.not-found'));
+            if (! $this->zoneRepository->updateZone($zone, $data)) {
+                return false;
+            }
 
             // Only touch regions when the caller passed a regions list.
             if ($regions !== null) {
                 $this->syncRegions($zone, $regions);
             }
 
-            return $updated;
+            return true;
         });
     }
 
@@ -81,7 +77,7 @@ class ShippingZoneService extends BaseService implements ShippingZoneServiceInte
     {
         $zone = $this->findOneForTenant($tenantId, $id);
 
-        return (bool) $zone->delete();
+        return $this->zoneRepository->deleteZone($zone);
     }
 
     /**
@@ -90,18 +86,6 @@ class ShippingZoneService extends BaseService implements ShippingZoneServiceInte
      */
     public function syncRegions(ShippingZone $zone, array $regions): void
     {
-        $zone->regions()->delete();
-
-        $rows = collect($regions)->map(fn (array $r) => [
-            'shipping_zone_id' => $zone->id,
-            'regionable_type' => $r['regionable_type'],
-            'regionable_id' => (int) $r['regionable_id'],
-        ])->all();
-
-        if (! empty($rows)) {
-            // P→T: $zone was resolved through the tenant-scoped root above;
-            // shipping_zone_regions intentionally has no tenant_id column.
-            DB::table('shipping_zone_regions')->insert($rows);
-        }
+        $this->zoneRepository->replaceRegions($zone, $regions);
     }
 }

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Shipping\App\Repositories;
 
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Collection;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\Shipping\App\Contracts\ShippingRateRepositoryInterface;
@@ -49,7 +50,38 @@ class ShippingRateRepository extends CustomBaseRepository implements ShippingRat
         return $this->model
             ->where('tenant_id', $tenantId)
             ->where('id', $id)
-            ->with(['shippingMethod.translations'])
+            ->with($this->rateRelations($tenantId))
             ->first();
+    }
+
+    public function ratePage(int $tenantId, array $filters, int $perPage, ?string $sortBy, string $sortDirection): LengthAwarePaginator
+    {
+        return $this->getAll(filters: [...$filters, 'tenantId' => $tenantId], with: $this->rateRelations($tenantId),
+            sortBy: $sortBy, sortDirection: $sortDirection)->where('shipping_rates.tenant_id', $tenantId)->paginate($perPage);
+    }
+
+    private function rateRelations(int $tenantId): array
+    {
+        return ['shippingMethod' => fn ($methods) => $methods->where('tenant_id', $tenantId)->with('translations')];
+    }
+
+    public function createRate(ShippingMethod $method, array $data): ShippingRate
+    {
+        $rate = $this->createOne([...$data, 'tenant_id' => $method->tenant_id, 'shipping_method_id' => $method->id]);
+        if (! $rate instanceof ShippingRate) {
+            throw new \RuntimeException('Failed to persist ShippingRate.');
+        }
+
+        return $rate;
+    }
+
+    public function saveRate(ShippingRate $rate): bool
+    {
+        return $rate->save();
+    }
+
+    public function deleteRate(ShippingRate $rate): bool
+    {
+        return (bool) $rate->delete();
     }
 }

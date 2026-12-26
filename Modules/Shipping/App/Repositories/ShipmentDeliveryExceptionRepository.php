@@ -11,6 +11,7 @@ use Modules\Shipping\App\Contracts\ShipmentDeliveryExceptionRepositoryInterface;
 use Modules\Shipping\App\Enums\ShipmentDeliveryExceptionState;
 use Modules\Shipping\App\Models\Shipment;
 use Modules\Shipping\App\Models\ShipmentDeliveryException;
+use Modules\TenantAdmin\App\Models\TenantAdmin;
 use Prettus\Repository\Eloquent\BaseRepository;
 
 final class ShipmentDeliveryExceptionRepository extends BaseRepository implements ShipmentDeliveryExceptionRepositoryInterface
@@ -37,7 +38,12 @@ final class ShipmentDeliveryExceptionRepository extends BaseRepository implement
 
     public function record(Shipment $shipment, array $attributes): ShipmentDeliveryException
     {
-        return $this->model->newQuery()->create([...$attributes, 'tenant_id' => $shipment->tenant_id, 'shipment_id' => $shipment->id]);
+        $exception = $this->model->newQuery()->create([...$attributes, 'tenant_id' => $shipment->tenant_id, 'shipment_id' => $shipment->id]);
+        if (! $exception->exists) {
+            throw new \RuntimeException('Failed to persist ShipmentDeliveryException.');
+        }
+
+        return $exception;
     }
 
     public function previousCommandHash(Shipment $shipment, string $key): ?string
@@ -48,8 +54,10 @@ final class ShipmentDeliveryExceptionRepository extends BaseRepository implement
 
     public function recordCommand(Shipment $shipment, ShipmentDeliveryException $exception, array $attributes): void
     {
-        DB::table('shipment_delivery_exception_commands')->insert([...$attributes, 'tenant_id' => $shipment->tenant_id,
-            'shipment_id' => $shipment->id, 'exception_id' => $exception->id, 'created_at' => now()]);
+        if (! DB::table('shipment_delivery_exception_commands')->insert([...$attributes, 'tenant_id' => $shipment->tenant_id,
+            'shipment_id' => $shipment->id, 'exception_id' => $exception->id, 'created_at' => now()])) {
+            throw new \RuntimeException('Failed to persist delivery exception command.');
+        }
     }
 
     public function clearThrough(Shipment $shipment, CarbonImmutable $at): void
@@ -64,5 +72,17 @@ final class ShipmentDeliveryExceptionRepository extends BaseRepository implement
     private function forShipment(Shipment $shipment): Builder
     {
         return $this->model->newQuery()->where('tenant_id', $shipment->tenant_id)->where('shipment_id', $shipment->id);
+    }
+
+    public function assertAssignee(Shipment $shipment, int $assignee): void
+    {
+        TenantAdmin::query()->where('tenant_id', $shipment->tenant_id)->eligible()->whereKey($assignee)->firstOrFail();
+    }
+
+    public function updateException(ShipmentDeliveryException $exception, array $changes): void
+    {
+        if (! $exception->update($changes)) {
+            throw new \RuntimeException('Failed to update ShipmentDeliveryException.');
+        }
     }
 }

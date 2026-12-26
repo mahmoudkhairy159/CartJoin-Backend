@@ -28,6 +28,9 @@ class ShipmentEventRepository extends CustomBaseRepository implements ShipmentEv
     {
         /** @var ShipmentEvent $event */
         $event = $this->createOne($data);
+        if (! $event instanceof ShipmentEvent || ! $event->exists) {
+            throw new \RuntimeException('Failed to persist ShipmentEvent.');
+        }
 
         return $event;
     }

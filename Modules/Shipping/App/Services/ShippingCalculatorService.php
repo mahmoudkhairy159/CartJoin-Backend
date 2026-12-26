@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Modules\Shipping\App\Services;
 
-use Illuminate\Support\Collection;
 use Modules\Area\App\Models\City;
 use Modules\Area\App\Models\Country;
 use Modules\Area\App\Models\State;
@@ -12,6 +11,7 @@ use Modules\Cart\App\Contracts\ShippingEstimatorInterface;
 use Modules\Cart\App\Models\Cart;
 use Modules\Order\App\Contracts\OrderAddressShippingEligibilityInterface;
 use Modules\Shipping\App\Contracts\ShippingCalculatorServiceInterface;
+use Modules\Shipping\App\Contracts\ShippingMethodRepositoryInterface;
 use Modules\Shipping\App\Contracts\ShippingZoneRepositoryInterface;
 use Modules\Shipping\App\DTOs\ShippingOption;
 use Modules\Shipping\App\Enums\ShippingMethodType;
@@ -34,6 +34,7 @@ class ShippingCalculatorService implements OrderAddressShippingEligibilityInterf
 {
     public function __construct(
         private readonly ShippingZoneRepositoryInterface $zoneRepository,
+        private readonly ShippingMethodRepositoryInterface $methodRepository,
     ) {}
 
     /**
@@ -91,30 +92,24 @@ class ShippingCalculatorService implements OrderAddressShippingEligibilityInterf
     {
         $options = [];
 
-        $zone->methods()
-            ->where('is_active', 1)
-            ->orderBy('sort_order')
-            ->with('rates')
-            ->chunk(100, function (Collection $methods) use ($cartSubtotal, $cartWeight, &$options): void {
-                foreach ($methods as $method) {
-                    $option = $this->calculateRate($method, $cartSubtotal, $cartWeight);
-                    if ($option !== null) {
-                        $options[] = $option;
-                    }
-                }
-            });
+        foreach ($this->methodRepository->activeForZone($zone) as $method) {
+            $option = $this->calculateRate($method, $cartSubtotal, $cartWeight);
+            if ($option !== null) {
+                $options[] = $option;
+            }
+        }
 
         return $options;
     }
 
     public function calculateRate(ShippingMethod $method, string|float $cartSubtotal, float $cartWeight = 0): ?ShippingOption
     {
-        $method->loadMissing('rates');
+        $rates = $this->methodRepository->ratesForQuote($method);
 
         $zeroPrice = in_array($method->type, [ShippingMethodType::FREE, ShippingMethodType::PICKUP], true);
-        $rate = $method->rates->sortBy([['priority', 'desc'], ['min_order_amount', 'asc'], ['id', 'asc']])
+        $rate = $rates->sortBy([['priority', 'desc'], ['min_order_amount', 'asc'], ['id', 'asc']])
             ->first(fn ($candidate) => $this->rateMatchesContext($candidate, $method->type, $cartSubtotal, $cartWeight));
-        if ($rate === null && (! $zeroPrice || $method->rates->isNotEmpty())) {
+        if ($rate === null && (! $zeroPrice || $rates->isNotEmpty())) {
             return null;
         }
 
@@ -150,6 +145,9 @@ class ShippingCalculatorService implements OrderAddressShippingEligibilityInterf
 
         $subtotal = (string) ($cart->subtotal ?? '0.00');
         $weight = $this->computeCartWeight($cart);
+        if ($weight === null) {
+            return [];
+        }
         $options = $this->methodsForZone($zone, $subtotal, $weight);
 
         return array_map(fn (ShippingOption $option): array => [
@@ -189,9 +187,9 @@ class ShippingCalculatorService implements OrderAddressShippingEligibilityInterf
 
     private function verifiedAddressIds(array $address): array
     {
-        $country = $this->countryIdFrom((string) ($address['country'] ?? ''));
-        $state = $country ? $this->stateIdFrom($country, (string) ($address['state'] ?? '')) : null;
-        $city = $state ? $this->cityIdFrom($state, (string) ($address['city'] ?? '')) : null;
+        $country = $this->zoneRepository->countryIdFrom((string) ($address['country'] ?? ''));
+        $state = $country ? $this->zoneRepository->stateIdFrom($country, (string) ($address['state'] ?? '')) : null;
+        $city = $state ? $this->zoneRepository->cityIdFrom($state, (string) ($address['city'] ?? '')) : null;
         abort_unless($country !== null && $state !== null && $city !== null, 409, __('order::amendments.address-unverified'));
 
         return ['country_id' => $country, 'state_id' => $state, 'city_id' => $city];
@@ -256,14 +254,14 @@ class ShippingCalculatorService implements OrderAddressShippingEligibilityInterf
     protected function normalizeAddress(array $address): array
     {
         $countryId = $this->resolveAddressId($address, 'country', 'country_id')
-            ?? $this->countryIdFrom((string) ($address['country'] ?? ''));
+            ?? $this->zoneRepository->countryIdFrom((string) ($address['country'] ?? ''));
         $stateId = $this->resolveAddressId($address, 'state', 'state_id', 'region')
             ?? ($countryId !== null
-                ? $this->stateIdFrom($countryId, (string) ($address['state'] ?? $address['region'] ?? ''))
+                ? $this->zoneRepository->stateIdFrom($countryId, (string) ($address['state'] ?? $address['region'] ?? ''))
                 : null);
         $cityId = $this->resolveAddressId($address, 'city', 'city_id')
             ?? ($stateId !== null
-                ? $this->cityIdFrom($stateId, (string) ($address['city'] ?? ''))
+                ? $this->zoneRepository->cityIdFrom($stateId, (string) ($address['city'] ?? ''))
                 : null);
 
         return [
@@ -271,45 +269,6 @@ class ShippingCalculatorService implements OrderAddressShippingEligibilityInterf
             'state_id' => $stateId,
             'city_id' => $cityId,
         ];
-    }
-
-    /** ISO-2 code or (translated) country name → id. */
-    protected function countryIdFrom(string $codeOrName): ?int
-    {
-        if ($codeOrName === '') {
-            return null;
-        }
-
-        return Country::query()
-            ->where('code', strtoupper($codeOrName))
-            ->orWhereHas('translations', fn ($q) => $q->where('name', $codeOrName))
-            ->value('id');
-    }
-
-    /** Translated state name within a country → id. */
-    protected function stateIdFrom(int $countryId, string $name): ?int
-    {
-        if ($name === '') {
-            return null;
-        }
-
-        return State::query()
-            ->where('country_id', $countryId)
-            ->whereHas('translations', fn ($q) => $q->where('name', $name))
-            ->value('id');
-    }
-
-    /** Translated city name within a state → id. */
-    protected function cityIdFrom(int $stateId, string $name): ?int
-    {
-        if ($name === '') {
-            return null;
-        }
-
-        return City::query()
-            ->where('state_id', $stateId)
-            ->whereHas('translations', fn ($q) => $q->where('name', $name))
-            ->value('id');
     }
 
     /**
@@ -330,13 +289,20 @@ class ShippingCalculatorService implements OrderAddressShippingEligibilityInterf
         return null;
     }
 
-    protected function computeCartWeight(Cart $cart): float
+    protected function computeCartWeight(Cart $cart): ?float
     {
-        $cart->loadMissing('items.variant.product');
         $total = '0.000';
-        foreach ($cart->items as $item) {
+        $tenantId = (int) $cart->tenant_id;
+        foreach ($this->methodRepository->weightInputs($cart) as $item) {
             $variant = $item->variant;
-            $unitWeight = (string) ($variant?->weight ?? $variant?->product?->weight ?? '0.000');
+            $product = $variant?->product;
+            // A mismatched preloaded line must not produce a quote for a lighter basket.
+            if ((int) $item->tenant_id !== $tenantId || (int) $variant?->tenant_id !== $tenantId
+                || (int) $product?->tenant_id !== $tenantId || (int) $item->variant_id !== (int) $variant?->id
+                || (int) $variant?->product_id !== (int) $product?->id) {
+                return null;
+            }
+            $unitWeight = (string) ($variant->weight ?? $product->weight ?? '0.000');
             $total = bcadd($total, bcmul($unitWeight, (string) $item->quantity, 3), 3);
         }
 

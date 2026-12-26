@@ -30,11 +30,7 @@ class ShippingRateService extends BaseService implements ShippingRateServiceInte
 
     public function listForTenant(int $tenantId, array $filters = [], int $perPage = 15, ?string $sortBy = null, string $sortDirection = 'desc'): LengthAwarePaginator
     {
-        $filters = array_merge($filters, ['tenantId' => $tenantId]);
-
-        return $this->rateRepository
-            ->getAll(filters: $filters, with: ['shippingMethod.translations'], sortBy: $sortBy, sortDirection: $sortDirection)
-            ->paginate($perPage);
+        return $this->rateRepository->ratePage($tenantId, $filters, $perPage, $sortBy, $sortDirection);
     }
 
     public function listForMethod(int $tenantId, int $methodId): Collection
@@ -62,7 +58,7 @@ class ShippingRateService extends BaseService implements ShippingRateServiceInte
             $candidate = new ShippingRate($data);
             $this->assertValidBand($candidate, $method->type, $this->rateRepository->listForMethod($tenantId, $methodId));
 
-            return $this->rateRepository->createOne([...$data, 'tenant_id' => $tenantId, 'shipping_method_id' => $methodId]);
+            return $this->rateRepository->createRate($method, $data);
         }, 3);
     }
 
@@ -74,12 +70,13 @@ class ShippingRateService extends BaseService implements ShippingRateServiceInte
             $method = $this->rateRepository->lockMethod($tenantId, (int) $rate->shipping_method_id);
             $siblings = $this->rateRepository->listForMethod($tenantId, (int) $method->id);
             $current = $siblings->firstWhere('id', $id) ?? throw new ModelNotFoundException;
+            unset($data['tenant_id'], $data['shipping_method_id']);
             $current->fill($data);
             if ($current->isDirty(['min_order_amount', 'max_order_amount', 'min_weight', 'max_weight', 'priority'])) {
                 $this->assertValidBand($current, $method->type, $siblings->reject(fn (ShippingRate $other) => $other->id === $current->id));
             }
 
-            return $current->save();
+            return $this->rateRepository->saveRate($current);
         }, 3);
     }
 
@@ -90,7 +87,7 @@ class ShippingRateService extends BaseService implements ShippingRateServiceInte
         return DB::transaction(function () use ($tenantId, $id, $rate): bool {
             $this->rateRepository->lockMethod($tenantId, (int) $rate->shipping_method_id);
 
-            return (bool) $this->findOneForTenant($tenantId, $id)->delete();
+            return $this->rateRepository->deleteRate($this->findOneForTenant($tenantId, $id));
         }, 3);
     }
 

@@ -23,7 +23,6 @@ use Modules\Shipping\App\Enums\FulfillmentActorType;
 use Modules\Shipping\App\Enums\ShipmentStatus;
 use Modules\Shipping\App\Models\Shipment;
 use Modules\Shipping\App\Models\ShipmentEvent;
-use Modules\Vendor\App\Enums\TenantVendorStatus;
 
 class ShipmentService extends BaseService implements ShipmentServiceInterface
 {
@@ -46,12 +45,7 @@ class ShipmentService extends BaseService implements ShipmentServiceInterface
 
     public function listForTenant(int $tenantId, array $filters = []): LengthAwarePaginator
     {
-        $filters = array_merge($filters, ['tenantId' => $tenantId]);
-
-        $query = $this->shipmentRepository->getAll(filters: $filters, with: ['order', 'shippingMethod', 'vendor', 'events', 'deliveryException'])
-            ->where('shipments.tenant_id', $tenantId);
-
-        return $this->shipmentRepository->restrictStaffBranches($query, $tenantId)->paginate(15);
+        return $this->shipmentRepository->parcelPage($tenantId, $filters);
     }
 
     public function findOneForTenant(int $tenantId, int $id): Shipment
@@ -67,8 +61,9 @@ class ShipmentService extends BaseService implements ShipmentServiceInterface
 
     public function createForTenant(int $tenantId, array $data): Shipment
     {
-        return $this->createParcel($tenantId, $data, FulfillmentActorType::TENANT)
-            ->load(['order', 'shippingMethod', 'vendor', 'events']);
+        $parcel = $this->createParcel($tenantId, $data, FulfillmentActorType::TENANT);
+
+        return $this->shipmentRepository->parcelDetails($parcel);
     }
 
     public function updateForTenant(int $tenantId, int $id, array $data): Shipment
@@ -83,10 +78,11 @@ class ShipmentService extends BaseService implements ShipmentServiceInterface
                 $this->lifecycle->manual($shipment, ShipmentStatus::from((int) $data['status']));
             }
             $shipment->fill(array_intersect_key(array_filter($data, fn ($value) => $value !== null),
-                array_flip(['carrier', 'tracking_number', 'tracking_url'])))->save();
+                array_flip(['carrier', 'tracking_number', 'tracking_url'])));
+            $this->shipmentRepository->saveParcel($shipment);
         });
 
-        return $shipment->fresh(['order', 'shippingMethod', 'vendor', 'events']);
+        return $this->shipmentRepository->parcelDetails($shipment);
     }
 
     public function addTracking(int $tenantId, int $shipmentId, array $data): Shipment
@@ -102,10 +98,10 @@ class ShipmentService extends BaseService implements ShipmentServiceInterface
                 'tracking_number' => $data['tracking_number'] ?? $shipment->tracking_number,
                 'tracking_url' => $data['tracking_url'] ?? $shipment->tracking_url,
             ]);
-            $shipment->save();
+            $this->shipmentRepository->saveParcel($shipment);
         });
 
-        return $shipment->fresh(['order', 'shippingMethod', 'vendor', 'events']);
+        return $this->shipmentRepository->parcelDetails($shipment);
     }
 
     public function addEvent(int $tenantId, int $shipmentId, array $data): ShipmentEvent
@@ -133,14 +129,7 @@ class ShipmentService extends BaseService implements ShipmentServiceInterface
     {
         $this->ensureVendorApproved($tenantId, $vendorId);
 
-        $filters = array_merge($filters, [
-            'tenantId' => $tenantId,
-            'vendorId' => $vendorId,
-        ]);
-
-        return $this->shipmentRepository
-            ->getAll(filters: $filters, with: ['order', 'shippingMethod', 'events', 'deliveryException'])
-            ->paginate(15);
+        return $this->shipmentRepository->parcelPage($tenantId, $filters, $vendorId);
     }
 
     public function findOneForVendor(int $tenantId, int $vendorId, int $id): Shipment
@@ -161,8 +150,9 @@ class ShipmentService extends BaseService implements ShipmentServiceInterface
         $this->ensureVendorApproved($tenantId, $vendorId);
         $this->ensureVendorOwnsOrderItems($tenantId, $vendorId, (int) $data['order_id']);
 
-        return $this->createParcel($tenantId, $data, FulfillmentActorType::VENDOR, $vendorId)
-            ->load(['order', 'shippingMethod', 'events']);
+        $parcel = $this->createParcel($tenantId, $data, FulfillmentActorType::VENDOR, $vendorId);
+
+        return $this->shipmentRepository->parcelDetails($parcel, $vendorId);
     }
 
     private function createParcel(int $tenantId, array $data, FulfillmentActorType $surface, ?int $vendorId = null): Shipment
@@ -233,10 +223,10 @@ class ShipmentService extends BaseService implements ShipmentServiceInterface
                 'tracking_number' => $data['tracking_number'] ?? $shipment->tracking_number,
                 'tracking_url' => $data['tracking_url'] ?? $shipment->tracking_url,
             ]);
-            $shipment->save();
+            $this->shipmentRepository->saveParcel($shipment);
         });
 
-        return $shipment->fresh(['order', 'shippingMethod', 'events']);
+        return $this->shipmentRepository->parcelDetails($shipment, $vendorId);
     }
 
     public function addEventForVendor(int $tenantId, int $vendorId, int $shipmentId, array $data): ShipmentEvent
@@ -260,13 +250,7 @@ class ShipmentService extends BaseService implements ShipmentServiceInterface
     public function listForUserOrder(int $userId, int $orderId): Collection
     {
         // Resolve through the user's own order (Principle I — wrong-user → empty/404).
-        $owns = DB::table('orders')
-            ->where('id', $orderId)
-            ->where('user_id', $userId)
-            ->where('tenant_id', app(TenantContextInterface::class)->id())
-            ->exists();
-
-        if (! $owns) {
+        if (! $this->shipmentRepository->buyerOwnsOrder($userId, $orderId)) {
             throw new ModelNotFoundException(__('shipping::app.errors.not-found'));
         }
 
@@ -353,13 +337,7 @@ class ShipmentService extends BaseService implements ShipmentServiceInterface
      */
     protected function ensureVendorOwnsOrderItems(int $tenantId, int $vendorId, int $orderId): void
     {
-        $owns = DB::table('orders')
-            ->where('id', $orderId)
-            ->where('tenant_id', $tenantId)
-            ->where('vendor_id', $vendorId)
-            ->exists();
-
-        if (! $owns) {
+        if (! $this->shipmentRepository->vendorOwnsOrder($tenantId, $vendorId, $orderId)) {
             throw new ModelNotFoundException(__('shipping::app.errors.not-found'));
         }
     }
@@ -388,13 +366,7 @@ class ShipmentService extends BaseService implements ShipmentServiceInterface
      */
     protected function ensureVendorApproved(int $tenantId, int $vendorId): void
     {
-        $approved = DB::table('tenant_vendors')
-            ->where('tenant_id', $tenantId)
-            ->where('vendor_id', $vendorId)
-            ->where('status', TenantVendorStatus::APPROVED->value)
-            ->exists();
-
-        if (! $approved) {
+        if (! $this->shipmentRepository->vendorApproved($tenantId, $vendorId)) {
             throw new ModelNotFoundException(__('shipping::app.errors.not-found'));
         }
     }

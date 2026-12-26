@@ -15,7 +15,6 @@ use Modules\Shipping\App\Enums\ShipmentDeliveryExceptionState;
 use Modules\Shipping\App\Enums\ShipmentStatus;
 use Modules\Shipping\App\Models\Shipment;
 use Modules\Shipping\App\Models\ShipmentDeliveryException;
-use Modules\TenantAdmin\App\Models\TenantAdmin;
 
 final class ShipmentDeliveryExceptionService implements CarrierDeliveryExceptionInterface
 {
@@ -39,7 +38,7 @@ final class ShipmentDeliveryExceptionService implements CarrierDeliveryException
             if ($recordedHash = $this->exceptions->previousCommandHash($shipment, $key)) {
                 abort_unless(hash_equals($recordedHash, $hash), 409);
 
-                return $shipment->load('deliveryException');
+                return $shipment->setRelation('deliveryException', $this->exceptions->latest($shipment));
             }
             $latest = $this->exceptions->latest($shipment);
             $replayedReport = $this->exceptions->bySource($shipment, $source);
@@ -53,7 +52,7 @@ final class ShipmentDeliveryExceptionService implements CarrierDeliveryException
                     409,
                 );
 
-                return $shipment->load('deliveryException');
+                return $shipment->setRelation('deliveryException', $this->exceptions->latest($shipment));
             }
 
             abort_if($exceptionId !== null && (int) $latest?->id !== $exceptionId, 409);
@@ -65,13 +64,13 @@ final class ShipmentDeliveryExceptionService implements CarrierDeliveryException
                     'reason' => $reason, 'source_key' => $source, 'occurred_at' => CarbonImmutable::now('UTC'),
                     'reported_by_id' => $actorId, 'attempt_count' => min(65535, ($latest?->attempt_count ?? 0) + 1)]);
             } elseif ($action === 'acknowledge') {
-                $latest->update(['acknowledgment_key' => $key, 'acknowledged_by_id' => $actorId,
+                $this->exceptions->updateException($latest, ['acknowledgment_key' => $key, 'acknowledged_by_id' => $actorId,
                     'acknowledged_at' => now(), 'acknowledgment_reason' => $reason]);
             } else {
                 $this->recordDisposition($shipment, $latest, $action, $actorId, $key, $hash, $reason, $followUp, $assignee);
             }
 
-            return $shipment->load('deliveryException');
+            return $shipment->setRelation('deliveryException', $this->exceptions->latest($shipment));
         }, 3);
     }
 
@@ -82,14 +81,14 @@ final class ShipmentDeliveryExceptionService implements CarrierDeliveryException
             throw ValidationException::withMessages(['follow_up_at' => __('shipping::app.fulfillment.errors.exception_follow_up')]);
         }
         if ($assignee !== null) {
-            TenantAdmin::query()->where('tenant_id', $shipment->tenant_id)->eligible()->whereKey($assignee)->firstOrFail();
+            $this->exceptions->assertAssignee($shipment, $assignee);
         }
         $disposition = match ($action) {
             'record_retry' => ShipmentDeliveryExceptionCommand::RECORD_RETRY,
             'assign_review' => ShipmentDeliveryExceptionCommand::ASSIGN_REVIEW,
             'resolve_review' => ShipmentDeliveryExceptionCommand::RESOLVE_REVIEW,
         };
-        $exception->update(match ($disposition) {
+        $this->exceptions->updateException($exception, match ($disposition) {
             ShipmentDeliveryExceptionCommand::RECORD_RETRY => ['next_attempt_at' => $followUp],
             ShipmentDeliveryExceptionCommand::ASSIGN_REVIEW => ['assigned_to_id' => $assignee, 'review_due_at' => $followUp],
             ShipmentDeliveryExceptionCommand::RESOLVE_REVIEW => ['resolved_at' => now()],

@@ -18,25 +18,25 @@ use Modules\Order\App\Enums\OrderStatus;
 use Modules\Order\App\Enums\PaymentStatus;
 use Modules\Order\App\Models\Order;
 use Modules\Shipping\App\Contracts\CarrierBookingEvidenceInterface;
-use Modules\Shipping\App\Contracts\CarrierLiveBookingReadInterface;
 use Modules\Shipping\App\Contracts\CarrierBookingProvenanceInterface;
+use Modules\Shipping\App\Contracts\CarrierLiveBookingReadInterface;
 use Modules\Shipping\App\Contracts\FulfillmentAssessmentRepositoryInterface;
 use Modules\Shipping\App\Contracts\FulfillmentAssessmentServiceInterface;
 use Modules\Shipping\App\Contracts\FulfillmentEvidenceEvaluatorInterface;
 use Modules\Shipping\App\Contracts\FulfillmentProjectionInterface;
 use Modules\Shipping\App\Contracts\PackingManifestRepositoryInterface;
 use Modules\Shipping\App\Contracts\PackingManifestServiceInterface;
+use Modules\Shipping\App\Contracts\ShipmentEventRepositoryInterface;
 use Modules\Shipping\App\Contracts\ShipmentEvidenceRepositoryInterface;
 use Modules\Shipping\App\DTOs\FulfillmentContext;
 use Modules\Shipping\App\Enums\FulfillmentActorType;
 use Modules\Shipping\App\Enums\PackingManifestAction;
 use Modules\Shipping\App\Enums\PackingManifestState;
-use Modules\Shipping\App\Enums\ShipmentEvidenceSource;
 use Modules\Shipping\App\Enums\ShipmentDeliveryExceptionState;
+use Modules\Shipping\App\Enums\ShipmentEvidenceSource;
 use Modules\Shipping\App\Enums\ShipmentStatus;
 use Modules\Shipping\App\Exceptions\PackingManifestConflict;
 use Modules\Shipping\App\Models\ShipmentFulfillmentEvent;
-use Modules\Shipping\App\Models\ShipmentEvent;
 
 final class PackingManifestService implements PackingManifestServiceInterface
 {
@@ -215,7 +215,8 @@ final class PackingManifestService implements PackingManifestServiceInterface
             if ($assessment->blockers !== []) {
                 throw ValidationException::withMessages(['physical_status' => __('shipping::app.fulfillment.errors.physical_conflict')]);
             }
-            ShipmentEvent::create(['tenant_id' => $parcel->tenant_id, 'shipment_id' => $parcel->id,
+            $this->container->make(ShipmentEventRepositoryInterface::class)->create([
+                'tenant_id' => $parcel->tenant_id, 'shipment_id' => $parcel->id,
                 'status' => $status, 'occurred_at' => $time, 'is_verified' => 1, 'is_test' => (int) $data['is_test']]);
             if (! $data['is_test']) {
                 $lifecycle->applyVerified($parcel, $status, $time);

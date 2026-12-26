@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Shipping\App\Contracts;
 
-use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Collection;
 use Modules\BaseModule\App\Contracts\CrudRepositoryInterface;
 use Modules\Shipping\App\Models\Shipment;
@@ -21,8 +21,6 @@ interface ShipmentRepositoryInterface extends CrudRepositoryInterface
 
     public function findOneForTenant(int $tenantId, int $id): ?Shipment;
 
-    public function restrictStaffBranches(Builder $query, int $tenantId): Builder;
-
     public function findOneForVendor(int $tenantId, int $vendorId, int $id): ?Shipment;
 
     public function lockUserOrder(int $userId, int $orderId): void;
@@ -34,4 +32,18 @@ interface ShipmentRepositoryInterface extends CrudRepositoryInterface
     public function findForUser(int $userId, int $shipmentId): ?Shipment;
 
     public function create(array $data): Shipment;
+
+    public function parcelPage(int $tenantId, array $filters, ?int $vendorId = null): LengthAwarePaginator;
+
+    public function buyerOwnsOrder(int $userId, int $orderId): bool;
+
+    public function vendorOwnsOrder(int $tenantId, int $vendorId, int $orderId): bool;
+
+    public function vendorApproved(int $tenantId, int $vendorId): bool;
+
+    public function saveParcel(Shipment $shipment): void;
+
+    public function currentParcel(Shipment $shipment): Shipment;
+
+    public function parcelDetails(Shipment $shipment, ?int $vendorId = null): Shipment;
 }

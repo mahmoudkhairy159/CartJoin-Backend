@@ -5,10 +5,20 @@ declare(strict_types=1);
 namespace Modules\Shipping\Tests\Feature;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Modules\Area\App\Models\Country;
+use Modules\Cart\App\Contracts\ShippingEstimatorInterface;
+use Modules\Cart\App\Models\Cart;
+use Modules\Cart\App\Models\CartItem;
+use Modules\Product\App\Models\Product;
+use Modules\Product\App\Models\ProductVariant;
+use Modules\Shipping\App\Contracts;
+use Modules\Shipping\App\Contracts\ShippingCalculatorServiceInterface;
+use Modules\Shipping\App\Contracts\ShippingZoneServiceInterface;
 use Modules\Shipping\App\Enums\ShippingMethodType;
 use Modules\Shipping\App\Models\ShippingMethod;
 use Modules\Shipping\App\Models\ShippingRate;
 use Modules\Shipping\App\Models\ShippingZone;
+use Modules\Shipping\App\Repositories;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\TenantAdmin\App\Models\TenantAdmin;
 use Modules\TenantAdmin\App\Models\TenantRole;
@@ -20,6 +30,75 @@ final class TenantShippingQueryTest extends TestCase
     use RefreshDatabase;
 
     private const API = '/api/tenant/v1/';
+
+    public function test_shipping_workflows_resolve_their_repository_contracts(): void
+    {
+        foreach ([
+            Contracts\ShipmentRepositoryInterface::class => Repositories\ShipmentRepository::class,
+            Contracts\ShipmentEventRepositoryInterface::class => Repositories\ShipmentEventRepository::class,
+            Contracts\ShipmentEvidenceRepositoryInterface::class => Repositories\ShipmentEvidenceRepository::class,
+            Contracts\ShipmentDeliveryExceptionRepositoryInterface::class => Repositories\ShipmentDeliveryExceptionRepository::class,
+            Contracts\ShippingMethodRepositoryInterface::class => Repositories\ShippingMethodRepository::class,
+            Contracts\ShippingRateRepositoryInterface::class => Repositories\ShippingRateRepository::class,
+            Contracts\ShippingZoneRepositoryInterface::class => Repositories\ShippingZoneRepository::class,
+        ] as $contract => $repository) {
+            self::assertInstanceOf($repository, app($contract));
+        }
+    }
+
+    public function test_rate_selection_ignores_foreign_rates_even_when_the_method_id_matches(): void
+    {
+        $tenant = Tenant::factory()->create();
+        $other = Tenant::factory()->create();
+        $zone = ShippingZone::create(['tenant_id' => $tenant->id]);
+        $method = ShippingMethod::create([
+            'tenant_id' => $tenant->id, 'shipping_zone_id' => $zone->id, 'type' => ShippingMethodType::FLAT_RATE,
+            'name' => 'Local delivery',
+        ]);
+        ShippingRate::create(['tenant_id' => $other->id, 'shipping_method_id' => $method->id, 'rate' => '45.00', 'priority' => 10]);
+        ShippingRate::create(['tenant_id' => $tenant->id, 'shipping_method_id' => $method->id, 'rate' => '12.34']);
+        $calculator = app(ShippingCalculatorServiceInterface::class);
+        self::assertSame('12.34', $calculator->calculateRate($method->fresh(), '60.00')?->rate);
+        self::assertSame('12.34', $calculator->calculateRate($method->fresh(['rates']), '60.00')?->rate);
+    }
+
+    public function test_failed_zone_save_keeps_existing_regions(): void
+    {
+        $tenant = Tenant::factory()->create();
+        $zone = ShippingZone::create(['tenant_id' => $tenant->id, 'is_active' => 1]);
+        $zone->regions()->create(['regionable_type' => Country::class, 'regionable_id' => 21]);
+        ShippingZone::updating(static fn () => false);
+        self::assertFalse(app(ShippingZoneServiceInterface::class)->updateForTenant(
+            $tenant->id, $zone->id, ['is_active' => 0, 'regions' => []],
+        ));
+        self::assertSame(1, $zone->regions()->count());
+        self::assertTrue((bool) $zone->fresh()->is_active);
+    }
+
+    public function test_only_matching_preloaded_draft_lines_can_supply_shipping_weight(): void
+    {
+        $tenant = Tenant::factory()->create();
+        $other = Tenant::factory()->create();
+        $zone = ShippingZone::create(['tenant_id' => $tenant->id, 'is_active' => 1]);
+        $zone->regions()->create(['regionable_type' => Country::class, 'regionable_id' => 21]);
+        ShippingMethod::create([
+            'tenant_id' => $tenant->id, 'shipping_zone_id' => $zone->id, 'type' => ShippingMethodType::FREE,
+            'is_active' => 1, 'name' => 'Local delivery',
+        ]);
+        $product = (new Product)->forceFill(['tenant_id' => $tenant->id, 'id' => 1, 'weight' => '1.500']);
+        $variant = (new ProductVariant)->forceFill(['tenant_id' => $tenant->id, 'id' => 2, 'product_id' => 1, 'weight' => null])
+            ->setRelation('product', $product);
+        $item = (new CartItem(['tenant_id' => $tenant->id, 'variant_id' => 2, 'quantity' => 2]))->setRelation('variant', $variant);
+        $cart = (new Cart(['tenant_id' => $tenant->id]))->setRelation('items', collect([$item]));
+        $estimator = app(ShippingEstimatorInterface::class);
+        $address = ['country_id' => 21];
+        self::assertSame(3.0, $estimator->estimate($cart, $address)[0]['rate_context']['weight']);
+        foreach ([$item, $variant, $product] as $input) {
+            $input->tenant_id = $other->id;
+            self::assertSame([], $estimator->estimate($cart, $address));
+            $input->tenant_id = $tenant->id;
+        }
+    }
 
     public static function invalidQueries(): array
     {

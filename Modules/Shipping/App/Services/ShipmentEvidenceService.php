@@ -10,17 +10,18 @@ use App\Enums\Tenancy\Surface;
 use Illuminate\Support\Facades\DB;
 use Modules\Shipping\App\Contracts\CarrierObservationInterface;
 use Modules\Shipping\App\Contracts\FulfillmentProjectionInterface;
+use Modules\Shipping\App\Contracts\ShipmentEventRepositoryInterface;
 use Modules\Shipping\App\Contracts\ShipmentEvidenceRepositoryInterface;
 use Modules\Shipping\App\DTOs\VerifiedCarrierObservation;
-use Modules\Shipping\App\Enums\ShipmentEvidenceSource;
 use Modules\Shipping\App\Enums\ShipmentDeliveryExceptionState;
+use Modules\Shipping\App\Enums\ShipmentEvidenceSource;
 use Modules\Shipping\App\Enums\ShipmentStatus;
-use Modules\Shipping\App\Models\ShipmentEvent;
 use Modules\Shipping\App\Models\ShipmentFulfillmentEvidence;
 
 final class ShipmentEvidenceService implements CarrierObservationInterface
 {
     public function __construct(private readonly ShipmentEvidenceRepositoryInterface $repository,
+        private readonly ShipmentEventRepositoryInterface $events,
         private readonly TenantContextInterface $context,
         private readonly FulfillmentProjectionInterface $projections,
         private readonly ShipmentLifecycleService $lifecycle,
@@ -60,7 +61,7 @@ final class ShipmentEvidenceService implements CarrierObservationInterface
             }
 
             $receipt = $this->repository->record([...$attributes, 'payload_hash' => $hash, 'recorded_at' => now()]);
-            ShipmentEvent::create(['tenant_id' => $shipment->tenant_id, 'shipment_id' => $shipment->id,
+            $this->events->create(['tenant_id' => $shipment->tenant_id, 'shipment_id' => $shipment->id,
                 'status' => $observation->status, 'occurred_at' => $observation->occurredAt,
                 'description' => $observation->description, 'location' => $observation->location,
                 'is_verified' => 1, 'is_test' => (int) $observation->isTest]);

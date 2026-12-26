@@ -171,6 +171,19 @@ class VendorShipmentControllerTest extends TestCase
             ->assertOk()->assertJsonPath('data.pagination.total', 1)->assertJsonPath('data.data.0.id', $shipment->id);
     }
 
+    public function test_vendor_shipment_list_and_detail_reject_a_mismatched_parent_order(): void
+    {
+        $this->approve($this->tenantA->id);
+        $valid = $this->createShipment($this->tenantA->id, $this->vendor->id);
+        $wrongOrder = $this->createShipment($this->tenantA->id, $this->vendor->id);
+        Order::query()->whereKey($wrongOrder->order_id)->update(['vendor_id' => null]);
+        $this->actingAs($this->vendorAdmin, 'vendor-api')->withHeader('X-Tenant-ID', (string) $this->tenantA->id);
+        $this->getJson('/api/vendor/v1/shipments')->assertOk()->assertJsonPath('data.pagination.total', 1)
+            ->assertJsonPath('data.data.0.id', $valid->id);
+        $this->getJson('/api/vendor/v1/shipments/'.$wrongOrder->id)->assertNotFound();
+        $this->getJson('/api/vendor/v1/shipments/'.$valid->id)->assertOk();
+    }
+
     public function test_approved_workspace_index_returns_only_that_tenant_shipments(): void
     {
         $this->approve($this->tenantA->id);

@@ -5,10 +5,12 @@ declare(strict_types=1);
 namespace Modules\Shipping\App\Repositories;
 
 use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Modules\Order\App\Models\Order;
 use Modules\Shipping\App\Contracts\ShipmentEvidenceRepositoryInterface;
 use Modules\Shipping\App\Enums\ShipmentEvidenceSource;
+use Modules\Shipping\App\Enums\ShipmentStatus;
 use Modules\Shipping\App\Models\Shipment;
 use Modules\Shipping\App\Models\ShipmentFulfillmentEvidence;
 use Modules\Tenant\App\Models\Tenant;
@@ -49,11 +51,25 @@ final class ShipmentEvidenceRepository extends BaseRepository implements Shipmen
 
     public function record(array $attributes): ShipmentFulfillmentEvidence
     {
-        return ShipmentFulfillmentEvidence::create($attributes);
+        $receipt = ShipmentFulfillmentEvidence::create($attributes);
+        if (! $receipt->exists) {
+            throw new \RuntimeException('Failed to persist ShipmentFulfillmentEvidence.');
+        }
+
+        return $receipt;
     }
 
     public function tenantForVerifiedShipment(Shipment $shipment): Tenant
     {
         return Tenant::withoutActiveScope()->whereKey($shipment->tenant_id)->firstOrFail();
+    }
+
+    public function physicalFacts(Shipment $shipment, bool $isTest): Collection
+    {
+        return $this->model->newQuery()->where('tenant_id', $shipment->tenant_id)
+            ->where('order_id', $shipment->order_id)->where('shipment_id', $shipment->id)
+            ->where('is_test', (int) $isTest)->where('status', '>=', ShipmentStatus::DISPATCHED->value)
+            ->orderByDesc('status')->orderBy('occurred_at')->orderBy('id')
+            ->get(['status', 'occurred_at']);
     }
 }

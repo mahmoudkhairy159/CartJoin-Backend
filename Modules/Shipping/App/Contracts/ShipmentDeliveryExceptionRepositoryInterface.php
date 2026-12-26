@@ -23,4 +23,8 @@ interface ShipmentDeliveryExceptionRepositoryInterface
     public function recordCommand(Shipment $shipment, ShipmentDeliveryException $exception, array $attributes): void;
 
     public function clearThrough(Shipment $shipment, CarbonImmutable $at): void;
+
+    public function assertAssignee(Shipment $shipment, int $assignee): void;
+
+    public function updateException(ShipmentDeliveryException $exception, array $changes): void;
 }

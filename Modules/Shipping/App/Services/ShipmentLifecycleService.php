@@ -5,19 +5,24 @@ declare(strict_types=1);
 namespace Modules\Shipping\App\Services;
 
 use Carbon\CarbonImmutable;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Modules\Order\App\Enums\OrderStatus;
 use Modules\Shipping\App\Contracts\CarrierBookingEvidenceInterface;
+use Modules\Shipping\App\Contracts\ShipmentEvidenceRepositoryInterface;
+use Modules\Shipping\App\Contracts\ShipmentRepositoryInterface;
 use Modules\Shipping\App\Enums\ShipmentStatus;
 use Modules\Shipping\App\Events\ShipmentMilestoneRecorded;
 use Modules\Shipping\App\Events\ShipmentStatusChanged;
 use Modules\Shipping\App\Models\Shipment;
-use Modules\Shipping\App\Models\ShipmentFulfillmentEvidence;
 use Modules\Webhook\App\Contracts\WebhookPublicationInterface;
 
 final class ShipmentLifecycleService
 {
+    public function __construct(
+        private readonly ShipmentRepositoryInterface $shipments,
+        private readonly ShipmentEvidenceRepositoryInterface $evidence,
+    ) {}
+
     public function manual(Shipment $shipment, ShipmentStatus $next): void
     {
         $current = $shipment->verified_status ?? $shipment->status;
@@ -56,10 +61,7 @@ final class ShipmentLifecycleService
             return false;
         }
 
-        $facts = ShipmentFulfillmentEvidence::query()->where('tenant_id', $shipment->tenant_id)
-            ->where('order_id', $shipment->order_id)->where('shipment_id', $shipment->id)
-            ->where('is_test', (int) $isTest)->where('status', '>=', ShipmentStatus::DISPATCHED->value)
-            ->get(['status', 'occurred_at']);
+        $facts = $this->evidence->physicalFacts($shipment, $isTest);
         foreach ($facts as $fact) {
             if ($fact->status === $status) {
                 continue;
@@ -87,14 +89,12 @@ final class ShipmentLifecycleService
         $changes = [];
         if ($current === null) {
             // A late scan may be the first new write on a parcel with retained historical evidence.
-            $facts = ShipmentFulfillmentEvidence::query()->where('tenant_id', $shipment->tenant_id)
-                ->where('shipment_id', $shipment->id)->where('order_id', $shipment->order_id)
-                ->where('is_test', 0)->where('status', '>=', ShipmentStatus::DISPATCHED->value);
-            $latest = (clone $facts)->orderByDesc('status')->orderBy('occurred_at')->orderBy('id')->first();
+            $facts = $this->evidence->physicalFacts($shipment, false);
+            $latest = $facts->first() ?? throw new \RuntimeException('Missing ShipmentFulfillmentEvidence.');
             $changes = ['status' => $latest->status, 'verified_status' => $latest->status,
                 'verified_status_at' => $latest->occurred_at,
-                'shipped_at' => (clone $facts)->where('status', ShipmentStatus::DISPATCHED->value)->min('occurred_at'),
-                'delivered_at' => $facts->where('status', ShipmentStatus::DELIVERED->value)->min('occurred_at')];
+                'shipped_at' => $facts->firstWhere('status', ShipmentStatus::DISPATCHED)?->occurred_at,
+                'delivered_at' => $facts->firstWhere('status', ShipmentStatus::DELIVERED)?->occurred_at];
         } elseif ($current->canAdvanceTo($status) || ($current === $status && $at->lt($shipment->verified_status_at))) {
             $changes = ['status' => $status, 'verified_status' => $status, 'verified_status_at' => $at];
         }
@@ -123,10 +123,10 @@ final class ShipmentLifecycleService
     private function persistStatus(Shipment $shipment, array $changes): void
     {
         $from = $shipment->status;
-        $shipment->forceFill($changes)->save();
+        $this->shipments->saveParcel($shipment->forceFill($changes));
         $to = $shipment->status;
         if ($from !== $to) {
-            app(WebhookPublicationInterface::class)->publishAfterCommit(new ShipmentStatusChanged($shipment->fresh(), $from, $to));
+            app(WebhookPublicationInterface::class)->publishAfterCommit(new ShipmentStatusChanged($this->shipments->currentParcel($shipment), $from, $to));
         }
     }
 }

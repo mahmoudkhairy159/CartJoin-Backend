@@ -17,8 +17,10 @@ use Modules\Shipping\App\DTOs\VerifiedCarrierObservation;
 use Modules\Shipping\App\Enums\ShipmentEvidenceSource;
 use Modules\Shipping\App\Enums\ShipmentStatus;
 use Modules\Shipping\App\Models\Shipment;
+use Modules\Shipping\App\Models\ShipmentEvent;
 use Modules\Shipping\App\Models\ShipmentFulfillmentEvidence;
 use Modules\Tenant\App\Models\Tenant;
+use PHPUnit\Framework\Attributes\TestWith;
 use Tests\TestCase;
 
 final class ShipmentEvidenceTest extends TestCase
@@ -58,6 +60,32 @@ final class ShipmentEvidenceTest extends TestCase
             'payloadHash' => hash('sha256', 'signed-producer-payload'), 'status' => ShipmentStatus::DELIVERED,
             'occurredAt' => CarbonImmutable::now('UTC')->subMinute()->startOfSecond(), 'isTest' => false,
         ], ...$overrides]);
+    }
+
+    #[TestWith([ShipmentFulfillmentEvidence::class])]
+    #[TestWith([ShipmentEvent::class])]
+    #[TestWith([Shipment::class])]
+    public function test_required_carrier_writes_roll_back_together_and_the_observation_can_be_retried(string $model): void
+    {
+        $observation = $this->observation();
+        $veto = true;
+        $model::saving(static function () use (&$veto): bool {
+            return ! $veto;
+        });
+        try {
+            $this->observations->recordCarrier($observation);
+            self::fail('All writes are required to accept this observation.');
+        } catch (\RuntimeException $e) {
+            self::assertStringContainsString(class_basename($model), $e->getMessage());
+        }
+        self::assertSame(ShipmentStatus::PENDING, $this->shipment->fresh()->status);
+        self::assertSame(0, ShipmentFulfillmentEvidence::query()->count());
+        self::assertSame(0, ShipmentEvent::query()->count());
+        $veto = false;
+        $receipt = $this->observations->recordCarrier($observation);
+        self::assertTrue($receipt->is($this->observations->recordCarrier($observation)));
+        self::assertSame(ShipmentStatus::DELIVERED, $this->shipment->fresh()->status);
+        self::assertSame(1, ShipmentEvent::query()->count());
     }
 
     public function test_identical_replay_returns_the_original_evidence_and_recorded_time(): void
