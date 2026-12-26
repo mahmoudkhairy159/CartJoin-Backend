@@ -21,6 +21,18 @@ enum RecommendationRail: int
     case TRENDING = 5;
     case BESTSELLER = 6;
 
+    public static function fromTrackingKey(string $key): self
+    {
+        return self::tryFrom((int) $key) ?? match ($key) {
+            'frequently_bought', 'fbt' => self::FREQUENTLY_BOUGHT,
+            'recently_viewed' => self::RECENTLY_VIEWED,
+            'personalized' => self::PERSONALIZED,
+            'trending' => self::TRENDING,
+            'bestseller' => self::BESTSELLER,
+            default => self::RELATED,
+        };
+    }
+
     public function label(): string
     {
         return match ($this) {

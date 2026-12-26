@@ -55,15 +55,41 @@ jobs:
       - uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
         with:
           php-version: '8.4'
-          extensions: bcmath, gd, intl, mbstring, pdo_sqlite, zip
+          extensions: bcmath, gd, intl, mbstring, pdo_mysql, pdo_sqlite, redis, zip
           tools: composer:v2
           coverage: none
       - name: Install locked dependencies
         run: composer install --no-interaction --prefer-dist --no-plugins --no-scripts --no-progress
+      - name: Start isolated Redis for recently viewed products
+        if: contains(matrix.suites, 'RecommendationEngine')
+        run: |
+          docker run --detach --name recent-views --publish 127.0.0.1:6379:6379 redis:7-alpine
+          for attempt in {1..20}; do
+            if docker exec recent-views redis-cli ping | grep -qx PONG; then exit 0; fi
+            sleep 1
+          done
+          exit 1
       - name: Run selected PHPUnit suites
         env:
           SUITES: ${{ matrix.suites }}
         run: |
           export APP_KEY="base64:$(php -r 'echo base64_encode(random_bytes(32));')"
           export JWT_SECRET="$(php -r 'echo bin2hex(random_bytes(32));')"
+          # Keep the default connection in memory. Only dedicated MySQL fixtures
+          # use these variables, and each runner owns a fresh loopback server.
+          if [[ ",$SUITES," =~ ,(Order|Core|Search|GiftCard), ]]; then
+            export MYSQL_PASSWORD="$(openssl rand -hex 24)"
+            echo "::add-mask::$MYSQL_PASSWORD"
+            export DB_HOST=127.0.0.1 DB_USERNAME=cj_test DB_PASSWORD="$MYSQL_PASSWORD"
+            export CARTJOIN_LOCK_TEST_SCHEMA=cj_fixtures CARTJOIN_ENUM_TEST_SCHEMA=cj_fixtures
+            instance="$(docker run -d --rm -p 127.0.0.1::3306 -e MYSQL_DATABASE=cj_fixtures \
+              -e MYSQL_USER=cj_test -e MYSQL_PASSWORD -e MYSQL_RANDOM_ROOT_PASSWORD=yes mysql:8.4)"
+            trap 'docker stop "$instance" >/dev/null' EXIT
+            export DB_PORT="$(docker port "$instance" 3306/tcp | cut -d: -f2)"
+            for attempt in {1..60}; do
+              if docker exec "$instance" mysqladmin --protocol=tcp -h 127.0.0.1 ping --silent >/dev/null 2>&1; then break; fi
+              sleep 1
+            done
+            docker exec "$instance" mysqladmin --protocol=tcp -h 127.0.0.1 ping --silent
+          fi
           php vendor/bin/phpunit --testsuite "$SUITES" --display-incomplete --display-skipped
