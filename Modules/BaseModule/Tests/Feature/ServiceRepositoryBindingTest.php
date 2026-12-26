@@ -63,4 +63,33 @@ final class ServiceRepositoryBindingTest extends TestCase
         self::assertFalse($this->app->bound(BaseServiceInterface::class));
         self::assertFalse($this->app->bound(CrudRepositoryInterface::class));
     }
+
+    public function test_controller_actions_depend_on_service_contracts(): void
+    {
+        $concrete = [];
+        $checked = [];
+        foreach (app('router')->getRoutes() as $route) {
+            $class = $route->getControllerClass();
+            if (! $class || ! str_starts_with($class, 'Modules\\')) {
+                continue;
+            }
+            $controller = new ReflectionClass($class);
+            $action = str_contains($route->getActionName(), '@') ? $route->getActionMethod() : '__invoke';
+            foreach ([$controller->getConstructor(), $controller->getMethod($action)] as $method) {
+                if ($method === null || isset($checked[$class][$method->name])) {
+                    continue;
+                }
+                $checked[$class][$method->name] = true;
+                foreach ($method->getParameters() as $parameter) {
+                    $type = $parameter->getType();
+                    if ($type instanceof ReflectionNamedType && str_starts_with($type->getName(), 'Modules\\')
+                        && str_contains($type->getName(), '\\Services\\') && ! interface_exists($type->getName())) {
+                        $concrete[] = $class.'::'.$method->name.' depends on '.$type->getName();
+                    }
+                }
+            }
+        }
+        self::assertNotEmpty($checked);
+        self::assertSame([], $concrete);
+    }
 }

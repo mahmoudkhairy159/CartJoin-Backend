@@ -65,3 +65,7 @@ Start with the [application overview](../../README.md). For a domain change, che
 [TenantAdmin](../TenantAdmin/README.md) · [User](../User/README.md) · [Vendor](../Vendor/README.md) · [VendorAdmin](../VendorAdmin/README.md) · [Wallet](../Wallet/README.md)
 
 [Webhook](../Webhook/README.md) · [Wishlist](../Wishlist/README.md)
+
+## Controller contracts
+
+Inject domain service interfaces in routed constructors and actions. Declare the operations used by the caller, then bind the concrete service in its owning module. Static constants and inherited guard wrappers are distinct from injected dependencies. The [binding checks](Tests/Feature/ServiceRepositoryBindingTest.php) cover invokable routes, controller methods, contextual repository bindings and rejected global defaults.
