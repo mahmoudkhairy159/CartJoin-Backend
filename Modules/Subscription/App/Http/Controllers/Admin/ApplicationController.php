@@ -4,14 +4,14 @@ declare(strict_types=1);
 
 namespace Modules\Subscription\App\Http\Controllers\Admin;
 
-use App\Support\ApiPagination;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Modules\Subscription\App\Contracts\MerchantOnboardingServiceInterface;
 use Modules\Subscription\App\Contracts\SubscriptionServiceInterface;
 use Modules\Subscription\App\Http\Resources\PlanResource;
 use Modules\Subscription\App\Http\Controllers\BillingController;
+use Modules\Subscription\App\Http\Requests\Admin\ListApplicationOffersRequest;
+use Modules\Subscription\App\Http\Requests\Admin\ListApplicationsRequest;
 use Modules\Subscription\App\Http\Requests\BillingActionRequest;
 use Modules\Subscription\App\Http\Resources\ApplicationCollection;
 use Modules\Subscription\App\Http\Resources\ApplicationResource;
@@ -26,9 +26,13 @@ final class ApplicationController extends BillingController
         $this->middleware('permission:merchant-applications.manage')->only(['approveApplication', 'rejectApplication', 'claimApplication', 'requestCorrections', 'linkDuplicate']);
     }
 
-    public function index(Request $request): JsonResponse
+    public function index(ListApplicationsRequest $request): JsonResponse
     {
-        return $this->execute(fn () => new ApplicationCollection($this->service->applications($request->integer('status') ?: null, ApiPagination::limit($request->query('per_page'), 20))));
+        $status = $request->validated('status');
+
+        return $this->execute(fn () => new ApplicationCollection($this->service->applications(
+            $status === null ? null : (int) $status, $request->perPage(),
+        )));
     }
 
     public function approveApplication(BillingActionRequest $request, int $id): JsonResponse
@@ -62,10 +66,10 @@ final class ApplicationController extends BillingController
         )));
     }
 
-    public function offers(Request $request, SubscriptionServiceInterface $plans): JsonResponse
+    public function offers(ListApplicationOffersRequest $request, SubscriptionServiceInterface $plans): JsonResponse
     {
         return $this->execute(fn () => $this->planPage($plans->planPage(
-            true, $this->planFilters($request), max(1, $request->integer('page', 1)), ApiPagination::limit($request->query('per_page'), 20),
+            true, $request->filters(), $request->page(), $request->perPage(),
         ), PlanResource::class));
     }
 

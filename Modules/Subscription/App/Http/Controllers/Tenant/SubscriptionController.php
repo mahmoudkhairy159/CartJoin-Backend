@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Modules\Subscription\App\Http\Controllers\Tenant;
 
 use App\Contracts\Tenancy\TenantContextInterface;
-use App\Support\ApiPagination;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -13,6 +12,8 @@ use Illuminate\Support\Facades\Auth;
 use Modules\Subscription\App\Contracts\LiveSubscriptionPaymentInterface;
 use Modules\Subscription\App\Contracts\SubscriptionServiceInterface;
 use Modules\Subscription\App\Http\Controllers\BillingController;
+use Modules\Subscription\App\Http\Requests\Tenant\ListInvoicesRequest;
+use Modules\Subscription\App\Http\Requests\Tenant\ListPlansRequest;
 use Modules\Subscription\App\Http\Requests\BillingActionRequest;
 use Modules\Subscription\App\Http\Resources\BillingInvoiceCollection;
 use Modules\Subscription\App\Http\Resources\BillingInvoiceResource;
@@ -49,10 +50,10 @@ final class SubscriptionController extends BillingController
         });
     }
 
-    public function plans(Request $request): JsonResponse
+    public function plans(ListPlansRequest $request): JsonResponse
     {
         return $this->execute(fn () => $this->planPage($this->service->planPage(
-            true, $this->planFilters($request), max(1, $request->integer('page', 1)), ApiPagination::limit($request->query('per_page'), 20),
+            true, $request->filters(), $request->page(), $request->perPage(),
         ), PlanResource::class));
     }
 
@@ -105,9 +106,9 @@ final class SubscriptionController extends BillingController
         return $this->execute(fn () => new BillingInvoiceResource($this->service->earlyRenewal($this->tenantId())));
     }
 
-    public function invoices(Request $request): JsonResponse
+    public function invoices(ListInvoicesRequest $request): JsonResponse
     {
-        return $this->execute(fn () => new BillingInvoiceCollection($this->service->invoices($this->tenantId(), ApiPagination::limit($request->query('per_page'), 20))));
+        return $this->execute(fn () => new BillingInvoiceCollection($this->service->invoices($this->tenantId(), $request->perPage())));
     }
 
     public function invoice(int $id): JsonResponse

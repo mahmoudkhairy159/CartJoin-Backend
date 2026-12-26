@@ -4,13 +4,13 @@ declare(strict_types=1);
 
 namespace Modules\Subscription\App\Http\Controllers\Admin;
 
-use App\Support\ApiPagination;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Modules\Subscription\App\Contracts\LiveSubscriptionPaymentInterface;
 use Modules\Subscription\App\Contracts\SubscriptionServiceInterface;
 use Modules\Subscription\App\Http\Controllers\BillingController;
+use Modules\Subscription\App\Http\Requests\Admin\ListInvoicesRequest;
+use Modules\Subscription\App\Http\Requests\Admin\ListPlansRequest;
 use Modules\Subscription\App\Http\Requests\Admin\StorePlanRequest;
 use Modules\Subscription\App\Http\Requests\BillingActionRequest;
 use Modules\Subscription\App\Http\Resources\BillingInvoiceCollection;
@@ -29,10 +29,10 @@ final class SubscriptionController extends BillingController
         $this->middleware('permission:subscriptions.finance')->only(['reconcilePayment']);
     }
 
-    public function plans(Request $request): JsonResponse
+    public function plans(ListPlansRequest $request): JsonResponse
     {
         return $this->execute(fn () => $this->planPage($this->service->planPage(
-            $request->boolean('acquirable'), $this->planFilters($request), max(1, $request->integer('page', 1)), ApiPagination::limit($request->query('per_page'), 20),
+            (bool) $request->validated('acquirable', false), $request->filters(), $request->page(), $request->perPage(),
         ), PlanResource::class));
     }
 
@@ -97,9 +97,9 @@ final class SubscriptionController extends BillingController
         return $this->execute(fn () => $this->service->requestChange($tenantId, $request->validated('quote_id'), $request->validated('idempotency_key')));
     }
 
-    public function invoices(Request $request, int $tenantId): JsonResponse
+    public function invoices(ListInvoicesRequest $request, int $tenantId): JsonResponse
     {
-        return $this->execute(fn () => new BillingInvoiceCollection($this->service->invoices($tenantId, ApiPagination::limit($request->query('per_page'), 20))));
+        return $this->execute(fn () => new BillingInvoiceCollection($this->service->invoices($tenantId, $request->perPage())));
     }
 
     public function invoice(int $tenantId, int $id): JsonResponse

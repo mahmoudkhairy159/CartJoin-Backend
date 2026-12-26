@@ -61,6 +61,65 @@ final class SubscriptionApiAndOnboardingTest extends TestCase
         $this->getJson('/api/platform/v1/plans')->assertOk()->assertJsonCount(1, 'data.data')->assertJsonPath('data.data.0.id', $public->id)->assertJsonPath('data.data.0.is_test', true);
     }
 
+    public function test_public_plan_query_rejects_malformed_filters_and_preserves_grouping_aliases(): void
+    {
+        $path = '/api/platform/v1/plans';
+        $this->getJson($path.'?page=0&per_page[]=2&id=abc&groupFamily=bad&marketplace_enabled[]=1&search[]=bad')
+            ->assertUnprocessable()->assertJsonPath('success', false)->assertJsonPath('statusCode', 422)
+            ->assertJsonValidationErrors(['page', 'per_page', 'id', 'group_family', 'marketplace_enabled', 'search']);
+        $plan = $this->plan();
+        $this->plan(['is_published' => 0]);
+        $this->getJson($path.'?perPage=900&groupFamily=true&currencyCode=EGP&marketplaceEnabled=yes')
+            ->assertOk()->assertJsonPath('data.pagination.per_page', 100)
+            ->assertJsonCount(1, 'data.data')->assertJsonPath('data.data.0.id', $plan->id);
+        $this->getJson($path.'?marketplaceEnabled=false')->assertOk()->assertJsonCount(0, 'data.data');
+    }
+
+    public function test_public_plans_preserve_trimmed_search_prefix_for_long_queries(): void
+    {
+        $name = str_repeat('م', 100);
+        $plan = $this->plan(['ar' => ['name' => $name]]);
+        $this->getJson('/api/platform/v1/plans?search='.rawurlencode('  '.$name.'tail  '))
+            ->assertOk()->assertJsonPath('data.data.0.id', $plan->id);
+    }
+
+    public function test_admin_billing_queries_validate_only_supported_filters_after_authentication(): void
+    {
+        $tenant = Tenant::factory()->create();
+        $plans = '/api/admin/v1/subscription-plans';
+        $this->getJson($plans.'?page=0')->assertUnauthorized();
+        $this->actingAs($this->platformAdmin(), 'admin-api');
+        $this->getJson($plans.'?acquirable=wrong&is_published[]=no&slug[]=bad&currency_code=wrong')
+            ->assertUnprocessable()->assertJsonValidationErrors(['acquirable', 'is_published', 'slug', 'currency_code']);
+        $this->plan();
+        $draft = $this->plan(['is_published' => 0]);
+        $this->getJson($plans.'?acquirable=false&isPublished=0&perPage=1')
+            ->assertOk()->assertJsonPath('data.data.0.id', $draft->id);
+        $applications = '/api/admin/v1/merchant-applications';
+        $this->getJson($applications.'?status=999&page=-1')->assertUnprocessable()
+            ->assertJsonValidationErrors(['status', 'page']);
+        $this->getJson($applications.'?status=1&perPage=2')->assertOk()->assertJsonPath('data.pagination.per_page', 2);
+        $this->getJson($applications.'/offers?search[]=bad')->assertUnprocessable()->assertJsonValidationErrors('search');
+        $this->getJson($applications.'/offers?acquirable=0&perPage=2')->assertOk()->assertJsonCount(1, 'data.data');
+        $invoices = '/api/admin/v1/tenants/'.$tenant->id.'/subscription/invoices';
+        $this->getJson($invoices.'?per_page=bad')->assertUnprocessable()->assertJsonValidationErrors('per_page');
+        $this->getJson($invoices.'?perPage=8')->assertOk()->assertJsonPath('data.pagination.per_page', 8);
+    }
+
+    public function test_tenant_subscription_pages_preserve_permissions_defaults_and_caps(): void
+    {
+        $tenant = Tenant::factory()->create();
+        $api = '/api/tenant/v1/subscription/';
+        $this->actingAs($this->staff($tenant, false), 'tenant-api')->getJson($api.'plans?page=0')->assertForbidden();
+        $this->actingAs($this->staff($tenant), 'tenant-api');
+        foreach (['plans', 'invoices'] as $resource) {
+            $this->getJson($api.$resource.'?page[]=1&perPage=0')->assertUnprocessable()
+                ->assertJsonValidationErrors(['page', 'per_page']);
+            $this->getJson($api.$resource)->assertOk()->assertJsonPath('data.pagination.per_page', 20);
+            $this->getJson($api.$resource.'?perPage=200')->assertOk()->assertJsonPath('data.pagination.per_page', 100);
+        }
+    }
+
     public function test_operational_access_hides_billing_and_other_actions_and_keeps_included_export_after_trial(): void
     {
         $tenant = Tenant::factory()->create();
