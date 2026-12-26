@@ -10,6 +10,7 @@ use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\Auth;
 use Modules\SettlementPayout\App\Contracts\SettlementPayoutServiceInterface;
+use Modules\SettlementPayout\App\Http\Requests\Admin\ListPayoutHistoryRequest;
 use Modules\SettlementPayout\App\Http\Requests\Admin\Payout\HoldPayoutRequest;
 use Modules\SettlementPayout\App\Http\Requests\Admin\ListPayoutsRequest;
 use Modules\SettlementPayout\App\Http\Resources\Admin\Payout\PayoutCollection;
@@ -69,9 +70,11 @@ class PayoutController extends Controller
         );
     }
 
-    public function history(Request $request, int $payout): JsonResponse
+    public function history(ListPayoutHistoryRequest $request, int $payout): JsonResponse
     {
-        return $this->successResponse(new PayoutEventCollection($this->service->listPayoutHistory(null, $payout, (int) $request->query('per_page', 15))));
+        $events = $this->service->listPayoutHistory(null, $payout, (int) $request->validated('per_page', 15));
+
+        return $this->successResponse(new PayoutEventCollection($events));
     }
 
     public function release(int $payout, Request $request): JsonResponse

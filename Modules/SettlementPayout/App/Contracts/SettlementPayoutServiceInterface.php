@@ -36,6 +36,8 @@ interface SettlementPayoutServiceInterface
 
     public function eligibleSandboxPayout(int $tenantId, int $payoutId): Payout;
 
+    public function requireHistoryPayout(?int $tenantId, int $payoutId): Payout;
+
     public function listPayoutHistory(?int $tenantId, int $payoutId, int $perPage): LengthAwarePaginator;
 
     public function canApprove(Settlement $statement): bool;

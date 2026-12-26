@@ -12,6 +12,7 @@ use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\Auth;
 use Modules\SettlementPayout\App\Contracts\SettlementPayoutServiceInterface;
+use Modules\SettlementPayout\App\Http\Requests\Tenant\ListPayoutHistoryRequest;
 use Modules\SettlementPayout\App\DTOs\ManualPayoutData;
 use Modules\SettlementPayout\App\DTOs\PayoutEvidenceData;
 use Modules\SettlementPayout\App\DTOs\PayoutRecoveryData;
@@ -95,9 +96,11 @@ class PayoutController extends Controller
         );
     }
 
-    public function history(Request $request, int $payout): JsonResponse
+    public function history(ListPayoutHistoryRequest $request, int $payout): JsonResponse
     {
-        return $this->successResponse(new PayoutEventCollection($this->service->listPayoutHistory($this->resolvedTenantId(), $payout, (int) $request->query('per_page', 15))));
+        $events = $this->service->listPayoutHistory($this->resolvedTenantId(), $payout, (int) $request->validated('per_page', 15));
+
+        return $this->successResponse(new PayoutEventCollection($events));
     }
 
     public function markProcessing(int $payout, ProcessPayoutRequest $request): JsonResponse

@@ -7,12 +7,12 @@ namespace Modules\SettlementPayout\App\Http\Controllers\Vendor;
 use App\Contracts\Tenancy\TenantContextInterface;
 use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\Auth;
 use Modules\SettlementPayout\App\Contracts\SettlementPayoutServiceInterface;
 use Modules\SettlementPayout\App\Http\Requests\Vendor\ListSettlementsRequest;
 use Modules\SettlementPayout\App\Http\Requests\Vendor\ListSettlementLinesRequest;
+use Modules\SettlementPayout\App\Http\Requests\Vendor\ShowSettlementRequest;
 use Modules\SettlementPayout\App\Http\Resources\Admin\Settlement\SettlementLineCollection;
 use Modules\SettlementPayout\App\Http\Resources\Vendor\Settlement\SettlementCollection;
 use Modules\SettlementPayout\App\Http\Resources\Vendor\Settlement\SettlementResource;
@@ -66,13 +66,13 @@ class SettlementController extends Controller
         );
     }
 
-    public function show(Request $request, int $settlement): JsonResponse
+    public function show(ShowSettlementRequest $request, int $settlement): JsonResponse
     {
         $found = $this->service->findSettlementForVendor(
             $this->resolvedTenantId(),
             $this->resolvedVendorId(),
             $settlement,
-            $request->boolean('include_lines', true) ? ['lines.currency', 'payouts.currency', 'currency'] : ['payouts.currency', 'currency'],
+            $request->validated('include_lines', true) ? ['lines.currency', 'payouts.currency', 'currency'] : ['payouts.currency', 'currency'],
         );
 
         // 404, not 403 — cross-scope ids must not leak existence.

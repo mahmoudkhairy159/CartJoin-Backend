@@ -258,10 +258,17 @@ class SettlementPayoutService implements SettlementPayoutServiceInterface
         ));
     }
 
-    public function listPayoutHistory(?int $tenantId, int $payoutId, int $perPage): LengthAwarePaginator
+    public function requireHistoryPayout(?int $tenantId, int $payoutId): Payout
     {
         $payout = $tenantId === null ? $this->payouts->findAny($payoutId) : $this->payouts->findScoped($tenantId, $payoutId);
         abort_if($payout === null, 404);
+
+        return $payout;
+    }
+
+    public function listPayoutHistory(?int $tenantId, int $payoutId, int $perPage): LengthAwarePaginator
+    {
+        $payout = $this->requireHistoryPayout($tenantId, $payoutId);
 
         return $this->events->history((int) $payout->tenant_id, (int) $payout->id, $perPage);
     }
