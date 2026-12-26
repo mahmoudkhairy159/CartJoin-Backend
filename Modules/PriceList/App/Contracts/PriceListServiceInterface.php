@@ -15,6 +15,8 @@ use Modules\PriceList\App\Models\PriceList;
  */
 interface PriceListServiceInterface extends BaseServiceInterface
 {
+    public function assertReadable(int $id, bool $requiresDraft = false): void;
+
     public function findWithVariantLabels(int $id, array $with = [], array $selected = [], array $withCount = []): PriceList;
 
     public function updateHeader(int $id, array $data, ?int $expectedRevision = null): int;

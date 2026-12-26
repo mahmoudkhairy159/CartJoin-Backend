@@ -14,7 +14,9 @@ use Modules\BaseModule\App\Http\Controllers\BaseController;
 use Modules\BaseModule\App\Http\Requests\Tenant\TenantResourceIndexRequest;
 use Modules\PriceList\App\Contracts\PriceListServiceInterface;
 use Modules\PriceList\App\Exceptions\PriceListRevisionConflict;
+use Modules\PriceList\App\Http\Requests\Tenant\PriceList\IndexPriceListItemsRequest;
 use Modules\PriceList\App\Http\Requests\Tenant\PriceList\PriceListRevisionRequest;
+use Modules\PriceList\App\Http\Requests\Tenant\PriceList\ShowPriceListRequest;
 use Modules\PriceList\App\Http\Requests\Tenant\PriceList\StorePriceListRequest;
 use Modules\PriceList\App\Http\Requests\Tenant\PriceList\SyncItemsRequest;
 use Modules\PriceList\App\Http\Requests\Tenant\PriceList\UpdatePriceListRequest;
@@ -137,11 +139,11 @@ class PriceListController extends BaseController
         }
     }
 
-    public function show(Request $request, int $id): JsonResponse
+    public function show(ShowPriceListRequest $request, int $id): JsonResponse
     {
         try {
             $relations = $this->showWith();
-            if (! $request->boolean('include_items', true)) {
+            if (! $request->includeItems()) {
                 $relations = array_filter($relations, static fn ($relation): bool => $relation !== 'items');
             }
 
@@ -180,13 +182,13 @@ class PriceListController extends BaseController
         }
     }
 
-    public function items(Request $request, int $id): JsonResponse
+    public function items(IndexPriceListItemsRequest $request, int $id): JsonResponse
     {
         try {
-            $page = $this->priceListService->getItems($id, $request->integer('per_page', 15));
+            $page = $this->priceListService->getItems($id, $request->perPage());
             $items = new PriceListItemCollection($page->items);
 
-            return $this->successResponse($request->boolean('include_revision')
+            return $this->successResponse($request->includeRevision()
                 ? ['revision' => $page->revision, 'page' => $items]
                 : $items);
         } catch (Exception $e) {

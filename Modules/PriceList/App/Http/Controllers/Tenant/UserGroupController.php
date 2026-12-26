@@ -12,6 +12,7 @@ use Modules\BaseModule\App\Http\Controllers\BaseController;
 use Modules\BaseModule\App\Http\Requests\Tenant\TenantResourceIndexRequest;
 use Modules\PriceList\App\Contracts\UserGroupServiceInterface;
 use Modules\PriceList\App\Http\Requests\Tenant\UserGroup\AddMembersRequest;
+use Modules\PriceList\App\Http\Requests\Tenant\UserGroup\IndexUserGroupMembersRequest;
 use Modules\PriceList\App\Http\Requests\Tenant\UserGroup\StoreUserGroupRequest;
 use Modules\PriceList\App\Http\Requests\Tenant\UserGroup\UpdateUserGroupRequest;
 use Modules\PriceList\App\Models\UserGroup;
@@ -184,13 +185,12 @@ class UserGroupController extends BaseController
         }
     }
 
-    public function members(int $id): JsonResponse
+    public function members(IndexUserGroupMembersRequest $request, int $id): JsonResponse
     {
         try {
-            $this->requireTenantOwnership($id);
             $members = $this->userGroupService->getMembers($id, [
                 'includeContactDetails' => (bool) auth('tenant-api')->user()?->hasPermission('users.show'),
-            ], request()->integer('per_page', 15));
+            ], $request->perPage());
 
             return $this->successResponse($members);
         } catch (\Exception $e) {

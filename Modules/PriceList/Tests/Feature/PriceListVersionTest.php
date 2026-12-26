@@ -48,6 +48,49 @@ final class PriceListVersionTest extends TestCase
         $this->beforeApplicationDestroyed(fn () => $pdo->exec('PRAGMA foreign_keys = '.$foreignKeys));
     }
 
+    public function test_scoped_version_draft_and_agreement_queries_validate_without_disclosing_other_stores(): void
+    {
+        $tenant = Tenant::factory()->create();
+        $this->staff($tenant);
+        $draft = $this->newDraft();
+        $path = self::ROUTE.'/'.$draft['price_list_id'];
+        $invalid = [
+            '/versions?per_page=0' => 'per_page',
+            '/versions/options?search[]=123' => 'search',
+            '/versions/options?search='.str_repeat('1', 501) => 'search',
+            '/draft/items?page[]=2' => 'page',
+            '/vendor-agreements?per_page=1.5' => 'per_page',
+        ];
+        foreach ($invalid as $suffix => $key) {
+            $this->getJson($path.$suffix)->assertUnprocessable()->assertJsonValidationErrors($key)
+                ->assertJsonPath('success', false)->assertJsonPath('statusCode', 422);
+        }
+        $this->getJson($path.'/versions/options?search=%20%23'.$draft['id'].'%20&perPage=3')
+            ->assertOk()->assertJsonPath('data.data.0.id', $draft['id'])->assertJsonPath('data.pagination.per_page', 3);
+        $this->getJson($path.'/versions?perPage=123')->assertOk()->assertJsonPath('data.pagination.per_page', 100);
+        $this->getJson($path.'/draft/items')->assertOk()->assertJsonPath('data.page.pagination.per_page', 25);
+        $this->getJson($path.'/vendor-agreements')->assertOk()->assertJsonPath('data.pagination.per_page', 25);
+
+        $this->staff(Tenant::factory()->create());
+        foreach (array_keys($invalid) as $suffix) {
+            $this->getJson($path.$suffix)->assertNotFound();
+        }
+    }
+
+    public function test_vendor_agreement_read_validates_pagination_in_the_authenticated_workspace(): void
+    {
+        config(['tenancy.enabled' => true]);
+        $tenant = Tenant::factory()->create();
+        $vendor = Vendor::factory()->create();
+        DB::table('tenant_vendors')->insert(['tenant_id' => $tenant->id, 'vendor_id' => $vendor->id, 'status' => 2]);
+        $this->actingAs(VendorAdmin::factory()->forVendor((int) $vendor->id)->create(), 'vendor-api');
+        $path = '/api/vendor/v1/price-list-agreements';
+        $headers = ['X-Tenant-ID' => (string) $tenant->id];
+        $this->getJson($path.'?per_page[]=5&page=bad', $headers)->assertUnprocessable()
+            ->assertJsonPath('statusCode', 422)->assertJsonPath('success', false)->assertJsonValidationErrors(['per_page', 'page']);
+        $this->getJson($path.'?perPage=7', $headers)->assertOk()->assertJsonPath('data.pagination.per_page', 7);
+    }
+
     public function test_only_the_sku_vendor_can_approve_and_edited_terms_require_a_new_approval(): void
     {
         $tenant = Tenant::factory()->create();

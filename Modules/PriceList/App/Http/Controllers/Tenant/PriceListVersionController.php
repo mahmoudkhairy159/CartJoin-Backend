@@ -8,11 +8,13 @@ use App\Http\Controllers\Controller;
 use App\Support\ApiPagination;
 use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
 use Modules\PriceList\App\Contracts\PriceListVersionServiceInterface;
 use Modules\PriceList\App\Exceptions\PriceListRevisionConflict;
+use Modules\PriceList\App\Http\Requests\Tenant\PriceList\IndexPriceListDraftItemsRequest;
+use Modules\PriceList\App\Http\Requests\Tenant\PriceList\IndexPriceListVersionsRequest;
 use Modules\PriceList\App\Http\Requests\Tenant\PriceList\PriceListRevisionRequest;
+use Modules\PriceList\App\Http\Requests\Tenant\PriceList\PriceListVersionOptionsRequest;
 use Modules\PriceList\App\Http\Requests\Tenant\PriceList\PublishPriceListDraftRequest;
 use Modules\PriceList\App\Http\Requests\Tenant\PriceList\StorePriceListDraftRequest;
 use Modules\PriceList\App\Http\Requests\Tenant\PriceList\SyncPriceListDraftItemsRequest;
@@ -35,11 +37,11 @@ final class PriceListVersionController extends Controller
         $this->middleware('tenantPermission:price_lists.publish')->only(['publish', 'rollback', 'cancel']);
     }
 
-    public function index(Request $request, int $id): JsonResponse
+    public function index(IndexPriceListVersionsRequest $request, int $id): JsonResponse
     {
         $history = $this->versions->history(
             $id,
-            $request->integer('per_page', ApiPagination::DEFAULT_SIZE),
+            $request->perPage(),
         );
 
         return $this->successResponse([
@@ -50,12 +52,12 @@ final class PriceListVersionController extends Controller
         ]);
     }
 
-    public function options(Request $request, int $id): JsonResponse
+    public function options(PriceListVersionOptionsRequest $request, int $id): JsonResponse
     {
         return $this->successResponse($this->versions->options(
             $id,
-            $request->integer('per_page', ApiPagination::DEFAULT_SIZE),
-            trim((string) $request->string('search')),
+            $request->perPage(),
+            $request->searchTerm(),
         ));
     }
 
@@ -74,9 +76,9 @@ final class PriceListVersionController extends Controller
         return $this->write(fn () => ['revision' => $this->versions->updateDraft($id, $request->expectedRevision(), $request->validated())]);
     }
 
-    public function items(Request $request, int $id): JsonResponse
+    public function items(IndexPriceListDraftItemsRequest $request, int $id): JsonResponse
     {
-        $result = $this->versions->draftItems($id, $request->integer('per_page', 25));
+        $result = $this->versions->draftItems($id, $request->perPage());
         $page = $result->items;
 
         return $this->successResponse([

@@ -6,11 +6,12 @@ namespace Modules\PriceList\App\Http\Controllers\Admin;
 
 use Exception;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Modules\BaseModule\App\Http\Controllers\BaseController;
 use Modules\BaseModule\App\Http\Requests\Admin\AdminResourceIndexRequest;
 use Modules\PriceList\App\Contracts\PriceListServiceInterface;
+use Modules\PriceList\App\Http\Requests\Admin\PriceList\IndexPriceListItemsRequest;
+use Modules\PriceList\App\Http\Requests\Admin\PriceList\ShowPriceListRequest;
 use Modules\PriceList\App\resources\Tenant\PriceList\PriceListCollection;
 use Modules\PriceList\App\resources\Tenant\PriceList\PriceListResource;
 use Modules\PriceList\App\resources\Tenant\PriceListItem\PriceListItemCollection;
@@ -81,11 +82,11 @@ class PriceListController extends BaseController
      * Enriched show: the priced lines carry a readable variant label instead
      * of a bare `variant_id`.
      */
-    public function show(Request $request, int $id): JsonResponse
+    public function show(ShowPriceListRequest $request, int $id): JsonResponse
     {
         try {
             $relations = $this->showWith();
-            if (! $request->boolean('include_items', true)) {
+            if (! $request->includeItems()) {
                 $relations = array_filter($relations, static fn ($relation): bool => $relation !== 'items');
             }
 
@@ -102,10 +103,10 @@ class PriceListController extends BaseController
         }
     }
 
-    public function items(Request $request, int $id): JsonResponse
+    public function items(IndexPriceListItemsRequest $request, int $id): JsonResponse
     {
         try {
-            $page = $this->priceListService->getItems($id, $request->integer('per_page', 15));
+            $page = $this->priceListService->getItems($id, $request->perPage());
 
             return $this->successResponse(new PriceListItemCollection($page->items));
         } catch (Exception $e) {

@@ -137,6 +137,11 @@ class PriceListService extends BaseService implements PriceListServiceInterface
         }, 3);
     }
 
+    public function assertReadable(int $id, bool $requiresDraft = false): void
+    {
+        abort_unless($this->priceListRepository->isReadable($id, $requiresDraft), 404);
+    }
+
     public function findWithVariantLabels(int $id, array $with = [], array $selected = [], array $withCount = []): PriceList
     {
         /** @var PriceList $list */

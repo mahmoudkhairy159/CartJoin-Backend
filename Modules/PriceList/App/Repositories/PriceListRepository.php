@@ -36,6 +36,18 @@ class PriceListRepository extends CustomBaseRepository
         return $this->applyTenantPredicate($this->model->newQuery())->findOrFail($id);
     }
 
+    public function isReadable(int $id, bool $requiresDraft): bool
+    {
+        $query = $this->applyTenantPredicate($this->model->newQuery())->whereKey($id);
+        if ($requiresDraft) {
+            $query->whereHas('versions', static fn (Builder $versions) => $versions
+                ->whereColumn('price_list_versions.tenant_id', 'price_lists.tenant_id')
+                ->whereNull('published_at'));
+        }
+
+        return $query->exists();
+    }
+
     public function legacyLists(int $tenantId): Builder
     {
         return PriceList::withoutActiveScope()->where('price_lists.tenant_id', $tenantId)->doesntHave('versions');

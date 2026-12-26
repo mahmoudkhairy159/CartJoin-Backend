@@ -8,10 +8,10 @@ use App\Contracts\Tenancy\TenantContextInterface;
 use App\Http\Controllers\Controller;
 use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
 use Modules\PriceList\App\Contracts\VendorPriceListAgreementInterface;
 use Modules\PriceList\App\Exceptions\PriceListRevisionConflict;
+use Modules\PriceList\App\Http\Requests\Tenant\PriceList\IndexVendorPriceListAgreementsRequest;
 use Modules\PriceList\App\Http\Requests\Tenant\PriceList\RequestVendorPriceListAgreement;
 use Modules\PriceList\App\resources\Tenant\PriceList\VendorPriceListProposalResource;
 
@@ -21,9 +21,9 @@ final class VendorPriceListAgreementController extends Controller
 
     public function __construct(private readonly VendorPriceListAgreementInterface $agreements, private readonly TenantContextInterface $tenant) {}
 
-    public function index(Request $request, int $id): JsonResponse
+    public function index(IndexVendorPriceListAgreementsRequest $request, int $id): JsonResponse
     {
-        $page = $this->agreements->forList($this->tenant->id() ?? abort(404), $id, $request->integer('per_page', 25));
+        $page = $this->agreements->forList($this->tenant->id() ?? abort(404), $id, $request->perPage());
 
         return $this->successResponse($page->through(fn ($proposal) => new VendorPriceListProposalResource($proposal)));
     }

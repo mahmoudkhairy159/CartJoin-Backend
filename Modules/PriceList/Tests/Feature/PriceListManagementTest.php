@@ -27,6 +27,70 @@ final class PriceListManagementTest extends TestCase
 
     private const ADMIN_ROUTE = '/api/admin/v1/price-lists';
 
+    public function test_group_members_validate_pagination_after_tenant_ownership(): void
+    {
+        $tenant = Tenant::factory()->create();
+        $group = UserGroup::create(['tenant_id' => $tenant->id, 'name' => 'Trade buyers']);
+        $foreign = UserGroup::create(['tenant_id' => Tenant::factory()->create()->id, 'name' => 'Foreign buyers']);
+        $path = '/api/tenant/v1/user-groups/'.$group->id.'/members';
+        $invalid = '?per_page[]=5&page=0';
+        $this->getJson($path.$invalid)->assertUnauthorized();
+
+        $this->asTenantStaff($tenant);
+        $this->getJson('/api/tenant/v1/user-groups/'.$foreign->id.'/members'.$invalid)->assertNotFound()
+            ->assertJsonPath('success', false)->assertJsonPath('statusCode', 404)->assertJsonMissingPath('errors');
+        $this->getJson($path.$invalid)->assertUnprocessable()
+            ->assertJsonPath('success', false)->assertJsonPath('statusCode', 422)->assertJsonValidationErrors(['per_page', 'page']);
+        $this->getJson($path)->assertOk()->assertJsonPath('data.pagination.per_page', 15);
+        $this->getJson($path.'?perPage=6&page=2')->assertOk()
+            ->assertJsonPath('data.pagination.per_page', 6)->assertJsonPath('data.pagination.current_page', 2);
+        $this->getJson($path.'?per_page=200')->assertOk()->assertJsonPath('data.pagination.per_page', 100);
+    }
+
+    public function test_admin_read_queries_validate_after_authentication_permissions_and_list_visibility(): void
+    {
+        $list = $this->list(Tenant::factory()->create());
+        $path = self::ADMIN_ROUTE.'/'.$list->id;
+        $this->getJson($path.'?include_items[]=1')->assertUnauthorized();
+        $denied = Role::create(['permission_type' => Role::PERMISSION_TYPE_CUSTOM, 'permissions' => ['price_lists.show']]);
+        $this->actingAs(Admin::factory()->create(['role_id' => $denied->id]), 'admin-api')
+            ->getJson($path.'/items?per_page[]=2')->assertForbidden();
+
+        $role = Role::create(['permission_type' => Role::PERMISSION_TYPE_CUSTOM, 'permissions' => ['price_lists.show', 'tenants.cross-tenant']]);
+        $this->actingAs(Admin::factory()->create(['role_id' => $role->id]), 'admin-api');
+        $this->getJson(self::ADMIN_ROUTE.'/9999999?include_items[]=1')->assertNotFound();
+        $this->getJson($path.'?include_items[]=1')->assertUnprocessable()
+            ->assertJsonPath('success', false)->assertJsonPath('statusCode', 422)->assertJsonValidationErrors('include_items');
+        $this->getJson($path.'/items?per_page[]=2&page=0')->assertUnprocessable()->assertJsonValidationErrors(['per_page', 'page']);
+        $this->getJson($path.'?includeItems=false')->assertOk()->assertJsonMissingPath('data.items');
+        $this->getJson($path.'/items?perPage=3')->assertOk()->assertJsonPath('data.pagination.per_page', 3);
+    }
+
+    public function test_tenant_read_queries_keep_boolean_spellings_revision_shape_and_foreign_list_denials(): void
+    {
+        $tenant = Tenant::factory()->create();
+        $path = self::TENANT_ROUTE.'/'.$this->list($tenant)->id;
+        $foreign = self::TENANT_ROUTE.'/'.$this->list(Tenant::factory()->create())->id;
+        $this->asTenantStaff($tenant);
+        $this->getJson($foreign.'?include_items=invalid')->assertNotFound();
+        $this->getJson($foreign.'/items?include_revision[]=1')->assertNotFound();
+        $this->getJson($path.'/draft/items?per_page=bad')->assertNotFound();
+        $this->getJson($path.'?include_items=invalid')->assertUnprocessable()->assertJsonValidationErrors('include_items');
+        $this->getJson($path.'/items?include_revision[]=1&perPage=no')->assertUnprocessable()
+            ->assertJsonValidationErrors(['include_revision', 'per_page']);
+
+        foreach (['true', '1', 'yes', 'ON'] as $value) {
+            $this->getJson($path.'?includeItems='.$value)->assertOk()->assertJsonCount(0, 'data.items');
+            $this->getJson($path.'/items?includeRevision='.$value.'&perPage=4')->assertOk()
+                ->assertJsonPath('data.revision', 1)->assertJsonPath('data.page.pagination.per_page', 4);
+        }
+        foreach (['false', '0', 'no', 'OFF'] as $value) {
+            $this->getJson($path.'?include_items='.$value)->assertOk()->assertJsonMissingPath('data.items');
+            $this->getJson($path.'/items?include_revision='.$value)->assertOk()
+                ->assertJsonMissingPath('data.revision')->assertJsonPath('data.pagination.per_page', 15);
+        }
+    }
+
     public function test_public_creation_requires_intent_and_partial_date_edits_validate_the_stored_window(): void
     {
         $tenant = Tenant::factory()->create();
