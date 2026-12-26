@@ -7,10 +7,10 @@ namespace Modules\Webhook\App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Modules\Webhook\App\Contracts\WebhookServiceInterface;
 use Modules\Webhook\App\Http\Requests\Admin\Webhook\BlockWebhookRequest;
+use Modules\Webhook\App\Http\Requests\Admin\Webhook\ListWebhooksRequest;
 use Modules\Webhook\App\Http\Resources\Admin\Webhook\AdminWebhookCollection;
 use Modules\Webhook\App\Http\Resources\Admin\Webhook\AdminWebhookDeliveryCollection;
 use Modules\Webhook\App\Http\Resources\Admin\Webhook\AdminWebhookDeliveryResource;
@@ -28,10 +28,10 @@ final class WebhookController extends Controller
         $this->middleware('permission:webhooks.unblock')->only('unblock');
     }
 
-    public function index(Request $request): JsonResponse
+    public function index(ListWebhooksRequest $request): JsonResponse
     {
         return $this->successResponse(new AdminWebhookCollection(
-            $this->service->listForAdmin($request->all(), (int) $request->integer('per_page', 15)),
+            $this->service->listForAdmin($request->filters(), (int) $request->integer('per_page', 15)),
         ));
     }
 
@@ -40,17 +40,17 @@ final class WebhookController extends Controller
         return $this->successResponse($this->service->eventCatalog());
     }
 
-    public function metrics(Request $request): JsonResponse
+    public function metrics(ListWebhooksRequest $request): JsonResponse
     {
         $tenantId = $request->integer('tenantId');
 
         return $this->successResponse($this->service->metricsForAdmin($tenantId > 0 ? $tenantId : null));
     }
 
-    public function deliveries(Request $request): JsonResponse
+    public function deliveries(ListWebhooksRequest $request): JsonResponse
     {
         return $this->successResponse(new AdminWebhookDeliveryCollection(
-            $this->service->listDeliveriesForAdmin($request->all(), (int) $request->integer('per_page', 15)),
+            $this->service->listDeliveriesForAdmin($request->filters(), (int) $request->integer('per_page', 15)),
         ));
     }
 
