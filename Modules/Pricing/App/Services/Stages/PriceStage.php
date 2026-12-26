@@ -12,9 +12,7 @@ use Modules\Pricing\App\DTOs\PriceQuote;
  * PriceResolver; each stage receives the upstream quote and returns a new
  * immutable quote, recording provenance in the source metadata.
  *
- * Stages read sibling-module Models directly per Feature 017 Decision #1.
- * Each stage docblock carries a rework seam marker for when its module ships
- * a dedicated resolver service.
+ * Stages obtain scoped data through repository and module service contracts.
  */
 interface PriceStage
 {

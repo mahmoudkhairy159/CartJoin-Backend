@@ -7,18 +7,17 @@ namespace Modules\Pricing\App\Services;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Modules\Currency\App\Contracts\CurrencyServiceInterface;
 use Modules\Currency\App\Support\CatalogCurrency;
-use Modules\PriceList\App\Contracts\PriceListResolverInterface;
 use Modules\PriceList\App\Contracts\ContractCatalogInterface;
-use Modules\PriceList\App\Contracts\VendorPriceListAgreementInterface;
-use Modules\PriceList\App\DTOs\ContractBuyer;
+use Modules\PriceList\App\Contracts\PriceListPolicyInterface;
+use Modules\PriceList\App\Contracts\PriceListResolverInterface;
 use Modules\PriceList\App\Contracts\PriceListServiceInterface;
 use Modules\PriceList\App\Contracts\PriceListVersionServiceInterface;
+use Modules\PriceList\App\Contracts\VendorPriceListAgreementInterface;
+use Modules\PriceList\App\DTOs\ContractBuyer;
 use Modules\PriceList\App\Enums\PriceListAudience;
-use Modules\PriceList\App\Services\PriceListPolicy;
 use Modules\Pricing\App\Contracts\PriceResolverInterface;
 use Modules\Pricing\App\Contracts\StaffPriceListPreviewInterface;
 use Modules\Pricing\App\DTOs\PriceContext;
@@ -31,7 +30,7 @@ final readonly class StaffPriceListPreviewService implements StaffPriceListPrevi
         private PriceListVersionServiceInterface $versions,
         private PriceListServiceInterface $lists,
         private PriceListResolverInterface $listPrices,
-        private PriceListPolicy $policy,
+        private PriceListPolicyInterface $policy,
         private PriceResolverInterface $pricing,
         private CurrencyServiceInterface $currencies,
         private SellableVariantReadInterface $variants,
@@ -52,7 +51,7 @@ final readonly class StaffPriceListPreviewService implements StaffPriceListPrevi
         $currency = $this->currencies->findOneById((int) $input['currency_id']);
         $vendors = $this->variants->sellableVendors($tenantId, [$variantId], requirePositiveBasePrice: false);
         if ((int) $list->tenant_id !== $tenantId || ! $currency->is_active
-            || ! array_key_exists($variantId, $vendors) || ! $this->customerExists($tenantId, $buyerId)) {
+            || ! array_key_exists($variantId, $vendors) || ! $this->catalog->customerExists($tenantId, $buyerId)) {
             throw new ModelNotFoundException;
         }
 
@@ -84,7 +83,7 @@ final readonly class StaffPriceListPreviewService implements StaffPriceListPrevi
         $unpublishedState = $version === null ? $this->versions->unpublishedStateForPreview($listId, $at) : null;
         $reason = ($proposed->source['resolved'] ?? true) === false ? 'assortment_unavailable'
             : ($approvalPending ? 'vendor_approval_required' : ($unpublishedState
-                ?? $this->reason($list, $listId, $version?->id, $buyerId, $variantId, $quantity, (int) $currency->id, $vendors[$variantId], $at, $proposed, $buyer)));
+                ?? $this->reason($list, $listId, $buyerId, $variantId, $quantity, (int) $currency->id, $vendors[$variantId], $at, $proposed, $buyer)));
         $snapshot = $proposed->priceListSnapshot();
 
         return [
@@ -120,7 +119,7 @@ final readonly class StaffPriceListPreviewService implements StaffPriceListPrevi
         ), $variantId);
     }
 
-    private function reason(Model $list, int $listId, ?int $versionId, int $buyerId, int $variantId, int $quantity,
+    private function reason(Model $list, int $listId, int $buyerId, int $variantId, int $quantity,
         int $currencyId, ?int $vendorId, CarbonImmutable $at, PriceQuote $quote, ContractBuyer $buyer): string
     {
         $state = $this->policy->effectiveState($list, $at);
@@ -138,11 +137,7 @@ final readonly class StaffPriceListPreviewService implements StaffPriceListPrevi
             return 'audience_mismatch';
         }
 
-        $rows = $list->items()->where('variant_id', $variantId);
-        if ($versionId === null || $vendorId !== null || $list->percentage_adjustment === null) {
-            $rows->whereNotNull('price');
-        }
-        $minimum = $rows->selectRaw('MIN(COALESCE(min_quantity, 1)) as threshold')->first()?->threshold;
+        $minimum = $this->versions->minimumQuantityForPreview($list, $variantId, $vendorId);
         if ($minimum === null) {
             return 'no_variant_price';
         }
@@ -155,14 +150,5 @@ final readonly class StaffPriceListPreviewService implements StaffPriceListPrevi
         }
 
         return ($quote->source['flash_sale']['applied'] ?? false) ? 'better_flash_price' : 'applied';
-    }
-
-    private function customerExists(int $tenantId, int $buyerId): bool
-    {
-        return DB::table('tenant_customers')->join('users', 'users.id', '=', 'tenant_customers.user_id')
-            ->where('tenant_customers.tenant_id', $tenantId)->where('tenant_customers.user_id', $buyerId)
-            ->where('tenant_customers.is_active', 1)->where('tenant_customers.blocked', 0)
-            ->where('users.is_guest', 0)->where('users.is_active', 1)->where('users.blocked', 0)
-            ->whereNull('users.deleted_by_user_at')->exists();
     }
 }

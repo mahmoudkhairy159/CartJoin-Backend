@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace Modules\Pricing\App\Providers;
 
-use Modules\BaseModule\App\Contracts\CrudRepositoryInterface;
 use Modules\Pricing\App\Contracts\BuyerPriceQuoteServiceInterface;
 use Modules\Pricing\App\Contracts\PriceResolverInterface;
+use Modules\Pricing\App\Contracts\ProductPriceRepositoryInterface;
 use Modules\Pricing\App\Contracts\ProductPriceScopeRepositoryInterface;
 use Modules\Pricing\App\Contracts\ProductPriceServiceInterface;
 use Modules\Pricing\App\Contracts\StaffPriceListPreviewInterface;
@@ -59,7 +59,7 @@ class PricingServiceProvider extends ModuleServiceProvider
      */
     protected function registerServices(): void
     {
-        $this->app->when(ProductPriceService::class)->needs(CrudRepositoryInterface::class)->give(ProductPriceRepository::class);
+        $this->app->bind(ProductPriceRepositoryInterface::class, ProductPriceRepository::class);
         $this->app->bind(ProductPriceServiceInterface::class, ProductPriceService::class);
         $this->app->bind(ProductPriceScopeRepositoryInterface::class, ProductPriceScopeRepository::class);
         $this->app->bind(PriceResolverInterface::class, PriceResolver::class);

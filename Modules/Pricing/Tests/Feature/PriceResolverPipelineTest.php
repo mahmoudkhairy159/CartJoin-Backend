@@ -4,13 +4,14 @@ declare(strict_types=1);
 
 namespace Modules\Pricing\Tests\Feature;
 
-use Modules\FlashSale\App\Enums\FlashSaleStatus;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Modules\FlashSale\App\Enums\FlashSaleStatus;
 use Modules\Pricing\App\Contracts\PriceResolverInterface;
 use Modules\Pricing\App\DTOs\PriceContext;
 use Modules\Pricing\App\Enums\ProductPriceType;
+use Modules\Product\App\Enums\ProductStatus;
 use Tests\TestCase;
 
 /**
@@ -56,7 +57,7 @@ class PriceResolverPipelineTest extends TestCase
 
         DB::table('products')->insert([
             'id' => 1, 'tenant_id' => $this->tenantId, 'sku' => 'PIPE-PRODUCT', 'slug' => 'pipe-product',
-            'status' => \Modules\Product\App\Enums\ProductStatus::ACTIVE->value, 'published_at' => now()->subDay(),
+            'status' => ProductStatus::ACTIVE->value, 'published_at' => now()->subDay(),
         ]);
         DB::table('product_variants')->insert([
             'id' => $this->variantId,
@@ -144,5 +145,54 @@ class PriceResolverPipelineTest extends TestCase
         // Stage 1 (tenant visibility) must short-circuit; base stays zero.
         $this->assertSame('0.00', $quote->base->amount);
         $this->assertFalse($quote->source['resolved'] ?? true);
+    }
+
+    public function test_foreign_parent_cannot_supply_a_regular_tier_for_an_owned_variant(): void
+    {
+        DB::table('products')->where('id', 1)->update(['tenant_id' => $this->tenantId + 1]);
+
+        $quote = $this->app->make(PriceResolverInterface::class)->forDisplay(
+            new PriceContext(tenantId: $this->tenantId), $this->variantId,
+        );
+
+        $this->assertFalse($quote->source['resolved'] ?? true);
+        $this->assertSame('0.00', $quote->gross->amount);
+    }
+
+    public function test_cart_pricing_stops_before_promotion_coupon_or_tax_when_scope_is_missing(): void
+    {
+        $quote = $this->app->make(PriceResolverInterface::class)->forCart(
+            new PriceContext(tenantId: $this->tenantId), $this->variantId + 1,
+        );
+
+        $this->assertSame(['resolved' => false], $quote->source);
+        $this->assertSame('0.00', $quote->subtotal->amount);
+    }
+
+    public function test_paused_variant_or_unpublished_product_cannot_supply_a_regular_tier(): void
+    {
+        $resolver = $this->app->make(PriceResolverInterface::class);
+        $context = new PriceContext(tenantId: $this->tenantId);
+        DB::table('product_variants')->where('id', $this->variantId)->update(['is_active' => 0]);
+        $this->assertFalse($resolver->forCart($context, $this->variantId)->source['resolved'] ?? true);
+
+        DB::table('product_variants')->where('id', $this->variantId)->update(['is_active' => 1]);
+        DB::table('products')->where('id', 1)->update(['published_at' => null]);
+        $this->assertFalse($resolver->forDisplay($context, $this->variantId)->source['resolved'] ?? true);
+    }
+
+    public function test_only_active_undated_store_products_keep_legacy_cart_eligibility(): void
+    {
+        $resolver = $this->app->make(PriceResolverInterface::class);
+        $context = new PriceContext(tenantId: $this->tenantId);
+        $parent = DB::table('products')->where('id', 1);
+        $parent->update(['published_at' => null]);
+        $this->assertSame('90.00', $resolver->forCart($context, $this->variantId)->base->amount);
+        $this->assertFalse($resolver->forDisplay($context, $this->variantId)->source['resolved'] ?? true);
+
+        $parent->update(['published_at' => now()->addDay()]);
+        $this->assertFalse($resolver->forCart($context, $this->variantId)->source['resolved'] ?? true);
+        $parent->update(['published_at' => null, 'vendor_id' => 75]);
+        $this->assertFalse($resolver->forCart($context, $this->variantId)->source['resolved'] ?? true);
     }
 }

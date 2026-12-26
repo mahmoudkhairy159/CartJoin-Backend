@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace Modules\Pricing\App\Services\Stages;
 
+use Modules\Pricing\App\Contracts\ProductPriceRepositoryInterface;
 use Modules\Pricing\App\DTOs\Money;
 use Modules\Pricing\App\DTOs\PriceContext;
 use Modules\Pricing\App\DTOs\PriceQuote;
-use Modules\Product\App\Models\ProductVariant;
 use Modules\Promotion\App\Contracts\PromotionPriceResolverInterface;
 use Modules\Promotion\App\Enums\PromotionRewardKind;
 
@@ -34,6 +34,7 @@ class PromotionStage implements PriceStage
 {
     public function __construct(
         private readonly PromotionPriceResolverInterface $promotionResolver,
+        private readonly ProductPriceRepositoryInterface $prices,
     ) {}
 
     public function __invoke(PriceQuote $quote, PriceContext $ctx): PriceQuote
@@ -44,7 +45,7 @@ class PromotionStage implements PriceStage
 
         $promotion = $this->promotionResolver->resolve(
             $ctx->tenantId,
-            $this->resolveProductId($quote->variantId),
+            $this->prices->quoteProductId($ctx, $quote->variantId, allowUndatedStoreProduct: true),
             $ctx->evaluatedAt(),
         );
 
@@ -101,17 +102,6 @@ class PromotionStage implements PriceStage
             'suppresses_coupon' => ! $isStackable,
             'rule' => 'compound',
         ]);
-    }
-
-    /**
-     * Resolve the product owning this variant, or null when the variant is
-     * missing. A null product means a product-targeted promotion cannot match.
-     */
-    private function resolveProductId(int $variantId): ?int
-    {
-        $productId = ProductVariant::query()->where('id', $variantId)->value('product_id');
-
-        return $productId !== null ? (int) $productId : null;
     }
 
     /**

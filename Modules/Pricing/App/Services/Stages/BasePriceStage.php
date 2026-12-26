@@ -5,15 +5,12 @@ declare(strict_types=1);
 namespace Modules\Pricing\App\Services\Stages;
 
 use DateTimeInterface;
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Log;
 use Modules\PriceList\App\Contracts\PriceListResolverInterface;
+use Modules\Pricing\App\Contracts\ProductPriceRepositoryInterface;
 use Modules\Pricing\App\DTOs\Money;
 use Modules\Pricing\App\DTOs\PriceContext;
 use Modules\Pricing\App\DTOs\PriceQuote;
-use Modules\Pricing\App\Enums\ProductPriceType;
-use Modules\Pricing\App\Models\ProductPrice;
-use Modules\Product\App\Models\ProductVariant;
 
 /**
  * Stage 2: resolve the base unit price.
@@ -22,15 +19,14 @@ use Modules\Product\App\Models\ProductVariant;
  * currency) → eligible vendor tier in pilot stores → regular tenant tier →
  * variant.price fallback.
  *
- * Delegates to PriceListResolverInterface (owned by the PriceList module) so
- * this stage carries no direct dependency on PriceList Eloquent models. The
- * product_prices tier lookup and the variant fallback stay here — that is
- * Pricing's own data.
+ * PriceList supplies overrides. Pricing owns regular tiers, vendor eligibility
+ * and the fallback to the scoped variant's price.
  */
 class BasePriceStage implements PriceStage
 {
     public function __construct(
         private readonly PriceListResolverInterface $priceListResolver,
+        private readonly ProductPriceRepositoryInterface $prices,
     ) {}
 
     public function __invoke(PriceQuote $quote, PriceContext $ctx): PriceQuote
@@ -108,38 +104,13 @@ class BasePriceStage implements PriceStage
      */
     private function resolveRegularUnit(PriceContext $ctx, int $variantId, DateTimeInterface $evaluatedAt): array
     {
-        $tiers = ProductPrice::query()
-            ->where('variant_id', $variantId)
-            ->where('tenant_id', $ctx->tenantId)
-            ->where('type', ProductPriceType::REGULAR)
-            ->where('min_quantity', '<=', $ctx->quantity)
-            ->where(fn (Builder $query) => $query->whereNull('start_at')->orWhere('start_at', '<=', $evaluatedAt))
-            ->where(fn (Builder $query) => $query->whereNull('end_at')->orWhere('end_at', '>=', $evaluatedAt));
-
-        if ($ctx->vendorId !== null && $this->vendorTiersEnabled($ctx->tenantId)) {
-            $tiers->where(fn (Builder $query) => $query->whereNull('vendor_id')->orWhere(
-                fn (Builder $vendor) => $vendor->where('vendor_id', $ctx->vendorId)->whereHas('variant',
-                    fn (Builder $variant) => $variant->where('product_variants.tenant_id', $ctx->tenantId)
-                        ->matchingShopOptions([])
-                        ->whereHas('product', fn (Builder $product) => $product->where('products.tenant_id', $ctx->tenantId)
-                            ->where('products.vendor_id', $ctx->vendorId)->published())),
-            ));
-            $tiers->orderByRaw('CASE WHEN vendor_id IS NULL THEN 0 ELSE 1 END DESC');
-        } else {
-            $tiers->whereNull('vendor_id');
-        }
-
-        $tier = $tiers->orderByDesc('min_quantity')->value('price');
+        $tier = $this->prices->regularTier($ctx, $variantId, $evaluatedAt, $this->vendorTiersEnabled($ctx->tenantId));
 
         if ($tier !== null) {
             return [(string) $tier, 'product_price.tier'];
         }
 
-        // 3. Fallback: variant.price.
-        $variantPrice = ProductVariant::query()
-            ->where('id', $variantId)
-            ->where('tenant_id', $ctx->tenantId)
-            ->value('price');
+        $variantPrice = $this->prices->variantPrice($ctx->tenantId, $variantId);
 
         if ($variantPrice === null) {
             Log::warning('BasePriceStage: variant not found', ['variant_id' => $variantId]);
