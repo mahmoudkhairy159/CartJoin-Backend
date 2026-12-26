@@ -66,6 +66,9 @@ interface SeoServiceInterface
      */
     public function getMeta(SeoEntityType $entityType, int $entityId, int $tenantId, ?string $locale = null, ?array $defaults = null, bool $includePublicUrl = false): array;
 
+    /** @return array<string, mixed> */
+    public function previewMeta(SeoEntityType $entityType, int $entityId, int $tenantId, string $locale): array;
+
     public function listMetaEntities(SeoEntityType $type, int $tenantId, string $search, int $perPage): LengthAwarePaginator;
 
     public function hasMetaEntity(SeoEntityType $type, int $entityId, int $tenantId): bool;

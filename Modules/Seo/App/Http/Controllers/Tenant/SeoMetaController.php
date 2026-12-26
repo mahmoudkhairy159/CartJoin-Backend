@@ -11,9 +11,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\Auth;
-use Modules\Product\App\Models\Product;
 use Modules\Seo\App\Contracts\SeoServiceInterface;
-use Modules\Seo\App\Contracts\SeoStructuredDataServiceInterface;
 use Modules\Seo\App\Enums\SeoEntityType;
 use Modules\Seo\App\Exceptions\SeoValidationException;
 use Modules\Seo\App\Http\Requests\Tenant\SeoMeta\UpdateSeoMetaRequest;
@@ -28,7 +26,6 @@ class SeoMetaController extends Controller
 
     public function __construct(
         protected readonly SeoServiceInterface $seoService,
-        protected readonly SeoStructuredDataServiceInterface $structuredData,
     ) {
         Auth::setDefaultDriver('tenant-api');
 
@@ -105,11 +102,7 @@ class SeoMetaController extends Controller
 
     private function resource(SeoEntityType $type, int $entityId, int $tenantId, string $locale): SeoMetaResource
     {
-        return new SeoMetaResource($this->seoService->getMeta($type, $entityId, $tenantId, $locale, includePublicUrl: true) + [
-            'entity_type' => $type->slug(),
-            'entity_id' => $entityId,
-            'json_ld' => $this->buildJsonLd($type, $entityId, $tenantId, $locale),
-        ]);
+        return new SeoMetaResource($this->seoService->previewMeta($type, $entityId, $tenantId, $locale));
     }
 
     protected function resolveEntityType(string $slug): SeoEntityType
@@ -126,26 +119,5 @@ class SeoMetaController extends Controller
     private function requireMetaEntity(SeoEntityType $type, int $entityId, int $tenantId): void
     {
         abort_unless($this->seoService->hasMetaEntity($type, $entityId, $tenantId), 404, __('basemodule::app.not-found'));
-    }
-
-    /**
-     * @return array<string, mixed>|null
-     */
-    protected function buildJsonLd(SeoEntityType $type, int $entityId, int $tenantId, string $locale): ?array
-    {
-        return match ($type) {
-            SeoEntityType::PRODUCT => $this->productJsonLd($entityId, $tenantId, $locale),
-            default => null,
-        };
-    }
-
-    protected function productJsonLd(int $entityId, int $tenantId, string $locale): ?array
-    {
-        $product = Product::where('id', $entityId)
-            ->where('tenant_id', $tenantId)
-            ->with('variants')
-            ->first();
-
-        return $product !== null ? $this->structuredData->forProductJsonLd($product, locale: $locale) : null;
     }
 }

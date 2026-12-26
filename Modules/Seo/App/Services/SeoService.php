@@ -7,6 +7,7 @@ namespace Modules\Seo\App\Services;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
 use Modules\Seo\App\Contracts\SeoServiceInterface;
+use Modules\Seo\App\Contracts\SeoStructuredDataServiceInterface;
 use Modules\Seo\App\Enums\SeoEntityType;
 use Modules\Seo\App\Exceptions\SeoValidationException;
 use Modules\Seo\App\Jobs\GenerateSitemapJob;
@@ -25,6 +26,7 @@ class SeoService implements SeoServiceInterface
         protected readonly SeoRedirectRepository $redirectRepository,
         protected readonly SeoMetaOverrideRepository $metaRepository,
         protected readonly SeoRedirectService $redirects,
+        protected readonly SeoStructuredDataServiceInterface $structuredData,
     ) {}
 
     public function createRedirect(array $data, int $tenantId): SeoRedirect
@@ -96,6 +98,26 @@ class SeoService implements SeoServiceInterface
         GenerateSitemapJob::dispatch($tenantId)->onQueue('maintenance')->afterCommit();
 
         return $override;
+    }
+
+    public function previewMeta(SeoEntityType $entityType, int $entityId, int $tenantId, string $locale): array
+    {
+        // Use one scoped product for the editor's localized defaults and JSON-LD.
+        $defaults = null;
+        $jsonLd = null;
+        if ($entityType === SeoEntityType::PRODUCT) {
+            $product = $this->metaRepository->findProductForMeta($tenantId, $entityId, withVariants: true);
+            $defaults = $this->deriveFromProduct($product, $locale);
+            if ($product !== null) {
+                $jsonLd = $this->structuredData->forProductJsonLd($product, locale: $locale);
+            }
+        }
+
+        return $this->getMeta($entityType, $entityId, $tenantId, $locale, $defaults, includePublicUrl: true) + [
+            'entity_type' => $entityType->slug(),
+            'entity_id' => $entityId,
+            'json_ld' => $jsonLd,
+        ];
     }
 
     public function getMeta(SeoEntityType $entityType, int $entityId, int $tenantId, ?string $locale = null, ?array $defaults = null, bool $includePublicUrl = false): array

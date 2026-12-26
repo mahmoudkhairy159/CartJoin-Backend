@@ -34,7 +34,7 @@ trait DerivesDefaultMeta
     protected function deriveDefaultMeta(SeoEntityType $entityType, int $entityId, int $tenantId, string $locale): array
     {
         return match ($entityType) {
-            SeoEntityType::PRODUCT => $this->deriveFromProduct($entityId, $tenantId, $locale),
+            SeoEntityType::PRODUCT => $this->deriveFromProduct($this->metaRepository->findProductForMeta($tenantId, $entityId), $locale),
             SeoEntityType::CATEGORY => $this->deriveFromCategory($entityId, $tenantId, $locale),
             SeoEntityType::PAGE => $this->deriveFromPage($entityId, $tenantId, $locale),
             SeoEntityType::BRAND => $this->deriveFromBrand($entityId, $tenantId, $locale),
@@ -62,16 +62,14 @@ trait DerivesDefaultMeta
     /**
      * @return array{title:?string, description:?string, keywords:?string, canonical_url:?string, og_image:?string, og_image_url:?string, noindex:bool, override_id:null}
      */
-    protected function deriveFromProduct(int $entityId, int $tenantId, string $locale): array
+    protected function deriveFromProduct(?Product $product, string $locale): array
     {
-        $product = Product::where('id', $entityId)->where('tenant_id', $tenantId)->first();
-
         if ($product === null) {
             return $this->buildBlock([]);
         }
 
         $translation = $product->translate($locale, true);
-        $template = $this->seoTemplate($tenantId, 'product', $locale);
+        $template = $this->seoTemplate((int) $product->tenant_id, 'product', $locale);
 
         return $this->buildBlock([
             'title' => $translation?->meta_title ?: ($template['heading'] ?? null) ?: ($translation?->name ?: $product->slug),

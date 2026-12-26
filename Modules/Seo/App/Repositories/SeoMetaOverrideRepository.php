@@ -97,6 +97,14 @@ class SeoMetaOverrideRepository extends CustomBaseRepository
         return $this->entityQuery($type, $tenantId)->whereKey($entityId)->exists();
     }
 
+    public function findProductForMeta(int $tenantId, int $productId, bool $withVariants = false): ?Product
+    {
+        return $this->entityQuery(SeoEntityType::PRODUCT, $tenantId)
+            ->with('translations')
+            ->when($withVariants, fn (Builder $query) => $query->with('variants'))
+            ->find($productId);
+    }
+
     public function publicEntityExists(SeoEntityType $type, int $tenantId, int $entityId): bool
     {
         $query = $this->entityQuery($type, $tenantId)->whereKey($entityId);
