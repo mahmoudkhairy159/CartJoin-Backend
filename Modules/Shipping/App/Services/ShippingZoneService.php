@@ -7,19 +7,18 @@ namespace Modules\Shipping\App\Services;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
-use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\BaseModule\App\Services\BaseService;
+use Modules\Shipping\App\Contracts\ShippingZoneRepositoryInterface;
 use Modules\Shipping\App\Contracts\ShippingZoneServiceInterface;
 use Modules\Shipping\App\Models\ShippingZone;
-use Modules\Shipping\App\Repositories\ShippingZoneRepository;
 
 class ShippingZoneService extends BaseService implements ShippingZoneServiceInterface
 {
     public function __construct(
-        private readonly ShippingZoneRepository $zoneRepository,
+        private readonly ShippingZoneRepositoryInterface $zoneRepository,
     ) {}
 
-    protected function getRepository(): CustomBaseRepository
+    protected function getRepository(): ShippingZoneRepositoryInterface
     {
         return $this->zoneRepository;
     }

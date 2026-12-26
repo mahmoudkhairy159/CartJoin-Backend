@@ -5,9 +5,10 @@ declare(strict_types=1);
 namespace Modules\Shipping\App\Repositories;
 
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
+use Modules\Shipping\App\Contracts\ShippingZoneRepositoryInterface;
 use Modules\Shipping\App\Models\ShippingZone;
 
-class ShippingZoneRepository extends CustomBaseRepository
+class ShippingZoneRepository extends CustomBaseRepository implements ShippingZoneRepositoryInterface
 {
     public function model(): string
     {

@@ -29,20 +29,32 @@ use Modules\Shipping\App\Contracts\HistoricalDispatchReadInterface;
 use Modules\Shipping\App\Contracts\HistoricalDispatchRepositoryInterface;
 use Modules\Shipping\App\Contracts\PackingManifestRepositoryInterface;
 use Modules\Shipping\App\Contracts\PackingManifestServiceInterface;
+use Modules\Shipping\App\Contracts\ShipmentDeliveryExceptionRepositoryInterface;
+use Modules\Shipping\App\Contracts\ShipmentEventRepositoryInterface;
 use Modules\Shipping\App\Contracts\ShipmentEvidenceRepositoryInterface;
+use Modules\Shipping\App\Contracts\ShipmentRepositoryInterface;
 use Modules\Shipping\App\Contracts\ShipmentServiceInterface;
 use Modules\Shipping\App\Contracts\ShippingCalculatorServiceInterface;
+use Modules\Shipping\App\Contracts\ShippingMethodRepositoryInterface;
 use Modules\Shipping\App\Contracts\ShippingMethodServiceInterface;
+use Modules\Shipping\App\Contracts\ShippingRateRepositoryInterface;
 use Modules\Shipping\App\Contracts\ShippingRateServiceInterface;
+use Modules\Shipping\App\Contracts\ShippingZoneRepositoryInterface;
 use Modules\Shipping\App\Contracts\ShippingZoneServiceInterface;
-use Modules\Shipping\App\Jobs\ReconcileWholeOrderFulfillment;
 use Modules\Shipping\App\Jobs\QueueShipmentExceptionNotices;
+use Modules\Shipping\App\Jobs\ReconcileWholeOrderFulfillment;
 use Modules\Shipping\App\Repositories\FulfillmentAssessmentRepository;
 use Modules\Shipping\App\Repositories\FulfillmentProjectionRepository;
 use Modules\Shipping\App\Repositories\HistoricalDispatchRepository;
 use Modules\Shipping\App\Repositories\PackingManifestRepository;
 use Modules\Shipping\App\Repositories\PhysicalHandoffRepository;
+use Modules\Shipping\App\Repositories\ShipmentDeliveryExceptionRepository;
+use Modules\Shipping\App\Repositories\ShipmentEventRepository;
 use Modules\Shipping\App\Repositories\ShipmentEvidenceRepository;
+use Modules\Shipping\App\Repositories\ShipmentRepository;
+use Modules\Shipping\App\Repositories\ShippingMethodRepository;
+use Modules\Shipping\App\Repositories\ShippingRateRepository;
+use Modules\Shipping\App\Repositories\ShippingZoneRepository;
 use Modules\Shipping\App\Services\FulfillmentAssessmentService;
 use Modules\Shipping\App\Services\FulfillmentEvidenceEvaluator;
 use Modules\Shipping\App\Services\FulfillmentProjectionService;
@@ -92,6 +104,12 @@ class ShippingServiceProvider extends ServiceProvider
      */
     protected function registerServices(): void
     {
+        $this->app->bind(ShipmentDeliveryExceptionRepositoryInterface::class, ShipmentDeliveryExceptionRepository::class);
+        $this->app->bind(ShipmentRepositoryInterface::class, ShipmentRepository::class);
+        $this->app->bind(ShipmentEventRepositoryInterface::class, ShipmentEventRepository::class);
+        $this->app->bind(ShippingZoneRepositoryInterface::class, ShippingZoneRepository::class);
+        $this->app->bind(ShippingMethodRepositoryInterface::class, ShippingMethodRepository::class);
+        $this->app->bind(ShippingRateRepositoryInterface::class, ShippingRateRepository::class);
         $this->app->bind(HistoricalDispatchRepositoryInterface::class,
             HistoricalDispatchRepository::class);
         $this->app->bind(HistoricalDispatchReadInterface::class,

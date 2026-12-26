@@ -10,11 +10,12 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
+use Modules\Shipping\App\Contracts\ShipmentRepositoryInterface;
 use Modules\Shipping\App\Models\Shipment;
 use Modules\Shipping\App\Models\ShippingMethod;
 use Modules\Tenant\App\Contracts\BranchStaffAccessInterface;
 
-class ShipmentRepository extends CustomBaseRepository
+class ShipmentRepository extends CustomBaseRepository implements ShipmentRepositoryInterface
 {
     public function model(): string
     {

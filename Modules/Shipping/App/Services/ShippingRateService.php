@@ -9,22 +9,21 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
-use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\BaseModule\App\Services\BaseService;
+use Modules\Shipping\App\Contracts\ShippingMethodRepositoryInterface;
+use Modules\Shipping\App\Contracts\ShippingRateRepositoryInterface;
 use Modules\Shipping\App\Contracts\ShippingRateServiceInterface;
 use Modules\Shipping\App\Enums\ShippingMethodType;
 use Modules\Shipping\App\Models\ShippingRate;
-use Modules\Shipping\App\Repositories\ShippingMethodRepository;
-use Modules\Shipping\App\Repositories\ShippingRateRepository;
 
 class ShippingRateService extends BaseService implements ShippingRateServiceInterface
 {
     public function __construct(
-        private readonly ShippingRateRepository $rateRepository,
-        private readonly ShippingMethodRepository $methodRepository,
+        private readonly ShippingRateRepositoryInterface $rateRepository,
+        private readonly ShippingMethodRepositoryInterface $methodRepository,
     ) {}
 
-    protected function getRepository(): CustomBaseRepository
+    protected function getRepository(): ShippingRateRepositoryInterface
     {
         return $this->rateRepository;
     }

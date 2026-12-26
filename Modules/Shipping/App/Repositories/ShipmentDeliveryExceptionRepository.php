@@ -7,12 +7,13 @@ namespace Modules\Shipping\App\Repositories;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
+use Modules\Shipping\App\Contracts\ShipmentDeliveryExceptionRepositoryInterface;
 use Modules\Shipping\App\Enums\ShipmentDeliveryExceptionState;
 use Modules\Shipping\App\Models\Shipment;
 use Modules\Shipping\App\Models\ShipmentDeliveryException;
 use Prettus\Repository\Eloquent\BaseRepository;
 
-final class ShipmentDeliveryExceptionRepository extends BaseRepository
+final class ShipmentDeliveryExceptionRepository extends BaseRepository implements ShipmentDeliveryExceptionRepositoryInterface
 {
     public function model(): string
     {

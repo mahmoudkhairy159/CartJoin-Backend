@@ -12,11 +12,11 @@ use Modules\Cart\App\Contracts\ShippingEstimatorInterface;
 use Modules\Cart\App\Models\Cart;
 use Modules\Order\App\Contracts\OrderAddressShippingEligibilityInterface;
 use Modules\Shipping\App\Contracts\ShippingCalculatorServiceInterface;
+use Modules\Shipping\App\Contracts\ShippingZoneRepositoryInterface;
 use Modules\Shipping\App\DTOs\ShippingOption;
 use Modules\Shipping\App\Enums\ShippingMethodType;
 use Modules\Shipping\App\Models\ShippingMethod;
 use Modules\Shipping\App\Models\ShippingZone;
-use Modules\Shipping\App\Repositories\ShippingZoneRepository;
 
 /**
  * Resolves shipping zones for a destination address and computes per-method
@@ -30,10 +30,10 @@ use Modules\Shipping\App\Repositories\ShippingZoneRepository;
  *
  * Bound in ShippingServiceProvider so cart-time estimates work end-to-end.
  */
-class ShippingCalculatorService implements ShippingCalculatorServiceInterface, ShippingEstimatorInterface, OrderAddressShippingEligibilityInterface
+class ShippingCalculatorService implements OrderAddressShippingEligibilityInterface, ShippingCalculatorServiceInterface, ShippingEstimatorInterface
 {
     public function __construct(
-        private readonly ShippingZoneRepository $zoneRepository,
+        private readonly ShippingZoneRepositoryInterface $zoneRepository,
     ) {}
 
     /**

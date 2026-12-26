@@ -8,21 +8,20 @@ use App\Support\ApiPagination;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Collection;
-use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\BaseModule\App\Services\BaseService;
+use Modules\Shipping\App\Contracts\ShippingMethodRepositoryInterface;
 use Modules\Shipping\App\Contracts\ShippingMethodServiceInterface;
+use Modules\Shipping\App\Contracts\ShippingZoneRepositoryInterface;
 use Modules\Shipping\App\Models\ShippingMethod;
-use Modules\Shipping\App\Repositories\ShippingMethodRepository;
-use Modules\Shipping\App\Repositories\ShippingZoneRepository;
 
 class ShippingMethodService extends BaseService implements ShippingMethodServiceInterface
 {
     public function __construct(
-        private readonly ShippingMethodRepository $methodRepository,
-        private readonly ShippingZoneRepository $zoneRepository,
+        private readonly ShippingMethodRepositoryInterface $methodRepository,
+        private readonly ShippingZoneRepositoryInterface $zoneRepository,
     ) {}
 
-    protected function getRepository(): CustomBaseRepository
+    protected function getRepository(): ShippingMethodRepositoryInterface
     {
         return $this->methodRepository;
     }

@@ -6,10 +6,11 @@ namespace Modules\Shipping\App\Repositories;
 
 use Illuminate\Support\Collection;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
+use Modules\Shipping\App\Contracts\ShippingRateRepositoryInterface;
 use Modules\Shipping\App\Models\ShippingMethod;
 use Modules\Shipping\App\Models\ShippingRate;
 
-class ShippingRateRepository extends CustomBaseRepository
+class ShippingRateRepository extends CustomBaseRepository implements ShippingRateRepositoryInterface
 {
     public function lockMethod(int $tenantId, int $methodId): ShippingMethod
     {

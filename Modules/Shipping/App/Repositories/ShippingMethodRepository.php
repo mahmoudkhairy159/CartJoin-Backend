@@ -6,9 +6,10 @@ namespace Modules\Shipping\App\Repositories;
 
 use Illuminate\Support\Collection;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
+use Modules\Shipping\App\Contracts\ShippingMethodRepositoryInterface;
 use Modules\Shipping\App\Models\ShippingMethod;
 
-class ShippingMethodRepository extends CustomBaseRepository
+class ShippingMethodRepository extends CustomBaseRepository implements ShippingMethodRepositoryInterface
 {
     public function model(): string
     {

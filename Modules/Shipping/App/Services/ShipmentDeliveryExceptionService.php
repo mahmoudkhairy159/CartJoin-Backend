@@ -8,20 +8,20 @@ use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Modules\Shipping\App\Contracts\CarrierDeliveryExceptionInterface;
+use Modules\Shipping\App\Contracts\ShipmentDeliveryExceptionRepositoryInterface;
+use Modules\Shipping\App\Contracts\ShipmentRepositoryInterface;
 use Modules\Shipping\App\Enums\ShipmentDeliveryExceptionCommand;
 use Modules\Shipping\App\Enums\ShipmentDeliveryExceptionState;
 use Modules\Shipping\App\Enums\ShipmentStatus;
 use Modules\Shipping\App\Models\Shipment;
 use Modules\Shipping\App\Models\ShipmentDeliveryException;
-use Modules\Shipping\App\Repositories\ShipmentDeliveryExceptionRepository;
-use Modules\Shipping\App\Repositories\ShipmentRepository;
 use Modules\TenantAdmin\App\Models\TenantAdmin;
 
 final class ShipmentDeliveryExceptionService implements CarrierDeliveryExceptionInterface
 {
     public function __construct(
-        private readonly ShipmentDeliveryExceptionRepository $exceptions,
-        private readonly ShipmentRepository $shipments,
+        private readonly ShipmentDeliveryExceptionRepositoryInterface $exceptions,
+        private readonly ShipmentRepositoryInterface $shipments,
     ) {}
 
     public function command(int $tenantId, int $shipmentId, int $actorId, array $command): Shipment

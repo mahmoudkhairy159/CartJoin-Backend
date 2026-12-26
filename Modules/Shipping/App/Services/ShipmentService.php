@@ -5,38 +5,37 @@ declare(strict_types=1);
 namespace Modules\Shipping\App\Services;
 
 use App\Contracts\Tenancy\TenantContextInterface;
-use Illuminate\Auth\Access\AuthorizationException;
 use Carbon\CarbonImmutable;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
-use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\BaseModule\App\Services\BaseService;
 use Modules\Shipping\App\Contracts\FulfillmentAssessmentServiceInterface;
 use Modules\Shipping\App\Contracts\PackingManifestServiceInterface;
+use Modules\Shipping\App\Contracts\ShipmentEventRepositoryInterface;
+use Modules\Shipping\App\Contracts\ShipmentRepositoryInterface;
 use Modules\Shipping\App\Contracts\ShipmentServiceInterface;
 use Modules\Shipping\App\DTOs\FulfillmentContext;
 use Modules\Shipping\App\Enums\FulfillmentActorType;
 use Modules\Shipping\App\Enums\ShipmentStatus;
 use Modules\Shipping\App\Models\Shipment;
 use Modules\Shipping\App\Models\ShipmentEvent;
-use Modules\Shipping\App\Repositories\ShipmentEventRepository;
-use Modules\Shipping\App\Repositories\ShipmentRepository;
 use Modules\Vendor\App\Enums\TenantVendorStatus;
 
 class ShipmentService extends BaseService implements ShipmentServiceInterface
 {
     public function __construct(
-        private readonly ShipmentRepository $shipmentRepository,
-        private readonly ShipmentEventRepository $eventRepository,
+        private readonly ShipmentRepositoryInterface $shipmentRepository,
+        private readonly ShipmentEventRepositoryInterface $eventRepository,
         private readonly PackingManifestServiceInterface $packing,
         private readonly ShipmentLifecycleService $lifecycle,
         private readonly ShipmentDeliveryExceptionService $deliveryExceptions,
     ) {}
 
-    protected function getRepository(): CustomBaseRepository
+    protected function getRepository(): ShipmentRepositoryInterface
     {
         return $this->shipmentRepository;
     }
@@ -116,6 +115,7 @@ class ShipmentService extends BaseService implements ShipmentServiceInterface
         return DB::transaction(function () use ($shipment, $data): ShipmentEvent {
             $shipment = $this->shipmentRepository->lockExisting((int) $shipment->tenant_id, (int) $shipment->id);
             $this->assertNotVoided($shipment);
+
             return $this->persistEvent($shipment, $data);
         });
     }
@@ -248,6 +248,7 @@ class ShipmentService extends BaseService implements ShipmentServiceInterface
         return DB::transaction(function () use ($shipment, $data): ShipmentEvent {
             $shipment = $this->shipmentRepository->lockExisting((int) $shipment->tenant_id, (int) $shipment->id, (int) $shipment->vendor_id);
             $this->assertNotVoided($shipment);
+
             return $this->persistEvent($shipment, $data);
         });
     }
