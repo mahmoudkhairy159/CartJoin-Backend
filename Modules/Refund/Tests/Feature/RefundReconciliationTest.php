@@ -16,10 +16,7 @@ use Modules\OrderReturn\App\Enums\ReturnRefundMethod;
 use Modules\OrderReturn\App\Enums\ReturnRefundProgress;
 use Modules\OrderReturn\App\Enums\ReturnStatus;
 use Modules\OrderReturn\App\Models\ReturnRequest;
-use Modules\Payment\App\Contracts\PaymentGatewayInterface;
-use Modules\Payment\App\DTOs\GatewayCapabilities;
 use Modules\Payment\App\DTOs\RefundResult;
-use Modules\Payment\App\Enums\GatewayKind;
 use Modules\Payment\App\Enums\PaymentGatewayProvider;
 use Modules\Payment\App\Enums\PaymentIntentStatus;
 use Modules\Payment\App\Gateways\PaymobGateway;
@@ -39,6 +36,7 @@ use Modules\Refund\App\Services\RefundReconciliationCheck;
 use Modules\Refund\App\Services\RefundService;
 use Modules\Refund\Tests\Feature\Concerns\BuildsRefundFixtures;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use Tests\TestCase;
 
 final class RefundReconciliationTest extends TestCase
@@ -61,9 +59,35 @@ final class RefundReconciliationTest extends TestCase
         $this->cases = app(CaseLedger::class);
     }
 
+    public function test_pending_paymob_acknowledgement_retains_the_child_reference_until_confirmed(): void
+    {
+        $this->app->instance('payment-gateway.paymob', new PaymobGateway);
+        Http::fake([
+            '*/api/auth/tokens' => Http::response(['token' => 'fixture']),
+            '*/api/acceptance/refunds' => Http::response(['success' => true, 'pending' => true, 'id' => 51]),
+            '*/api/acceptance/transactions/51' => Http::response([
+                'id' => 51, 'is_refund' => true, 'amount_cents' => 8000, 'success' => true, 'pending' => false,
+            ]),
+        ]);
+        $order = $this->createOrder('80.00');
+        $items = $this->createOrderItems($order, [['line_total' => '80.00']]);
+        $payment = $this->createPaidPayment($order, '80.00', PaymentGatewayProvider::PAYMOB);
+        $refund = $this->refunds->initiate($order, $this->linePayload($items), '80.00')[0]->refresh();
+        self::assertSame(RefundStatus::PENDING, $refund->status);
+        self::assertSame('51', $refund->provider_refund_id);
+        self::assertNull($refund->verified_non_execution_at);
+        self::assertSame('0.00', $this->refunds->availableHeadroom($payment));
+
+        $refund->update(['dispatch_started_at' => now()->subMinutes(11)]);
+        app()->call([new ReconcileRefundWork($this->tenantId), 'handle']);
+        self::assertSame(RefundStatus::SUCCEEDED, $refund->refresh()->status);
+        self::assertSame('51', $refund->provider_refund_id);
+        Http::assertSentCount(4);
+    }
+
     public function test_timeout_replay_keeps_headroom_and_never_dispatches_again(): void
     {
-        $this->gateway()->expects($this->once())->method('refund')->willThrowException(new \RuntimeException('Timeout'));
+        $this->mockPaymobGateway()->expects($this->once())->method('refund')->willThrowException(new \RuntimeException('Timeout'));
         $order = $this->createOrder('80.00');
         $items = $this->createOrderItems($order, [['line_total' => '80.00']]);
         $payment = $this->createPaidPayment($order, '80.00', PaymentGatewayProvider::PAYMOB);
@@ -80,24 +104,37 @@ final class RefundReconciliationTest extends TestCase
 
     public function test_aged_dispatch_recovery_discovers_crash_without_redispatching(): void
     {
-        $this->gateway()->expects($this->once())->method('refund')
+        config(['refund.dispatch_inquiry_max_attempts' => 2]);
+        $driver = $this->mockPaymobGateway();
+        $driver->expects($this->once())->method('refund')
             ->willReturn(new RefundResult(true, 'provider-refund-77', 'refunded'));
         $order = $this->createOrder('80.00');
         $items = $this->createOrderItems($order, [['line_total' => '80.00']]);
-        $this->createPaidPayment($order, '80.00', PaymentGatewayProvider::PAYMOB);
+        $payment = $this->createPaidPayment($order, '80.00', PaymentGatewayProvider::PAYMOB);
+        $driver->expects($this->exactly(2))->method('lookupRefund')
+            ->with($this->callback(fn (PaymentGateway $gateway): bool => $gateway->tenant_id === $this->tenantId),
+                $payment->provider_transaction_id, 'provider-refund-77', 8000)
+            ->willReturn(null);
         $refund = $this->refunds->initiate($order, $this->linePayload($items), '80.00')[0];
         $refund->update(['dispatch_started_at' => now()->subMinutes(11)]);
 
         app()->call([new ReconcileRefundWork($this->tenantId), 'handle']);
+        $this->assertSame(1, $this->refunds->unknownInquiryAttempts($refund));
+        $this->assertFalse($this->cases->query('refund')->where('tenant_id', $this->tenantId)->exists());
+
         app()->call([new ReconcileRefundWork($this->tenantId), 'handle']);
+        $this->assertSame(2, $this->refunds->unknownInquiryAttempts($refund));
         $this->assertSame('provider_refund_overdue', $this->caseFor($refund)->reason);
+
+        app()->call([new ReconcileRefundWork($this->tenantId), 'handle']);
         $this->assertSame(RefundStatus::PENDING, $refund->fresh()->status);
+        $this->assertSame('0.00', $this->refunds->availableHeadroom($payment));
         $this->assertSame(1, $this->cases->query('refund')->where('tenant_id', $this->tenantId)->count());
     }
 
     public function test_provider_observation_must_match_original_binding_and_exact_leg_before_settling_once(): void
     {
-        $this->gateway()->expects($this->once())->method('refund')->willThrowException(new \RuntimeException('Timeout'));
+        $this->mockPaymobGateway()->expects($this->once())->method('refund')->willThrowException(new \RuntimeException('Timeout'));
         $order = $this->createOrder('80.00');
         $items = $this->createOrderItems($order, [['line_total' => '80.00']]);
         $payment = $this->createPaidInvoicePayment([$order], '80.00', PaymentGatewayProvider::PAYMOB);
@@ -133,7 +170,7 @@ final class RefundReconciliationTest extends TestCase
     #[DataProvider('providerRefundIdentities')]
     public function test_review_reference_can_resolve_only_the_exact_refund_on_the_case_payment(bool $acknowledged): void
     {
-        $dispatch = $this->gateway()->expects($this->exactly(2))->method('refund');
+        $dispatch = $this->mockPaymobGateway()->expects($this->exactly(2))->method('refund');
         if ($acknowledged) {
             $dispatch->willReturnOnConsecutiveCalls(
                 new RefundResult(true, 'refund-reference', 'refunded'),
@@ -250,10 +287,13 @@ final class RefundReconciliationTest extends TestCase
             ->where('payment_event_id', $retained->id)->sole()->state);
     }
 
-    public function test_confirmed_non_execution_enables_one_replacement_without_redistributing_a_settled_sibling(): void
+    #[TestWith([true], 'definitive synchronous decline')]
+    #[TestWith([false], 'verified evidence after ambiguous acknowledgment')]
+    public function test_confirmed_non_execution_enables_one_replacement_without_redistributing_a_settled_sibling(bool $declined): void
     {
-        $this->gateway()->expects($this->exactly(2))->method('refund')
-            ->willReturnOnConsecutiveCalls(new RefundResult(false, null, 'failed'), new RefundResult(true, 'replacement-ref', 'refunded'));
+        $this->mockPaymobGateway()->expects($this->exactly(2))->method('refund')
+            ->willReturnOnConsecutiveCalls(new RefundResult(false, status: $declined ? 'failed' : null),
+                new RefundResult(true, 'replacement-ref', 'refunded'));
         $order = $this->createOrder('100.00');
         $items = $this->createOrderItems($order, [['line_total' => '100.00']]);
         $this->createPaidPayment($order, '40.00');
@@ -271,12 +311,19 @@ final class RefundReconciliationTest extends TestCase
         [$sibling, $original] = $this->refunds->initiate($order, $this->linePayload($items), '100.00',
             idempotencyKey: 'mixed-demo', sourceType: 'return', sourceId: (int) $return->id);
         $this->refunds->settle($sibling, $this->makeTenantAdmin());
-        $this->assertSame(RefundStatus::PENDING, $original->fresh()->status);
 
-        $this->bindObservation($this->observation($original, $payment, 'refund_rejected_final', reference: null));
+        if (! $declined) {
+            $this->assertSame(RefundStatus::PENDING, $original->fresh()->status);
+            $this->assertNull($original->fresh()->verified_non_execution_at);
+            $this->assertFalse($this->refunds->canReplaceFailedLeg($original));
+            $this->assertSame('0.00', $this->refunds->availableHeadroom($payment));
+            $this->bindObservation($this->observation($original, $payment, 'refund_rejected_final', reference: null));
+            $verified = app(RefundReconciliationCheck::class)->check($this->caseFor($original), null, null);
+            $this->assertSame('refund_rejected_final', $verified->reason);
+        }
+        $this->assertSame(RefundStatus::FAILED, $original->fresh()->status);
+        $this->assertNotNull($original->fresh()->verified_non_execution_at);
         $checker = app(RefundReconciliationCheck::class);
-        $verified = $checker->check($this->caseFor($original), null, null);
-        $this->assertSame('refund_rejected_final', $verified->reason);
         $case = $this->caseFor($original, 'refund_source_attention');
         $this->assertSame('refund_rejected_final', $case->reason);
         $returns = app(ReturnServiceInterface::class);
@@ -301,15 +348,6 @@ final class RefundReconciliationTest extends TestCase
         $this->assertSame(2, CreditNote::query()->where('tenant_id', $this->tenantId)
             ->whereIn('refund_id', [$sibling->id, $replacement->id])->count());
         $this->assertSame(2, Refund::query()->where('tenant_id', $this->tenantId)->effectiveLegs()->count());
-    }
-
-    private function gateway(): PaymentGatewayInterface
-    {
-        $driver = $this->createMock(PaymentGatewayInterface::class);
-        $driver->method('capabilities')->willReturn(new GatewayCapabilities(GatewayKind::ONLINE, true, true, false));
-        $this->app->instance('payment-gateway.paymob', $driver);
-
-        return $driver;
     }
 
     private function caseFor(Refund $refund, string $kind = 'refund_dispatch_unknown'): ReconciliationCase

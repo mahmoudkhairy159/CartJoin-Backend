@@ -1512,7 +1512,9 @@ class RefundService implements RefundServiceInterface
                 return;
             }
 
-            if (! $result->successful || $reference === null || $reference === '' || strlen($reference) > 255) {
+            // A pending child transaction can be queried without declaring settlement.
+            if ((! $result->successful && $result->status !== 'pending')
+                || $reference === null || $reference === '' || strlen($reference) > 255) {
                 $this->writeEvent($locked, 'refund.dispatch_unconfirmed');
                 $this->openReconciliation($locked, $payment, 'refund_dispatch_unknown', 'provider_dispatch_uncertain');
 

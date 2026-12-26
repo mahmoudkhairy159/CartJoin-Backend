@@ -4,20 +4,24 @@ declare(strict_types=1);
 
 namespace Modules\Refund\Tests\Feature\Concerns;
 
-use App\Enums\Tenancy\Surface;
-use App\Enums\Tenancy\Origin;
 use App\Contracts\Tenancy\TenantContextInterface;
+use App\Enums\Tenancy\Origin;
+use App\Enums\Tenancy\Surface;
 use Modules\Invoice\App\Enums\InvoiceStatus;
 use Modules\Invoice\App\Models\Invoice;
 use Modules\Order\App\Enums\PaymentStatus as OrderPaymentStatus;
 use Modules\Order\App\Models\Order;
 use Modules\Order\App\Models\OrderItem;
+use Modules\Payment\App\Contracts\PaymentGatewayInterface;
+use Modules\Payment\App\DTOs\GatewayCapabilities;
+use Modules\Payment\App\Enums\GatewayKind;
 use Modules\Payment\App\Enums\PaymentGatewayProvider;
 use Modules\Payment\App\Enums\PaymentStatus;
 use Modules\Payment\App\Models\Payment;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\TenantAdmin\App\Models\TenantAdmin;
 use Modules\User\App\Models\User;
+use PHPUnit\Framework\MockObject\MockObject;
 
 trait BuildsRefundFixtures
 {
@@ -39,6 +43,15 @@ trait BuildsRefundFixtures
             Surface::TENANT_ADMIN,
             Origin::UNIT_OF_WORK,
         );
+    }
+
+    protected function mockPaymobGateway(): PaymentGatewayInterface&MockObject
+    {
+        $driver = $this->createMock(PaymentGatewayInterface::class);
+        $driver->method('capabilities')->willReturn(new GatewayCapabilities(GatewayKind::ONLINE, true, true, false));
+        $this->app->instance('payment-gateway.paymob', $driver);
+
+        return $driver;
     }
 
     protected function createOrder(string $grandTotal, ?int $userId = null, ?int $vendorId = null): Order

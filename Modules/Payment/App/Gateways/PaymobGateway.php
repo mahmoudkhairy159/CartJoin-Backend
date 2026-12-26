@@ -448,13 +448,13 @@ class PaymobGateway implements PaymentGatewayInterface
             return null;
         }
 
-        if ($transaction === null || ! self::isTransactionShape($transaction)) {
+        if ($transaction === null || ! self::isTransactionShape($transaction)
+            || (string) $transaction['id'] !== $providerRefundId) {
             return null;
         }
 
-        // A child refund of a different amount is not evidence about this leg.
-        $observedCents = $transaction['amount_cents'] ?? null;
-        if ((is_int($observedCents) || (is_string($observedCents) && ctype_digit($observedCents))) && (int) $observedCents !== $cents) {
+        // An unidentified amount cannot establish the outcome of this leg.
+        if (! self::matchesRefundAmount($transaction['amount_cents'] ?? null, $cents)) {
             return null;
         }
 
@@ -476,6 +476,12 @@ class PaymobGateway implements PaymentGatewayInterface
         }
 
         return ['status' => 'executed', 'provider_refund_id' => (string) $transaction['id']];
+    }
+
+    private static function matchesRefundAmount(mixed $amount, int $cents): bool
+    {
+        return (is_int($amount) || (is_string($amount) && ctype_digit($amount)))
+            && (int) $amount === $cents;
     }
 
     public function refund(PaymentGateway $gateway, string $providerTransactionId, int $cents, string $idempotencyKey): RefundResult
@@ -514,12 +520,28 @@ class PaymobGateway implements PaymentGatewayInterface
             ->throw()
             ->json();
 
-        $success = ($refundResponse['success'] ?? false) === true;
+        // Only a definitive decline releases the amount for replacement.
+        // A provider may already have moved funds despite a broken response.
+        if (! is_array($refundResponse) || ! is_bool($refundResponse['success'] ?? null)
+            || ! self::hasValidOutcome($refundResponse)
+            || (array_key_exists('amount_cents', $refundResponse) && ! self::matchesRefundAmount($refundResponse['amount_cents'], $cents))) {
+            return new RefundResult(successful: false, status: 'unknown');
+        }
+
+        $pending = filter_var($refundResponse['pending'] ?? false, FILTER_VALIDATE_BOOLEAN);
+        if (! $pending && ! $refundResponse['success']) {
+            return new RefundResult(successful: false, status: 'failed');
+        }
+
+        $id = $refundResponse['id'] ?? null;
+        if ((! is_int($id) && ! is_string($id)) || ! ctype_digit((string) $id) || (int) $id < 1) {
+            return new RefundResult(successful: false, status: 'unknown');
+        }
 
         return new RefundResult(
-            successful: $success,
-            providerRefundReference: $success ? (string) ($refundResponse['id'] ?? '') : null,
-            status: $success ? 'refunded' : 'failed',
+            successful: ! $pending,
+            providerRefundReference: (string) $id,
+            status: $pending ? 'pending' : 'refunded',
         );
     }
 
