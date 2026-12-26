@@ -10,6 +10,8 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use Modules\BaseModule\App\Http\Controllers\BaseController;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\BaseModule\App\Services\BaseService;
+use Modules\SupportTicket\App\Http\Controllers\Tenant\SupportTicketController;
+use Modules\SupportTicket\App\Models\SupportTicket;
 use ReflectionMethod;
 use Tests\TestCase;
 
@@ -37,13 +39,11 @@ class TenantIndexSortableColumnsTest extends TestCase
         $cases = [];
 
         foreach (glob($root.'/*/App/Http/Controllers/Tenant/*.php') ?: [] as $file) {
-            $source = file_get_contents($file);
-            if ($source === false || ! str_contains($source, 'extends BaseController')) {
+            $module = basename(dirname($file, 5));
+            $class = "Modules\\{$module}\\App\\Http\\Controllers\\Tenant\\".basename($file, '.php');
+            if (! is_subclass_of($class, BaseController::class)) {
                 continue;
             }
-
-            preg_match('/^namespace\s+([^;]+);/m', $source, $ns);
-            $class = $ns[1].'\\'.basename($file, '.php');
             $cases[$class] = [$class];
         }
 
@@ -54,7 +54,21 @@ class TenantIndexSortableColumnsTest extends TestCase
 
     public function test_it_discovers_every_tenant_base_controller(): void
     {
-        $this->assertCount(36, self::tenantControllers());
+        $this->assertCount(35, self::tenantControllers());
+        $this->assertArrayNotHasKey(SupportTicketController::class, self::tenantControllers());
+    }
+
+    public function test_support_ticket_search_sorts_only_on_columns_in_its_own_table(): void
+    {
+        // The dedicated ticket controller aliases a different parent as BaseController.
+        $columns = SupportTicket::SORTABLE_COLUMNS;
+        $this->assertSame(array_values(array_unique($columns)), $columns);
+        foreach (self::BASE_COLUMNS as $base) {
+            $this->assertContains($base, $columns);
+        }
+        foreach ($columns as $column) {
+            $this->assertTrue(Schema::hasColumn((new SupportTicket)->getTable(), $column), $column);
+        }
     }
 
     /**
