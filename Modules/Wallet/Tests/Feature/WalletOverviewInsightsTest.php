@@ -24,8 +24,7 @@ use Tests\TestCase;
  *
  * The endpoint is additive and reuses `wallet.overview.show`, so the gate, the
  * optional tenant/currency scope, the envelope shape and the
- * money-as-string contract are all pinned here. Per module policy the Wallet
- * tests are written but not executed in CI.
+ * money-as-string contract are all pinned here.
  */
 final class WalletOverviewInsightsTest extends TestCase
 {
@@ -45,10 +44,42 @@ final class WalletOverviewInsightsTest extends TestCase
     {
         $response = $this->actingAs($this->admin(granted: false), 'admin-api')->getJson(self::URL);
 
-        // The permission middleware answers HTTP 401 with statusCode 403 in the body.
         $response->assertForbidden();
         $response->assertJsonPath('statusCode', 403);
         $response->assertJsonPath('success', false);
+    }
+
+    public function test_overview_counts_each_scoped_status_in_one_query(): void
+    {
+        $this->seedReferenceData();
+        $this->account(1, '10.50', '0.00', WalletAccountStatus::FROZEN);
+        $this->account(2, '0.00', '0.00', WalletAccountStatus::CLOSED);
+        $this->account(1, '2.00', '0.00', WalletAccountStatus::ACTIVE, currencyId: 2);
+        $this->actingAs($this->admin(granted: true), 'admin-api');
+        $url = '/api/admin/v1/wallet/overview';
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        try {
+            $this->getJson($url.'?tenant_id=1&currency_id=1')->assertOk()
+                ->assertJsonPath('data.total_accounts', 1)
+                ->assertJsonPath('data.frozen_accounts', 1)
+                ->assertJsonPath('data.closed_accounts', 0)
+                ->assertJsonPath('data.total_available', '10.50');
+            $queries = DB::getQueryLog();
+        } finally {
+            DB::disableQueryLog();
+        }
+        $this->getJson($url)->assertOk()
+            ->assertJsonPath('data.total_accounts', 3)
+            ->assertJsonPath('data.total_available', null)
+            ->assertJsonPath('data.closed_accounts', 1);
+        $this->getJson($url.'?tenant_id=2&currency_id=2')->assertOk()
+            ->assertJsonPath('data.total_accounts', 0)
+            ->assertJsonPath('data.frozen_accounts', 0)
+            ->assertJsonPath('data.closed_accounts', 0)
+            ->assertJsonPath('data.total_available', '0.00');
+        $this->assertCount(3, array_filter($queries, static fn (array $entry): bool => str_contains($entry['query'], 'wallet_accounts') || str_contains($entry['query'], 'wallet_reconciliation_cases')
+        ), 'One query each for currency balances, account totals and unresolved cases.');
     }
 
     public function test_it_returns_every_insight_section(): void
@@ -436,13 +467,13 @@ final class WalletOverviewInsightsTest extends TestCase
         }
     }
 
-    private function account(int $tenantId, string $balance, string $held, WalletAccountStatus $status): int
+    private function account(int $tenantId, string $balance, string $held, WalletAccountStatus $status, int $currencyId = 1): int
     {
         return (int) DB::table('wallet_accounts')->insertGetId([
             'public_id' => (string) Str::uuid(),
             'tenant_id' => $tenantId,
             'user_id' => $tenantId,
-            'currency_id' => 1,
+            'currency_id' => $currencyId,
             'balance' => $balance,
             'held_balance' => $held,
             'status' => $status->value,

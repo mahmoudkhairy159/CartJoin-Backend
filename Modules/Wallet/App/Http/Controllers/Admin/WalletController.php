@@ -7,6 +7,7 @@ namespace Modules\Wallet\App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
+use Modules\Wallet\App\Contracts\WalletOverviewServiceInterface;
 use Modules\Wallet\App\Contracts\WalletReportingServiceInterface;
 use Modules\Wallet\App\DTOs\Lifecycle\WalletAccountStatusCommand;
 use Modules\Wallet\App\Exceptions\WalletNotFoundException;
@@ -16,12 +17,6 @@ use Modules\Wallet\App\Http\Requests\Admin\Reporting\ListWalletRunsRequest;
 use Modules\Wallet\App\Http\Requests\Admin\Reporting\ShowWalletRunRequest;
 use Modules\Wallet\App\Http\Requests\Admin\Reporting\WalletOverviewInsightsRequest;
 use Modules\Wallet\App\Http\Requests\Admin\Reporting\WalletOverviewRequest;
-use Modules\Wallet\App\Queries\WalletAccountStatusBreakdownQuery;
-use Modules\Wallet\App\Queries\WalletCaseBreakdownQuery;
-use Modules\Wallet\App\Queries\WalletHoldPressureQuery;
-use Modules\Wallet\App\Queries\WalletLedgerVolumeQuery;
-use Modules\Wallet\App\Queries\WalletLiabilityByCurrencyQuery;
-use Modules\Wallet\App\Queries\WalletTopBalancesQuery;
 
 /**
  * Platform-admin Wallet surface (T056).
@@ -35,6 +30,7 @@ final class WalletController extends Controller
 
     public function __construct(
         private readonly WalletReportingServiceInterface $reportingService,
+        private readonly WalletOverviewServiceInterface $overview,
     ) {
         $this->middleware('auth:admin-api');
     }
@@ -42,66 +38,17 @@ final class WalletController extends Controller
     public function overview(WalletOverviewRequest $request): JsonResponse
     {
         return $this->successResponse(
-            $this->reportingService->platformOverview($request->validated()),
+            $this->overview->platformOverview($request->validated()),
             __('wallet::app.overview-retrieved')
         );
     }
 
-    /**
-     * Additive companion to `overview` — the shape behind its flat totals.
-     *
-     * Deliberately a **second endpoint** rather than an extension of
-     * `overview`: the two are gated by the same permission and rendered on the
-     * same screen, but a deploy skew (new dashboard, old API, or the reverse)
-     * then degrades to one failing tile instead of a broken page.
-     *
-     * Params are read straight off the request, in the snake_case
-     * `platformOverview()` already uses — not through an `EloquentFilter`,
-     * because there is no model being filtered here.
-     *
-     * Balances, holds, and case counts are read live. The ledger-volume query
-     * caches completed days for this reporting scope.
-     */
     public function insights(WalletOverviewInsightsRequest $request): JsonResponse
     {
-        $validated = $request->validated();
-
-        $tenantId = isset($validated['tenant_id']) ? (int) $validated['tenant_id'] : null;
-        $currencyId = isset($validated['currency_id']) ? (int) $validated['currency_id'] : null;
-        $days = isset($validated['days']) ? (int) $validated['days'] : 30;
-        $limit = isset($validated['limit']) ? (int) $validated['limit'] : 5;
-
-        $currencies = app(WalletLiabilityByCurrencyQuery::class)->execute($tenantId, $currencyId);
-        $mixed = count($currencies) > 1;
-        $statuses = app(WalletAccountStatusBreakdownQuery::class)->execute($tenantId, $currencyId);
-        $volume = app(WalletLedgerVolumeQuery::class)->execute($tenantId, $currencyId, $days);
-        $holds = app(WalletHoldPressureQuery::class)->execute($tenantId, $currencyId);
-        if ($mixed) {
-            foreach ($statuses as &$row) {
-                $row['posted_liability'] = $row['held_amount'] = null;
-            }
-            unset($row);
-            foreach ($volume['buckets'] as &$row) {
-                $row['credit_amount'] = $row['debit_amount'] = null;
-            }
-            unset($row);
-            $volume['totals']['credit_amount'] = $volume['totals']['debit_amount'] = $volume['totals']['net_amount'] = null;
-            foreach (['active_amount', 'expiring_24h_amount', 'overdue_amount', 'pending_adjustment_amount'] as $field) {
-                $holds[$field] = null;
-            }
-        }
-
-        $payload = [
-            'by_currency' => $currencies,
-            'by_status' => $statuses,
-            'ledger_volume' => $volume,
-            'hold_pressure' => $holds,
-            'top_balances' => $mixed ? [] : app(WalletTopBalancesQuery::class)->execute($tenantId, $currencyId, $limit),
-            'cases' => app(WalletCaseBreakdownQuery::class)->execute($tenantId, $currencyId),
-            'as_of' => now()->toIso8601String(),
-        ];
-
-        return $this->successResponse($payload, __('wallet::app.overview-insights-retrieved'));
+        return $this->successResponse(
+            $this->overview->insights($request->validated()),
+            __('wallet::app.overview-insights-retrieved')
+        );
     }
 
     public function listRuns(ListWalletRunsRequest $request): JsonResponse

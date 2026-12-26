@@ -118,3 +118,7 @@ Cart preview computes the payable remainder after loyalty, gift cards and any se
 A paid wallet order with missing capture evidence remains in settlement review. The recovery job retries transient wallet errors up to five total attempts. A tenant operator can queue a new attempt for a blocked paid order with `orders.update_status`, an expected attempt count and a reason. Cancellations, in-flight refunds, completed refunds and reversed cash movements prevent automatic collection. Expired holds for parcels already handed off retain their reserved value for review.
 
 See the [cart and order contracts](../../specs/061-wallet/contracts/api-contracts.md) and [migration rollout procedure](../../specs/061-wallet/quickstart.md).
+
+## Platform finance
+
+The Admin overview and insights endpoints share the same permission and optional tenant and currency scope. `WalletOverviewServiceInterface` keeps currencies separate and suppresses mixed money totals. The repository collects total, frozen and closed account counts in one aggregate. The overview now performs three reporting reads, covering balances by currency, account counts and open cases. The insights endpoint continues to cache completed ledger days within its scope.

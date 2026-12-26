@@ -9,11 +9,6 @@ use Modules\Wallet\App\Support\Money;
 
 /**
  * Posted / held / available liability split per currency.
- *
- * `platformOverview()` sums `balance` across every currency in scope, which
- * makes its three money figures a mixed-currency total the moment more than one
- * currency exists. This query is the honest breakdown behind that number: one
- * row per currency, each figure a canonical two-decimal string.
  */
 final class WalletLiabilityByCurrencyQuery
 {

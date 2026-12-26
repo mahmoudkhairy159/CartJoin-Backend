@@ -15,9 +15,6 @@ interface WalletReportingServiceInterface
     /** Tenant liability by currency. */
     public function liability(int $tenantId, array $filters = []): array;
 
-    /** Platform-wide aggregate overview. */
-    public function platformOverview(array $filters = []): array;
-
     /**
      * List reconciliation cases for a tenant.
      *

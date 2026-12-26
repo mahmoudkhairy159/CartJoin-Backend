@@ -23,7 +23,6 @@ use Modules\Wallet\App\Enums\OrderWalletPaymentStatus;
 use Modules\Wallet\App\Enums\WalletAccountStatus;
 use Modules\Wallet\App\Enums\WalletAuditOutcome;
 use Modules\Wallet\App\Enums\WalletExportStatus;
-use Modules\Wallet\App\Enums\WalletReconciliationStatus;
 use Modules\Wallet\App\Events\WalletAccountClosed;
 use Modules\Wallet\App\Events\WalletAccountFrozen;
 use Modules\Wallet\App\Events\WalletAccountUnfrozen;
@@ -34,7 +33,6 @@ use Modules\Wallet\App\Models\WalletAccount;
 use Modules\Wallet\App\Models\WalletExport;
 use Modules\Wallet\App\Models\WalletReconciliationCase;
 use Modules\Wallet\App\Queries\WalletHistoryQuery;
-use Modules\Wallet\App\Queries\WalletLiabilityByCurrencyQuery;
 use Modules\Wallet\App\Queries\WalletLiabilityPeriodQuery;
 use Modules\Wallet\App\Repositories\WalletAccountRepository;
 use Modules\Wallet\App\Repositories\WalletAdjustmentRequestRepository;
@@ -92,39 +90,6 @@ final class WalletReportingService implements WalletReportingServiceInterface
         $tenant = DB::table('wallet_accounts')->where('public_id', $account)->value('tenant_id');
 
         return $tenant === null ? throw new WalletNotFoundException : (int) $tenant;
-    }
-
-    public function platformOverview(array $filters = []): array
-    {
-        // Intentionally platform-wide: this method backs the platform finance
-        // surface and may optionally narrow to one tenant.
-        $scope = DB::table('wallet_accounts')
-            ->when($filters['tenant_id'] ?? null, fn ($query, $tenantId) => $query->where('tenant_id', (int) $tenantId))
-            ->when($filters['currency_id'] ?? null, fn ($query, $currencyId) => $query->where('currency_id', (int) $currencyId));
-        $buckets = app(WalletLiabilityByCurrencyQuery::class)->execute(
-            isset($filters['tenant_id']) ? (int) $filters['tenant_id'] : null,
-            isset($filters['currency_id']) ? (int) $filters['currency_id'] : null,
-        );
-        $single = count($buckets) <= 1;
-        $posted = $single ? ($buckets[0]['posted_liability'] ?? '0.00') : null;
-        $held = $single ? ($buckets[0]['held_amount'] ?? '0.00') : null;
-
-        return [
-            'by_currency' => $buckets,
-            'total_posted_liability' => $posted,
-            'total_held' => $held,
-            'total_available' => $single ? bcsub($posted, $held, 2) : null,
-            'total_accounts' => (int) (clone $scope)->count(),
-            'frozen_accounts' => (int) (clone $scope)->where('status', WalletAccountStatus::FROZEN->value)->count(),
-            'closed_accounts' => (int) (clone $scope)->where('status', WalletAccountStatus::CLOSED->value)->count(),
-            'open_cases' => (int) DB::table('wallet_reconciliation_cases as cases')
-                ->leftJoin('wallet_accounts as accounts', fn ($join) => $join->on('accounts.id', '=', 'cases.wallet_account_id')->on('accounts.tenant_id', '=', 'cases.tenant_id'))
-                ->when($filters['tenant_id'] ?? null, fn ($query, $tenantId) => $query->where('cases.tenant_id', (int) $tenantId))
-                ->when($filters['currency_id'] ?? null, fn ($query, $currencyId) => $query->where('accounts.currency_id', (int) $currencyId))
-                ->whereIn('cases.status', [WalletReconciliationStatus::OPEN->value, WalletReconciliationStatus::INVESTIGATING->value])
-                ->count(),
-            'as_of' => now()->toIso8601String(),
-        ];
     }
 
     public function listCases(int $tenantId, array $filters = []): array
