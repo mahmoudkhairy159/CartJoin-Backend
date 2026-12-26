@@ -14,7 +14,6 @@ use Modules\SettlementPayout\App\Http\Requests\Admin\Payout\HoldPayoutRequest;
 use Modules\SettlementPayout\App\Http\Resources\Admin\Payout\PayoutCollection;
 use Modules\SettlementPayout\App\Http\Resources\Admin\Payout\PayoutResource;
 use Modules\SettlementPayout\App\Http\Resources\FinancePayout\PayoutEventCollection;
-use Modules\SettlementPayout\App\Models\Payout;
 use Modules\SettlementPayout\App\Support\PayoutActionKey;
 
 /**
@@ -64,7 +63,7 @@ class PayoutController extends Controller
         );
 
         return $this->successResponse(
-            new PayoutResource($this->loadDisplayRelations($updated)),
+            new PayoutResource($updated),
             __('settlementpayout::app.payouts.held'),
         );
     }
@@ -85,22 +84,8 @@ class PayoutController extends Controller
         );
 
         return $this->successResponse(
-            new PayoutResource($this->loadDisplayRelations($updated)),
+            new PayoutResource($updated),
             __('settlementpayout::app.payouts.released'),
         );
-    }
-
-    /**
-     * The write responses reuse the same resource as the list, so they carry
-     * the same readable vendor/settlement references — two bounded queries,
-     * only on the hold/release responses.
-     */
-    private function loadDisplayRelations(Payout $payout): Payout
-    {
-        return $payout->loadMissing([
-            'vendor.translations',
-            'settlement:id,settlement_number',
-            'currency:id,code',
-        ]);
     }
 }

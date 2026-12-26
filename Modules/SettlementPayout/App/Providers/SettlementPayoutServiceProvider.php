@@ -23,6 +23,7 @@ use Modules\SettlementPayout\App\Contracts\SettlementGenerationServiceInterface;
 use Modules\SettlementPayout\App\Contracts\SettlementLineRepositoryInterface;
 use Modules\SettlementPayout\App\Contracts\SettlementPaymentEvidenceServiceInterface;
 use Modules\SettlementPayout\App\Contracts\SettlementPayoutServiceInterface;
+use Modules\SettlementPayout\App\Contracts\PayoutRepositoryInterface;
 use Modules\SettlementPayout\App\Contracts\SettlementRepositoryInterface;
 use Modules\SettlementPayout\App\Contracts\SettlementSettingServiceInterface;
 use Modules\SettlementPayout\App\Contracts\StatementExportRepositoryInterface;
@@ -129,7 +130,7 @@ class SettlementPayoutServiceProvider extends ModuleServiceProvider
         $this->app->bind(TenantVendorSettlementSettingRepository::class);
         $this->app->bind(SettlementRepository::class);
         $this->app->bind(SettlementLineRepository::class);
-        $this->app->bind(PayoutRepository::class);
+        $this->app->bind(PayoutRepositoryInterface::class, PayoutRepository::class);
         $this->app->bind(PayoutSandboxRepository::class);
         $this->app->bind(AdyenPayoutSandboxServiceInterface::class, AdyenPayoutSandboxService::class);
         $this->app->bind(PayoutEventRepository::class);

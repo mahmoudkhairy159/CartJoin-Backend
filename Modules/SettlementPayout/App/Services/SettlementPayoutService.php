@@ -16,6 +16,7 @@ use Modules\SettlementPayout\App\Contracts\MerchantStatementReconciliationInterf
 use Modules\SettlementPayout\App\Contracts\SellerBalanceServiceInterface;
 use Modules\SettlementPayout\App\Contracts\SettlementLineRepositoryInterface;
 use Modules\SettlementPayout\App\Contracts\SettlementPayoutServiceInterface;
+use Modules\SettlementPayout\App\Contracts\PayoutRepositoryInterface;
 use Modules\SettlementPayout\App\Contracts\SettlementRepositoryInterface;
 use Modules\SettlementPayout\App\DTOs\ManualPayoutData;
 use Modules\SettlementPayout\App\DTOs\PayoutEvidenceData;
@@ -39,7 +40,6 @@ use Modules\SettlementPayout\App\Models\Payout;
 use Modules\SettlementPayout\App\Models\PayoutEvent;
 use Modules\SettlementPayout\App\Models\Settlement;
 use Modules\SettlementPayout\App\Repositories\PayoutEventRepository;
-use Modules\SettlementPayout\App\Repositories\PayoutRepository;
 use Modules\SettlementPayout\App\Repositories\TenantVendorSettlementSettingRepository;
 use Modules\SettlementPayout\App\Support\PayoutBankIdentity;
 use Modules\SettlementPayout\App\Support\SettlementMath;
@@ -57,7 +57,7 @@ class SettlementPayoutService implements SettlementPayoutServiceInterface
 {
     public function __construct(
         private readonly SettlementRepositoryInterface $settlements,
-        private readonly PayoutRepository $payouts,
+        private readonly PayoutRepositoryInterface $payouts,
         private readonly PayoutEventRepository $events,
         private readonly TenantVendorSettlementSettingRepository $settings,
         private readonly VendorPayoutAccountServiceInterface $payoutAccounts,
@@ -562,7 +562,9 @@ class SettlementPayoutService implements SettlementPayoutServiceInterface
         $payout = $this->payouts->findAny($payoutId);
         abort_if($payout === null, 404, __('settlementpayout::app.errors.payout-not-found'));
 
-        return $this->applyHold((int) $payout->tenant_id, $payoutId, $reason, $idempotencyKey, $actorId, $actorType, true);
+        $updated = $this->applyHold((int) $payout->tenant_id, $payoutId, $reason, $idempotencyKey, $actorId, $actorType, true);
+
+        return $this->payouts->loadAdminReferences($updated);
     }
 
     public function releaseForAdmin(int $payoutId, string $idempotencyKey, ?int $actorId, ?string $actorType): Payout
@@ -570,7 +572,9 @@ class SettlementPayoutService implements SettlementPayoutServiceInterface
         $payout = $this->payouts->findAny($payoutId);
         abort_if($payout === null, 404, __('settlementpayout::app.errors.payout-not-found'));
 
-        return $this->releaseHold((int) $payout->tenant_id, $payoutId, $idempotencyKey, $actorId, $actorType, true);
+        $updated = $this->releaseHold((int) $payout->tenant_id, $payoutId, $idempotencyKey, $actorId, $actorType, true);
+
+        return $this->payouts->loadAdminReferences($updated);
     }
 
     // --- Admin ops -----------------------------------------------------

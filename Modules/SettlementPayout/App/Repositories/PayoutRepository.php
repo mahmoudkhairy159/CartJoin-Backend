@@ -5,15 +5,17 @@ declare(strict_types=1);
 namespace Modules\SettlementPayout\App\Repositories;
 
 use App\Support\ApiPagination;
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
+use Modules\SettlementPayout\App\Contracts\PayoutRepositoryInterface;
 use Modules\SettlementPayout\App\Enums\PayoutStatus;
 use Modules\SettlementPayout\App\Models\Payout;
 use Modules\SettlementPayout\App\Models\PayoutTransferEvidence;
 use Modules\Vendor\App\Models\TenantVendor;
 
-class PayoutRepository extends CustomBaseRepository
+class PayoutRepository extends CustomBaseRepository implements PayoutRepositoryInterface
 {
     public function model(): string
     {
@@ -54,6 +56,16 @@ class PayoutRepository extends CustomBaseRepository
         return Payout::query()->select('payouts.*')->addSelect(['replacement_payout_id' => DB::table('payouts as replacement')
             ->select('replacement.id')->whereColumn('replacement.tenant_id', 'payouts.tenant_id')
             ->whereColumn('replacement.replaces_payout_id', 'payouts.id')->limit(1)]);
+    }
+
+    public function loadAdminReferences(Payout $payout): Payout
+    {
+        return $payout->loadMissing([
+            'vendor.translations',
+            'settlement' => fn ($query) => $query->where('settlements.tenant_id', $payout->tenant_id)
+                ->select('id', 'tenant_id', 'settlement_number'),
+            'currency:id,code',
+        ]);
     }
 
     public function findScoped(int $tenantId, int $id, array $with = []): ?Payout
@@ -149,7 +161,7 @@ class PayoutRepository extends CustomBaseRepository
             ->exists();
     }
 
-    public function listScoped(int $tenantId, array $filters = [], int $perPage = 15, array $with = [])
+    public function listScoped(int $tenantId, array $filters = [], int $perPage = 15, array $with = []): LengthAwarePaginator
     {
         return $this->payoutWithReplacement()->where('tenant_id', $tenantId)
             ->addSelect(['tenant_vendor_id' => self::tenantVendorIdSubquery($tenantId)])
@@ -159,7 +171,7 @@ class PayoutRepository extends CustomBaseRepository
             ->paginate(ApiPagination::limit($perPage));
     }
 
-    public function listScopedForVendor(int $tenantId, int $vendorId, array $filters = [], int $perPage = 15, array $with = [])
+    public function listScopedForVendor(int $tenantId, int $vendorId, array $filters = [], int $perPage = 15, array $with = []): LengthAwarePaginator
     {
         return Payout::where('tenant_id', $tenantId)
             ->where('vendor_id', $vendorId)
@@ -172,7 +184,7 @@ class PayoutRepository extends CustomBaseRepository
     /**
      * Cross-tenant list for the admin reconciliation surface.
      */
-    public function listAll(array $filters = [], int $perPage = 15, array $with = [])
+    public function listAll(array $filters = [], int $perPage = 15, array $with = []): LengthAwarePaginator
     {
         return Payout::filter($filters)
             ->with($with)
