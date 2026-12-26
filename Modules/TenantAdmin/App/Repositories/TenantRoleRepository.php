@@ -5,9 +5,10 @@ declare(strict_types=1);
 namespace Modules\TenantAdmin\App\Repositories;
 
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
+use Modules\TenantAdmin\App\Contracts\TenantRoleRepositoryInterface;
 use Modules\TenantAdmin\App\Models\TenantRole;
 
-class TenantRoleRepository extends CustomBaseRepository
+class TenantRoleRepository extends CustomBaseRepository implements TenantRoleRepositoryInterface
 {
     public function model(): string
     {

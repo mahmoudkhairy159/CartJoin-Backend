@@ -11,7 +11,7 @@ use Modules\Auth\App\Contracts\Tenant\PasswordResetServiceInterface;
 use Modules\Auth\App\Traits\ResolvesTenantAuthContext;
 use Modules\Auth\App\Traits\TenantAdminOtpTrait;
 use Modules\Tenant\App\Models\Tenant;
-use Modules\TenantAdmin\App\Repositories\TenantAdminRepository;
+use Modules\TenantAdmin\App\Contracts\TenantAdminRepositoryInterface;
 use Modules\TenantAdmin\App\Services\TenantStaffPolicy;
 
 class PasswordResetService implements PasswordResetServiceInterface
@@ -20,7 +20,7 @@ class PasswordResetService implements PasswordResetServiceInterface
     use TenantAdminOtpTrait;
 
     public function __construct(
-        private readonly TenantAdminRepository $tenantAdminRepository
+        private readonly TenantAdminRepositoryInterface $tenantAdminRepository
     ) {}
 
     /**

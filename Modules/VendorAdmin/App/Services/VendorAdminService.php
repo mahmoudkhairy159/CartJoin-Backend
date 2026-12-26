@@ -16,8 +16,8 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Maatwebsite\Excel\Facades\Excel;
-use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\BaseModule\App\Services\BaseService;
+use Modules\VendorAdmin\App\Contracts\VendorAdminRepositoryInterface;
 use Modules\VendorAdmin\App\Contracts\VendorAdminServiceInterface;
 use Modules\VendorAdmin\App\Exceptions\VendorAdminPrivilegeDeniedException;
 use Modules\VendorAdmin\App\Imports\VendorAdminsImportPreview;
@@ -25,20 +25,19 @@ use Modules\VendorAdmin\App\Jobs\ImportVendorAdminsJob;
 use Modules\VendorAdmin\App\Jobs\ImportVendorScopedAdminsJob;
 use Modules\VendorAdmin\App\Models\VendorAdmin;
 use Modules\VendorAdmin\App\Models\VendorRole;
-use Modules\VendorAdmin\App\Repositories\VendorAdminRepository;
 
 class VendorAdminService extends BaseService implements VendorAdminServiceInterface
 {
     use HandlesExcelImport;
 
     public function __construct(
-        private readonly VendorAdminRepository $vendorAdminRepository,
+        private readonly VendorAdminRepositoryInterface $vendorAdminRepository,
         private readonly VendorAdminPrivilegePolicy $privilegePolicy
     ) {
         $this->model = new VendorAdmin;
     }
 
-    protected function getRepository(): CustomBaseRepository
+    protected function getRepository(): VendorAdminRepositoryInterface
     {
         return $this->vendorAdminRepository;
     }
@@ -155,7 +154,7 @@ class VendorAdminService extends BaseService implements VendorAdminServiceInterf
     {
         $profileData = $this->extractProfileData($data);
         $addressData = $this->extractAddressData($data);
-        $originalVendorId = (int) $this->vendorAdminRepository->findOrFail($id)->vendor_id;
+        $originalVendorId = (int) $this->vendorAdminRepository->workspaceId($id);
 
         return DB::transaction(function () use ($data, $profileData, $addressData, $id, $actor, $originalVendorId) {
             $targetVendorId = (int) ($actor?->vendor_id ?? $data['vendor_id'] ?? $originalVendorId);
@@ -225,7 +224,7 @@ class VendorAdminService extends BaseService implements VendorAdminServiceInterf
      * Soft-remove a vendor admin (REQ-031-005).
      *
      * Admin/vendor-portal `destroy` now routes through
-     * `VendorAdminRepository::deleteAccount()` (sets `deleted_by_user_at`),
+     * `VendorAdminRepositoryInterface::deleteAccount()` (sets `deleted_by_user_at`),
      * the same constitution-preferred soft-removal pattern the self-service
      * Auth-module deletion path already uses — instead of the generic
      * hard-delete. The row is preserved so FK references and audit trails stay
@@ -269,7 +268,7 @@ class VendorAdminService extends BaseService implements VendorAdminServiceInterf
 
     private function removeAccount(int $id, ?VendorAdmin $actor, bool $self): bool
     {
-        $vendorId = (int) ($actor?->vendor_id ?? $this->vendorAdminRepository->findOrFail($id)->vendor_id);
+        $vendorId = (int) ($actor?->vendor_id ?? $this->vendorAdminRepository->workspaceId($id));
 
         return DB::transaction(function () use ($id, $actor, $self, $vendorId) {
             $this->privilegePolicy->lockVendors($vendorId);
@@ -296,7 +295,7 @@ class VendorAdminService extends BaseService implements VendorAdminServiceInterf
 
     public function toggleIsActive(int $id, ?VendorAdmin $actor = null): bool
     {
-        $vendorId = (int) ($actor?->vendor_id ?? $this->vendorAdminRepository->findOrFail($id)->vendor_id);
+        $vendorId = (int) ($actor?->vendor_id ?? $this->vendorAdminRepository->workspaceId($id));
 
         return DB::transaction(function () use ($id, $actor, $vendorId): bool {
             $this->privilegePolicy->lockVendors($vendorId);
@@ -314,7 +313,7 @@ class VendorAdminService extends BaseService implements VendorAdminServiceInterf
     /**
      * Restore a soft-removed vendor admin account (REQ-031-006).
      *
-     * Routes through `VendorAdminRepository::restoreAccount()`, which clears the
+     * Routes through `VendorAdminRepositoryInterface::restoreAccount()`, which clears the
      * `deleted_by_user_at` soft-removal marker (the previously-dead-code method
      * that does exactly this) — in addition to reactivating `is_active`. Before
      * this fix the restore endpoint only set `is_active = 1` and left

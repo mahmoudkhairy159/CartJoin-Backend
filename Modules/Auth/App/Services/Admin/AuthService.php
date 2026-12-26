@@ -7,14 +7,15 @@ namespace Modules\Auth\App\Services\Admin;
 use Carbon\Carbon;
 use Exception;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
-use Modules\AuditLog\App\Contracts\AuditLogServiceInterface;
+use Modules\Admin\App\Contracts\AdminRepositoryInterface;
 use Modules\Admin\App\Models\Admin;
-use Modules\Admin\App\Repositories\AdminRepository;
+use Modules\AuditLog\App\Contracts\AuditLogServiceInterface;
 use Modules\Auth\App\Contracts\Admin\AuthServiceInterface;
 use Modules\Auth\App\Traits\IssuesJwtSessions;
-use Modules\Notification\App\Repositories\NotificationPushEndpointRepository;
+use Modules\Notification\App\Contracts\NotificationPushEndpointRepositoryInterface;
 
 class AuthService implements AuthServiceInterface
 {
@@ -30,7 +31,8 @@ class AuthService implements AuthServiceInterface
     public const LOGIN_LOCKOUT_MINUTES = 2;
 
     public function __construct(
-        private readonly AdminRepository $adminRepository,
+        private readonly NotificationPushEndpointRepositoryInterface $endpoints,
+        private readonly AdminRepositoryInterface $adminRepository,
         private readonly string $guard = 'admin-api'
     ) {}
 
@@ -88,23 +90,14 @@ class AuthService implements AuthServiceInterface
         $admin = $this->getAuthenticatedAdmin();
         $data['updated_by'] = $admin->id;
 
-        if (! isset($data['password']) || ! $data['password']) {
-            unset($data['password']);
-        }
-
-        if (isset($data['blocked']) && $data['blocked'] == 0) {
-            $data['login_attempts'] = 0;
-        }
-
         $this->adminRepository->updateOne($data, $admin->id);
 
-        return $this->adminRepository->find($admin->id);
+        return $this->adminRepository->refreshedProfile($admin->id);
     }
 
     public function logout(): void
     {
-        $endpoints = app(NotificationPushEndpointRepository::class);
-        $endpoints->revoke($this->getAuthenticatedAdmin(), staffSession: $endpoints->staffSession($this->guard));
+        $this->endpoints->revoke($this->getAuthenticatedAdmin(), staffSession: $this->endpoints->staffSession($this->guard));
         Auth::guard($this->guard)->logout();
     }
 
@@ -119,7 +112,7 @@ class AuthService implements AuthServiceInterface
             throw new Exception(__('auth::app.admin.password.old-password-incorrect'), 401);
         }
 
-        return \Illuminate\Support\Facades\DB::transaction(function () use ($admin, $data): bool {
+        return DB::transaction(function () use ($admin, $data): bool {
             $updated = (bool) $this->adminRepository->updatePassword($admin->id, $data['password']);
             if ($updated) {
                 app(AuditLogServiceInterface::class)->recordTransactional(null, 'platform-admin.password-changed', $admin, actor: $admin);

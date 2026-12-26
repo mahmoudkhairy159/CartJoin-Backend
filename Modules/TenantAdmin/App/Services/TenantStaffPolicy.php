@@ -9,14 +9,14 @@ use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Modules\Admin\App\Models\Admin;
+use Modules\TenantAdmin\App\Contracts\TenantAdminRepositoryInterface;
 use Modules\TenantAdmin\App\Exceptions\TenantRolePrivilegeDeniedException;
 use Modules\TenantAdmin\App\Models\TenantAdmin;
 use Modules\TenantAdmin\App\Models\TenantRole;
-use Modules\TenantAdmin\App\Repositories\TenantAdminRepository;
 
 final readonly class TenantStaffPolicy
 {
-    public function __construct(private TenantRolePrivilegePolicy $roles, private TenantAdminRepository $staff) {}
+    public function __construct(private TenantRolePrivilegePolicy $roles, private TenantAdminRepositoryInterface $staff) {}
 
     public function lockTenants(int ...$tenantIds): void
     {

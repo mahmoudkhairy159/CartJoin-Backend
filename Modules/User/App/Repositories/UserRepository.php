@@ -13,12 +13,18 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
-use Modules\Notification\App\Repositories\NotificationPushEndpointRepository;
+use Modules\Notification\App\Contracts\NotificationPushEndpointRepositoryInterface;
+use Modules\User\App\Contracts\UserRepositoryInterface;
 use Modules\User\App\Models\TenantCustomer;
 use Modules\User\App\Models\User;
 
-class UserRepository extends CustomBaseRepository
+class UserRepository extends CustomBaseRepository implements UserRepositoryInterface
 {
+    public function registerCentralCustomer(array $attributes): User
+    {
+        return $this->create($attributes);
+    }
+
     use UploadFileTrait;
 
     public function model(): string
@@ -45,7 +51,7 @@ class UserRepository extends CustomBaseRepository
      * key; if persistence fails after a successful upload, the orphaned new
      * upload is compensated (deleted) instead of the old valid one.
      */
-    public function updateUserImage(int $id, $data)
+    public function updateUserImage(int $id, array $data): User
     {
         $updatedItem = $this->model->findOrFail($id);
         $oldImage = $updatedItem->image;
@@ -73,7 +79,7 @@ class UserRepository extends CustomBaseRepository
         return $updatedItem;
     }
 
-    public function updateUserLanguage(int $id, $data)
+    public function updateUserLanguage(int $id, array $data): User
     {
         $updatedItem = $this->model->findOrFail($id);
 
@@ -82,7 +88,7 @@ class UserRepository extends CustomBaseRepository
         return $updatedItem;
     }
 
-    public function updateUserPreferences(int $id, array $data)
+    public function updateUserPreferences(int $id, array $data): User
     {
         $updatedItem = $this->model->findOrFail($id);
 
@@ -91,7 +97,7 @@ class UserRepository extends CustomBaseRepository
         return $updatedItem;
     }
 
-    public function updateUserLastLoginAt($user)
+    public function updateUserLastLoginAt(User $user): void
     {
 
         $user->update([
@@ -99,7 +105,7 @@ class UserRepository extends CustomBaseRepository
         ]);
     }
 
-    public function toggleIsActive(int $id)
+    public function toggleIsActive(int $id): User
     {
         $user = $this->model->findOrFail($id);
 
@@ -110,7 +116,7 @@ class UserRepository extends CustomBaseRepository
         return $user;
     }
 
-    public function verify($userId)
+    public function verify(int $userId): bool
     {
         DB::beginTransaction();
         try {
@@ -137,7 +143,7 @@ class UserRepository extends CustomBaseRepository
         }
     }
 
-    public function updatePassword(User $user, $password)
+    public function updatePassword(User $user, string $password): bool
     {
         return $user->update([
             'password' => $password,
@@ -148,10 +154,8 @@ class UserRepository extends CustomBaseRepository
     /**
      * Get all tenant users with filtering and pagination.
      * Reuses the base query-option/sorting helpers to avoid duplicating that logic.
-     *
-     * @return Builder
      */
-    public function getAllTenantUsers(int $tenantId, array $filters = [], array $with = [], array $selected = [], ?string $sortBy = null, string $sortDirection = 'desc', array $withCount = [])
+    public function getAllTenantUsers(int $tenantId, array $filters = [], array $with = [], array $selected = [], ?string $sortBy = null, string $sortDirection = 'desc', array $withCount = []): Builder
     {
         $query = $this->model->filter($filters)->whereHas('tenantCustomers', fn ($q) => $q->where('tenant_customers.tenant_id', $tenantId))->where('is_guest', 0);
         $this->applyQueryOptions($query, $with, $selected, $withCount);
@@ -170,7 +174,7 @@ class UserRepository extends CustomBaseRepository
     {
         $user = $this->model->findOrFail(Auth::guard('user-api')->id());
 
-        return app(NotificationPushEndpointRepository::class)->register($user, $data, $sessionId);
+        return app(NotificationPushEndpointRepositoryInterface::class)->register($user, $data, $sessionId);
     }
 
     /**

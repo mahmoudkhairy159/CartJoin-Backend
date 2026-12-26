@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace Modules\TenantAdmin\App\Repositories;
 
-class TenantPermissionRepository
+use Modules\TenantAdmin\App\Contracts\TenantPermissionRepositoryInterface;
+
+class TenantPermissionRepository implements TenantPermissionRepositoryInterface
 {
     public function getAllPermissions(): array
     {

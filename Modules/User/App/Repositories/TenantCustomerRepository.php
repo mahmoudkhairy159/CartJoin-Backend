@@ -4,10 +4,11 @@ declare(strict_types=1);
 
 namespace Modules\User\App\Repositories;
 
+use Modules\User\App\Contracts\TenantCustomerRepositoryInterface;
 use Modules\User\App\Models\TenantCustomer;
 use Prettus\Repository\Eloquent\BaseRepository;
 
-final class TenantCustomerRepository extends BaseRepository
+final class TenantCustomerRepository extends BaseRepository implements TenantCustomerRepositoryInterface
 {
     public function model(): string
     {

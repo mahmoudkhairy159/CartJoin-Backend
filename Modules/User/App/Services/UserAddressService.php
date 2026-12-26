@@ -12,8 +12,8 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use Modules\User\App\Contracts\UserAddressRepositoryInterface;
 use Modules\User\App\Contracts\UserAddressServiceInterface;
+use Modules\User\App\Contracts\UserRepositoryInterface;
 use Modules\User\App\Models\UserAddress;
-use Modules\User\App\Repositories\UserRepository;
 use Modules\User\App\Traits\ValidatesAddressArea;
 
 class UserAddressService implements UserAddressServiceInterface
@@ -22,7 +22,7 @@ class UserAddressService implements UserAddressServiceInterface
 
     public function __construct(
         protected UserAddressRepositoryInterface $userAddressRepository,
-        protected UserRepository $userRepository,
+        protected UserRepositoryInterface $userRepository,
     ) {}
 
     /**

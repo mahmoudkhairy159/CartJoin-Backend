@@ -5,11 +5,12 @@ declare(strict_types=1);
 namespace Modules\Admin\App\Repositories;
 
 use Carbon\Carbon;
+use Modules\Admin\App\Contracts\AdminOtpRepositoryInterface;
 use Modules\Admin\App\Models\AdminOTP;
 use Modules\Auth\App\Support\OtpHash;
 use Prettus\Repository\Eloquent\BaseRepository;
 
-class AdminOtpRepository extends BaseRepository
+class AdminOtpRepository extends BaseRepository implements AdminOtpRepositoryInterface
 {
     /**
      * Specify Model class name
@@ -91,5 +92,4 @@ class AdminOtpRepository extends BaseRepository
             ->orderBy('created_at', 'desc')
             ->first();
     }
-
 }

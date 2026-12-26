@@ -4,12 +4,12 @@ declare(strict_types=1);
 
 namespace Modules\User\App\Services;
 
+use Modules\User\App\Contracts\CustomerIdentityAuditRepositoryInterface;
 use Modules\User\App\Contracts\CustomerIdentityAuditServiceInterface;
-use Modules\User\App\Repositories\CustomerIdentityAuditRepository;
 
 final readonly class CustomerIdentityAuditService implements CustomerIdentityAuditServiceInterface
 {
-    public function __construct(private CustomerIdentityAuditRepository $repository) {}
+    public function __construct(private CustomerIdentityAuditRepositoryInterface $repository) {}
 
     public function audit(): array
     {

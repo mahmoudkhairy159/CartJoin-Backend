@@ -7,10 +7,18 @@ namespace Modules\VendorAdmin\App\Providers;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\ServiceProvider;
+use Modules\VendorAdmin\App\Contracts\VendorAdminInviteRepositoryInterface;
 use Modules\VendorAdmin\App\Contracts\VendorAdminInviteServiceInterface;
+use Modules\VendorAdmin\App\Contracts\VendorAdminRepositoryInterface;
 use Modules\VendorAdmin\App\Contracts\VendorAdminServiceInterface;
+use Modules\VendorAdmin\App\Contracts\VendorPermissionRepositoryInterface;
 use Modules\VendorAdmin\App\Contracts\VendorPermissionServiceInterface;
+use Modules\VendorAdmin\App\Contracts\VendorRoleRepositoryInterface;
 use Modules\VendorAdmin\App\Contracts\VendorRoleServiceInterface;
+use Modules\VendorAdmin\App\Repositories\VendorAdminInviteRepository;
+use Modules\VendorAdmin\App\Repositories\VendorAdminRepository;
+use Modules\VendorAdmin\App\Repositories\VendorPermissionRepository;
+use Modules\VendorAdmin\App\Repositories\VendorRoleRepository;
 use Modules\VendorAdmin\App\Services\VendorAdminInviteService;
 use Modules\VendorAdmin\App\Services\VendorAdminService;
 use Modules\VendorAdmin\App\Services\VendorPermissionService;
@@ -54,6 +62,10 @@ class VendorAdminServiceProvider extends ServiceProvider
 
     protected function registerServices(): void
     {
+        $this->app->bind(VendorAdminInviteRepositoryInterface::class, VendorAdminInviteRepository::class);
+        $this->app->bind(VendorAdminRepositoryInterface::class, VendorAdminRepository::class);
+        $this->app->bind(VendorPermissionRepositoryInterface::class, VendorPermissionRepository::class);
+        $this->app->bind(VendorRoleRepositoryInterface::class, VendorRoleRepository::class);
         $this->app->bind(VendorAdminServiceInterface::class, VendorAdminService::class);
         $this->app->bind(VendorRoleServiceInterface::class, VendorRoleService::class);
         $this->app->bind(VendorPermissionServiceInterface::class, VendorPermissionService::class);

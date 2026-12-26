@@ -12,11 +12,12 @@ use Modules\OrderReturn\App\Enums\ReturnStatus;
 use Modules\Payment\App\Enums\PaymentIntentStatusCode;
 use Modules\Refund\App\Enums\RefundStatus;
 use Modules\SupportTicket\App\Enums\SupportTicketStatus;
+use Modules\User\App\Contracts\CustomerDuplicateCaseRepositoryInterface;
 use Modules\User\App\Models\CustomerDuplicateCase;
 use Modules\User\App\Models\User;
 use Modules\Wallet\App\Enums\WalletHoldStatus;
 
-final class CustomerDuplicateCaseRepository extends CustomBaseRepository
+final class CustomerDuplicateCaseRepository extends CustomBaseRepository implements CustomerDuplicateCaseRepositoryInterface
 {
     public function model(): string
     {

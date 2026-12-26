@@ -10,18 +10,18 @@ use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\ValidationException;
 use Modules\AuditLog\App\Contracts\AuditLogServiceInterface;
 use Modules\User\App\Contracts\CentralCustomerRegistrationInterface;
+use Modules\User\App\Contracts\OtpRepositoryInterface;
+use Modules\User\App\Contracts\UserRepositoryInterface;
 use Modules\User\App\Models\User;
-use Modules\User\App\Repositories\OtpRepository;
-use Modules\User\App\Repositories\UserRepository;
 use Modules\User\App\Rules\GlobalCustomerIdentity;
 
 final readonly class CentralCustomerRegistrationService implements CentralCustomerRegistrationInterface
 {
-    public function __construct(private UserRepository $users, private TenantContextInterface $context, private OtpRepository $otps) {}
+    public function __construct(private UserRepositoryInterface $users, private TenantContextInterface $context, private OtpRepositoryInterface $otps) {}
 
     public function createVerifiedPhoneCustomer(string $phone, string $name, #[\SensitiveParameter] string $password, string $locale = 'en'): User
     {
-        return $this->context->central(fn () => $this->users->create([
+        return $this->context->central(fn () => $this->users->registerCentralCustomer([
             'phone' => $phone, 'normalized_phone' => $phone, 'name' => $name,
             // Avoid unverified, user-selected aliases and name-dependent identity collisions.
             'username' => 'customer_'.bin2hex(random_bytes(12)),

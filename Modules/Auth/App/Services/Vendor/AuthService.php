@@ -12,11 +12,11 @@ use Illuminate\Support\Str;
 use Modules\Auth\App\Contracts\StaffProfileRepositoryInterface;
 use Modules\Auth\App\Contracts\Vendor\AuthServiceInterface;
 use Modules\Auth\App\Traits\IssuesJwtSessions;
-use Modules\Notification\App\Repositories\NotificationPushEndpointRepository;
-use Modules\VendorAdmin\App\Contracts\VendorAdminServiceInterface;
+use Modules\Notification\App\Contracts\NotificationPushEndpointRepositoryInterface;
 use Modules\Vendor\App\Contracts\VendorWorkspaceReadInterface;
+use Modules\VendorAdmin\App\Contracts\VendorAdminRepositoryInterface;
+use Modules\VendorAdmin\App\Contracts\VendorAdminServiceInterface;
 use Modules\VendorAdmin\App\Models\VendorAdmin;
-use Modules\VendorAdmin\App\Repositories\VendorAdminRepository;
 
 class AuthService implements AuthServiceInterface
 {
@@ -32,7 +32,8 @@ class AuthService implements AuthServiceInterface
     public const LOGIN_LOCKOUT_MINUTES = 2;
 
     public function __construct(
-        private readonly VendorAdminRepository $vendorAdminRepository,
+        private readonly NotificationPushEndpointRepositoryInterface $endpoints,
+        private readonly VendorAdminRepositoryInterface $vendorAdminRepository,
         private readonly StaffProfileRepositoryInterface $profiles,
         private readonly string $guard = 'vendor-api'
     ) {}
@@ -108,7 +109,7 @@ class AuthService implements AuthServiceInterface
             unset($data['password']);
         }
 
-        $updated = $this->vendorAdminRepository->update($data, $vendorAdmin->id);
+        $updated = $this->vendorAdminRepository->updateProfile($vendorAdmin, $data);
 
         return $this->profiles->vendorProfile($updated);
     }
@@ -127,8 +128,7 @@ class AuthService implements AuthServiceInterface
 
     public function logout(): void
     {
-        $endpoints = app(NotificationPushEndpointRepository::class);
-        $endpoints->revoke($this->getAuthenticatedVendorAdmin(), staffSession: $endpoints->staffSession($this->guard));
+        $this->endpoints->revoke($this->getAuthenticatedVendorAdmin(), staffSession: $this->endpoints->staffSession($this->guard));
         Auth::guard($this->guard)->logout();
     }
 

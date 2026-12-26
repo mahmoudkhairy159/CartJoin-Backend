@@ -23,13 +23,13 @@ use Laravel\Socialite\Facades\Socialite;
 use Modules\AuditLog\App\Contracts\AuditLogServiceInterface;
 use Modules\Auth\App\Contracts\User\AuthServiceInterface;
 use Modules\Auth\App\Traits\IssuesJwtSessions;
-use Modules\Notification\App\Repositories\NotificationPushEndpointRepository;
+use Modules\Notification\App\Contracts\NotificationPushEndpointRepositoryInterface;
 use Modules\User\App\Contracts\CustomerSessionRepositoryInterface;
 use Modules\User\App\Contracts\TenantCustomerServiceInterface;
+use Modules\User\App\Contracts\UserRepositoryInterface;
 use Modules\User\App\Enums\CustomerSessionSurface;
 use Modules\User\App\Events\UserRegistered;
 use Modules\User\App\Models\User;
-use Modules\User\App\Repositories\UserRepository;
 use Modules\Webhook\App\Contracts\WebhookPublicationInterface;
 use PHPOpenSourceSaver\JWTAuth\Facades\JWTAuth;
 
@@ -51,7 +51,8 @@ class AuthService implements AuthServiceInterface
     private string $guard = 'user-api';
 
     public function __construct(
-        private readonly UserRepository $userRepository,
+        private readonly NotificationPushEndpointRepositoryInterface $endpoints,
+        private readonly UserRepositoryInterface $userRepository,
         private readonly StorefrontTenantResolver $tenantResolver,
         private readonly CustomerSessionRepositoryInterface $sessions,
         private readonly CustomerAuthPolicy $policy,
@@ -164,7 +165,7 @@ class AuthService implements AuthServiceInterface
             if ($identifier !== null) {
                 DB::transaction(fn () => $this->sessions->revokeByIdentifier($user, $identifier), 3);
             } else {
-                app(NotificationPushEndpointRepository::class)->revoke($user);
+                $this->endpoints->revoke($user);
             }
         }
         $guard->logout();
@@ -241,7 +242,7 @@ class AuthService implements AuthServiceInterface
      * SEC-002 / BUG-002 — Complete an OAuth redirect flow. See
      * {@see completeSocialAuth()} for the shared identity/eligibility policy.
      *
-     * REQ-026-005 — every model read/write now goes through `UserRepository`
+     * REQ-026-005 — every model read/write now goes through `UserRepositoryInterface`
      * (previously `SocialAuthController::callback()` queried and created the
      * `User` model directly, violating the Controller→Service→Repository flow).
      *

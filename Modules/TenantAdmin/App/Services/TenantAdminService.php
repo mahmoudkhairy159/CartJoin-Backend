@@ -20,10 +20,10 @@ use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Maatwebsite\Excel\Facades\Excel;
 use Modules\AuditLog\App\Contracts\AuditLogServiceInterface;
-use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\BaseModule\App\Services\BaseService;
 use Modules\Core\App\Contracts\WorkingHoursServiceInterface;
 use Modules\Tenant\App\Models\Tenant;
+use Modules\TenantAdmin\App\Contracts\TenantAdminRepositoryInterface;
 use Modules\TenantAdmin\App\Contracts\TenantAdminServiceInterface;
 use Modules\TenantAdmin\App\Enums\TenantAdminExportJobStatus;
 use Modules\TenantAdmin\App\Enums\TenantAdminExportJobType;
@@ -35,7 +35,6 @@ use Modules\TenantAdmin\App\Jobs\ImportTenantAdminsJob;
 use Modules\TenantAdmin\App\Jobs\ImportTenantScopedAdminsJob;
 use Modules\TenantAdmin\App\Models\TenantAdmin;
 use Modules\TenantAdmin\App\Models\TenantAdminExportJob;
-use Modules\TenantAdmin\App\Repositories\TenantAdminRepository;
 
 class TenantAdminService extends BaseService implements TenantAdminServiceInterface
 {
@@ -43,13 +42,13 @@ class TenantAdminService extends BaseService implements TenantAdminServiceInterf
     use UploadFileTrait;
 
     public function __construct(
-        private readonly TenantAdminRepository $tenantAdminRepository,
+        private readonly TenantAdminRepositoryInterface $tenantAdminRepository,
         private readonly WorkingHoursServiceInterface $workingHoursService,
         private readonly TenantStaffPolicy $staffPolicy,
         private readonly AuditLogServiceInterface $audit,
     ) {}
 
-    protected function getRepository(): CustomBaseRepository
+    protected function getRepository(): TenantAdminRepositoryInterface
     {
         return $this->tenantAdminRepository;
     }
@@ -374,7 +373,7 @@ class TenantAdminService extends BaseService implements TenantAdminServiceInterf
 
     private function lockedStaff(int $id, ?int $tenantId): TenantAdmin
     {
-        $tenantId ??= (int) $this->tenantAdminRepository->findOrFail($id)->tenant_id;
+        $tenantId ??= (int) $this->tenantAdminRepository->workspaceId($id);
         $this->staffPolicy->lockTenants($tenantId);
 
         return TenantAdmin::query()->where('tenant_id', $tenantId)->lockForUpdate()->findOrFail($id);

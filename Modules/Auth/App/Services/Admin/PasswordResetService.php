@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace Modules\Auth\App\Services\Admin;
 
 use Exception;
-use Modules\Admin\App\Repositories\AdminOtpRepository;
-use Modules\Admin\App\Repositories\AdminRepository;
+use Modules\Admin\App\Contracts\AdminOtpRepositoryInterface;
+use Modules\Admin\App\Contracts\AdminRepositoryInterface;
 use Modules\Auth\App\Contracts\Admin\PasswordResetServiceInterface;
 use Modules\Auth\App\Traits\AdminOtpTrait;
 
@@ -15,8 +15,8 @@ class PasswordResetService implements PasswordResetServiceInterface
     use AdminOtpTrait;
 
     public function __construct(
-        private readonly AdminRepository $adminRepository,
-        private readonly AdminOtpRepository $adminOtpRepository
+        private readonly AdminRepositoryInterface $adminRepository,
+        private readonly AdminOtpRepositoryInterface $adminOtpRepository
     ) {}
 
     /**

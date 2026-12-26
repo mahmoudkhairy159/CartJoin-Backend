@@ -8,12 +8,18 @@ use App\Support\PhoneNormalizer;
 use App\Traits\UploadFileTrait;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Modules\Admin\App\Contracts\AdminRepositoryInterface;
 use Modules\Admin\App\Models\Admin;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
-use Modules\Notification\App\Repositories\NotificationPushEndpointRepository;
+use Modules\Notification\App\Contracts\NotificationPushEndpointRepositoryInterface;
 
-class AdminRepository extends CustomBaseRepository
+class AdminRepository extends CustomBaseRepository implements AdminRepositoryInterface
 {
+    public function refreshedProfile(int $id): Admin
+    {
+        return $this->find($id);
+    }
+
     use UploadFileTrait;
 
     /**
@@ -154,18 +160,18 @@ class AdminRepository extends CustomBaseRepository
         return parent::updateOne($data, $id);
     }
 
-    public function setFcmToken(array $data)
+    public function setFcmToken(array $data): bool
     {
         $admin = $this->model->findOrFail(Auth::guard('admin-api')->id());
-        $endpoints = app(NotificationPushEndpointRepository::class);
+        $endpoints = app(NotificationPushEndpointRepositoryInterface::class);
 
         return $endpoints->register($admin, $data, staffSession: $endpoints->staffSession('admin-api'));
     }
 
-    public function getFcmToken()
+    public function getFcmToken(): array
     {
         $admin = $this->model->findOrFail(Auth::guard('admin-api')->id());
 
-        return app(NotificationPushEndpointRepository::class)->active($admin)->pluck('token')->all();
+        return app(NotificationPushEndpointRepositoryInterface::class)->active($admin)->pluck('token')->all();
     }
 }

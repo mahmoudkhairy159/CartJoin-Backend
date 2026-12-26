@@ -20,10 +20,11 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
-use Modules\Auth\App\Contracts\User\GlobalCustomerRecoveryServiceInterface;
 use Modules\AuditLog\App\Contracts\AuditLogServiceInterface;
-use Modules\BaseModule\App\Repositories\CustomBaseRepository;
+use Modules\Auth\App\Contracts\User\GlobalCustomerRecoveryServiceInterface;
 use Modules\BaseModule\App\Services\BaseService;
+use Modules\User\App\Contracts\CustomerDuplicateCaseRepositoryInterface;
+use Modules\User\App\Contracts\UserRepositoryInterface;
 use Modules\User\App\Contracts\UserServiceInterface;
 use Modules\User\App\Enums\UserExportJobStatus;
 use Modules\User\App\Enums\UserExportJobType;
@@ -35,8 +36,6 @@ use Modules\User\App\Jobs\ImportUsersJob;
 use Modules\User\App\Models\TenantCustomer;
 use Modules\User\App\Models\User;
 use Modules\User\App\Models\UserExportJob;
-use Modules\User\App\Repositories\UserRepository;
-use Modules\User\App\Repositories\CustomerDuplicateCaseRepository;
 use Modules\Webhook\App\Contracts\WebhookPublicationInterface;
 
 class UserService extends BaseService implements UserServiceInterface
@@ -45,11 +44,12 @@ class UserService extends BaseService implements UserServiceInterface
     use UploadFileTrait;
 
     public function __construct(
-        protected UserRepository $userRepository,
+        protected UserRepositoryInterface $userRepository,
+        private readonly CustomerDuplicateCaseRepositoryInterface $duplicateCases,
         private readonly GlobalCustomerRecoveryServiceInterface $recovery,
     ) {}
 
-    protected function getRepository(): CustomBaseRepository
+    protected function getRepository(): UserRepositoryInterface
     {
         return $this->userRepository;
     }
@@ -226,15 +226,14 @@ class UserService extends BaseService implements UserServiceInterface
         $user = $this->userRepository->closedCustomer($id);
         app(AuditLogServiceInterface::class)->recordTransactional(null, 'customer.account_closure_viewed', $user, [], Auth::guard('admin-api')->user());
 
-        $inventory = app(CustomerDuplicateCaseRepository::class);
-        $account = $inventory->inventory($id);
+        $account = $this->duplicateCases->inventory($id);
 
         return [
             'id' => $user->id,
             'closed_at' => $user->deleted_by_user_at?->toIso8601String(),
             'erased_at' => $user->account_erased_at?->toIso8601String(),
             'retention_review' => [
-                ...$inventory->unresolvedObligations($id),
+                ...$this->duplicateCases->unresolvedObligations($id),
                 'wallet_balances' => $account['wallet_balances'],
                 'wallet_holds' => $account['wallet_holds'],
                 'loyalty_balances' => $account['loyalty_balances'],

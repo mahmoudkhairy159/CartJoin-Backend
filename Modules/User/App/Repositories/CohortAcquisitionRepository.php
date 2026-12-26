@@ -6,10 +6,11 @@ namespace Modules\User\App\Repositories;
 
 use Illuminate\Support\Facades\DB;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
+use Modules\User\App\Contracts\CohortAcquisitionRepositoryInterface;
 use Modules\User\App\Enums\CustomerRegistrationOrigin;
 use Modules\User\App\Models\User;
 
-final class CohortAcquisitionRepository extends CustomBaseRepository
+final class CohortAcquisitionRepository extends CustomBaseRepository implements CohortAcquisitionRepositoryInterface
 {
     public function model(): string
     {

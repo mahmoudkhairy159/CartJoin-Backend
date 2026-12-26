@@ -6,10 +6,11 @@ namespace Modules\TenantAdmin\App\Repositories;
 
 use Illuminate\Database\Eloquent\Builder;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
+use Modules\TenantAdmin\App\Contracts\TenantOwnershipTransferRepositoryInterface;
 use Modules\TenantAdmin\App\Models\TenantAdmin;
 use Modules\TenantAdmin\App\Models\TenantOwnershipTransfer;
 
-final class TenantOwnershipTransferRepository extends CustomBaseRepository
+final class TenantOwnershipTransferRepository extends CustomBaseRepository implements TenantOwnershipTransferRepositoryInterface
 {
     public function model(): string
     {

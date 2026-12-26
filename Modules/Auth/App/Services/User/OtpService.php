@@ -10,13 +10,13 @@ use Illuminate\Support\Facades\DB;
 use Modules\Auth\App\Contracts\User\OtpServiceInterface;
 use Modules\Auth\App\DTOs\IssuedUserOtp;
 use Modules\Auth\App\Enums\OtpPurpose;
+use Modules\User\App\Contracts\OtpRepositoryInterface;
 use Modules\User\App\Models\OTP;
-use Modules\User\App\Repositories\OtpRepository;
 
 class OtpService implements OtpServiceInterface
 {
     public function __construct(
-        protected OtpRepository $otpRepository
+        protected OtpRepositoryInterface $otpRepository
     ) {}
 
     public function issueOtp(int $userId, int $purpose, ?string $targetPhone = null): ?IssuedUserOtp

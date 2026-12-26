@@ -8,14 +8,26 @@ use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\ServiceProvider;
 use Modules\TenantAdmin\App\Console\Commands\PruneTenantAdminExportJobsCommand;
-use Modules\TenantAdmin\App\Contracts\TenantAdminServiceInterface;
+use Modules\TenantAdmin\App\Contracts\TenantAdminInvitationRepositoryInterface;
 use Modules\TenantAdmin\App\Contracts\TenantAdminInvitationServiceInterface;
+use Modules\TenantAdmin\App\Contracts\TenantAdminRepositoryInterface;
+use Modules\TenantAdmin\App\Contracts\TenantAdminServiceInterface;
+use Modules\TenantAdmin\App\Contracts\TenantOwnershipTransferInterface;
+use Modules\TenantAdmin\App\Contracts\TenantOwnershipTransferRepositoryInterface;
+use Modules\TenantAdmin\App\Contracts\TenantPermissionRepositoryInterface;
 use Modules\TenantAdmin\App\Contracts\TenantPermissionServiceInterface;
+use Modules\TenantAdmin\App\Contracts\TenantRoleRepositoryInterface;
 use Modules\TenantAdmin\App\Contracts\TenantRoleServiceInterface;
 use Modules\TenantAdmin\App\Models\TenantAdmin;
 use Modules\TenantAdmin\App\Observers\SubscriptionCapacityObserver;
-use Modules\TenantAdmin\App\Services\TenantAdminService;
+use Modules\TenantAdmin\App\Repositories\TenantAdminInvitationRepository;
+use Modules\TenantAdmin\App\Repositories\TenantAdminRepository;
+use Modules\TenantAdmin\App\Repositories\TenantOwnershipTransferRepository;
+use Modules\TenantAdmin\App\Repositories\TenantPermissionRepository;
+use Modules\TenantAdmin\App\Repositories\TenantRoleRepository;
 use Modules\TenantAdmin\App\Services\TenantAdminInvitationService;
+use Modules\TenantAdmin\App\Services\TenantAdminService;
+use Modules\TenantAdmin\App\Services\TenantOwnershipTransferService;
 use Modules\TenantAdmin\App\Services\TenantPermissionService;
 use Modules\TenantAdmin\App\Services\TenantRoleService;
 use Nwidart\Modules\Traits\PathNamespace;
@@ -58,8 +70,13 @@ class TenantAdminServiceProvider extends ServiceProvider
 
     protected function registerServices(): void
     {
+        $this->app->bind(TenantAdminInvitationRepositoryInterface::class, TenantAdminInvitationRepository::class);
+        $this->app->bind(TenantAdminRepositoryInterface::class, TenantAdminRepository::class);
+        $this->app->bind(TenantOwnershipTransferRepositoryInterface::class, TenantOwnershipTransferRepository::class);
+        $this->app->bind(TenantPermissionRepositoryInterface::class, TenantPermissionRepository::class);
+        $this->app->bind(TenantRoleRepositoryInterface::class, TenantRoleRepository::class);
         $this->app->bind(TenantAdminServiceInterface::class, TenantAdminService::class);
-        $this->app->bind(\Modules\TenantAdmin\App\Contracts\TenantOwnershipTransferInterface::class, \Modules\TenantAdmin\App\Services\TenantOwnershipTransferService::class);
+        $this->app->bind(TenantOwnershipTransferInterface::class, TenantOwnershipTransferService::class);
         $this->app->bind(TenantAdminInvitationServiceInterface::class, TenantAdminInvitationService::class);
         $this->app->bind(TenantRoleServiceInterface::class, TenantRoleService::class);
         $this->app->bind(TenantPermissionServiceInterface::class, TenantPermissionService::class);

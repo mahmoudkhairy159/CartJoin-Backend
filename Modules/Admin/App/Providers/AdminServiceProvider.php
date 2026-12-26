@@ -4,16 +4,25 @@ declare(strict_types=1);
 
 namespace Modules\Admin\App\Providers;
 
+use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\ServiceProvider;
-use Modules\Admin\App\Contracts\AdminServiceInterface;
-use Modules\Admin\App\Contracts\PermissionServiceInterface;
-use Modules\Admin\App\Contracts\RoleServiceInterface;
 use Modules\Admin\App\Console\Commands\BootstrapAdminCommand;
 use Modules\Admin\App\Console\Commands\PruneAdminExportJobsCommand;
 use Modules\Admin\App\Console\Commands\ReconcileAdminExportsCommand;
+use Modules\Admin\App\Contracts\AdminOtpRepositoryInterface;
+use Modules\Admin\App\Contracts\AdminRepositoryInterface;
+use Modules\Admin\App\Contracts\AdminServiceInterface;
+use Modules\Admin\App\Contracts\PermissionRepositoryInterface;
+use Modules\Admin\App\Contracts\PermissionServiceInterface;
+use Modules\Admin\App\Contracts\RoleRepositoryInterface;
+use Modules\Admin\App\Contracts\RoleServiceInterface;
 use Modules\Admin\App\Models\Admin;
 use Modules\Admin\App\Observers\AdminObserver;
+use Modules\Admin\App\Repositories\AdminOtpRepository;
+use Modules\Admin\App\Repositories\AdminRepository;
+use Modules\Admin\App\Repositories\PermissionRepository;
+use Modules\Admin\App\Repositories\RoleRepository;
 use Modules\Admin\App\Services\AdminService;
 use Modules\Admin\App\Services\PermissionService;
 use Modules\Admin\App\Services\RoleService;
@@ -54,6 +63,10 @@ class AdminServiceProvider extends ServiceProvider
      */
     protected function registerServices(): void
     {
+        $this->app->bind(AdminRepositoryInterface::class, AdminRepository::class);
+        $this->app->bind(PermissionRepositoryInterface::class, PermissionRepository::class);
+        $this->app->bind(RoleRepositoryInterface::class, RoleRepository::class);
+        $this->app->bind(AdminOtpRepositoryInterface::class, AdminOtpRepository::class);
         // Bind Service Interfaces to Implementations
         $this->app->bind(
             AdminServiceInterface::class,
@@ -98,7 +111,7 @@ class AdminServiceProvider extends ServiceProvider
     protected function registerCommandSchedules(): void
     {
         $this->app->booted(function () {
-            $schedule = $this->app->make(\Illuminate\Console\Scheduling\Schedule::class);
+            $schedule = $this->app->make(Schedule::class);
             $schedule->command(ReconcileAdminExportsCommand::class)->everyFiveMinutes()->onOneServer()->withoutOverlapping();
             $schedule->command(PruneAdminExportJobsCommand::class)
                 ->hourly()

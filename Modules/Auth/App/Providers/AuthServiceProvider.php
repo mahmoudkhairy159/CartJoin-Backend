@@ -18,7 +18,6 @@ use Modules\Auth\App\Contracts\Tenant\PasswordResetServiceInterface as TenantPas
 use Modules\Auth\App\Contracts\User\AuthServiceInterface as UserAuthServiceInterface;
 use Modules\Auth\App\Contracts\User\CustomerRegistrationServiceInterface;
 use Modules\Auth\App\Contracts\User\CustomerSocialLinkInterface;
-use Modules\Auth\App\Services\User\CustomerSocialLinkService;
 use Modules\Auth\App\Contracts\User\CustomerVerificationChallengeRepositoryInterface;
 use Modules\Auth\App\Contracts\User\CustomerVerificationDeliveryInterface;
 use Modules\Auth\App\Contracts\User\GlobalCustomerRecoveryServiceInterface;
@@ -26,9 +25,11 @@ use Modules\Auth\App\Contracts\User\OtpServiceInterface as UserOtpServiceInterfa
 use Modules\Auth\App\Contracts\User\PasswordResetServiceInterface as UserPasswordResetServiceInterface;
 use Modules\Auth\App\Contracts\Vendor\AuthServiceInterface as VendorAuthServiceInterface;
 use Modules\Auth\App\Contracts\Vendor\PasswordResetServiceInterface as VendorPasswordResetServiceInterface;
+use Modules\Auth\App\Contracts\VerifiedCustomerSocialLinkRepositoryInterface;
 use Modules\Auth\App\Guards\VersionedJwtGuard;
 use Modules\Auth\App\Repositories\CustomerVerificationChallengeRepository;
 use Modules\Auth\App\Repositories\StaffProfileRepository;
+use Modules\Auth\App\Repositories\VerifiedCustomerSocialLinkRepository;
 use Modules\Auth\App\Services\Admin\AuthService as AdminAuthService;
 use Modules\Auth\App\Services\Admin\PasswordResetService as AdminPasswordResetService;
 use Modules\Auth\App\Services\Tenant\AuthService as TenantAuthService;
@@ -36,6 +37,7 @@ use Modules\Auth\App\Services\Tenant\PasswordResetService as TenantPasswordReset
 use Modules\Auth\App\Services\TestOtpSender;
 use Modules\Auth\App\Services\User\AuthService as UserAuthService;
 use Modules\Auth\App\Services\User\CustomerRegistrationService;
+use Modules\Auth\App\Services\User\CustomerSocialLinkService;
 use Modules\Auth\App\Services\User\CustomerVerificationDelivery;
 use Modules\Auth\App\Services\User\OtpService as UserOtpService;
 use Modules\Auth\App\Services\User\PasswordResetService as UserPasswordResetService;
@@ -56,6 +58,7 @@ class AuthServiceProvider extends ModuleServiceProvider
 
     public function register(): void
     {
+        $this->app->bind(VerifiedCustomerSocialLinkRepositoryInterface::class, VerifiedCustomerSocialLinkRepository::class);
         parent::register();
 
         $this->app->bind(SmsMisrOtpSender::class, fn ($app) => $app->environment(['local', 'testing']) && config('notification.test_sms_enabled')

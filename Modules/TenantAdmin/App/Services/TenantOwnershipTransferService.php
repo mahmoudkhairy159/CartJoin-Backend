@@ -10,13 +10,13 @@ use Illuminate\Validation\ValidationException;
 use Modules\AuditLog\App\Contracts\AuditLogServiceInterface;
 use Modules\TenantAdmin\App\Contracts\TenantAdminServiceInterface;
 use Modules\TenantAdmin\App\Contracts\TenantOwnershipTransferInterface;
+use Modules\TenantAdmin\App\Contracts\TenantOwnershipTransferRepositoryInterface;
 use Modules\TenantAdmin\App\Enums\TenantRolePermissionType;
 use Modules\TenantAdmin\App\Models\TenantAdmin;
-use Modules\TenantAdmin\App\Repositories\TenantOwnershipTransferRepository;
 
 final readonly class TenantOwnershipTransferService implements TenantOwnershipTransferInterface
 {
-    public function __construct(private TenantOwnershipTransferRepository $transfers, private TenantAdminServiceInterface $staff,
+    public function __construct(private TenantOwnershipTransferRepositoryInterface $transfers, private TenantAdminServiceInterface $staff,
         private AuditLogServiceInterface $audit) {}
 
     public function pending(int $tenantId, TenantAdmin $actor): ?array

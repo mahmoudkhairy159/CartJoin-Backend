@@ -10,12 +10,12 @@ use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Str;
+use Modules\VendorAdmin\App\Contracts\VendorAdminInviteRepositoryInterface;
 use Modules\VendorAdmin\App\Contracts\VendorAdminInviteServiceInterface;
 use Modules\VendorAdmin\App\Models\VendorAdmin;
 use Modules\VendorAdmin\App\Models\VendorAdminInvite;
 use Modules\VendorAdmin\App\Models\VendorRole;
 use Modules\VendorAdmin\App\Notifications\VendorAdminInviteNotification;
-use Modules\VendorAdmin\App\Repositories\VendorAdminInviteRepository;
 
 /**
  * GAP-001: vendor-team invitation workflow. A manager invites an email to a
@@ -28,7 +28,7 @@ class VendorAdminInviteService implements VendorAdminInviteServiceInterface
     private const EXPIRES_IN_HOURS = 168; // 7 days
 
     public function __construct(
-        private readonly VendorAdminInviteRepository $inviteRepository,
+        private readonly VendorAdminInviteRepositoryInterface $inviteRepository,
         private readonly VendorAdminPrivilegePolicy $privilegePolicy,
     ) {}
 

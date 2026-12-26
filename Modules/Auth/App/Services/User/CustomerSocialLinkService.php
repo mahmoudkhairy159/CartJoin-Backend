@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Auth\App\Services\User;
 
 use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Http\Client\HttpClientException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -12,15 +13,15 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Validation\ValidationException;
 use Modules\AuditLog\App\Contracts\AuditLogServiceInterface;
 use Modules\Auth\App\Contracts\User\CustomerSocialLinkInterface;
-use Modules\Auth\App\Repositories\VerifiedCustomerSocialLinkRepository;
+use Modules\Auth\App\Contracts\VerifiedCustomerSocialLinkRepositoryInterface;
+use Modules\User\App\Contracts\UserRepositoryInterface;
 use Modules\User\App\Models\User;
-use Modules\User\App\Repositories\UserRepository;
 
 final readonly class CustomerSocialLinkService implements CustomerSocialLinkInterface
 {
     public function __construct(
-        private VerifiedCustomerSocialLinkRepository $links,
-        private UserRepository $users,
+        private VerifiedCustomerSocialLinkRepositoryInterface $links,
+        private UserRepositoryInterface $users,
         private AuditLogServiceInterface $audit,
     ) {}
 
@@ -88,7 +89,7 @@ final readonly class CustomerSocialLinkService implements CustomerSocialLinkInte
             }
             $identity = Http::withToken($token)->timeout(8)->withoutRedirecting()
                 ->get('https://openidconnect.googleapis.com/v1/userinfo')->throw()->json();
-        } catch (\Illuminate\Http\Client\HttpClientException) {
+        } catch (HttpClientException) {
             abort(422);
         }
         abort_unless(is_array($identity) && ($identity['email_verified'] ?? false) === true

@@ -11,20 +11,20 @@ use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Modules\AuditLog\App\Contracts\AuditLogServiceInterface;
 use Modules\User\App\Contracts\CustomerDataExportInterface;
+use Modules\User\App\Contracts\CustomerDataExportRepositoryInterface;
+use Modules\User\App\Contracts\UserRepositoryInterface;
 use Modules\User\App\Enums\UserExportJobStatus;
 use Modules\User\App\Enums\UserExportJobType;
 use Modules\User\App\Jobs\GenerateCustomerDataExport;
 use Modules\User\App\Models\User;
 use Modules\User\App\Models\UserExportJob;
-use Modules\User\App\Repositories\CustomerDataExportRepository;
-use Modules\User\App\Repositories\UserRepository;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 final readonly class CustomerDataExportService implements CustomerDataExportInterface
 {
     public function __construct(
-        private CustomerDataExportRepository $exports,
-        private UserRepository $users,
+        private CustomerDataExportRepositoryInterface $exports,
+        private UserRepositoryInterface $users,
         private AuditLogServiceInterface $audit,
     ) {}
 

@@ -6,16 +6,16 @@ namespace Modules\User\App\Services;
 
 use App\Contracts\Tenancy\TenantContextInterface;
 use App\Exceptions\Tenancy\TenantNotResolvable;
+use Modules\User\App\Contracts\TenantCustomerRepositoryInterface;
 use Modules\User\App\Contracts\TenantCustomerServiceInterface;
 use Modules\User\App\Models\TenantCustomer;
 use Modules\User\App\Models\User;
-use Modules\User\App\Repositories\TenantCustomerRepository;
 
 final readonly class TenantCustomerService implements TenantCustomerServiceInterface
 {
     public function __construct(
         private TenantContextInterface $context,
-        private TenantCustomerRepository $repository,
+        private TenantCustomerRepositoryInterface $repository,
     ) {}
 
     public function ensureRelationship(User $customer): TenantCustomer

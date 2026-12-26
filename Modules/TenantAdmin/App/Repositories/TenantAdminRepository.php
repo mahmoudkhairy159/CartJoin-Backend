@@ -8,11 +8,32 @@ use App\Support\PhoneNormalizer;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
-use Modules\Notification\App\Repositories\NotificationPushEndpointRepository;
+use Modules\Notification\App\Contracts\NotificationPushEndpointRepositoryInterface;
+use Modules\TenantAdmin\App\Contracts\TenantAdminRepositoryInterface;
 use Modules\TenantAdmin\App\Models\TenantAdmin;
 
-class TenantAdminRepository extends CustomBaseRepository
+class TenantAdminRepository extends CustomBaseRepository implements TenantAdminRepositoryInterface
 {
+    public function lockEligibleStaff(int $tenantId, int $id): ?TenantAdmin
+    {
+        return TenantAdmin::query()->where('tenant_id', $tenantId)->eligible()->lockForUpdate()->find($id);
+    }
+
+    public function clearContactCodes(TenantAdmin $actor): void
+    {
+        $actor->otps()->delete();
+    }
+
+    public function workspaceId(int $id): int
+    {
+        return (int) TenantAdmin::query()->findOrFail($id)->tenant_id;
+    }
+
+    public function updateProfile(TenantAdmin $actor, array $attributes): TenantAdmin
+    {
+        return $this->update($attributes, $actor->id);
+    }
+
     public function model(): string
     {
         return TenantAdmin::class;
@@ -36,10 +57,8 @@ class TenantAdminRepository extends CustomBaseRepository
 
     /**
      * Get all tenant admins for a specific tenant with filtering, relationships, and sorting
-     *
-     * @return Builder
      */
-    public function getAllTenantAdmins(int $tenantId, array $filters = [], array $with = [], array $selected = [], ?string $sortBy = null, string $sortDirection = 'desc', array $withCount = [])
+    public function getAllTenantAdmins(int $tenantId, array $filters = [], array $with = [], array $selected = [], ?string $sortBy = null, string $sortDirection = 'desc', array $withCount = []): Builder
     {
         $query = $this->model->where('tenant_id', $tenantId)->filter($filters);
 
@@ -67,10 +86,10 @@ class TenantAdminRepository extends CustomBaseRepository
         return $query;
     }
 
-    public function setTenantAdminFcmToken(array $data)
+    public function setTenantAdminFcmToken(array $data): bool
     {
         $tenantAdmin = $this->model->findOrFail(auth()->guard('tenant-api')->id());
-        $endpoints = app(NotificationPushEndpointRepository::class);
+        $endpoints = app(NotificationPushEndpointRepositoryInterface::class);
 
         return $endpoints->register($tenantAdmin, $data, staffSession: $endpoints->staffSession('tenant-api'));
     }
@@ -155,7 +174,7 @@ class TenantAdminRepository extends CustomBaseRepository
         $this->model->where('tenant_id', $tenantId)->whereIn('id', $ownerIds)->update(['is_owner' => true]);
     }
 
-    public function updatePassword(TenantAdmin $tenantAdmin, $password)
+    public function updatePassword(TenantAdmin $tenantAdmin, string $password): bool
     {
         return $tenantAdmin->update(['password' => $password]);
     }

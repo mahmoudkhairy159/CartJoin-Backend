@@ -6,9 +6,10 @@ namespace Modules\VendorAdmin\App\Repositories;
 
 use Illuminate\Database\Eloquent\Builder;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
+use Modules\VendorAdmin\App\Contracts\VendorAdminInviteRepositoryInterface;
 use Modules\VendorAdmin\App\Models\VendorAdminInvite;
 
-class VendorAdminInviteRepository extends CustomBaseRepository
+class VendorAdminInviteRepository extends CustomBaseRepository implements VendorAdminInviteRepositoryInterface
 {
     public function model(): string
     {

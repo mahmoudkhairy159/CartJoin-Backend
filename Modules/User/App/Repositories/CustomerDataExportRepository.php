@@ -7,10 +7,11 @@ namespace Modules\User\App\Repositories;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
+use Modules\User\App\Contracts\CustomerDataExportRepositoryInterface;
 use Modules\User\App\Enums\UserExportJobType;
 use Modules\User\App\Models\UserExportJob;
 
-final class CustomerDataExportRepository extends CustomBaseRepository
+final class CustomerDataExportRepository extends CustomBaseRepository implements CustomerDataExportRepositoryInterface
 {
     private const SECTIONS = [
         'addresses' => ['user_addresses', ['id', 'tenant_id', 'type', 'label', 'phone', 'address', 'latitude', 'longitude', 'city_id', 'state_id', 'country_id', 'postal_code']],

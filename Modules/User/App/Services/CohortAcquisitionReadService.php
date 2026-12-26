@@ -6,11 +6,11 @@ namespace Modules\User\App\Services;
 
 use App\Contracts\Tenancy\TenantContextInterface;
 use Modules\User\App\Contracts\CohortAcquisitionReadInterface;
-use Modules\User\App\Repositories\CohortAcquisitionRepository;
+use Modules\User\App\Contracts\CohortAcquisitionRepositoryInterface;
 
 final readonly class CohortAcquisitionReadService implements CohortAcquisitionReadInterface
 {
-    public function __construct(private CohortAcquisitionRepository $repository, private TenantContextInterface $context) {}
+    public function __construct(private CohortAcquisitionRepositoryInterface $repository, private TenantContextInterface $context) {}
 
     public function counts(?int $tenantId, string $from, string $toExclusive, string $asOf): array
     {

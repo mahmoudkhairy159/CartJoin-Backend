@@ -8,25 +8,24 @@ use Exception;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
-use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\BaseModule\App\Services\BaseService;
+use Modules\VendorAdmin\App\Contracts\VendorRoleRepositoryInterface;
 use Modules\VendorAdmin\App\Contracts\VendorRoleServiceInterface;
 use Modules\VendorAdmin\App\Enums\VendorRolePermissionType;
 use Modules\VendorAdmin\App\Exceptions\VendorAdminPrivilegeDeniedException;
 use Modules\VendorAdmin\App\Models\VendorAdmin;
 use Modules\VendorAdmin\App\Models\VendorRole;
-use Modules\VendorAdmin\App\Repositories\VendorRoleRepository;
 
 class VendorRoleService extends BaseService implements VendorRoleServiceInterface
 {
     public function __construct(
-        private readonly VendorRoleRepository $vendorRoleRepository,
+        private readonly VendorRoleRepositoryInterface $vendorRoleRepository,
         private readonly VendorAdminPrivilegePolicy $privilegePolicy
     ) {
         $this->model = new VendorRole;
     }
 
-    protected function getRepository(): CustomBaseRepository
+    protected function getRepository(): VendorRoleRepositoryInterface
     {
         return $this->vendorRoleRepository;
     }
@@ -171,7 +170,7 @@ class VendorRoleService extends BaseService implements VendorRoleServiceInterfac
         $vendorId = (int) ($actor?->vendor_id ?? $this->findOneById($id)->vendor_id);
         $this->privilegePolicy->lockVendors($vendorId);
 
-        return VendorRole::query()->where('vendor_id', $vendorId)->lockForUpdate()->find($id)
+        return $this->vendorRoleRepository->lockForVendor($vendorId, $id)
             ?? throw new Exception(__('basemodule::app.not-found'), 404);
     }
 

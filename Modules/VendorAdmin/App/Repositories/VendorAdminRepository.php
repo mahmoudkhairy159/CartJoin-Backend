@@ -7,11 +7,22 @@ namespace Modules\VendorAdmin\App\Repositories;
 use App\Support\PhoneNormalizer;
 use Illuminate\Database\Eloquent\Builder;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
-use Modules\Notification\App\Repositories\NotificationPushEndpointRepository;
+use Modules\Notification\App\Contracts\NotificationPushEndpointRepositoryInterface;
+use Modules\VendorAdmin\App\Contracts\VendorAdminRepositoryInterface;
 use Modules\VendorAdmin\App\Models\VendorAdmin;
 
-class VendorAdminRepository extends CustomBaseRepository
+class VendorAdminRepository extends CustomBaseRepository implements VendorAdminRepositoryInterface
 {
+    public function workspaceId(int $id): int
+    {
+        return (int) VendorAdmin::query()->findOrFail($id)->vendor_id;
+    }
+
+    public function updateProfile(VendorAdmin $actor, array $attributes): VendorAdmin
+    {
+        return $this->update($attributes, $actor->id);
+    }
+
     public function model(): string
     {
         return VendorAdmin::class;
@@ -90,7 +101,7 @@ class VendorAdminRepository extends CustomBaseRepository
     public function setFcmToken(array $data): bool
     {
         $vendorAdmin = $this->model->findOrFail(auth()->guard('vendor-api')->id());
-        $endpoints = app(NotificationPushEndpointRepository::class);
+        $endpoints = app(NotificationPushEndpointRepositoryInterface::class);
 
         return $endpoints->register($vendorAdmin, $data, staffSession: $endpoints->staffSession('vendor-api'));
     }

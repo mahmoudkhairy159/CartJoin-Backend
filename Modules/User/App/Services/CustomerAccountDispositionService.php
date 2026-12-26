@@ -10,16 +10,16 @@ use Illuminate\Support\Facades\Hash;
 use Modules\AuditLog\App\Contracts\AuditLogServiceInterface;
 use Modules\Review\App\Contracts\ReviewCustomerDispositionInterface;
 use Modules\User\App\Contracts\CustomerAccountDispositionInterface;
+use Modules\User\App\Contracts\CustomerAccountDispositionRepositoryInterface;
+use Modules\User\App\Contracts\CustomerDuplicateCaseRepositoryInterface;
 use Modules\User\App\Jobs\PurgeErasedCustomerPhoto;
 use Modules\User\App\Models\User;
-use Modules\User\App\Repositories\CustomerAccountDispositionRepository;
-use Modules\User\App\Repositories\CustomerDuplicateCaseRepository;
 
 final readonly class CustomerAccountDispositionService implements CustomerAccountDispositionInterface
 {
     public function __construct(
-        private CustomerAccountDispositionRepository $accounts,
-        private CustomerDuplicateCaseRepository $cases,
+        private CustomerAccountDispositionRepositoryInterface $accounts,
+        private CustomerDuplicateCaseRepositoryInterface $cases,
         private AuditLogServiceInterface $audit,
         private ReviewCustomerDispositionInterface $reviews,
     ) {}

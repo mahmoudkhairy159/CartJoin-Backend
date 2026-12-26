@@ -11,18 +11,18 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Modules\Admin\App\Models\Admin;
 use Modules\Vendor\App\Enums\VendorExportJobStatus as Status;
+use Modules\VendorAdmin\App\Contracts\VendorAdminRepositoryInterface;
 use Modules\VendorAdmin\App\Exceptions\VendorAdminPrivilegeDeniedException;
 use Modules\VendorAdmin\App\Jobs\ExportVendorAdminsJob;
 use Modules\VendorAdmin\App\Models\VendorAdmin;
 use Modules\VendorAdmin\App\Models\VendorStaffExportJob;
-use Modules\VendorAdmin\App\Repositories\VendorAdminRepository;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 final readonly class VendorStaffExportService
 {
     public const MAX_ROWS = 10_000;
 
-    public function __construct(private VendorAdminRepository $staff, private VendorAdminPrivilegePolicy $policy) {}
+    public function __construct(private VendorAdminRepositoryInterface $staff, private VendorAdminPrivilegePolicy $policy) {}
 
     public function start(string $guard, array $filters, int $chunkSize): array
     {

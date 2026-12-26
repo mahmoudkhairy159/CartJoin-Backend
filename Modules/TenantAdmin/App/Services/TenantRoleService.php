@@ -10,25 +10,24 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Modules\AuditLog\App\Contracts\AuditLogServiceInterface;
-use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\BaseModule\App\Services\BaseService;
+use Modules\TenantAdmin\App\Contracts\TenantRoleRepositoryInterface;
 use Modules\TenantAdmin\App\Contracts\TenantRoleServiceInterface;
 use Modules\TenantAdmin\App\Enums\TenantRolePermissionType;
 use Modules\TenantAdmin\App\Exceptions\TenantRoleInUseException;
 use Modules\TenantAdmin\App\Models\TenantAdmin;
 use Modules\TenantAdmin\App\Models\TenantRole;
-use Modules\TenantAdmin\App\Repositories\TenantRoleRepository;
 
 class TenantRoleService extends BaseService implements TenantRoleServiceInterface
 {
     public function __construct(
-        private readonly TenantRoleRepository $tenantRoleRepository,
+        private readonly TenantRoleRepositoryInterface $tenantRoleRepository,
         private readonly TenantRolePrivilegePolicy $privilegePolicy,
         private readonly TenantStaffPolicy $staffPolicy,
         private readonly AuditLogServiceInterface $audit,
     ) {}
 
-    protected function getRepository(): CustomBaseRepository
+    protected function getRepository(): TenantRoleRepositoryInterface
     {
         return $this->tenantRoleRepository;
     }
@@ -172,6 +171,7 @@ class TenantRoleService extends BaseService implements TenantRoleServiceInterfac
             }
         }
     }
+
     private function normalizePermissions(array $data): array
     {
         if (($data['permission_type'] ?? null) === 'all') {

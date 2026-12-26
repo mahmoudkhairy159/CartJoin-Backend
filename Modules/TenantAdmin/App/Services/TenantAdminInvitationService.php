@@ -12,19 +12,19 @@ use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Modules\AuditLog\App\Contracts\AuditLogServiceInterface;
-use Modules\Tenant\App\Models\Tenant;
 use Modules\Tenant\App\Contracts\BranchStaffAccessInterface;
+use Modules\Tenant\App\Models\Tenant;
+use Modules\TenantAdmin\App\Contracts\TenantAdminInvitationRepositoryInterface;
 use Modules\TenantAdmin\App\Contracts\TenantAdminInvitationServiceInterface;
 use Modules\TenantAdmin\App\Contracts\TenantAdminServiceInterface;
 use Modules\TenantAdmin\App\Models\TenantAdmin;
 use Modules\TenantAdmin\App\Models\TenantAdminInvitation;
 use Modules\TenantAdmin\App\Notifications\TenantAdminInvitationNotification;
-use Modules\TenantAdmin\App\Repositories\TenantAdminInvitationRepository;
 
 final readonly class TenantAdminInvitationService implements TenantAdminInvitationServiceInterface
 {
     public function __construct(
-        private TenantAdminInvitationRepository $invitations,
+        private TenantAdminInvitationRepositoryInterface $invitations,
         private TenantAdminServiceInterface $staff,
         private TenantStaffPolicy $policy,
         private AuditLogServiceInterface $audit,

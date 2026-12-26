@@ -6,10 +6,11 @@ namespace Modules\User\App\Repositories;
 
 use Carbon\CarbonInterface;
 use Modules\Auth\App\Support\OtpHash;
+use Modules\User\App\Contracts\OtpRepositoryInterface;
 use Modules\User\App\Models\OTP;
 use Prettus\Repository\Eloquent\BaseRepository;
 
-class OtpRepository extends BaseRepository
+class OtpRepository extends BaseRepository implements OtpRepositoryInterface
 {
     public function model()
     {

@@ -8,11 +8,12 @@ use App\Scopes\NotSelfDeletedScope;
 use Illuminate\Support\Facades\DB;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\Payment\App\Enums\PaymentIntentStatusCode;
+use Modules\User\App\Contracts\CustomerAccountDispositionRepositoryInterface;
 use Modules\User\App\Enums\UserExportJobType;
 use Modules\User\App\Models\CustomerDuplicateCase;
 use Modules\User\App\Models\User;
 
-final class CustomerAccountDispositionRepository extends CustomBaseRepository
+final class CustomerAccountDispositionRepository extends CustomBaseRepository implements CustomerAccountDispositionRepositoryInterface
 {
     public function model(): string
     {

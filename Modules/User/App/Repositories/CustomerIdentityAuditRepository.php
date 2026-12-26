@@ -6,11 +6,12 @@ namespace Modules\User\App\Repositories;
 
 use App\Support\PhoneNormalizer;
 use Illuminate\Database\Query\Builder;
+use Modules\User\App\Contracts\CustomerIdentityAuditRepositoryInterface;
 use Modules\User\App\Models\User;
 use Prettus\Repository\Eloquent\BaseRepository;
 
 /** Explicit console-only central read: includes inactive/deleted legacy identities. */
-final class CustomerIdentityAuditRepository extends BaseRepository
+final class CustomerIdentityAuditRepository extends BaseRepository implements CustomerIdentityAuditRepositoryInterface
 {
     public function model(): string
     {

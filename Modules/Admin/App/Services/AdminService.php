@@ -12,6 +12,7 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Modules\Admin\App\Contracts\AdminRepositoryInterface;
 use Modules\Admin\App\Contracts\AdminServiceInterface;
 use Modules\Admin\App\Enums\AdminExportJobStatus;
 use Modules\Admin\App\Enums\AdminExportJobType;
@@ -22,8 +23,6 @@ use Modules\Admin\App\Jobs\ImportAdminsJob;
 use Modules\Admin\App\Models\Admin;
 use Modules\Admin\App\Models\AdminExportJob;
 use Modules\Admin\App\Models\Role;
-use Modules\Admin\App\Repositories\AdminRepository;
-use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\BaseModule\App\Services\BaseService;
 
 class AdminService extends BaseService implements AdminServiceInterface
@@ -32,11 +31,11 @@ class AdminService extends BaseService implements AdminServiceInterface
     use UploadFileTrait;
 
     public function __construct(
-        private readonly AdminRepository $adminRepository,
+        private readonly AdminRepositoryInterface $adminRepository,
         private readonly AdminPrivilegePolicy $privilegePolicy,
     ) {}
 
-    protected function getRepository(): CustomBaseRepository
+    protected function getRepository(): AdminRepositoryInterface
     {
         return $this->adminRepository;
     }

@@ -7,6 +7,7 @@ namespace Modules\Auth\App\Services\Tenant;
 use App\Traits\UploadFileTrait;
 use Carbon\Carbon;
 use Exception;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -16,11 +17,11 @@ use Modules\Auth\App\Contracts\StaffProfileRepositoryInterface;
 use Modules\Auth\App\Contracts\Tenant\AuthServiceInterface;
 use Modules\Auth\App\Traits\IssuesJwtSessions;
 use Modules\Auth\App\Traits\ResolvesTenantAuthContext;
-use Modules\Notification\App\Repositories\NotificationPushEndpointRepository;
+use Modules\Notification\App\Contracts\NotificationPushEndpointRepositoryInterface;
 use Modules\Tenant\App\Contracts\MerchantLifecycleWriteInterface;
+use Modules\TenantAdmin\App\Contracts\TenantAdminRepositoryInterface;
 use Modules\TenantAdmin\App\Contracts\TenantAdminServiceInterface;
 use Modules\TenantAdmin\App\Models\TenantAdmin;
-use Modules\TenantAdmin\App\Repositories\TenantAdminRepository;
 use Modules\TenantAdmin\App\Services\TenantStaffPolicy;
 
 class AuthService implements AuthServiceInterface
@@ -39,7 +40,8 @@ class AuthService implements AuthServiceInterface
     public const LOGIN_LOCKOUT_MINUTES = 2;
 
     public function __construct(
-        private readonly TenantAdminRepository $tenantAdminRepository,
+        private readonly NotificationPushEndpointRepositoryInterface $endpoints,
+        private readonly TenantAdminRepositoryInterface $tenantAdminRepository,
         private readonly StaffProfileRepositoryInterface $profiles,
         private readonly string $guard = 'tenant-api'
     ) {}
@@ -128,16 +130,17 @@ class AuthService implements AuthServiceInterface
             $tenantId = (int) $actor->tenant_id;
             $policy = app(TenantStaffPolicy::class);
             $policy->lockTenants($tenantId);
-            $tenantAdmin = TenantAdmin::query()->where('tenant_id', $tenantId)->eligible()->lockForUpdate()->findOrFail($actor->id);
+            $tenantAdmin = $this->tenantAdminRepository->lockEligibleStaff($tenantId, $actor->id)
+                ?? throw (new ModelNotFoundException)->setModel(TenantAdmin::class, [$actor->id]);
             $policy->assertIdentityChanges($tenantId, $data, $tenantAdmin);
 
             if (array_key_exists('email', $data) && $data['email'] !== $tenantAdmin->email) {
                 $data['email_verified_at'] = null;
-                $tenantAdmin->otps()->delete();
+                $this->tenantAdminRepository->clearContactCodes($tenantAdmin);
             }
             if (array_key_exists('phone', $data) && $data['phone'] !== $tenantAdmin->phone) {
                 $data['phone_verified_at'] = null;
-                $tenantAdmin->otps()->delete();
+                $this->tenantAdminRepository->clearContactCodes($tenantAdmin);
             }
 
             if (request()->hasFile('image')) {
@@ -148,7 +151,7 @@ class AuthService implements AuthServiceInterface
                 $data['image'] = $this->uploadFile(request()->file('image'), TenantAdmin::FILES_DIRECTORY.'/'.$tenantId);
             }
 
-            $updated = $this->tenantAdminRepository->update($data, $tenantAdmin->id);
+            $updated = $this->tenantAdminRepository->updateProfile($tenantAdmin, $data);
             if (array_key_exists('email_verified_at', $data) || array_key_exists('phone_verified_at', $data)) {
                 app(AuditLogServiceInterface::class)->recordTransactional($tenantId, 'tenant_staff_contact_changed', $updated, [], $tenantAdmin);
             }
@@ -165,13 +168,13 @@ class AuthService implements AuthServiceInterface
         return DB::transaction(function () use ($admin, $data): bool {
             $tenantId = (int) $admin->tenant_id;
             app(TenantStaffPolicy::class)->lockTenants($tenantId);
-            $current = TenantAdmin::query()->where('tenant_id', $tenantId)->eligible()->lockForUpdate()->find($admin->id);
+            $current = $this->tenantAdminRepository->lockEligibleStaff($tenantId, $admin->id);
             if ($current === null || ! Hash::check($data['old_password'] ?? '', $current->password)) {
                 throw new Exception(__('auth::app.tenant.password.old-password-incorrect'), 401);
             }
             $updated = $this->tenantAdminRepository->updatePassword($current, $data['password']);
             if ($updated) {
-                $current->otps()->delete();
+                $this->tenantAdminRepository->clearContactCodes($current);
                 app(AuditLogServiceInterface::class)->recordTransactional($tenantId, 'tenant_staff_password_changed', $current, [], $current);
             }
 
@@ -181,8 +184,7 @@ class AuthService implements AuthServiceInterface
 
     public function logout(): void
     {
-        $endpoints = app(NotificationPushEndpointRepository::class);
-        $endpoints->revoke($this->getAuthenticatedTenantAdmin(), staffSession: $endpoints->staffSession($this->guard));
+        $this->endpoints->revoke($this->getAuthenticatedTenantAdmin(), staffSession: $this->endpoints->staffSession($this->guard));
         auth()->guard($this->guard)->logout();
     }
 

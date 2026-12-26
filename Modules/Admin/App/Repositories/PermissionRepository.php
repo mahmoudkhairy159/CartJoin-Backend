@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace Modules\Admin\App\Repositories;
 
-class PermissionRepository
+use Modules\Admin\App\Contracts\PermissionRepositoryInterface;
+
+class PermissionRepository implements PermissionRepositoryInterface
 {
     /**
      * Get all permissions from ACL

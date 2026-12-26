@@ -10,17 +10,17 @@ use Exception;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\ValidationException;
+use Modules\AuditLog\App\Contracts\AuditLogServiceInterface;
 use Modules\Auth\App\Contracts\User\GlobalCustomerRecoveryServiceInterface;
 use Modules\Auth\App\Contracts\User\PasswordResetServiceInterface;
 use Modules\Auth\App\Http\Requests\User\ResetPasswordRequest;
-use Modules\AuditLog\App\Contracts\AuditLogServiceInterface;
+use Modules\User\App\Contracts\UserRepositoryInterface;
 use Modules\User\App\Models\User;
-use Modules\User\App\Repositories\UserRepository;
 
 class PasswordResetService implements PasswordResetServiceInterface
 {
     public function __construct(
-        private readonly UserRepository $userRepository,
+        private readonly UserRepositoryInterface $userRepository,
         private readonly GlobalCustomerRecoveryServiceInterface $recovery,
         private readonly StorefrontTenantResolver $tenantResolver,
     ) {}
