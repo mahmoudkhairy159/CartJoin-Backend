@@ -88,7 +88,7 @@ final class WebhookService implements WebhookServiceInterface
         }
 
         return DB::transaction(function () use ($tenantId, $id, $data): ?TenantWebhook {
-            DB::table('tenants')->where('id', $tenantId)->lockForUpdate()->first();
+            $this->webhooks->lockTenant($tenantId);
             $webhook = $this->webhooks->queryForTenant($tenantId)->whereKey($id)->lockForUpdate()->first();
             if ($webhook === null) {
                 return null;

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Webhook\App\Repositories;
 
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\DB;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\Webhook\App\Contracts\TenantWebhookRepositoryInterface;
 use Modules\Webhook\App\Models\TenantWebhook;
@@ -61,5 +62,10 @@ final class TenantWebhookRepository extends CustomBaseRepository implements Tena
             ->whereNull('removed_at')
             ->whereNull('blocked_at')
             ->whereJsonContains('events', $eventType);
+    }
+
+    public function lockTenant(int $tenantId): void
+    {
+        DB::table('tenants')->where('id', $tenantId)->lockForUpdate()->firstOrFail(['id']);
     }
 }

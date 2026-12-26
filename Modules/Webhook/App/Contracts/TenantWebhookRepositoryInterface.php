@@ -20,4 +20,6 @@ interface TenantWebhookRepositoryInterface
     public function findForAdmin(int|string $id, bool $lock = false): ?TenantWebhook;
 
     public function activeForEvent(int $tenantId, string $eventType): Builder;
+
+    public function lockTenant(int $tenantId): void;
 }
