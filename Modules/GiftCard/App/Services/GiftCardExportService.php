@@ -8,15 +8,15 @@ use App\Support\ApiPagination;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Modules\GiftCard\App\Contracts\GiftCardOperationsRepositoryInterface;
 use Modules\GiftCard\App\Enums\GiftCardWorkStatus;
 use Modules\GiftCard\App\Jobs\ExportGiftCardsJob;
 use Modules\GiftCard\App\Models\GiftCardExport;
-use Modules\GiftCard\App\Repositories\GiftCardOperationsRepository;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 final readonly class GiftCardExportService
 {
-    public function __construct(private GiftCardOperationsRepository $repository) {}
+    public function __construct(private GiftCardOperationsRepositoryInterface $repository) {}
 
     public function queue(int $tenantId, int $actorId): string
     {

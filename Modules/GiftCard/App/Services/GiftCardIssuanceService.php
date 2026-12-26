@@ -11,6 +11,7 @@ use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Modules\AuditLog\App\Contracts\AuditLogServiceInterface;
 use Modules\Currency\App\Models\Currency;
+use Modules\GiftCard\App\Contracts\GiftCardRepositoryInterface;
 use Modules\GiftCard\App\DTOs\IssueGiftCardData;
 use Modules\GiftCard\App\Enums\GiftCardPolicyStatus;
 use Modules\GiftCard\App\Enums\GiftCardStatus;
@@ -27,6 +28,7 @@ final class GiftCardIssuanceService
     private const MAX_ISSUANCE_AMOUNT = '99999999.99';
 
     public function __construct(
+        private readonly GiftCardRepositoryInterface $cards,
         private readonly GiftCardCodeService $codes,
         private readonly GiftCardLedgerService $ledger,
         private readonly GiftCardStateService $states,
@@ -54,8 +56,8 @@ final class GiftCardIssuanceService
         ], JSON_THROW_ON_ERROR));
 
         return DB::transaction(function () use ($tenantId, $data, $type, $status, $source, $orderId, $fingerprint): GiftCard {
-            DB::table('tenants')->where('id', $tenantId)->lockForUpdate()->first();
-            $existing = GiftCard::query()->where('tenant_id', $tenantId)->where('idempotency_key', $data->idempotencyKey)->first();
+            $this->cards->lockTenant($tenantId);
+            $existing = $this->cards->queryForTenant($tenantId)->where('idempotency_key', $data->idempotencyKey)->first();
             if ($existing !== null) {
                 abort_unless($existing->issue_fingerprint !== null && hash_equals($existing->issue_fingerprint, $fingerprint), 409, __('giftcard::issuance.replay_conflict'));
 
@@ -65,8 +67,8 @@ final class GiftCardIssuanceService
             $policy = $this->assertIssuable($tenantId, $data->currencyId, $type, $data->amount);
             $this->assertRecipient($tenantId, $data);
             $raw = $this->codes->generate();
-            $card = GiftCard::query()->create([
-                'tenant_id' => $tenantId, 'public_id' => (string) Str::uuid(), 'card_type' => $type,
+            $card = $this->cards->createCard($tenantId, [
+                'public_id' => (string) Str::uuid(), 'card_type' => $type,
                 ...$this->codes->identity($tenantId, $raw),
                 'initial_balance' => $data->amount, 'current_balance' => '0.00', 'currency_id' => $data->currencyId,
                 'lifecycle_status' => $status, 'purchaser_user_id' => $data->purchaserUserId,
@@ -183,7 +185,7 @@ final class GiftCardIssuanceService
     public function activatePurchased(int $tenantId, string $sourceEventKey): GiftCard
     {
         return DB::transaction(function () use ($tenantId, $sourceEventKey): GiftCard {
-            $card = GiftCard::query()->where('tenant_id', $tenantId)->where('purchase_source_key', $sourceEventKey)->lockForUpdate()->firstOrFail();
+            $card = $this->cards->queryForTenant($tenantId)->where('purchase_source_key', $sourceEventKey)->lockForUpdate()->firstOrFail();
             if ($card->activated_at !== null) {
                 return $card;
             }
@@ -202,14 +204,14 @@ final class GiftCardIssuanceService
         $tenantId = (int) $original->tenant_id;
         abort_unless(TenantCustomer::query()->where('tenant_id', $tenantId)->where('user_id', $userId)->exists(), 409);
         $key = "replacement:{$refundId}:{$redemptionId}";
-        $card = GiftCard::query()->where('tenant_id', $tenantId)->where('idempotency_key', $key)->first();
+        $card = $this->cards->queryForTenant($tenantId)->where('idempotency_key', $key)->first();
         if ($card !== null) {
             abort_unless((int) $card->owner_user_id === $userId && bccomp((string) $card->initial_balance, $amount, 2) === 0, 409);
 
             return $card;
         }
-        $card = GiftCard::query()->create([
-            'tenant_id' => $tenantId, 'public_id' => (string) Str::uuid(), 'card_type' => GiftCardType::COMPENSATORY,
+        $card = $this->cards->createCard($tenantId, [
+            'public_id' => (string) Str::uuid(), 'card_type' => GiftCardType::COMPENSATORY,
             'initial_balance' => $amount, 'current_balance' => '0.00', 'currency_id' => $original->currency_id,
             'lifecycle_status' => GiftCardStatus::ACTIVE, 'owner_user_id' => $userId, 'claimed_at' => now(),
             'activated_at' => now(), 'idempotency_key' => $key, 'policy_snapshot' => ['replacement' => true],

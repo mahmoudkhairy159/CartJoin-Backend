@@ -5,6 +5,21 @@ The checkout applies gift-card tender after discounts, tax, and shipping, then a
 authorized Wallet tender. The buyer confirms the external remainder shown by the
 quote. A zero remainder uses Payment's system-credit settlement.
 
+## Persistence and replay
+
+Services own transaction boundaries, lock order and replay decisions. The card
+repository locks the tenant row inside the caller's transaction. The reservation
+repository locks a matching operation before a retry can create another hold.
+Purchase reversals use the purchase's tenant and identity, with the database
+uniqueness constraint protecting repeated delivery.
+
+Reconciliation reads tenant-scoped totals through the evidence repository.
+The operations repository rejects a finding if its run and case belong to
+different stores. Case notification delivery reserves one key per case,
+sequence, recipient type and recipient ID. The security service defers proof
+telemetry until commit or rollback. The security repository records those events
+and prunes expired rows for the selected store only.
+
 ## Purchase and approval pagination
 
 Customer cards, customer offers, the tenant approval queue and the platform

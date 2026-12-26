@@ -6,6 +6,7 @@ namespace Modules\GiftCard\App\Services;
 
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Modules\GiftCard\App\Contracts\GiftCardRepositoryInterface;
 use Modules\GiftCard\App\Enums\GiftCardStatus;
 use Modules\GiftCard\App\Enums\GiftCardTransactionType;
 use Modules\GiftCard\App\Events\GiftCardValueRestored;
@@ -22,12 +23,12 @@ use Modules\User\App\Models\TenantCustomer;
 
 final class GiftCardRestorationService
 {
-    public function __construct(private GiftCardLedgerService $ledger, private GiftCardIssuanceService $issuance) {}
+    public function __construct(private GiftCardRepositoryInterface $cards, private GiftCardLedgerService $ledger, private GiftCardIssuanceService $issuance) {}
 
     public function restore(int $tenantId, int $redemptionId, string $amount, string $sourceEventKey): void
     {
         DB::transaction(function () use ($tenantId, $redemptionId, $amount, $sourceEventKey): void {
-            DB::table('tenants')->where('id', $tenantId)->lockForUpdate()->firstOrFail();
+            $this->cards->lockTenant($tenantId);
             $redemption = OrderGiftCardRedemption::query()->where('tenant_id', $tenantId)->whereKey($redemptionId)
                 ->lockForUpdate()->firstOrFail();
             $card = $this->lockCard($redemption);

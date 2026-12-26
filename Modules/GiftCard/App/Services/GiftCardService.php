@@ -65,7 +65,7 @@ final class GiftCardService implements GiftCardCheckoutInterface, GiftCardServic
         $security->assertProofAllowed($tenantId, $userId, $ip, 'claim');
 
         $card = DB::transaction(function () use ($tenantId, $userId, $rawCode): ?GiftCard {
-            DB::table('tenants')->where('id', $tenantId)->lockForUpdate()->firstOrFail();
+            $this->cards->lockTenant($tenantId);
             $card = $this->codes->findProof($tenantId, $rawCode, true);
             if ($card === null || ! $this->isClaimable($card)
                 || ($card->owner_user_id !== null && (int) $card->owner_user_id !== $userId)) {
@@ -284,7 +284,7 @@ final class GiftCardService implements GiftCardCheckoutInterface, GiftCardServic
 
     private function lockForStaff(int $tenantId, string $publicId): GiftCard
     {
-        DB::table('tenants')->where('id', $tenantId)->lockForUpdate()->firstOrFail();
+        $this->cards->lockTenant($tenantId);
 
         return $this->cards->findByPublicId($tenantId, $publicId, true) ?? abort(404);
     }

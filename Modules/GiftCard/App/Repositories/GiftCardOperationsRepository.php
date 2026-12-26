@@ -7,13 +7,16 @@ namespace Modules\GiftCard\App\Repositories;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Facades\DB;
+use LogicException;
+use Modules\Admin\App\Models\Admin;
+use Modules\GiftCard\App\Contracts\GiftCardOperationsRepositoryInterface;
 use Modules\GiftCard\App\Enums\GiftCardWorkStatus;
 use Modules\GiftCard\App\Models\GiftCardCase;
 use Modules\GiftCard\App\Models\GiftCardExport;
 use Modules\GiftCard\App\Models\GiftCardReconciliationRun;
 use Modules\GiftCard\App\Repositories\Concerns\TenantScopedRepository;
 
-final class GiftCardOperationsRepository extends TenantScopedRepository
+final class GiftCardOperationsRepository extends TenantScopedRepository implements GiftCardOperationsRepositoryInterface
 {
     public function model(): string
     {
@@ -48,5 +51,59 @@ final class GiftCardOperationsRepository extends TenantScopedRepository
     public function source(string $table, int $tenantId): QueryBuilder
     {
         return DB::table($table)->where('tenant_id', $tenantId);
+    }
+
+    public function activeAdmins(): iterable
+    {
+        return Admin::query()->with('role')->where('is_active', 1)->where('blocked', 0)->lazyById();
+    }
+
+    public function admin(int $id): Admin
+    {
+        return Admin::query()->whereKey($id)->firstOrFail();
+    }
+
+    public function reserveNotification(GiftCardCase $case, int $sequence, string $surface, int $recipientId): bool
+    {
+        return DB::table('gift_card_case_notifications')->insertOrIgnore([
+            'tenant_id' => $case->tenant_id,
+            'case_id' => $case->id,
+            'sequence' => $sequence,
+            'recipient_type' => $surface,
+            'recipient_id' => $recipientId,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]) === 1;
+    }
+
+    public function appendCaseEvent(GiftCardCase $case, string $action, ?int $actorId, ?string $actorType, ?string $reason, array $details): void
+    {
+        DB::table('gift_card_case_events')->insert([
+            'tenant_id' => $case->tenant_id,
+            'case_id' => $case->id,
+            'action' => $action,
+            'actor_id' => $actorId,
+            'actor_type' => $actorType,
+            'reason' => $reason,
+            'details' => json_encode($details, JSON_THROW_ON_ERROR),
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+    }
+
+    public function storeFinding(GiftCardReconciliationRun $run, GiftCardCase $case, array $snapshot): void
+    {
+        if ((int) $run->tenant_id !== (int) $case->tenant_id) {
+            throw new LogicException('A gift-card finding must belong to the same tenant as its run and case.');
+        }
+
+        DB::table('gift_card_reconciliation_findings')->insert([
+            'tenant_id' => $run->tenant_id,
+            'run_id' => $run->id,
+            'case_id' => $case->id,
+            'snapshot' => json_encode($snapshot, JSON_THROW_ON_ERROR),
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
     }
 }

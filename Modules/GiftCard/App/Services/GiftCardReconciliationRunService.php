@@ -8,17 +8,17 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Modules\Admin\App\Models\Admin;
+use Modules\GiftCard\App\Contracts\GiftCardOperationsRepositoryInterface;
 use Modules\GiftCard\App\Enums\GiftCardCaseKind;
 use Modules\GiftCard\App\Enums\GiftCardCaseSeverity;
 use Modules\GiftCard\App\Enums\GiftCardWorkStatus;
 use Modules\GiftCard\App\Jobs\ReconcileGiftCardsJob;
 use Modules\GiftCard\App\Models\GiftCardReconciliationRun;
-use Modules\GiftCard\App\Repositories\GiftCardOperationsRepository;
 
 final readonly class GiftCardReconciliationRunService
 {
     public function __construct(
-        private GiftCardOperationsRepository $repository,
+        private GiftCardOperationsRepositoryInterface $repository,
         private GiftCardReconciliationService $evidence,
         private GiftCardLiabilityService $liability,
         private GiftCardCaseService $cases,
@@ -72,19 +72,12 @@ final readonly class GiftCardReconciliationRunService
             $count = 0;
             foreach ($this->evidence->observations($tenantId) as $finding) {
                 $case = $this->cases->detect($tenantId, GiftCardCaseKind::RECONCILIATION, GiftCardCaseSeverity::HIGH, $finding, $run);
-                DB::table('gift_card_reconciliation_findings')->insert([
-                    'tenant_id' => $tenantId,
-                    'run_id' => $run->id,
-                    'case_id' => $case->id,
-                    'snapshot' => json_encode([
-                        'case_public_id' => $case->public_id,
-                        'rule' => $finding['rule'],
-                        'expected_amount' => $finding['expected'],
-                        'actual_amount' => $finding['actual'],
-                        'evidence' => $finding['evidence'],
-                    ], JSON_THROW_ON_ERROR),
-                    'created_at' => now(),
-                    'updated_at' => now(),
+                $this->repository->storeFinding($run, $case, [
+                    'case_public_id' => $case->public_id,
+                    'rule' => $finding['rule'],
+                    'expected_amount' => $finding['expected'],
+                    'actual_amount' => $finding['actual'],
+                    'evidence' => $finding['evidence'],
                 ]);
                 $count++;
             }

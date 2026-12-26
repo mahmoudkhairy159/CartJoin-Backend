@@ -6,12 +6,11 @@ namespace Modules\GiftCard\App\Services;
 
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\RateLimiter;
-use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
+use Modules\GiftCard\App\Contracts\GiftCardSecurityRepositoryInterface;
 use Modules\GiftCard\App\Enums\GiftCardCaseKind;
 use Modules\GiftCard\App\Enums\GiftCardCaseSeverity;
 use Modules\GiftCard\App\Enums\GiftCardTransactionType;
-use Modules\GiftCard\App\Repositories\GiftCardOperationsRepository;
 
 final readonly class GiftCardSecurityService
 {
@@ -23,7 +22,7 @@ final readonly class GiftCardSecurityService
         'purchase_reversal',
     ];
 
-    public function __construct(private GiftCardOperationsRepository $repository, private GiftCardCaseService $cases) {}
+    public function __construct(private GiftCardSecurityRepositoryInterface $repository, private GiftCardCaseService $cases) {}
 
     public function assertProofAllowed(int $tenantId, ?int $userId, ?string $ip, string $operation): void
     {
@@ -57,7 +56,6 @@ final readonly class GiftCardSecurityService
             return;
         }
         $event = [
-            'tenant_id' => $tenantId,
             'user_id' => $userId,
             'network_fingerprint' => $this->networkFingerprint($tenantId, $ip),
             'card_public_id' => $cardPublicId !== null && Str::isUuid($cardPublicId) ? $cardPublicId : null,
@@ -65,13 +63,14 @@ final readonly class GiftCardSecurityService
             'outcome' => $outcome,
             'occurred_at' => now(),
         ];
-        $persist = static function () use ($event): void {
+        $repository = $this->repository;
+        $persist = static function () use ($repository, $tenantId, $event): void {
             try {
-                DB::table('gift_card_proof_events')->insert($event);
+                $repository->recordProof($tenantId, $event);
             } catch (\Throwable $exception) {
                 // Telemetry failure must not reverse or reveal the result of checkout or proof.
                 logger()->warning('Gift-card proof telemetry could not be stored.', [
-                    'tenant_id' => $event['tenant_id'],
+                    'tenant_id' => $tenantId,
                     'exception_type' => $exception::class,
                 ]);
             }
@@ -116,8 +115,7 @@ final readonly class GiftCardSecurityService
     public function scan(int $tenantId): void
     {
         $now = now();
-        $recentFailures = $this->repository->source('gift_card_proof_events', $tenantId)
-            ->whereIn('outcome', ['rejected', 'limited'])->where('occurred_at', '>=', $now->copy()->subMinutes(15));
+        $recentFailures = $this->repository->proofFailuresSince($tenantId, $now->copy()->subMinutes(15));
         foreach (['user_id', 'network_fingerprint'] as $subjectKey) {
             foreach ((clone $recentFailures)->whereNotNull($subjectKey)
                 ->select($subjectKey)->selectRaw('COUNT(*) AS attempts, MAX(id) AS event_id')
@@ -137,10 +135,7 @@ final readonly class GiftCardSecurityService
             ]);
         }
 
-        $movements = DB::table('gift_card_transactions as t')->join('gift_cards as c', function ($join): void {
-            $join->on('c.id', '=', 't.gift_card_id')->on('c.tenant_id', '=', 't.tenant_id');
-        })->where('t.tenant_id', $tenantId)->whereNull('c.legacy_quarantined_at')
-            ->where('t.created_at', '>=', $now->copy()->subHour());
+        $movements = $this->repository->movementsSince($tenantId, $now->copy()->subHour());
 
         foreach ((clone $movements)->where('t.entry_type', GiftCardTransactionType::REDEMPTION_DEBIT->value)
             ->select('c.public_id', 'c.currency_id')->selectRaw('COUNT(*) AS uses, MAX(t.id) AS event_id')
@@ -176,21 +171,15 @@ final readonly class GiftCardSecurityService
             }
         }
 
-        $this->repository->source('gift_card_proof_events', $tenantId)
-            ->where('occurred_at', '<', $now->copy()->subDays($this->setting('proof_retention_days', 14)))->delete();
+        $this->repository->pruneProofsBefore($tenantId, $now->copy()->subDays($this->setting('proof_retention_days', 14)));
     }
 
     public function migrationStatus(?int $tenantId = null): array
     {
-        $cards = DB::table('gift_cards')->when($tenantId !== null, fn ($query) => $query->where('tenant_id', $tenantId));
-        $legacyColumn = Schema::hasColumn('gift_cards', 'code');
-        $rawCount = $legacyColumn ? (clone $cards)->whereNotNull('code')->where('code', '!=', '')->count() : 0;
+        $counts = $this->repository->migrationCounts($tenantId);
 
-        return [
-            'quarantined_cards' => (clone $cards)->whereNotNull('legacy_quarantined_at')->count(),
-            'raw_code_fields_pending_cleanup' => $rawCount > 0,
-            'raw_code_rows_pending_cleanup' => $rawCount,
-            'legacy_column_present' => $legacyColumn,
+        return $counts + [
+            'raw_code_fields_pending_cleanup' => $counts['raw_code_rows_pending_cleanup'] > 0,
             'checked_at' => now()->toISOString(),
         ];
     }

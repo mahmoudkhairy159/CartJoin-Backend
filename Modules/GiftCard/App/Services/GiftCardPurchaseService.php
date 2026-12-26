@@ -15,7 +15,9 @@ use Modules\Area\App\Models\City;
 use Modules\Area\App\Models\Country;
 use Modules\Area\App\Models\State;
 use Modules\AuditLog\App\Contracts\AuditLogServiceInterface;
+use Modules\GiftCard\App\Contracts\GiftCardRepositoryInterface;
 use Modules\GiftCard\App\Contracts\GiftCardPurchaseInterface;
+use Modules\GiftCard\App\Contracts\GiftCardPurchaseRepositoryInterface;
 use Modules\GiftCard\App\DTOs\IssueGiftCardData;
 use Modules\GiftCard\App\Enums\GiftCardPolicyStatus;
 use Modules\GiftCard\App\Enums\GiftCardPurchaseStatus as Status;
@@ -26,7 +28,6 @@ use Modules\GiftCard\App\Enums\GiftCardType;
 use Modules\GiftCard\App\Models\GiftCard;
 use Modules\GiftCard\App\Models\GiftCardOffer;
 use Modules\GiftCard\App\Models\GiftCardPurchase;
-use Modules\GiftCard\App\Repositories\GiftCardPurchaseRepository;
 use Modules\Invoice\App\Contracts\InvoiceServiceInterface;
 use Modules\Invoice\App\Contracts\PaymentInitiatorInterface;
 use Modules\Invoice\App\DTOs\PaymentInitiationResult;
@@ -53,7 +54,8 @@ final class GiftCardPurchaseService implements GiftCardPurchaseInterface
     public const PROVIDERS = ['paymob', 'paymob_apple_pay'];
 
     public function __construct(
-        private readonly GiftCardPurchaseRepository $repository,
+        private readonly GiftCardRepositoryInterface $cards,
+        private readonly GiftCardPurchaseRepositoryInterface $repository,
         private readonly GiftCardIssuanceService $issuance,
         private readonly GiftCardDeliveryService $delivery,
         private readonly GiftCardStateService $states,
@@ -101,7 +103,7 @@ final class GiftCardPurchaseService implements GiftCardPurchaseInterface
     public function saveOffer(int $tenantId, array $data, ?string $publicId, int $actorId): array
     {
         return DB::transaction(function () use ($tenantId, $data, $publicId, $actorId): array {
-            $this->lockTenant($tenantId);
+            $this->cards->lockTenant($tenantId);
             $offer = $publicId === null ? new GiftCardOffer(['tenant_id' => $tenantId, 'public_id' => (string) Str::uuid()])
                 : $this->repository->offers($tenantId)->where('public_id', $publicId)->lockForUpdate()->firstOrFail();
             if ((int) $data['status'] === GiftCardPolicyStatus::ACTIVE->value) {
@@ -136,8 +138,7 @@ final class GiftCardPurchaseService implements GiftCardPurchaseInterface
             || ! auth('tenant-api')->user()?->hasPermission('gift-cards.purchase-reversals.manage')) {
             return $data;
         }
-        $evidence = DB::table('gift_card_purchase_reversals')->where('tenant_id', $tenantId)
-            ->where('gift_card_purchase_id', $purchase->id)->where('kind', 'chargeback-review')->latest('id')->first();
+        $evidence = $this->repository->latestChargebackReview($tenantId, (int) $purchase->id);
         if ($evidence === null) {
             return $data;
         }
@@ -152,7 +153,7 @@ final class GiftCardPurchaseService implements GiftCardPurchaseInterface
     {
         abort_unless(config('giftcard.purchases_enabled'), 404);
         $purchase = DB::transaction(function () use ($tenantId, $userId, $data): GiftCardPurchase {
-            $this->lockTenant($tenantId);
+            $this->cards->lockTenant($tenantId);
             $fingerprint = hash('sha256', json_encode([
                 $userId, $data['offer_id'], strtolower($data['recipient_email']), $data['recipient_name'] ?? null,
                 $data['gift_message'] ?? null, $data['deliver_at'] ?? null, $data['billing_address_id'], $data['payment_method'],
@@ -224,8 +225,8 @@ final class GiftCardPurchaseService implements GiftCardPurchaseInterface
                 \Modules\Subscription\App\Jobs\EvaluateSubscriptionQuotaWarning::dispatch($tenantId, 'orders')->afterCommit();
             }
 
-            return GiftCardPurchase::query()->create([
-                'tenant_id' => $tenantId, 'public_id' => $id, 'gift_card_offer_id' => $offer->id, 'gift_card_id' => $card->id,
+            return $this->repository->createPurchase($tenantId, [
+                'public_id' => $id, 'gift_card_offer_id' => $offer->id, 'gift_card_id' => $card->id,
                 'order_id' => $order->id, 'order_item_id' => $item->id, 'invoice_id' => $invoice->id,
                 'user_id' => $userId, 'currency_id' => $offer->currency_id, 'amount' => $amount,
                 'idempotency_key' => $requestKey, 'request_fingerprint' => $fingerprint, 'status' => Status::PENDING_PAYMENT,
@@ -252,7 +253,7 @@ final class GiftCardPurchaseService implements GiftCardPurchaseInterface
         }
         DB::transaction(function () use ($payment): void {
             $tenantId = (int) $payment->tenant_id;
-            $this->lockTenant($tenantId);
+            $this->cards->lockTenant($tenantId);
             $purchase = $this->purchases($tenantId)->where('invoice_id', $payment->invoice_id)->lockForUpdate()->first();
             if ($purchase === null || $purchase->activated_at !== null) {
                 return;
@@ -293,7 +294,7 @@ final class GiftCardPurchaseService implements GiftCardPurchaseInterface
 
         DB::transaction(function () use ($payment): void {
             $tenantId = (int) $payment->tenant_id;
-            $this->lockTenant($tenantId);
+            $this->cards->lockTenant($tenantId);
             $purchase = $this->purchases($tenantId)->where('invoice_id', $payment->invoice_id)->lockForUpdate()->first();
             if ($purchase === null || $purchase->status !== Status::PENDING_PAYMENT
                 || Payment::query()->where('tenant_id', $tenantId)->where('invoice_id', $payment->invoice_id)
@@ -363,7 +364,7 @@ final class GiftCardPurchaseService implements GiftCardPurchaseInterface
     {
         DB::transaction(function () use ($refund): void {
             $tenantId = (int) $refund->tenant_id;
-            $this->lockTenant($tenantId);
+            $this->cards->lockTenant($tenantId);
             $purchase = $this->purchases($tenantId)->where('order_id', $refund->order_id)->lockForUpdate()->first();
             if ($purchase === null || $refund->status !== RefundStatus::SUCCEEDED) {
                 return;
@@ -403,10 +404,10 @@ final class GiftCardPurchaseService implements GiftCardPurchaseInterface
     public function reportChargeback(int $tenantId, string $publicId, int $actorId, string $evidenceReference, string $reason): array
     {
         return DB::transaction(function () use ($tenantId, $publicId, $actorId, $evidenceReference, $reason): array {
-            $this->lockTenant($tenantId);
+            $this->cards->lockTenant($tenantId);
             $purchase = $this->purchases($tenantId)->where('public_id', $publicId)->lockForUpdate()->firstOrFail();
             $key = 'chargeback:'.$purchase->public_id.':'.hash('sha256', strtolower(trim($evidenceReference)));
-            if (DB::table('gift_card_purchase_reversals')->where('tenant_id', $tenantId)->where('source_key', $key)->exists()) {
+            if ($this->repository->hasReversal($tenantId, $key)) {
                 return $this->describe($purchase);
             }
             abort_unless($purchase->payment_id !== null && $purchase->status === Status::ACTIVE, 409);
@@ -424,11 +425,10 @@ final class GiftCardPurchaseService implements GiftCardPurchaseInterface
     public function decideChargeback(int $tenantId, string $publicId, int $actorId, string $decision, string $reason): array
     {
         return DB::transaction(function () use ($tenantId, $publicId, $actorId, $decision, $reason): array {
-            $this->lockTenant($tenantId);
+            $this->cards->lockTenant($tenantId);
             $purchase = $this->purchases($tenantId)->where('public_id', $publicId)->lockForUpdate()->firstOrFail();
             abort_unless($purchase->status === Status::REVIEW && $purchase->review_reason === 'chargeback-reported', 409);
-            $evidence = DB::table('gift_card_purchase_reversals')->where('tenant_id', $tenantId)
-                ->where('gift_card_purchase_id', $purchase->id)->where('kind', 'chargeback-review')->latest('id')->first();
+            $evidence = $this->repository->latestChargebackReview($tenantId, (int) $purchase->id);
             abort_unless($evidence !== null && (int) $evidence->actor_id !== $actorId, 409, __('giftcard::purchase.second_reviewer'));
             $card = $this->lockCard($purchase);
             $confirmed = $decision === 'confirm';
@@ -508,7 +508,7 @@ final class GiftCardPurchaseService implements GiftCardPurchaseInterface
     private function recoverRefund(int $tenantId, int $purchaseId): void
     {
         DB::transaction(function () use ($tenantId, $purchaseId): void {
-            $this->lockTenant($tenantId);
+            $this->cards->lockTenant($tenantId);
             $purchase = $this->purchases($tenantId)->whereKey($purchaseId)->lockForUpdate()->firstOrFail();
             if (! $this->isRefundReview($purchase)) {
                 return;
@@ -543,7 +543,7 @@ final class GiftCardPurchaseService implements GiftCardPurchaseInterface
     private function expirePurchase(int $tenantId, int $purchaseId): void
     {
         DB::transaction(function () use ($tenantId, $purchaseId): void {
-            $this->lockTenant($tenantId);
+            $this->cards->lockTenant($tenantId);
             $purchase = $this->purchases($tenantId)->whereKey($purchaseId)->lockForUpdate()->firstOrFail();
             if ($purchase->status !== Status::PENDING_PAYMENT) {
                 return;
@@ -582,22 +582,16 @@ final class GiftCardPurchaseService implements GiftCardPurchaseInterface
         GiftCardPurchase $purchase, string $key, string $kind, ?string $amount = null,
         ?int $refundId = null, ?int $actorId = null, ?string $reason = null, ?string $evidenceReference = null,
     ): bool {
-        return DB::table('gift_card_purchase_reversals')->insertOrIgnore([
-            'tenant_id' => $purchase->tenant_id, 'gift_card_purchase_id' => $purchase->id, 'source_key' => $key,
+        return $this->repository->recordReversal($purchase, $key, [
             'kind' => $kind, 'amount' => $amount, 'refund_id' => $refundId, 'actor_id' => $actorId,
-            'reason' => GiftCardService::safeReason($reason), 'created_at' => now(), 'updated_at' => now(),
+            'reason' => GiftCardService::safeReason($reason),
             'evidence_reference' => $evidenceReference === null ? null : Crypt::encryptString(trim($evidenceReference)),
-        ]) === 1;
+        ]);
     }
 
     private function lockCard(GiftCardPurchase $purchase): GiftCard
     {
-        return GiftCard::query()->where('tenant_id', $purchase->tenant_id)->whereKey($purchase->gift_card_id)->lockForUpdate()->firstOrFail();
-    }
-
-    private function lockTenant(int $tenantId): void
-    {
-        abort_unless(DB::table('tenants')->where('id', $tenantId)->lockForUpdate()->first() !== null, 404);
+        return $this->cards->queryForTenant((int) $purchase->tenant_id)->whereKey($purchase->gift_card_id)->lockForUpdate()->firstOrFail();
     }
 
     private function purchases(int $tenantId, ?int $userId = null): Builder

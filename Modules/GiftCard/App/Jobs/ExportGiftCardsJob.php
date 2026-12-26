@@ -11,9 +11,9 @@ use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Support\Facades\Storage;
+use Modules\GiftCard\App\Contracts\GiftCardOperationsRepositoryInterface;
 use Modules\GiftCard\App\Contracts\GiftCardRepositoryInterface;
 use Modules\GiftCard\App\Enums\GiftCardWorkStatus;
-use Modules\GiftCard\App\Repositories\GiftCardOperationsRepository;
 use Modules\GiftCard\App\Services\GiftCardExportService;
 use RuntimeException;
 use Throwable;
@@ -36,7 +36,7 @@ final class ExportGiftCardsJob implements ShouldBeUnique, ShouldQueue
         return $this->tenantId.':'.$this->exportId;
     }
 
-    public function handle(GiftCardRepositoryInterface $cards, GiftCardOperationsRepository $operations): void
+    public function handle(GiftCardRepositoryInterface $cards, GiftCardOperationsRepositoryInterface $operations): void
     {
         $export = $operations->exports($this->tenantId)->firstOrCreate([
             'tenant_id' => $this->tenantId,
@@ -85,7 +85,7 @@ final class ExportGiftCardsJob implements ShouldBeUnique, ShouldQueue
 
     public function failed(?Throwable $exception): void
     {
-        app(GiftCardOperationsRepository::class)->exports($this->tenantId)->where('public_id', $this->exportId)
+        app(GiftCardOperationsRepositoryInterface::class)->exports($this->tenantId)->where('public_id', $this->exportId)
             ->where('status', '!=', GiftCardWorkStatus::SUCCEEDED->value)->update([
                 'status' => GiftCardWorkStatus::FAILED->value,
                 'finished_at' => now(),

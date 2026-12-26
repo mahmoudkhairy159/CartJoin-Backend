@@ -8,20 +8,20 @@ use App\Support\ApiPagination;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
+use Modules\GiftCard\App\Contracts\GiftCardOperationsInterface;
+use Modules\GiftCard\App\Contracts\GiftCardOperationsRepositoryInterface;
 use Modules\GiftCard\App\Enums\GiftCardCaseKind;
 use Modules\GiftCard\App\Enums\GiftCardCaseSeverity;
 use Modules\GiftCard\App\Enums\GiftCardCaseStatus;
 use Modules\GiftCard\App\Enums\GiftCardWorkStatus;
-use Modules\GiftCard\App\Contracts\GiftCardOperationsInterface;
 use Modules\GiftCard\App\Models\GiftCardCase;
 use Modules\GiftCard\App\Models\GiftCardReconciliationRun;
-use Modules\GiftCard\App\Repositories\GiftCardOperationsRepository;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 final readonly class GiftCardOperationsService implements GiftCardOperationsInterface
 {
     public function __construct(
-        private GiftCardOperationsRepository $repository,
+        private GiftCardOperationsRepositoryInterface $repository,
         private GiftCardCaseService $cases,
         private GiftCardReconciliationRunService $reconciliation,
         private GiftCardSecurityService $security,

@@ -7,6 +7,7 @@ namespace Modules\GiftCard\App\Services;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Modules\AuditLog\App\Contracts\AuditLogServiceInterface;
+use Modules\GiftCard\App\Contracts\GiftCardRepositoryInterface;
 use Modules\GiftCard\App\Contracts\GiftCardPolicyRepositoryInterface;
 use Modules\TenantAdmin\App\Models\TenantAdmin;
 use Modules\GiftCard\App\Enums\GiftCardPolicyStatus;
@@ -15,7 +16,7 @@ use Modules\GiftCard\App\Models\GiftCardPolicy;
 
 final class GiftCardPolicyService
 {
-    public function __construct(private GiftCardPolicyRepositoryInterface $policies) {}
+    public function __construct(private GiftCardRepositoryInterface $cards, private GiftCardPolicyRepositoryInterface $policies) {}
 
     public function get(int $tenantId, GiftCardType $type): ?GiftCardPolicy
     {
@@ -70,7 +71,7 @@ final class GiftCardPolicyService
         }
 
         return DB::transaction(function () use ($tenantId, $type, $data, $actor): GiftCardPolicy {
-            DB::table('tenants')->where('id', $tenantId)->lockForUpdate()->firstOrFail();
+            $this->cards->lockTenant($tenantId);
             $policy = $this->get($tenantId, $type);
             $minimum = (string) ($data['minimum_amount'] ?? $policy?->minimum_amount ?? '1.00');
             $maximum = (string) ($data['maximum_amount'] ?? $policy?->maximum_amount ?? '10000.00');

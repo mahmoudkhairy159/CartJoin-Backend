@@ -7,6 +7,7 @@ namespace Modules\GiftCard\Tests\Feature;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
+use Modules\GiftCard\App\Contracts\GiftCardPurchaseRepositoryInterface;
 use Modules\GiftCard\App\Enums\GiftCardDeliveryStatus;
 use Modules\GiftCard\App\Enums\GiftCardPolicyStatus;
 use Modules\GiftCard\App\Enums\GiftCardPurchaseStatus;
@@ -53,6 +54,29 @@ final class PurchasedGiftCardCaptureEvidenceTest extends TestCase
         $this->assertSame(1, $card->transactions()->where('entry_type', GiftCardTransactionType::ACTIVATION_CREDIT->value)->count());
         $this->assertSame(GiftCardDeliveryStatus::QUEUED, $delivery->refresh()->status);
         $this->assertSame($purchase->deliver_at->toISOString(), $delivery->available_at->toISOString());
+    }
+
+    public function test_replayed_chargeback_preserves_scoped_encrypted_evidence(): void
+    {
+        Queue::fake();
+        [$purchase, $payment] = $this->purchaseWithFrozenCapture('75.00');
+        $service = app(GiftCardPurchaseService::class);
+        $service->captured($payment);
+        $tenantId = (int) $purchase->tenant_id;
+        foreach (['Case-123', 'case-123'] as $reference) {
+            $service->reportChargeback($tenantId, $purchase->public_id, 7, $reference, 'Test dispute received');
+        }
+        $this->assertDatabaseCount('gift_card_purchase_reversals', 1);
+        $repository = app(GiftCardPurchaseRepositoryInterface::class);
+        $review = $repository->latestChargebackReview($tenantId, $purchase->id);
+        self::assertSame(7, (int) $review->actor_id);
+        self::assertNotSame('Case-123', $review->evidence_reference);
+        self::assertSame('Case-123', decrypt($review->evidence_reference, false));
+        self::assertTrue($repository->hasReversal($tenantId, $review->source_key));
+        self::assertFalse($repository->hasReversal($tenantId + 1, $review->source_key));
+        self::assertNull($repository->latestChargebackReview($tenantId + 1, $purchase->id));
+        self::assertNull($repository->latestChargebackReview($tenantId, $purchase->id + 1));
+        self::assertSame(GiftCardPurchaseStatus::REVIEW, $purchase->fresh()->status);
     }
 
     public function test_wrong_frozen_order_amount_creates_a_review_without_activating_value(): void

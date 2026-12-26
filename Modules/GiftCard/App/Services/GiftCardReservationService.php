@@ -33,7 +33,7 @@ final class GiftCardReservationService
 
         return DB::transaction(function () use ($tenantId, $currencyId, $payableTotal, $applications, $idempotencyKey, $cartId, $orderId, $userId): GiftCardReservationResult {
             if ($orderId === null) {
-                DB::table('tenants')->where('id', $tenantId)->lockForUpdate()->firstOrFail();
+                $this->cards->lockTenant($tenantId);
             } else {
                 $order = app(OrderFulfillmentRepositoryInterface::class)->lockOrder($tenantId, $orderId);
                 if ((int) $order->currency_id !== $currencyId || ($userId !== null && (int) $order->user_id !== $userId)) {
@@ -42,9 +42,8 @@ final class GiftCardReservationService
                 $userId = $order->user_id === null ? null : (int) $order->user_id;
             }
 
-            $operations = DB::table('gift_card_reservation_operations')->where('tenant_id', $tenantId);
             $fingerprint = hash('sha256', json_encode([$currencyId, bcadd($payableTotal, '0', 2), $applications, $cartId, $orderId, $userId], JSON_THROW_ON_ERROR));
-            $existing = (clone $operations)->where('idempotency_key', $idempotencyKey)->lockForUpdate()->first();
+            $existing = $this->reservations->lockOperation($tenantId, $idempotencyKey);
             if ($existing !== null) {
                 abort_unless(hash_equals($existing->fingerprint, $fingerprint), 409, __('giftcard::staff.reservation_conflict'));
 
@@ -88,7 +87,7 @@ final class GiftCardReservationService
                 }
             }
 
-            $operationId = $operations->insertGetId(['tenant_id' => $tenantId, 'idempotency_key' => $idempotencyKey, 'fingerprint' => $fingerprint]);
+            $operationId = $this->reservations->createOperation($tenantId, $idempotencyKey, $fingerprint);
             if ($legacy->isNotEmpty()) {
                 $this->reservations->queryForTenant($tenantId)->whereIn('id', $legacy->modelKeys())
                     ->update(['reservation_operation_id' => $operationId]);
@@ -119,8 +118,7 @@ final class GiftCardReservationService
                 if ($card->expires_at?->lessThan($expiresAt)) {
                     $expiresAt = $card->expires_at;
                 }
-                $reservation = GiftCardReservation::query()->create([
-                    'tenant_id' => $tenantId,
+                $reservation = $this->reservations->createHold($tenantId, [
                     'gift_card_id' => $card->id,
                     'currency_id' => $currencyId,
                     'cart_id' => $cartId,

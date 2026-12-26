@@ -11,6 +11,10 @@ interface GiftCardRepositoryInterface
 {
     public function queryForTenant(int $tenantId): Builder;
 
+    public function lockTenant(int $tenantId): void;
+
+    public function createCard(int $tenantId, array $attributes): GiftCard;
+
     public function loadStaffReferences(GiftCard $card): GiftCard;
 
     public function findByPublicId(int $tenantId, string $publicId, bool $lock = false): ?GiftCard;

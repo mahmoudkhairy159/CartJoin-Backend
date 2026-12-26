@@ -6,20 +6,19 @@ namespace Modules\GiftCard\App\Services;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
-use Modules\Admin\App\Models\Admin;
+use Modules\GiftCard\App\Contracts\GiftCardOperationsRepositoryInterface;
 use Modules\GiftCard\App\Enums\GiftCardCaseKind;
 use Modules\GiftCard\App\Enums\GiftCardCaseSeverity;
 use Modules\GiftCard\App\Enums\GiftCardCaseStatus;
 use Modules\GiftCard\App\Jobs\NotifyGiftCardCaseJob;
 use Modules\GiftCard\App\Models\GiftCardCase;
-use Modules\GiftCard\App\Repositories\GiftCardOperationsRepository;
 use Modules\Notification\App\Contracts\NotificationServiceInterface;
 use Modules\TenantAdmin\App\Contracts\TenantAdminServiceInterface;
 
 final readonly class GiftCardCaseNotifier
 {
     public function __construct(
-        private GiftCardOperationsRepository $repository,
+        private GiftCardOperationsRepositoryInterface $repository,
         private GiftCardCaseService $cases,
         private TenantAdminServiceInterface $tenantAdmins,
         private NotificationServiceInterface $notifications,
@@ -80,7 +79,7 @@ final readonly class GiftCardCaseNotifier
                 $recipients++;
             }
             if ($security || $case->severity === GiftCardCaseSeverity::HIGH) {
-                foreach (Admin::query()->with('role')->where('is_active', 1)->where('blocked', 0)->lazyById() as $admin) {
+                foreach ($this->repository->activeAdmins() as $admin) {
                     if ($admin->hasPermission($platformPermission)) {
                         $this->deliver($case, $sequence, $admin, 'admin');
                         $recipients++;
@@ -97,16 +96,7 @@ final readonly class GiftCardCaseNotifier
 
     private function deliver(GiftCardCase $case, int $sequence, Model $recipient, string $surface): void
     {
-        $inserted = DB::table('gift_card_case_notifications')->insertOrIgnore([
-            'tenant_id' => $case->tenant_id,
-            'case_id' => $case->id,
-            'sequence' => $sequence,
-            'recipient_type' => $surface,
-            'recipient_id' => $recipient->getKey(),
-            'created_at' => now(),
-            'updated_at' => now(),
-        ]);
-        if ($inserted === 0) {
+        if (! $this->repository->reserveNotification($case, $sequence, $surface, (int) $recipient->getKey())) {
             return;
         }
 

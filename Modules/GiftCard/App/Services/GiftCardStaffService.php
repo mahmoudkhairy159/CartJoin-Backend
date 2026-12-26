@@ -10,6 +10,7 @@ use Illuminate\Support\Str;
 use Modules\AuditLog\App\Contracts\AuditLogServiceInterface;
 use Modules\GiftCard\App\Contracts\GiftCardRepositoryInterface;
 use Modules\GiftCard\App\Contracts\GiftCardServiceInterface;
+use Modules\GiftCard\App\Contracts\GiftCardStaffApprovalRepositoryInterface;
 use Modules\GiftCard\App\Contracts\GiftCardStaffServiceInterface;
 use Modules\GiftCard\App\DTOs\IssueGiftCardData;
 use Modules\GiftCard\App\Enums\GiftCardApprovalAction;
@@ -19,13 +20,12 @@ use Modules\GiftCard\App\Enums\GiftCardType;
 use Modules\GiftCard\App\Models\GiftCard;
 use Modules\GiftCard\App\Models\GiftCardStaffApproval;
 use Modules\GiftCard\App\Models\GiftCardTransaction;
-use Modules\GiftCard\App\Repositories\GiftCardStaffApprovalRepository;
 use Modules\TenantAdmin\App\Models\TenantAdmin;
 
 final class GiftCardStaffService implements GiftCardStaffServiceInterface
 {
     public function __construct(
-        private GiftCardStaffApprovalRepository $approvals,
+        private GiftCardStaffApprovalRepositoryInterface $approvals,
         private GiftCardRepositoryInterface $cards,
         private GiftCardServiceInterface $service,
         private GiftCardPolicyService $policies,
@@ -35,7 +35,7 @@ final class GiftCardStaffService implements GiftCardStaffServiceInterface
     public function issue(int $tenantId, array $data, TenantAdmin $actor): GiftCard|GiftCardStaffApproval
     {
         return DB::transaction(function () use ($tenantId, $data, $actor): GiftCard|GiftCardStaffApproval {
-            $this->lockTenant($tenantId);
+            $this->cards->lockTenant($tenantId);
             $data['amount'] = bcadd((string) $data['amount'], '0', 2);
             $data['currency_id'] = (int) $data['currency_id'];
             $data['reason'] = GiftCardService::safeReason($data['reason']);
@@ -60,7 +60,7 @@ final class GiftCardStaffService implements GiftCardStaffServiceInterface
     public function adjust(int $tenantId, string $publicId, array $data, TenantAdmin $actor): GiftCard|GiftCardStaffApproval
     {
         return DB::transaction(function () use ($tenantId, $publicId, $data, $actor): GiftCard|GiftCardStaffApproval {
-            $this->lockTenant($tenantId);
+            $this->cards->lockTenant($tenantId);
             $card = $this->cards->findByPublicId($tenantId, $publicId, true) ?? abort(404);
             $data = [
                 'card_public_id' => $publicId,
@@ -89,7 +89,7 @@ final class GiftCardStaffService implements GiftCardStaffServiceInterface
     public function cancel(int $tenantId, string $publicId, string $reason, TenantAdmin $actor): GiftCard|GiftCardStaffApproval
     {
         return DB::transaction(function () use ($tenantId, $publicId, $reason, $actor): GiftCard|GiftCardStaffApproval {
-            $this->lockTenant($tenantId);
+            $this->cards->lockTenant($tenantId);
             $card = $this->cards->findByPublicId($tenantId, $publicId, true) ?? abort(404);
             if ($card->lifecycle_status === GiftCardStatus::CANCELLED || ! $this->requiresApproval($tenantId, $card->card_type, (string) $card->current_balance)) {
                 return $this->service->cancel($tenantId, $publicId, $actor, $reason);
@@ -124,7 +124,7 @@ final class GiftCardStaffService implements GiftCardStaffServiceInterface
     public function review(int $tenantId, string $publicId, bool $approved, string $reason, TenantAdmin $reviewer): GiftCardStaffApproval
     {
         return DB::transaction(function () use ($tenantId, $publicId, $approved, $reason, $reviewer): GiftCardStaffApproval {
-            $this->lockTenant($tenantId);
+            $this->cards->lockTenant($tenantId);
             $approval = $this->approvals->queryForTenant($tenantId)->where('public_id', $publicId)->lockForUpdate()->firstOrFail();
             $terminal = $approved ? GiftCardApprovalStatus::APPROVED : GiftCardApprovalStatus::REJECTED;
             $reason = GiftCardService::safeReason($reason);
@@ -200,8 +200,8 @@ final class GiftCardStaffService implements GiftCardStaffServiceInterface
 
     private function request(int $tenantId, GiftCardApprovalAction $action, array $data, TenantAdmin $actor, ?GiftCard $card = null): GiftCardStaffApproval
     {
-        $approval = GiftCardStaffApproval::query()->create([
-            'tenant_id' => $tenantId, 'public_id' => (string) Str::uuid(), 'gift_card_id' => $card?->id,
+        $approval = $this->approvals->createApproval($tenantId, [
+            'public_id' => (string) Str::uuid(), 'gift_card_id' => $card?->id,
             'currency_id' => $data['currency_id'], 'requested_by_id' => $actor->id,
             'action' => $action, 'status' => GiftCardApprovalStatus::PENDING, 'amount' => $data['amount'],
             'reason' => $data['reason'], 'idempotency_key' => $data['idempotency_key'],
@@ -221,10 +221,5 @@ final class GiftCardStaffService implements GiftCardStaffServiceInterface
         // Bind idempotency to the original recipient without keeping a public
         // digest that could be used to infer their email address.
         return hash_hmac('sha256', json_encode($payload, JSON_THROW_ON_ERROR), (string) config('app.key'));
-    }
-
-    private function lockTenant(int $tenantId): void
-    {
-        DB::table('tenants')->where('id', $tenantId)->lockForUpdate()->firstOrFail();
     }
 }

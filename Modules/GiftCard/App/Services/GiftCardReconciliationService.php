@@ -4,24 +4,22 @@ declare(strict_types=1);
 
 namespace Modules\GiftCard\App\Services;
 
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
-use Illuminate\Support\Facades\DB;
+use Modules\GiftCard\App\Contracts\GiftCardEvidenceRepositoryInterface;
+use Modules\GiftCard\App\Contracts\GiftCardOperationsRepositoryInterface;
 use Modules\GiftCard\App\Contracts\GiftCardRepositoryInterface;
 use Modules\GiftCard\App\Enums\GiftCardReservationStatus;
 use Modules\GiftCard\App\Enums\GiftCardStatus;
 use Modules\GiftCard\App\Enums\GiftCardTransactionType;
 use Modules\GiftCard\App\Models\GiftCard;
-use Modules\GiftCard\App\Repositories\GiftCardEvidenceRepository;
-use Modules\GiftCard\App\Repositories\GiftCardOperationsRepository;
 use Modules\Order\App\Contracts\PhysicalHandoffReadInterface;
 
 final readonly class GiftCardReconciliationService
 {
     public function __construct(
         private GiftCardRepositoryInterface $cards,
-        private GiftCardOperationsRepository $repository,
-        private GiftCardEvidenceRepository $evidence,
+        private GiftCardOperationsRepositoryInterface $repository,
+        private GiftCardEvidenceRepositoryInterface $evidence,
         private PhysicalHandoffReadInterface $handoff,
     ) {}
 
@@ -38,7 +36,7 @@ final readonly class GiftCardReconciliationService
 
     public function observations(int $tenantId): iterable
     {
-        foreach ($this->cardsWithTotals($tenantId)->lazyById(200) as $card) {
+        foreach ($this->evidence->cardsWithTotals($tenantId)->lazyById(200) as $card) {
             $summary = $this->describe($card);
             $references = [
                 'card_public_id' => $card->public_id,
@@ -171,37 +169,9 @@ final readonly class GiftCardReconciliationService
 
     private function cardSummaries(int $tenantId): iterable
     {
-        foreach ($this->cardsWithTotals($tenantId)->lazyById(200) as $card) {
+        foreach ($this->evidence->cardsWithTotals($tenantId)->lazyById(200) as $card) {
             yield $this->describe($card);
         }
-    }
-
-    private function cardsWithTotals(int $tenantId): Builder
-    {
-        return $this->cards->queryForTenant($tenantId)->whereNull('legacy_quarantined_at')
-            ->select('gift_cards.id', 'gift_cards.public_id', 'gift_cards.currency_id', 'gift_cards.current_balance',
-                'gift_cards.code_prefix', 'gift_cards.code_last_four', 'gift_cards.lifecycle_status')
-            ->withSum(['transactions as ledger_balance' => fn ($query) => $query->where('gift_card_transactions.tenant_id', $tenantId)], 'amount')
-            ->withSum(['reservations as active_reserved' => fn ($query) => $query->where('gift_card_reservations.tenant_id', $tenantId)
-                ->where('status', GiftCardReservationStatus::ACTIVE->value)], 'amount')
-            ->withSum(['transactions as redeemed_ledger' => fn ($query) => $query->where('gift_card_transactions.tenant_id', $tenantId)
-                ->where('entry_type', GiftCardTransactionType::REDEMPTION_DEBIT->value)], 'amount')
-            ->withSum(['transactions as restored_ledger' => fn ($query) => $query->where('gift_card_transactions.tenant_id', $tenantId)
-                ->where('entry_type', GiftCardTransactionType::RESTORATION_CREDIT->value)
-                ->where(fn ($source) => $source->whereNull('source_event_key')->orWhere('source_event_key', 'not like', 'replacement:%'))], 'amount')
-            ->withSum(['redemptions as redeemed_allocated' => fn ($query) => $query->where('order_gift_card_redemptions.tenant_id', $tenantId)], 'amount_used')
-            ->withSum(['redemptions as restored_allocated' => fn ($query) => $query->where('order_gift_card_redemptions.tenant_id', $tenantId)], 'restored_amount')
-            ->selectSub(
-                DB::table('gift_card_refund_allocations as a')->where('a.tenant_id', $tenantId)
-                    ->join('order_gift_card_redemptions as r', fn ($join) => $join->on('r.id', '=', 'a.order_gift_card_redemption_id')
-                        ->on('r.tenant_id', '=', 'a.tenant_id'))
-                    ->join('gift_card_transactions as t', fn ($join) => $join->on('t.id', '=', 'a.credit_transaction_id')
-                        ->on('t.tenant_id', '=', 'a.tenant_id'))
-                    ->whereColumn('r.gift_card_id', 'gift_cards.id')
-                    ->where('t.source_event_key', 'like', 'replacement:%')
-                    ->selectRaw('SUM(a.amount)'),
-                'replacement_restored',
-            );
     }
 
     private function describe(GiftCard $card): array
