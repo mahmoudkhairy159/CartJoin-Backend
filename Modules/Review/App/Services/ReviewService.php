@@ -13,8 +13,11 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Modules\Admin\App\Models\Admin;
 use Modules\Notification\App\Contracts\NotificationServiceInterface;
+use Modules\Review\App\Contracts\ProductAnswerRepositoryInterface;
 use Modules\Review\App\Contracts\ProductQuestionRepositoryInterface;
+use Modules\Review\App\Contracts\ProductRatingSummaryRepositoryInterface;
 use Modules\Review\App\Contracts\ReviewRepositoryInterface;
+use Modules\Review\App\Contracts\ReviewResponseRepositoryInterface;
 use Modules\Review\App\Contracts\ReviewServiceInterface;
 use Modules\Review\App\Enums\ProductQuestionStatus;
 use Modules\Review\App\Enums\ReviewMediaStatus;
@@ -32,9 +35,6 @@ use Modules\Review\App\Models\ProductQuestion;
 use Modules\Review\App\Models\Review;
 use Modules\Review\App\Models\ReviewImage;
 use Modules\Review\App\Models\ReviewResponse;
-use Modules\Review\App\Repositories\ProductAnswerRepository;
-use Modules\Review\App\Repositories\ProductRatingSummaryRepository;
-use Modules\Review\App\Repositories\ReviewResponseRepository;
 use Modules\Settings\App\Contracts\FeaturePolicyServiceInterface;
 use Modules\TenantAdmin\App\Models\TenantAdmin;
 use Modules\User\App\Models\User;
@@ -65,10 +65,10 @@ class ReviewService implements ReviewServiceInterface
 
     public function __construct(
         protected readonly ReviewRepositoryInterface $reviewRepository,
-        protected readonly ReviewResponseRepository $responseRepository,
-        protected readonly ProductRatingSummaryRepository $summaryRepository,
+        protected readonly ReviewResponseRepositoryInterface $responseRepository,
+        protected readonly ProductRatingSummaryRepositoryInterface $summaryRepository,
         protected readonly ProductQuestionRepositoryInterface $questionRepository,
-        protected readonly ProductAnswerRepository $answerRepository,
+        protected readonly ProductAnswerRepositoryInterface $answerRepository,
         protected readonly NotificationServiceInterface $notifications,
         protected readonly FeaturePolicyServiceInterface $featurePolicies,
     ) {}

@@ -8,18 +8,18 @@ use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
 use Modules\AuditLog\App\Contracts\AuditLogServiceInterface;
+use Modules\Review\App\Contracts\ReviewReportRepositoryInterface;
 use Modules\Review\App\Contracts\ReviewReportServiceInterface;
+use Modules\Review\App\Contracts\ReviewRepositoryInterface;
 use Modules\Review\App\Enums\ReviewReportReason;
 use Modules\Review\App\Enums\ReviewStatus;
 use Modules\Review\App\Models\Review;
-use Modules\Review\App\Repositories\ReviewReportRepository;
-use Modules\Review\App\Repositories\ReviewRepository;
 
 final class ReviewReportService implements ReviewReportServiceInterface
 {
     public function __construct(
-        private readonly ReviewReportRepository $reports,
-        private readonly ReviewRepository $reviews,
+        private readonly ReviewReportRepositoryInterface $reports,
+        private readonly ReviewRepositoryInterface $reviews,
         private readonly AuditLogServiceInterface $audit,
     ) {}
 

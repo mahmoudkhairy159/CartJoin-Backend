@@ -18,15 +18,15 @@ use Modules\Review\App\Contracts\ReviewDeliveryInterface;
 use Modules\Review\App\Contracts\ReviewDeliveryRepositoryInterface;
 use Modules\Review\App\Contracts\ReviewReminderOperationsInterface;
 use Modules\Review\App\Contracts\ReviewReminderRepositoryInterface;
+use Modules\Review\App\Contracts\ReviewRepositoryInterface;
 use Modules\Review\App\Jobs\DeliverReviewReminder;
 use Modules\Review\App\Models\ReviewDeliveryRequest;
-use Modules\Review\App\Repositories\ReviewRepository;
 use Modules\Review\App\Support\ReviewReminderMode;
 
 final class ReviewDeliveryService implements ReviewDeliveryInterface
 {
     public function __construct(private ReviewDeliveryRepositoryInterface $repository, private TenantContextInterface $context,
-        private ReviewReminderRepositoryInterface $reminders, private ReviewRepository $reviews) {}
+        private ReviewReminderRepositoryInterface $reminders, private ReviewRepositoryInterface $reviews) {}
 
     public function schedule(int $tenantId, int $orderId, ?CarbonImmutable $occurredAt = null): void
     {

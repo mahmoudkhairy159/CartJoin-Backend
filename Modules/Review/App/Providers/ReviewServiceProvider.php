@@ -6,25 +6,33 @@ namespace Modules\Review\App\Providers;
 
 use App\Jobs\Tenancy\FanOutTenantsJob;
 use Illuminate\Console\Scheduling\Schedule;
+use Modules\Review\App\Contracts\ProductAnswerRepositoryInterface;
 use Modules\Review\App\Contracts\ProductQuestionRepositoryInterface;
+use Modules\Review\App\Contracts\ProductRatingSummaryRepositoryInterface;
 use Modules\Review\App\Contracts\ReviewCustomerDispositionInterface;
 use Modules\Review\App\Contracts\ReviewDeliveryInterface;
 use Modules\Review\App\Contracts\ReviewDeliveryRepositoryInterface;
 use Modules\Review\App\Contracts\ReviewModerationServiceInterface;
 use Modules\Review\App\Contracts\ReviewReminderOperationsInterface;
 use Modules\Review\App\Contracts\ReviewReminderRepositoryInterface;
+use Modules\Review\App\Contracts\ReviewReportRepositoryInterface;
 use Modules\Review\App\Contracts\ReviewReportServiceInterface;
 use Modules\Review\App\Contracts\ReviewRepositoryInterface;
+use Modules\Review\App\Contracts\ReviewResponseRepositoryInterface;
 use Modules\Review\App\Contracts\ReviewServiceInterface;
 use Modules\Review\App\Jobs\ReconcileProductRatings;
 use Modules\Review\App\Jobs\ReconcileReviewDeliveryRequests;
 use Modules\Review\App\Jobs\ReconcileReviewImages;
 use Modules\Review\App\Models\Review;
 use Modules\Review\App\Observers\ReviewObserver;
+use Modules\Review\App\Repositories\ProductAnswerRepository;
 use Modules\Review\App\Repositories\ProductQuestionRepository;
+use Modules\Review\App\Repositories\ProductRatingSummaryRepository;
 use Modules\Review\App\Repositories\ReviewDeliveryRepository;
 use Modules\Review\App\Repositories\ReviewReminderRepository;
+use Modules\Review\App\Repositories\ReviewReportRepository;
 use Modules\Review\App\Repositories\ReviewRepository;
+use Modules\Review\App\Repositories\ReviewResponseRepository;
 use Modules\Review\App\Services\ReviewCustomerDisposition;
 use Modules\Review\App\Services\ReviewDeliveryService;
 use Modules\Review\App\Services\ReviewModerationService;
@@ -70,6 +78,10 @@ class ReviewServiceProvider extends ModuleServiceProvider
 
     protected function registerServices(): void
     {
+        $this->app->bind(ReviewReportRepositoryInterface::class, ReviewReportRepository::class);
+        $this->app->bind(ProductAnswerRepositoryInterface::class, ProductAnswerRepository::class);
+        $this->app->bind(ProductRatingSummaryRepositoryInterface::class, ProductRatingSummaryRepository::class);
+        $this->app->bind(ReviewResponseRepositoryInterface::class, ReviewResponseRepository::class);
         $this->app->bind(ReviewReminderRepositoryInterface::class, ReviewReminderRepository::class);
         $this->app->bind(ReviewReminderOperationsInterface::class, ReviewReminderOperationsService::class);
         $this->app->bind(ReviewRepositoryInterface::class, ReviewRepository::class);

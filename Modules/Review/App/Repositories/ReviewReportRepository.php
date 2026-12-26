@@ -6,11 +6,12 @@ namespace Modules\Review\App\Repositories;
 
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
+use Modules\Review\App\Contracts\ReviewReportRepositoryInterface;
 use Modules\Review\App\Enums\ReviewReportReason;
 use Modules\Review\App\Models\Review;
 use Modules\Review\App\Models\ReviewReport;
 
-final class ReviewReportRepository extends CustomBaseRepository
+final class ReviewReportRepository extends CustomBaseRepository implements ReviewReportRepositoryInterface
 {
     public function model(): string
     {

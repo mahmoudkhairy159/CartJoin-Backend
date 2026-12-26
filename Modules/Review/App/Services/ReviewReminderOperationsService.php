@@ -19,13 +19,13 @@ use Modules\Order\App\Enums\PaymentStatus;
 use Modules\Review\App\Contracts\ReviewDeliveryRepositoryInterface;
 use Modules\Review\App\Contracts\ReviewReminderOperationsInterface;
 use Modules\Review\App\Contracts\ReviewReminderRepositoryInterface;
+use Modules\Review\App\Contracts\ReviewRepositoryInterface;
 use Modules\Review\App\Enums\ReviewReminderChannel as Channel;
 use Modules\Review\App\Enums\ReviewReminderReason as Reason;
 use Modules\Review\App\Enums\ReviewReminderStatus as Status;
 use Modules\Review\App\Jobs\DeliverReviewReminder;
 use Modules\Review\App\Models\ReviewDeliveryRequest;
 use Modules\Review\App\Models\ReviewReminderWork;
-use Modules\Review\App\Repositories\ReviewRepository;
 use Modules\Review\App\Support\ReviewReminderMode;
 use Modules\Settings\App\Contracts\FeaturePolicyServiceInterface;
 
@@ -36,7 +36,7 @@ final class ReviewReminderOperationsService implements ReviewReminderOperationsI
     public function __construct(private readonly ReviewReminderRepositoryInterface $repository, private readonly ReviewDeliveryRepositoryInterface $orders,
         private readonly TenantContextInterface $context, private readonly CustomerMarketingConsentInterface $consent,
         private readonly ReviewReminderTransportInterface $transport, private readonly FeaturePolicyServiceInterface $features,
-        private readonly ReviewReminderInbox $inbox, private readonly ReviewRepository $reviews) {}
+        private readonly ReviewReminderInbox $inbox, private readonly ReviewRepositoryInterface $reviews) {}
 
     private function scoped(int $tenantId): void
     {

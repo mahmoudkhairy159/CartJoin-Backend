@@ -6,6 +6,7 @@ namespace Modules\Review\App\Repositories;
 
 use Illuminate\Support\Facades\DB;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
+use Modules\Review\App\Contracts\ProductRatingSummaryRepositoryInterface;
 use Modules\Review\App\Enums\ReviewStatus;
 use Modules\Review\App\Models\ProductRatingSummary;
 
@@ -15,7 +16,7 @@ use Modules\Review\App\Models\ProductRatingSummary;
  * — never increment/decrement counters from the request path, which is how a
  * summary drifts out of sync. `recompute()` is the one writer (REQ-071-003).
  */
-class ProductRatingSummaryRepository extends CustomBaseRepository
+class ProductRatingSummaryRepository extends CustomBaseRepository implements ProductRatingSummaryRepositoryInterface
 {
     public function model(): string
     {

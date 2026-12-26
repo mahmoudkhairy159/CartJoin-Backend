@@ -5,9 +5,10 @@ declare(strict_types=1);
 namespace Modules\Review\App\Repositories;
 
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
+use Modules\Review\App\Contracts\ReviewResponseRepositoryInterface;
 use Modules\Review\App\Models\ReviewResponse;
 
-class ReviewResponseRepository extends CustomBaseRepository
+class ReviewResponseRepository extends CustomBaseRepository implements ReviewResponseRepositoryInterface
 {
     public function model(): string
     {
