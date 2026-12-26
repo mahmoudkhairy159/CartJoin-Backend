@@ -121,6 +121,12 @@ in minor units. Keep the amount reserved until the provider outcome is known.
 The [refund evidence tests](Tests/Feature/PaymobRefundEvidenceTest.php) use
 simulated provider responses and never send live refund requests.
 
+The [local Paymob simulator](Tests/Feature/TestPaymentAdapterTest.php)
+returns no provider evidence for order, reference or saved-card inquiries.
+It rejects recurring charges before creating an order. These operations
+never contact Paymob, even if the gateway has credentials. Production
+does not select the simulator.
+
 Verified callbacks retain the transaction fields needed for normalization
 and the signed observation receipt. The webhook sweeper claims one retry
 per event and backoff interval, starting after ten minutes. Processing

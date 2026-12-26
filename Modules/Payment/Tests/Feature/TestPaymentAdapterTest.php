@@ -191,6 +191,39 @@ final class TestPaymentAdapterTest extends TestCase
         app(TestPaymentServiceInterface::class)->simulate($payment->id, $this->buyer->id, (string) Str::uuid(), 'succeeded');
     }
 
+    public function test_simulated_order_card_and_reference_inquiries_never_request_provider_evidence(): void
+    {
+        Http::fake(['*' => Http::response([], 503)]);
+        $driver = app('payment-gateway.paymob');
+        self::assertInstanceOf(TestPaymobGateway::class, $driver);
+        $this->gateway->config = ['api_key' => 'fixture'];
+
+        self::assertNull($driver->savedCardToken($this->gateway, '1001'));
+        self::assertNull($driver->lookupOrder($this->gateway, '1001'));
+        self::assertNull($driver->lookupTransactionByReference($this->gateway, 'CJTEST-1001'));
+        Http::assertNothingSent();
+    }
+
+    public function test_simulated_saved_card_charge_is_rejected_before_creating_a_provider_order(): void
+    {
+        Http::fake(['*' => Http::response([], 503)]);
+        $driver = app('payment-gateway.paymob');
+        self::assertInstanceOf(TestPaymobGateway::class, $driver);
+        $this->gateway->config = ['secret_key' => 'fixture', 'integration_id' => 1];
+
+        try {
+            $driver->chargeSavedCard($this->gateway, [
+                'amount' => '10.00', 'currency' => 'EGP', 'order_reference' => 'CJTEST-1001',
+                'billing_data' => [], 'notification_url' => 'https://merchant.example.test/confirmation',
+            ], 'fixture-token', static fn () => self::fail('Unexpected provider order.'));
+            self::fail('A simulator must reject recurring charges.');
+        } catch (ValidationException $error) {
+            self::assertArrayHasKey('payment', $error->errors());
+        } finally {
+            Http::assertNothingSent();
+        }
+    }
+
     public function test_simulation_is_inert_in_production_even_with_flag(): void
     {
         $payment = $this->initiate();

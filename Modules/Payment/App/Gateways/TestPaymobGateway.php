@@ -58,6 +58,26 @@ final class TestPaymobGateway extends PaymobGateway
         return null;
     }
 
+    public function lookupOrder(PaymentGateway $gateway, string $orderId): ?array
+    {
+        return null;
+    }
+
+    public function lookupTransactionByReference(PaymentGateway $gateway, string $reference): ?array
+    {
+        return null;
+    }
+
+    public function savedCardToken(PaymentGateway $gateway, string $orderId): ?string
+    {
+        return null;
+    }
+
+    public function chargeSavedCard(PaymentGateway $gateway, array $payload, string $cardToken, callable $bindOrder): void
+    {
+        throw ValidationException::withMessages(['payment' => __('payment::app.test.unavailable')]);
+    }
+
     public function lookupRefund(PaymentGateway $gateway, ?string $providerTransactionId, ?string $providerRefundId, int $cents): ?array
     {
         // The simulator never contacts Paymob, so a refund inquiry is always "unknown".
