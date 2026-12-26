@@ -127,6 +127,21 @@ class CommissionCaptureTest extends TestCase
         $this->assertDatabaseCount('order_item_commissions', 1);
     }
 
+    public function test_capture_validates_order_ids_and_rejects_a_foreign_order_despite_a_body_override(): void
+    {
+        [$order] = $this->makePaidOrderWithItem();
+        $other = Tenant::factory()->create();
+        $role = TenantRole::create(['tenant_id' => $other->id, 'permission_type' => TenantRole::PERMISSION_TYPE_ALL]);
+        $actor = TenantAdmin::factory()->create(['tenant_id' => $other->id, 'role_id' => $role->id]);
+        $url = '/api/tenant/v1/commissions/capture';
+
+        $this->postJson($url)->assertUnauthorized();
+        $this->actingAs($actor, 'tenant-api')->postJson($url, ['order_id' => 0])
+            ->assertUnprocessable()->assertJsonValidationErrors('order_id');
+        $this->postJson($url, ['order_id' => $order->id, 'tenant_id' => $this->tenant->id])->assertNotFound();
+        $this->assertDatabaseCount('order_item_commissions', 0);
+    }
+
     public function test_manual_capture_rejects_a_pending_order(): void
     {
         [$order] = $this->makePaidOrderWithItem();

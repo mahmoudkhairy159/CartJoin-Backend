@@ -14,6 +14,7 @@ use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\Auth;
 use Modules\Commission\App\Contracts\CommissionServiceInterface;
+use Modules\Commission\App\Http\Requests\Tenant\Commission\CaptureCommissionRequest;
 use Modules\Commission\App\Http\Requests\Tenant\Commission\PreviewCommissionRequest;
 use Modules\Commission\App\Http\Resources\Tenant\Commission\OrderItemCommissionCollection;
 use Modules\Commission\App\Http\Resources\Tenant\Commission\OrderItemCommissionResource;
@@ -127,14 +128,10 @@ class CommissionController extends Controller
         return $this->successResponse($result, __('commission::app.commissions.preview'));
     }
 
-    public function capture(Request $request): JsonResponse
+    public function capture(CaptureCommissionRequest $request): JsonResponse
     {
-        $validated = $request->validate([
-            'order_id' => ['required', 'integer', 'min:1'],
-        ]);
-
         $this->resolvedTenantId();
-        $captured = $this->commissionService->captureForOrder((int) $validated['order_id']);
+        $captured = $this->commissionService->captureForOrder($request->orderId());
 
         return $this->successResponse(
             ['captured_count' => count($captured)],
