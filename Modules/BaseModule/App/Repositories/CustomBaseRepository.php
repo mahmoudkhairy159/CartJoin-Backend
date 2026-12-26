@@ -97,6 +97,12 @@ abstract class CustomBaseRepository extends BaseRepository implements CrudReposi
             // column with no default still ends up NULL when the key is
             // simply absent, so this only changes behavior for the buggy case.
             $created = $this->model->create(array_filter($data, static fn ($value) => $value !== null));
+            // Eloquent returns a model even when a creating listener rejects the insert.
+            if (! $created->exists) {
+                DB::rollBack();
+
+                return false;
+            }
             DB::commit();
 
             return $created;
@@ -180,7 +186,12 @@ abstract class CustomBaseRepository extends BaseRepository implements CrudReposi
                 }
             }
             $deleted = $model->delete();
-            if ($deleted && $files !== []) {
+            if (! $deleted) {
+                DB::rollBack();
+
+                return false;
+            }
+            if ($files !== []) {
                 DB::afterCommit(fn () => $this->deleteMultipleFiles(array_unique($files)));
             }
             DB::commit();
