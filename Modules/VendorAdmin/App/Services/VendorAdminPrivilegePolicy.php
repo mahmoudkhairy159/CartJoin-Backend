@@ -8,6 +8,8 @@ use App\Contracts\Tenancy\TenantContextInterface;
 use Illuminate\Support\Facades\DB;
 use Modules\Vendor\App\Enums\TenantVendorStatus;
 use Modules\Vendor\App\Models\Vendor;
+use Modules\VendorAdmin\App\Contracts\VendorAdminRepositoryInterface;
+use Modules\VendorAdmin\App\Contracts\VendorRoleRepositoryInterface;
 use Modules\VendorAdmin\App\Enums\VendorRolePermissionType;
 use Modules\VendorAdmin\App\Exceptions\VendorAdminPrivilegeDeniedException;
 use Modules\VendorAdmin\App\Models\VendorAdmin;
@@ -25,25 +27,27 @@ use Modules\VendorAdmin\App\Models\VendorRole;
  */
 final class VendorAdminPrivilegePolicy
 {
+    public function __construct(
+        private readonly VendorAdminRepositoryInterface $staff,
+        private readonly VendorRoleRepositoryInterface $roles,
+    ) {}
+
     public function lockVendors(int ...$vendorIds): void
     {
-        Vendor::query()->whereKey(array_unique($vendorIds))->orderBy('id')->lockForUpdate()->get(['id']);
+        $this->staff->lockVendors(...$vendorIds);
     }
 
     public function currentActor(int $actorId, int $vendorId, string $permission, ?int $tenantId = null): VendorAdmin
     {
         $tenantId ??= app(TenantContextInterface::class)->id();
         if ($tenantId !== null && DB::transactionLevel() > 0) {
-            $link = DB::table('tenant_vendors')->where('vendor_id', $vendorId)->where('tenant_id', $tenantId)
-                ->lockForUpdate()->first(['status']);
-            if ((int) ($link->status ?? 0) !== TenantVendorStatus::APPROVED->value) {
+            if ($this->staff->lockWorkspaceStatus($vendorId, $tenantId) !== TenantVendorStatus::APPROVED->value) {
                 throw new VendorAdminPrivilegeDeniedException(__('vendoradmin::app.vendor.vendor_staff.privilege-actor-required'));
             }
         }
 
-        $actor = VendorAdmin::query()->with('role')->where('vendor_id', $vendorId)->find($actorId);
-        if (! $actor || ! $actor->is_active || $actor->blocked || ! $actor->hasPermission($permission)
-            || ! Vendor::query()->whereKey($vendorId)->where('is_active', 1)->exists()) {
+        $actor = $this->staff->workspaceActor($vendorId, $actorId);
+        if (! $actor || ! $actor->is_active || $actor->blocked || ! $actor->hasPermission($permission)) {
             throw new VendorAdminPrivilegeDeniedException(__('vendoradmin::app.vendor.vendor_staff.privilege-actor-required'));
         }
 
@@ -56,19 +60,12 @@ final class VendorAdminPrivilegePolicy
 
     public function hasApprovedWorkspace(int $vendorId, ?int $tenantId = null): bool
     {
-        return DB::table('tenant_vendors')->join('vendors', 'vendors.id', '=', 'tenant_vendors.vendor_id')
-            ->join('tenants', 'tenants.id', '=', 'tenant_vendors.tenant_id')
-            ->where('tenant_vendors.vendor_id', $vendorId)
-            ->when($tenantId !== null, fn ($query) => $query->where('tenant_vendors.tenant_id', $tenantId))
-            ->where('tenant_vendors.status', TenantVendorStatus::APPROVED->value)
-            ->where('tenants.is_active', 1)->whereNull('tenants.archived_at')
-            ->where('vendors.is_active', 1)->exists();
+        return $this->staff->hasApprovedWorkspace($vendorId, $tenantId);
     }
 
     public function lockWorkspace(int $vendorId, int $tenantId): void
     {
-        DB::table('tenant_vendors')->where('vendor_id', $vendorId)->where('tenant_id', $tenantId)
-            ->lockForUpdate()->first(['id']);
+        $this->staff->lockWorkspaceStatus($vendorId, $tenantId);
     }
 
     /**
@@ -138,7 +135,7 @@ final class VendorAdminPrivilegePolicy
         }
 
         if (! empty($data['role_id'])) {
-            $role = VendorRole::query()->where('vendor_id', $actor->vendor_id)->find((int) $data['role_id']);
+            $role = $this->roles->lockForVendor((int) $actor->vendor_id, (int) $data['role_id']);
             if ($role === null) {
                 throw new VendorAdminPrivilegeDeniedException(__('vendoradmin::app.vendor.vendor_staff.cannot-assign-privileged-role'));
             }
@@ -202,8 +199,8 @@ final class VendorAdminPrivilegePolicy
         }
 
         if ($changingRole && $data['role_id'] !== null) {
-            $role = VendorRole::query()->find((int) $data['role_id']);
-            if ($role === null || (int) $role->vendor_id !== (int) $target->vendor_id) {
+            $role = $this->roles->lockForVendor((int) $target->vendor_id, (int) $data['role_id']);
+            if ($role === null) {
                 throw new VendorAdminPrivilegeDeniedException(__('vendoradmin::app.vendor.vendor_staff.cannot-assign-privileged-role'));
             }
             $this->assertCanAssignRole($actor, $role);
@@ -241,16 +238,7 @@ final class VendorAdminPrivilegePolicy
 
     public function hasUsableOwner(int $vendorId, ?int $excludedStaffId = null, ?int $excludedRoleId = null): bool
     {
-        return VendorAdmin::query()
-            ->with(['role' => fn ($query) => $query->when(DB::transactionLevel() > 0, fn ($role) => $role->lockForUpdate())])
-            ->where('vendor_id', $vendorId)
-            ->when($excludedStaffId !== null, fn ($query) => $query->where('id', '!=', $excludedStaffId))
-            ->where('is_owner', 1)
-            ->where('is_active', 1)
-            ->where('blocked', 0)
-            ->when($excludedRoleId !== null, fn ($query) => $query->where('role_id', '!=', $excludedRoleId))
-            ->when(DB::transactionLevel() > 0, fn ($query) => $query->lockForUpdate())
-            ->get()
+        return $this->staff->ownerCandidates($vendorId, $excludedStaffId, $excludedRoleId)
             ->contains(fn (VendorAdmin $owner): bool => $owner->role !== null
                 && (int) $owner->role->vendor_id === $vendorId
                 && $this->roleCanManageStaff($owner->role));
@@ -258,9 +246,7 @@ final class VendorAdminPrivilegePolicy
 
     public function ownerRoleIsUsable(int $vendorId, int $roleId): bool
     {
-        $role = VendorRole::query()->where('vendor_id', $vendorId)
-            ->when(DB::transactionLevel() > 0, fn ($query) => $query->lockForUpdate())
-            ->find($roleId);
+        $role = $this->roles->lockForVendor($vendorId, $roleId);
 
         return $role !== null && $this->roleCanManageStaff($role);
     }

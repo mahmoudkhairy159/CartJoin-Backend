@@ -11,14 +11,17 @@ use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Maatwebsite\Excel\Excel as ExcelFormat;
 use Maatwebsite\Excel\Facades\Excel;
 use Modules\Vendor\App\Enums\VendorExportJobStatus as Status;
+use Modules\VendorAdmin\App\Contracts\VendorAdminRepositoryInterface;
+use Modules\VendorAdmin\App\Contracts\VendorStaffExportJobRepositoryInterface;
 use Modules\VendorAdmin\App\Exceptions\VendorAdminPrivilegeDeniedException;
 use Modules\VendorAdmin\App\Exports\VendorAdminsExport;
 use Modules\VendorAdmin\App\Models\VendorStaffExportJob;
-use Modules\VendorAdmin\App\Repositories\VendorAdminRepository;
 use Modules\VendorAdmin\App\Services\VendorStaffExportService;
 use RuntimeException;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
@@ -44,14 +47,34 @@ final class ExportVendorAdminsJob implements RunsWithoutTenancy, ShouldBeUnique,
         return $this->jobId;
     }
 
-    public function handle(VendorStaffExportService $exports, VendorAdminRepository $staff): void
+    public function handle(VendorStaffExportService $exports, VendorAdminRepositoryInterface $staff, VendorStaffExportJobRepositoryInterface $jobs): void
     {
-        $job = VendorStaffExportJob::query()->where('public_id', $this->jobId)->first();
-        if ($job === null || $job->expires_at->isPast() || $job->status->isTerminal()) {
+        $lock = Cache::lock(self::class.':'.$this->jobId, $this->timeout + 30);
+        if (! $lock->get()) {
             return;
         }
 
-        $job->update(['status' => Status::PROCESSING]);
+        try {
+            $this->generate($exports, $staff, $jobs);
+        } finally {
+            $lock->release();
+        }
+    }
+
+    private function generate(VendorStaffExportService $exports, VendorAdminRepositoryInterface $staff, VendorStaffExportJobRepositoryInterface $jobs): void
+    {
+        $job = DB::transaction(function () use ($jobs): ?VendorStaffExportJob {
+            $job = $jobs->lockRunnable($this->jobId);
+            if ($job !== null) {
+                $jobs->persist($job, ['status' => Status::PROCESSING]);
+            }
+
+            return $job;
+        });
+        if ($job === null) {
+            return;
+        }
+
         $disk = Storage::disk('local');
         try {
             $this->authorize($job, $exports);
@@ -61,7 +84,7 @@ final class ExportVendorAdminsJob implements RunsWithoutTenancy, ShouldBeUnique,
             }
             $count = $staff->getVendorAdminsCountForExport($filters);
             if ($count < 1 || $count > VendorStaffExportService::MAX_ROWS) {
-                $job->update(['status' => Status::FAILED]);
+                $this->markFailed($jobs);
 
                 return;
             }
@@ -72,10 +95,15 @@ final class ExportVendorAdminsJob implements RunsWithoutTenancy, ShouldBeUnique,
             }
 
             $this->authorize($job, $exports);
-            $job->update(['status' => Status::COMPLETED, 'row_count' => $count]);
+            DB::transaction(function () use ($jobs, $job, $count): void {
+                $current = $jobs->lockRunnable($this->jobId);
+                abort_if(! $current || ! $current->is($job) || $current->requester_id !== $job->requester_id
+                    || $current->tenant_id !== $job->tenant_id || $current->vendor_id !== $job->vendor_id, 404);
+                $jobs->persist($current, ['status' => Status::COMPLETED, 'row_count' => $count]);
+            });
         } catch (VendorAdminPrivilegeDeniedException|HttpExceptionInterface) {
             $disk->delete($job->artifactPath());
-            $job->update(['status' => Status::FAILED]);
+            $this->markFailed($jobs);
         } catch (Throwable $exception) {
             $disk->delete($job->artifactPath());
             throw $exception;
@@ -84,10 +112,22 @@ final class ExportVendorAdminsJob implements RunsWithoutTenancy, ShouldBeUnique,
 
     public function failed(Throwable $exception): void
     {
-        $job = VendorStaffExportJob::query()->where('public_id', $this->jobId)->first();
-        if ($job && ! $job->status->isTerminal()) {
+        Cache::lock(self::class.':'.$this->jobId, $this->timeout + 30)
+            ->get(fn () => $this->markFailed(app(VendorStaffExportJobRepositoryInterface::class)));
+    }
+
+    private function markFailed(VendorStaffExportJobRepositoryInterface $jobs): void
+    {
+        $job = DB::transaction(function () use ($jobs): ?VendorStaffExportJob {
+            $job = $jobs->lockRunnable($this->jobId);
+            if ($job !== null) {
+                $jobs->persist($job, ['status' => Status::FAILED]);
+            }
+
+            return $job;
+        });
+        if ($job !== null) {
             Storage::disk('local')->delete($job->artifactPath());
-            $job->update(['status' => Status::FAILED]);
         }
     }
 

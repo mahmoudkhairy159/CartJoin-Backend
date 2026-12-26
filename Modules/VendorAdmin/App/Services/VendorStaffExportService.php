@@ -12,6 +12,7 @@ use Illuminate\Support\Str;
 use Modules\Admin\App\Models\Admin;
 use Modules\Vendor\App\Enums\VendorExportJobStatus as Status;
 use Modules\VendorAdmin\App\Contracts\VendorAdminRepositoryInterface;
+use Modules\VendorAdmin\App\Contracts\VendorStaffExportJobRepositoryInterface;
 use Modules\VendorAdmin\App\Exceptions\VendorAdminPrivilegeDeniedException;
 use Modules\VendorAdmin\App\Jobs\ExportVendorAdminsJob;
 use Modules\VendorAdmin\App\Models\VendorAdmin;
@@ -22,7 +23,11 @@ final readonly class VendorStaffExportService
 {
     public const MAX_ROWS = 10_000;
 
-    public function __construct(private VendorAdminRepositoryInterface $staff, private VendorAdminPrivilegePolicy $policy) {}
+    public function __construct(
+        private VendorAdminRepositoryInterface $staff,
+        private VendorStaffExportJobRepositoryInterface $jobs,
+        private VendorAdminPrivilegePolicy $policy,
+    ) {}
 
     public function start(string $guard, array $filters, int $chunkSize): array
     {
@@ -40,7 +45,7 @@ final readonly class VendorStaffExportService
             ];
         }
 
-        $job = VendorStaffExportJob::query()->create([
+        $job = $this->jobs->queue([
             'public_id' => (string) Str::uuid(),
             'requester_id' => $requesterId,
             'vendor_id' => $vendorId,
@@ -94,33 +99,29 @@ final readonly class VendorStaffExportService
             return;
         }
 
-        $actor = Admin::query()->with('role')->find($requesterId);
+        abort_if($tenantId !== null, 404);
+        $actor = $this->jobs->platformRequester($requesterId);
         abort_unless($actor && $actor->is_active && ! $actor->blocked && $actor->hasPermission('vendor-admins.export'), 403);
     }
 
     public function prune(): void
     {
         $disk = Storage::disk('local');
-        VendorStaffExportJob::query()->where('expires_at', '<=', now())->where('status', '!=', Status::EXPIRED->value)
-            ->chunkById(100, function ($jobs) use ($disk): void {
-                foreach ($jobs as $job) {
-                    $path = $job->artifactPath();
-                    if (! $disk->exists($path) || $disk->delete($path)) {
-                        $job->update(['status' => Status::EXPIRED, 'filters' => []]);
-                    }
-                }
-            });
+        foreach ($this->jobs->expiredJobs() as $job) {
+            $path = $job->artifactPath();
+            if (! $disk->exists($path) || $disk->delete($path)) {
+                $this->jobs->persist($job, ['status' => Status::EXPIRED, 'filters' => []]);
+            }
+        }
 
-        VendorStaffExportJob::query()->where('status', Status::EXPIRED->value)
-            ->where('expires_at', '<=', now()->subDays(30))->delete();
+        $this->jobs->pruneExpiredBefore(now()->subDays(30));
     }
 
     private function ownedJob(string $guard, string $publicId): VendorStaffExportJob
     {
         [$requesterId, $vendorId, $tenantId] = $this->requesterScope($guard);
 
-        return VendorStaffExportJob::query()->where('public_id', $publicId)->where('requester_id', $requesterId)
-            ->where('vendor_id', $vendorId)->where('tenant_id', $tenantId)->firstOrFail();
+        return $this->jobs->owned($publicId, $requesterId, $vendorId, $tenantId);
     }
 
     private function requesterScope(string $guard): array

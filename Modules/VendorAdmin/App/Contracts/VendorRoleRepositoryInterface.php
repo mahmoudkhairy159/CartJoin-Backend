@@ -10,4 +10,8 @@ use Modules\VendorAdmin\App\Models\VendorRole;
 interface VendorRoleRepositoryInterface extends CrudRepositoryInterface
 {
     public function lockForVendor(int $vendorId, int $id): ?VendorRole;
+
+    public function assignedToOwner(VendorRole $role): bool;
+
+    public function assignedIncludingRemoved(VendorRole $role): bool;
 }

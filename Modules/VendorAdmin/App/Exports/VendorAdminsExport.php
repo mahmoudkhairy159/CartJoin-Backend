@@ -7,7 +7,7 @@ namespace Modules\VendorAdmin\App\Exports;
 use Illuminate\Database\Eloquent\Builder;
 use Maatwebsite\Excel\Concerns\WithCustomValueBinder;
 use Modules\BaseModule\App\Exports\BaseExportFile;
-use Modules\VendorAdmin\App\Repositories\VendorAdminRepository;
+use Modules\VendorAdmin\App\Contracts\VendorAdminRepositoryInterface;
 use Modules\VendorAdmin\App\Services\VendorStaffExportService;
 use PhpOffice\PhpSpreadsheet\Cell\Cell;
 use PhpOffice\PhpSpreadsheet\Cell\StringValueBinder;
@@ -19,9 +19,9 @@ class VendorAdminsExport extends BaseExportFile implements WithCustomValueBinder
      */
     public function query(): Builder
     {
-        $repository = app(VendorAdminRepository::class);
+        $repository = app(VendorAdminRepositoryInterface::class);
 
-        return $repository->getAll($this->filters, ['vendor.translations'])
+        return $repository->getAll($this->filters, ['vendor.translations', 'role'])
             ->orderBy('id', 'desc')->limit(VendorStaffExportService::MAX_ROWS);
     }
 
@@ -57,7 +57,7 @@ class VendorAdminsExport extends BaseExportFile implements WithCustomValueBinder
         return [
             $vendorAdmin->id,
             $vendorAdmin->vendor_id,
-            $vendorAdmin->role_id,
+            $vendorAdmin->assignedRole()?->id,
             $vendorAdmin->name,
             $vendorAdmin->email,
             $vendorAdmin->phone,

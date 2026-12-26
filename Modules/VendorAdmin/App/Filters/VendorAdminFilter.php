@@ -33,7 +33,8 @@ class VendorAdminFilter extends ModelFilter
 
     public function roleId($id)
     {
-        return $this->where('role_id', $id);
+        return $this->whereHas('role', fn ($role) => $role->whereKey($id)
+            ->whereColumn('vendor_roles.vendor_id', 'vendor_admins.vendor_id'));
     }
 
     public function isOwner($value)

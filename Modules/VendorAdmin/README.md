@@ -17,3 +17,14 @@ Both endpoints accept `search`, `roleId`, `isActive`, `isOwner` and a two-elemen
 Invalid filters return HTTP 422 before dispatch. A successful request returns a job ID and estimated count. Append `/{job}/status` or `/{job}/download` to the export URL and use GET with the same requester and workspace. The worker checks permission before saving and again before marking the workbook complete.
 
 See [filter and workbook tests](Tests/Feature/VendorAdminControllerTest.php) and [requester and workspace checks](Tests/Feature/VendorAdminDualScopingTest.php).
+
+## Staff permissions and persistence
+
+The staff, role and invitation services apply the vendor privilege policy inside transactions. Repositories handle scoped lookups, row locks and checked writes. Seller operations require an active vendor, an active staff actor with the appropriate permission and an approved connection to the selected tenant.
+
+- Account changes lock the affected vendors in identifier order and recheck staff and role ownership. A platform reassignment clears an omitted role and moves the related address to the new vendor. Staff removal retains the account history.
+- Ownership transfer checks that the recipient is active and has a role that can manage staff. Both ownership changes, session version updates and audit events commit together.
+- Invitation acceptance locks the vendor and the matching invitation, then rechecks the original workspace, inviter and granted permissions. A rejected acceptance write rolls back the new account.
+- Export jobs bind the requesting account to its vendor and tenant. Platform requests use a separate scope with both identifiers absent. Workers recheck access, enforce the 10,000 row limit and verify the job is still current before publishing a file. Expiry removes the artifact and clears saved filters before old receipts are pruned.
+
+The module feature tests cover role visibility, transfers, rejected writes, export retries, permissions and actual spreadsheet contents. Run them together with the Vendor module tests in the isolated backend environment.

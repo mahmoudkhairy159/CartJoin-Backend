@@ -19,12 +19,12 @@ use Maatwebsite\Excel\Facades\Excel;
 use Modules\BaseModule\App\Services\BaseService;
 use Modules\VendorAdmin\App\Contracts\VendorAdminRepositoryInterface;
 use Modules\VendorAdmin\App\Contracts\VendorAdminServiceInterface;
+use Modules\VendorAdmin\App\Contracts\VendorRoleRepositoryInterface;
 use Modules\VendorAdmin\App\Exceptions\VendorAdminPrivilegeDeniedException;
 use Modules\VendorAdmin\App\Imports\VendorAdminsImportPreview;
 use Modules\VendorAdmin\App\Jobs\ImportVendorAdminsJob;
 use Modules\VendorAdmin\App\Jobs\ImportVendorScopedAdminsJob;
 use Modules\VendorAdmin\App\Models\VendorAdmin;
-use Modules\VendorAdmin\App\Models\VendorRole;
 
 class VendorAdminService extends BaseService implements VendorAdminServiceInterface
 {
@@ -32,7 +32,8 @@ class VendorAdminService extends BaseService implements VendorAdminServiceInterf
 
     public function __construct(
         private readonly VendorAdminRepositoryInterface $vendorAdminRepository,
-        private readonly VendorAdminPrivilegePolicy $privilegePolicy
+        private readonly VendorRoleRepositoryInterface $roles,
+        private readonly VendorAdminPrivilegePolicy $privilegePolicy,
     ) {
         $this->model = new VendorAdmin;
     }
@@ -128,22 +129,11 @@ class VendorAdminService extends BaseService implements VendorAdminServiceInterf
                 throw new Exception(__('basemodule::app.create-failed'));
             }
 
-            if ($profileData !== []) {
-                $vendorAdmin->profile()->create($profileData);
-            }
-
-            if ($addressData !== []) {
-                // Vendor isolation: vendor_id is copied from the owning admin,
-                // never the request body, so an address row can never escape its vendor.
-                $vendorAdmin->address()->create(array_merge(
-                    ['vendor_id' => $vendorAdmin->vendor_id],
-                    $addressData
-                ));
-            }
+            $this->vendorAdminRepository->saveDetails($vendorAdmin, $vendorId, $profileData, $addressData);
 
             $this->audit('created', $vendorAdmin, [], $actor);
 
-            return $vendorAdmin->fresh(['profile', 'address']);
+            return $this->vendorAdminRepository->staffWithDetails($vendorId, (int) $vendorAdmin->id);
         });
     }
 
@@ -195,43 +185,15 @@ class VendorAdminService extends BaseService implements VendorAdminServiceInterf
                 throw new Exception(__('basemodule::app.update-failed'));
             }
 
-            // TENANCY-002: re-read the post-update vendor_id (a reassignment
-            // may have just changed it) so nested profile/address rows are
-            // never stamped with the stale pre-update vendor.
-            if ($profileData !== []) {
-                $vendorAdmin->profile()->updateOrCreate(
-                    ['admin_id' => $vendorAdmin->id],
-                    $profileData
-                );
-            }
-
-            if ($addressData !== []) {
-                $vendorAdmin->address()->updateOrCreate(
-                    ['admin_id' => $vendorAdmin->id],
-                    array_merge(['vendor_id' => $targetVendorId], $addressData)
-                );
-            } elseif ($targetVendorId !== $originalVendorId) {
-                $vendorAdmin->address()->update(['vendor_id' => $targetVendorId]);
-            }
-
-            $this->audit('updated', $vendorAdmin->fresh(), $before, $actor);
+            $this->vendorAdminRepository->saveDetails($vendorAdmin, $targetVendorId, $profileData, $addressData);
+            $updatedStaff = $this->vendorAdminRepository->staffWithDetails($targetVendorId, $id);
+            $this->audit('updated', $updatedStaff, $before, $actor);
 
             return true;
         });
     }
 
-    /**
-     * Soft-remove a vendor admin (REQ-031-005).
-     *
-     * Admin/vendor-portal `destroy` now routes through
-     * `VendorAdminRepositoryInterface::deleteAccount()` (sets `deleted_by_user_at`),
-     * the same constitution-preferred soft-removal pattern the self-service
-     * Auth-module deletion path already uses — instead of the generic
-     * hard-delete. The row is preserved so FK references and audit trails stay
-     * valid.
-     *
-     * @throws Exception
-     */
+    /** Staff removal records the timestamp and preserves audit and relationship history. */
     public function deleteOne(int $id, ?VendorAdmin $actor = null): bool
     {
         return $this->removeAccount($id, $actor, false);
@@ -260,8 +222,8 @@ class VendorAdminService extends BaseService implements VendorAdminServiceInterf
             }
 
             $before = $this->accessState($target);
-            $target->update(['is_owner' => 1]);
-            $owner->update(['is_owner' => 0]);
+            $this->vendorAdminRepository->saveAccountState($target, ['is_owner' => 1]);
+            $this->vendorAdminRepository->saveAccountState($owner, ['is_owner' => 0]);
             $this->audit('ownership-transferred', $target, $before, $owner, ['previous_owner_id' => (int) $owner->id]);
         });
     }
@@ -281,11 +243,7 @@ class VendorAdminService extends BaseService implements VendorAdminServiceInterf
             }
             $this->privilegePolicy->assertRetainsOwner($vendorAdmin, ['deleted_by_user_at' => now()]);
 
-            $deleted = $vendorAdmin->update(['deleted_by_user_at' => now()]);
-
-            if (! $deleted) {
-                throw new Exception(__('basemodule::app.not-found'));
-            }
+            $this->vendorAdminRepository->saveAccountState($vendorAdmin, ['deleted_by_user_at' => now()]);
 
             $this->audit('removed', $vendorAdmin, $before, $actor);
 
@@ -310,46 +268,33 @@ class VendorAdminService extends BaseService implements VendorAdminServiceInterf
         return $this->updateOne(['is_active' => false], $id);
     }
 
-    /**
-     * Restore a soft-removed vendor admin account (REQ-031-006).
-     *
-     * Routes through `VendorAdminRepositoryInterface::restoreAccount()`, which clears the
-     * `deleted_by_user_at` soft-removal marker (the previously-dead-code method
-     * that does exactly this) — in addition to reactivating `is_active`. Before
-     * this fix the restore endpoint only set `is_active = 1` and left
-     * `deleted_by_user_at` set, so a "restored" account was never genuinely
-     * restored.
-     */
+    /** Restore the removed account under its current vendor lock and reactivate it. */
     public function restoreVendorAdminAccount(int $id): mixed
     {
-        $vendorId = (int) VendorAdmin::withRemoved()->findOrFail($id)->vendor_id;
+        $vendorId = $this->vendorAdminRepository->workspaceIncludingRemoved($id);
 
         return DB::transaction(function () use ($id, $vendorId): bool {
             $this->privilegePolicy->lockVendors($vendorId);
-            $vendorAdmin = VendorAdmin::withRemoved()->where('vendor_id', $vendorId)->lockForUpdate()->findOrFail($id);
+            $vendorAdmin = $this->vendorAdminRepository->lockIncludingRemoved($vendorId, $id);
             $before = $this->accessState($vendorAdmin);
             $this->assertRoleOwnership($vendorId, $vendorAdmin->role_id);
-            $restored = $vendorAdmin->update(['deleted_by_user_at' => null, 'is_active' => 1]);
+            $this->vendorAdminRepository->saveAccountState($vendorAdmin, ['deleted_by_user_at' => null, 'is_active' => 1]);
             $this->audit('restored', $vendorAdmin, $before, null);
 
-            return $restored;
+            return true;
         });
     }
 
     private function lockedStaff(int $id, int $vendorId, ?VendorAdmin $actor): VendorAdmin
     {
-        $vendorAdmin = VendorAdmin::query()
-            ->where('vendor_id', $vendorId)
-            ->when($actor !== null, fn ($query) => $query->where('vendor_id', $actor->vendor_id))
-            ->lockForUpdate()
-            ->find($id);
+        $vendorAdmin = $this->vendorAdminRepository->lockStaff($vendorId, $id, $actor?->vendor_id);
 
         return $vendorAdmin ?? throw new Exception(__('basemodule::app.not-found'), 404);
     }
 
     private function assertRoleOwnership(int $vendorId, mixed $roleId): void
     {
-        if ($roleId !== null && ! VendorRole::query()->where('vendor_id', $vendorId)->whereKey($roleId)->exists()) {
+        if ($roleId !== null && $this->roles->lockForVendor($vendorId, (int) $roleId) === null) {
             throw new VendorAdminPrivilegeDeniedException(__('vendoradmin::app.vendor.vendor_staff.cannot-assign-privileged-role'));
         }
     }

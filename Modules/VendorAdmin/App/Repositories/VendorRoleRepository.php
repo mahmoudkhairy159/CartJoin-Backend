@@ -24,4 +24,14 @@ class VendorRoleRepository extends CustomBaseRepository implements VendorRoleRep
     {
         return [];
     }
+
+    public function assignedToOwner(VendorRole $role): bool
+    {
+        return $role->vendorAdmins()->where('vendor_id', $role->vendor_id)->where('is_owner', 1)->exists();
+    }
+
+    public function assignedIncludingRemoved(VendorRole $role): bool
+    {
+        return $role->vendorAdmins()->withRemoved()->exists();
+    }
 }

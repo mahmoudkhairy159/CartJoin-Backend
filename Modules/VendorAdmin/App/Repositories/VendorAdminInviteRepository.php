@@ -23,15 +23,39 @@ class VendorAdminInviteRepository extends CustomBaseRepository implements Vendor
 
     public function getAllForVendor(int $vendorId, array $filters = []): Builder
     {
-        return $this->model->where('vendor_id', $vendorId)->filter($filters)->orderBy('created_at', 'desc');
+        return $this->model->where('vendor_id', $vendorId)
+            ->with(['role' => fn ($role) => $role->where('vendor_id', $vendorId)->select(['id', 'vendor_id'])])
+            ->filter($filters)->orderBy('created_at', 'desc');
     }
 
-    /**
-     * Looked up by the deterministic (sha256) hash of the raw token —
-     * never by the plaintext token itself, which is never persisted.
-     */
-    public function findByTokenHash(string $tokenHash): ?VendorAdminInvite
+    public function lockOpen(int $vendorId, string $email): ?VendorAdminInvite
     {
-        return $this->model->where('token_hash', $tokenHash)->first();
+        return VendorAdminInvite::query()->where('vendor_id', $vendorId)->where('email', $email)
+            ->whereNull('accepted_at')->whereNull('revoked_at')->lockForUpdate()->first();
+    }
+
+    public function lockOwned(int $vendorId, int $inviteId): ?VendorAdminInvite
+    {
+        return VendorAdminInvite::query()->where('vendor_id', $vendorId)->lockForUpdate()->find($inviteId);
+    }
+
+    public function vendorForToken(string $tokenHash): ?int
+    {
+        $id = VendorAdminInvite::query()->where('token_hash', $tokenHash)->value('vendor_id');
+
+        return $id === null ? null : (int) $id;
+    }
+
+    public function lockByToken(int $vendorId, string $tokenHash): ?VendorAdminInvite
+    {
+        return VendorAdminInvite::query()->where('vendor_id', $vendorId)->where('token_hash', $tokenHash)
+            ->lockForUpdate()->first();
+    }
+
+    public function persist(VendorAdminInvite $invite, array $changes): void
+    {
+        if (! $invite->fill($changes)->save()) {
+            throw new \RuntimeException('Vendor staff invitation was not saved.');
+        }
     }
 }

@@ -12,7 +12,10 @@ use Modules\Tenant\App\Models\Tenant;
 use Modules\Vendor\App\Enums\TenantVendorStatus;
 use Modules\Vendor\App\Models\TenantVendor;
 use Modules\Vendor\App\Models\Vendor;
+use Modules\VendorAdmin\App\Contracts\VendorAdminInviteServiceInterface;
+use Modules\VendorAdmin\App\Contracts\VendorAdminServiceInterface;
 use Modules\VendorAdmin\App\Models\VendorAdmin;
+use Modules\VendorAdmin\App\Models\VendorAdminInvite;
 use Modules\VendorAdmin\App\Models\VendorRole;
 use Tests\TestCase;
 
@@ -237,5 +240,51 @@ class VendorAdminDeleteRestoreTest extends TestCase
         }
 
         return $this->actingAs($adminModel, 'admin-api');
+    }
+
+    public function test_rejected_owner_demotion_rolls_back_the_promotion_and_session_versions(): void
+    {
+        $this->staff->update(['is_owner' => 1]);
+        $replacement = VendorAdmin::factory()->forVendor($this->vendor->id)->create(['role_id' => $this->role->id]);
+        $version = (int) $replacement->fresh()->token_version;
+        $events = VendorAdmin::getEventDispatcher();
+        VendorAdmin::setEventDispatcher(clone $events);
+        try {
+            VendorAdmin::updating(fn (VendorAdmin $admin): bool => ! $admin->is($this->staff));
+            app(VendorAdminServiceInterface::class)->transferOwnership($this->staff, $replacement->id, $this->tenantA->id);
+            $this->fail('The rejected demotion must abort the transfer.');
+        } catch (\RuntimeException $e) {
+            $this->assertStringContainsString('not saved', $e->getMessage());
+        } finally {
+            VendorAdmin::setEventDispatcher($events);
+        }
+
+        $this->assertFalse((bool) $replacement->fresh()->is_owner);
+        $this->assertTrue((bool) $this->staff->fresh()->is_owner);
+        $this->assertSame($version, (int) $replacement->fresh()->token_version);
+    }
+
+    public function test_rejected_invite_acceptance_never_creates_an_untracked_staff_account(): void
+    {
+        $invites = app(VendorAdminInviteServiceInterface::class);
+        $invite = $invites->invite(['email' => 'invitee@example.test', 'role_id' => $this->role->id], $this->staff, $this->tenantA->id);
+        $invite->update(['token_hash' => hash('sha256', 'invite-token')]);
+        $accept = fn () => $invites->accept('invite-token', ['name' => 'New Staff', 'password' => 'VendorPass!42']);
+        $events = VendorAdminInvite::getEventDispatcher();
+        VendorAdminInvite::setEventDispatcher(clone $events);
+        try {
+            VendorAdminInvite::updating(static fn () => false);
+            $accept();
+            $this->fail('Invitation receipt was rejected.');
+        } catch (\RuntimeException $e) {
+            $this->assertStringContainsString('not saved', $e->getMessage());
+        } finally {
+            VendorAdminInvite::setEventDispatcher($events);
+        }
+
+        $this->assertDatabaseMissing('vendor_admins', ['email' => $invite->email]);
+        $this->assertNull($invite->fresh()->accepted_at);
+        $this->assertSame((int) $this->vendor->id, (int) $accept()->vendor_id);
+        $this->assertNotNull($invite->fresh()->accepted_at);
     }
 }

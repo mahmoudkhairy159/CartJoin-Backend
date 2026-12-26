@@ -19,7 +19,7 @@ class VendorAdminInviteFilter extends ModelFilter
                         ->orWhereTranslationLike('name', "%$search%");
                 })
                 ->orWhereHas('role', function ($q) use ($search) {
-                    $q->whereTranslationLike('name', "%$search%");
+                    $q->whereColumn('vendor_roles.vendor_id', 'vendor_admin_invites.vendor_id')->whereTranslationLike('name', "%$search%");
                 });
         });
     }
@@ -31,7 +31,8 @@ class VendorAdminInviteFilter extends ModelFilter
 
     public function roleId($id)
     {
-        return $this->where('role_id', $id);
+        return $this->whereHas('role', fn ($role) => $role->whereKey($id)
+            ->whereColumn('vendor_roles.vendor_id', 'vendor_admin_invites.vendor_id'));
     }
 
     public function status(string $status): static

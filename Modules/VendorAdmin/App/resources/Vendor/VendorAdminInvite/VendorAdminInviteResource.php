@@ -18,7 +18,7 @@ class VendorAdminInviteResource extends JsonResource
         return [
             'id' => $this->id,
             'email' => $this->email,
-            'role_id' => $this->role_id,
+            'role_id' => $this->resource->relationLoaded('role') ? $this->role?->id : $this->role_id,
             'status' => match (true) {
                 $this->accepted_at !== null => 'accepted',
                 $this->revoked_at !== null => 'revoked',

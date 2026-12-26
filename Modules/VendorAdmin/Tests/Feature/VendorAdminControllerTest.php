@@ -5,18 +5,24 @@ declare(strict_types=1);
 namespace Modules\VendorAdmin\Tests\Feature;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Modules\Admin\App\Models\Admin;
 use Modules\Admin\App\Models\Role;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\Vendor\App\Enums\TenantVendorStatus;
+use Modules\Vendor\App\Enums\VendorExportJobStatus;
 use Modules\Vendor\App\Models\TenantVendor;
 use Modules\Vendor\App\Models\Vendor;
 use Modules\VendorAdmin\App\Exports\VendorAdminsExport;
 use Modules\VendorAdmin\App\Jobs\ExportVendorAdminsJob;
 use Modules\VendorAdmin\App\Models\VendorAdmin;
+use Modules\VendorAdmin\App\Models\VendorAdminInvite;
 use Modules\VendorAdmin\App\Models\VendorRole;
 use Modules\VendorAdmin\App\Models\VendorStaffExportJob;
+use PhpOffice\PhpSpreadsheet\IOFactory;
 use Tests\TestCase;
 
 /**
@@ -332,7 +338,7 @@ class VendorAdminControllerTest extends TestCase
         $this->actingAs($this->vendorPortalAdminA(), 'vendor-api')
             ->withHeader('X-Tenant-ID', (string) $this->tenantA->id)
             ->getJson('/api/vendor/v1/vendor-staff/'.$this->staffA->id)
-            ->assertOk()->assertJsonPath('data.role', null);
+            ->assertOk()->assertJsonPath('data.role', null)->assertJsonPath('data.role_id', null);
     }
 
     public function test_vendor_portal_show_on_own_staff_succeeds(): void
@@ -369,5 +375,76 @@ class VendorAdminControllerTest extends TestCase
         }
 
         return $this->actingAs($adminModel, 'admin-api');
+    }
+
+    public function test_export_worker_pins_the_vendor_and_rechecks_access_before_a_retry(): void
+    {
+        Storage::fake('local');
+        $actor = $this->vendorPortalAdminA();
+        VendorAdmin::factory()->forVendor($this->vendorB->id)->create();
+        $job = VendorStaffExportJob::create([
+            'public_id' => (string) Str::uuid(),
+            'vendor_id' => $this->vendorA->id,
+            'tenant_id' => $this->tenantA->id,
+            'requester_id' => $actor->id,
+            'status' => VendorExportJobStatus::QUEUED,
+            'filters' => ['vendorId' => $this->vendorB->id],
+            'chunk_size' => 1000,
+            'expires_at' => now()->addDay(),
+        ]);
+        $worker = new ExportVendorAdminsJob($job->public_id);
+        $lock = Cache::lock(ExportVendorAdminsJob::class.':'.$job->public_id, 60);
+        $this->assertTrue($lock->get());
+        try {
+            app()->call([$worker, 'handle']);
+            $this->assertSame(VendorExportJobStatus::QUEUED, $job->fresh()->status);
+            Storage::disk('local')->assertMissing($job->artifactPath());
+        } finally {
+            $lock->release();
+        }
+        app()->call([$worker, 'handle']);
+        $this->assertSame(VendorExportJobStatus::COMPLETED, $job->fresh()->status);
+        $sheet = IOFactory::load(Storage::disk('local')->path($job->artifactPath()))->getActiveSheet();
+        $this->assertSame(3, $sheet->getHighestDataRow());
+        $this->assertSame($actor->email, $sheet->getCell('E2')->getValue());
+        $this->assertSame($this->staffA->email, $sheet->getCell('E3')->getValue());
+
+        $worker->failed(new \RuntimeException('late failure'));
+        Storage::disk('local')->assertExists($job->artifactPath());
+
+        $retry = $job->replicate()->fill(['public_id' => (string) Str::uuid(), 'status' => VendorExportJobStatus::PROCESSING]);
+        $retry->save();
+        $actor->update(['is_active' => 0]);
+        app()->call([new ExportVendorAdminsJob($retry->public_id), 'handle']);
+        $this->assertSame(VendorExportJobStatus::FAILED, $retry->fresh()->status);
+        Storage::disk('local')->assertMissing($retry->artifactPath());
+    }
+
+    public function test_export_omits_and_cannot_filter_on_a_foreign_vendor_role(): void
+    {
+        $foreignRole = VendorRole::where('vendor_id', $this->vendorB->id)->firstOrFail();
+        $this->staffA->update(['role_id' => $foreignRole->id]);
+        $filters = ['vendorId' => $this->vendorA->id];
+        $export = new VendorAdminsExport($filters);
+        $this->assertNull($export->map($export->query()->findOrFail($this->staffA->id))[2]);
+        $filtered = new VendorAdminsExport($filters + ['roleId' => $foreignRole->id]);
+        $this->assertFalse($filtered->query()->exists());
+    }
+
+    public function test_invitation_list_never_resolves_a_foreign_role_through_the_search_or_role_filter(): void
+    {
+        $foreign = VendorRole::where('vendor_id', $this->vendorB->id)->firstOrFail();
+        $foreign->translateOrNew('en')->name = 'Foreign Role';
+        $foreign->save();
+        VendorAdminInvite::create([
+            'vendor_id' => $this->vendorA->id, 'role_id' => $foreign->id,
+            'email' => 'new-invite@example.test', 'token_hash' => hash('sha256', 'legacy'),
+        ]);
+
+        $this->actingAs($this->vendorPortalAdminA(), 'vendor-api')->withHeader('X-Tenant-ID', (string) $this->tenantA->id);
+        $path = '/api/vendor/v1/vendor-staff/invites';
+        $this->getJson($path)->assertOk()->assertJsonPath('data.pagination.total', 1)->assertJsonPath('data.data.0.role_id', null);
+        $this->getJson($path.'?roleId='.$foreign->id)->assertOk()->assertJsonPath('data.pagination.total', 0);
+        $this->getJson($path.'?search=Foreign%20Role')->assertOk()->assertJsonPath('data.pagination.total', 0);
     }
 }

@@ -110,7 +110,7 @@ class VendorRoleService extends BaseService implements VendorRoleServiceInterfac
                 if ($grantChanged && (int) $actor->role_id === $id) {
                     throw new VendorAdminPrivilegeDeniedException(__('vendoradmin::app.vendor.vendor_staff.cannot-change-own-security-fields'));
                 }
-                if ($grantChanged && ! $actor->is_owner && $role->vendorAdmins()->where('is_owner', 1)->exists()) {
+                if ($grantChanged && ! $actor->is_owner && $this->vendorRoleRepository->assignedToOwner($role)) {
                     throw new VendorAdminPrivilegeDeniedException(__('vendoradmin::app.vendor.vendor_staff.cannot-mutate-owner'));
                 }
             }
@@ -145,7 +145,7 @@ class VendorRoleService extends BaseService implements VendorRoleServiceInterfac
                 $this->privilegePolicy->assertCanAssignRole($actor, $role);
             }
 
-            if ($role->vendorAdmins()->withRemoved()->exists()) {
+            if ($this->vendorRoleRepository->assignedIncludingRemoved($role)) {
                 throw new Exception(__('vendoradmin::app.vendor.vendor_roles.cannot-delete-assigned-role'));
             }
 

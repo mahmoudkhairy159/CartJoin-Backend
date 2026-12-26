@@ -26,7 +26,7 @@ class VendorAdminResource extends JsonResource
         return [
             'id' => $this->id,
             'vendor_id' => $this->vendor_id,
-            'role_id' => $this->role_id,
+            'role_id' => $this->resource->relationLoaded('role') ? $this->resource->assignedRole()?->id : $this->role_id,
             'name' => $this->name,
             'email' => $this->email,
             'phone' => $this->phone,
