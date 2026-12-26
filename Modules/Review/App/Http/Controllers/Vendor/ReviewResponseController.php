@@ -10,6 +10,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Modules\Review\App\Contracts\ReviewServiceInterface;
 use Modules\Review\App\Exceptions\ReviewValidationException;
+use Modules\Review\App\Http\Requests\Vendor\Review\ListVendorReviewsRequest;
 use Modules\Review\App\Http\Requests\Vendor\Review\VendorRespondRequest;
 use Modules\Review\App\Http\Resources\Vendor\Review\ReviewCollection;
 use Modules\Review\App\Http\Resources\Vendor\Review\ReviewResource;
@@ -30,13 +31,13 @@ class ReviewResponseController
     /**
      * Reviews that touch this vendor's products, within the active workspace.
      */
-    public function index(Request $request): JsonResponse
+    public function index(ListVendorReviewsRequest $request): JsonResponse
     {
         $paginator = $this->reviewService->listForVendor(
             $this->resolveVendorId(),
             $this->resolveTenantId($request),
-            $request->query(),
-            (int) $request->get('per_page', 15),
+            $request->safe()->except(['page', 'per_page']),
+            (int) ($request->validated('per_page') ?? 15),
         );
 
         return $this->successResponse(

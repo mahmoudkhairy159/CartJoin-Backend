@@ -20,6 +20,7 @@ use Modules\Review\App\Contracts\ReviewReportServiceInterface;
 use Modules\Review\App\Enums\ReviewReportReason;
 use Modules\Review\App\Enums\ReviewVoteType;
 use Modules\Review\App\Exceptions\ReviewValidationException;
+use Modules\Review\App\Http\Requests\User\Review\ListPublicReviewsRequest;
 use Modules\Review\App\Http\Requests\User\Review\StoreQuestionRequest;
 use Modules\Review\App\Http\Requests\User\Review\ReportReviewRequest;
 use Modules\Review\App\Http\Requests\User\Review\StoreReviewRequest;
@@ -58,14 +59,14 @@ class ReviewController extends Controller
     // Public storefront reads (no auth) — resolved via product binding
     // ------------------------------------------------------------------
 
-    public function publicIndex(Request $request, int $product): JsonResponse
+    public function publicIndex(ListPublicReviewsRequest $request, int $product): JsonResponse
     {
         return $this->forStorefrontProduct($request, $product, function (int $tenantId) use ($request, $product): JsonResponse {
             $paginator = $this->reviewService->listApprovedForProduct(
                 $tenantId,
                 $product,
-                $request->query(),
-                (int) $request->get('per_page', 15),
+                $request->safe()->except(['page', 'per_page']),
+                (int) ($request->validated('per_page') ?? 15),
             );
 
             return $this->successResponse(new PublicReviewCollection($paginator), __('review::app.reviews.list-retrieved'));

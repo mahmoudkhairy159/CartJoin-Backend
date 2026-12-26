@@ -8,13 +8,13 @@ use App\Contracts\Tenancy\TenantContextInterface;
 use App\Exceptions\Tenancy\TenantContextMissing;
 use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\Auth;
 use Modules\Order\App\Contracts\OrderServiceInterface;
 use Modules\OrderReturn\App\Contracts\ReturnDetailReadInterface;
 use Modules\OrderReturn\App\Contracts\ReturnServiceInterface;
 use Modules\OrderReturn\App\Enums\ReturnRefundMethod;
+use Modules\OrderReturn\App\Http\Requests\User\OrderReturn\ListMyReturnsRequest;
 use Modules\OrderReturn\App\Http\Requests\User\OrderReturn\PreviewReturnRequest;
 use Modules\OrderReturn\App\Http\Requests\User\OrderReturn\StoreReturnRequest;
 use Modules\OrderReturn\App\Http\Requests\User\OrderReturn\StoreReturnShipmentRequest;
@@ -128,13 +128,13 @@ class OrderReturnController extends Controller
         );
     }
 
-    public function index(Request $request): JsonResponse
+    public function index(ListMyReturnsRequest $request): JsonResponse
     {
         $paginator = $this->returnService->listForUser(
             $this->resolvedUserId(),
             $this->resolvedTenantId(),
-            $request->query(),
-            (int) $request->get('per_page', 15),
+            $request->safe()->except(['page', 'per_page']),
+            (int) ($request->validated('per_page') ?? 15),
         );
 
         return $this->successResponse(

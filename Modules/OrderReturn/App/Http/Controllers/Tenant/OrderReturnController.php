@@ -8,7 +8,6 @@ use App\Contracts\Tenancy\TenantContextInterface;
 use App\Exceptions\Tenancy\TenantContextMissing;
 use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\Auth;
 use Modules\Cart\App\Exceptions\FeatureUnavailableException;
@@ -16,6 +15,7 @@ use Modules\OrderReturn\App\Contracts\ReturnDetailReadInterface;
 use Modules\OrderReturn\App\Contracts\ReturnPolicyServiceInterface;
 use Modules\OrderReturn\App\Contracts\ReturnServiceInterface;
 use Modules\OrderReturn\App\Enums\ReturnRefundMethod;
+use Modules\OrderReturn\App\Http\Requests\Tenant\OrderReturn\ListTenantReturnsRequest;
 use Modules\OrderReturn\App\Http\Requests\Tenant\OrderReturn\ApproveReturnRequest;
 use Modules\OrderReturn\App\Http\Requests\Tenant\OrderReturn\CancelReturnRequest;
 use Modules\OrderReturn\App\Http\Requests\Tenant\OrderReturn\CloseMissingReturnShipmentRequest;
@@ -73,12 +73,12 @@ class OrderReturnController extends Controller
         return $tenantId;
     }
 
-    public function index(Request $request): JsonResponse
+    public function index(ListTenantReturnsRequest $request): JsonResponse
     {
         $paginator = $this->returnService->listForTenant(
             $this->resolvedTenantId(),
-            $request->query(),
-            (int) $request->get('per_page', 15),
+            $request->safe()->except(['page', 'per_page']),
+            (int) ($request->validated('per_page') ?? 15),
         );
 
         return $this->successResponse(

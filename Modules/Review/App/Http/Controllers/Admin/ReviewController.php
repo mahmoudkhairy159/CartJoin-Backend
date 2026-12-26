@@ -6,11 +6,11 @@ namespace Modules\Review\App\Http\Controllers\Admin;
 
 use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\Auth;
 use Modules\Review\App\Contracts\ReviewModerationServiceInterface;
 use Modules\Review\App\Contracts\ReviewServiceInterface;
+use Modules\Review\App\Http\Requests\Admin\Review\ListAdminReviewsRequest;
 use Modules\Review\App\Http\Requests\Admin\Review\PlatformReviewDecisionRequest;
 use Modules\Review\App\Http\Resources\User\Review\ReviewCollection;
 use Modules\Review\App\Http\Resources\User\Review\ReviewResource;
@@ -36,11 +36,11 @@ class ReviewController extends Controller
         $this->middleware('permission:reviews.reject')->only(['destroy', 'restore']);
     }
 
-    public function index(Request $request): JsonResponse
+    public function index(ListAdminReviewsRequest $request): JsonResponse
     {
         $paginator = $this->reviewService->listGlobal(
-            $request->query(),
-            (int) $request->get('per_page', 15),
+            $request->safe()->except(['page', 'per_page']),
+            (int) ($request->validated('per_page') ?? 15),
         );
 
         return $this->successResponse(

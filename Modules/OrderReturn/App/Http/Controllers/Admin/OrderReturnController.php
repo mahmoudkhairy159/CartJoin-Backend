@@ -6,10 +6,10 @@ namespace Modules\OrderReturn\App\Http\Controllers\Admin;
 
 use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\Auth;
 use Modules\OrderReturn\App\Contracts\ReturnServiceInterface;
+use Modules\OrderReturn\App\Http\Requests\Admin\OrderReturn\ListAdminReturnsRequest;
 use Modules\OrderReturn\App\Http\Resources\Admin\OrderReturn\ReturnRequestCollection;
 use Modules\OrderReturn\App\Http\Resources\Admin\OrderReturn\ReturnRequestResource;
 
@@ -30,11 +30,11 @@ class OrderReturnController extends Controller
         $this->middleware('permission:returns.show')->only(['index', 'show']);
     }
 
-    public function index(Request $request): JsonResponse
+    public function index(ListAdminReturnsRequest $request): JsonResponse
     {
         $paginator = $this->returnService->listGlobal(
-            $request->query(),
-            (int) $request->get('per_page', 15),
+            $request->safe()->except(['page', 'per_page']),
+            (int) ($request->validated('per_page') ?? 15),
         );
 
         return $this->successResponse(
