@@ -21,7 +21,8 @@ final class PurgeAuditLogsJob implements RunsWithoutTenancy, ServicesExistingTen
 
     public int $tries = 3;
 
-    public function __construct(public readonly ?int $tenantId = null) {}
+    /** An explicit null selects platform activity only. */
+    public function __construct(public readonly ?int $tenantId) {}
 
     public function handle(): void
     {

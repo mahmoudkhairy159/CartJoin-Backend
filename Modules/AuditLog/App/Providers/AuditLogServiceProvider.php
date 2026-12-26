@@ -63,7 +63,7 @@ final class AuditLogServiceProvider extends ModuleServiceProvider
             ->onOneServer()
             ->withoutOverlapping();
 
-        $schedule->job(new PurgeAuditLogsJob, 'maintenance')
+        $schedule->job(new PurgeAuditLogsJob(null), 'maintenance')
             ->name('purge-central-audit-logs')
             ->monthlyOn(1, '02:15')
             ->onOneServer()
