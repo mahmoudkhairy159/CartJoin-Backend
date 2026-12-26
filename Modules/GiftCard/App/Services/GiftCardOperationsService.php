@@ -103,14 +103,8 @@ final readonly class GiftCardOperationsService implements GiftCardOperationsInte
 
     public function legacyReconciliation(?int $tenantId): array
     {
-        $lastRuns = $this->repository->runs($tenantId)->where('status', GiftCardWorkStatus::SUCCEEDED->value)
-            ->selectRaw('MAX(id)')->groupBy('tenant_id');
-        $latest = DB::table('gift_card_reconciliation_findings')->whereIn('run_id', $lastRuns)
-            ->when($tenantId !== null, fn ($query) => $query->where('tenant_id', $tenantId))
-            ->select('tenant_id', 'snapshot')->cursor();
-
         $rows = [];
-        foreach ($latest as $row) {
+        foreach ($this->repository->latestFindings($tenantId) as $row) {
             $summary = json_decode($row->snapshot, true, flags: JSON_THROW_ON_ERROR)['evidence']['legacy'] ?? null;
             if ($summary !== null) {
                 $rows[$row->tenant_id.':'.$summary['public_id']] = ['tenant_id' => (int) $row->tenant_id] + $summary;
