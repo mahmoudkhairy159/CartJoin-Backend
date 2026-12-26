@@ -10,12 +10,11 @@ use Illuminate\Auth\AuthenticationException;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
-use Modules\BaseModule\App\Repositories\CustomBaseRepository;
+use Modules\BaseModule\App\Contracts\CrudRepositoryInterface;
 use Modules\BaseModule\App\Services\BaseService;
 use Modules\Pricing\App\Contracts\ProductPriceScopeRepositoryInterface;
 use Modules\Pricing\App\Contracts\ProductPriceServiceInterface;
 use Modules\Pricing\App\Exceptions\PriceVariantUnavailable;
-use Modules\Pricing\App\Repositories\ProductPriceRepository;
 
 class ProductPriceService extends BaseService implements ProductPriceServiceInterface
 {
@@ -23,11 +22,11 @@ class ProductPriceService extends BaseService implements ProductPriceServiceInte
     use ResolvesTenantContext;
 
     public function __construct(
-        protected ProductPriceRepository $productPriceRepository,
+        protected CrudRepositoryInterface $productPriceRepository,
         private readonly ProductPriceScopeRepositoryInterface $scope,
     ) {}
 
-    protected function getRepository(): CustomBaseRepository
+    protected function getRepository(): CrudRepositoryInterface
     {
         return $this->productPriceRepository;
     }
