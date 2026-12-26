@@ -205,6 +205,30 @@ class SettlementAndAdjustmentTest extends TestCase
         $this->assertSame($a, $b);
     }
 
+    public function test_settlement_reads_and_writes_reject_another_store_context(): void
+    {
+        [$commission] = $this->captureTwoCommissions(app(CreateOrderItemCommissionAction::class));
+        $query = app(CommissionSettlementQuery::class);
+
+        app(TenantContextInterface::class)->run(Tenant::factory()->create(), Surface::BACKGROUND_WORK, Origin::UNIT_OF_WORK, function () use ($query, $commission): void {
+            $scope = [$this->tenant->id, $this->vendor->id, $this->currency->id];
+            $window = [...$scope, '2000-01-01', '2100-01-01'];
+            foreach ([
+                fn () => $query->totals(...$window),
+                fn () => $query->sources(...$window),
+                fn () => $query->markSettled(...[...$scope, [$commission->id]]),
+            ] as $operation) {
+                try {
+                    $operation();
+                    self::fail('Commission settlement must reject a mismatched store.');
+                } catch (NotFoundHttpException $error) {
+                    self::assertSame(404, $error->getStatusCode());
+                }
+            }
+        });
+        self::assertSame(CommissionStatus::AVAILABLE, $commission->fresh()->status);
+    }
+
     public function test_pending_commissions_are_not_settlement_sources(): void
     {
         $query = $this->app->make(CommissionSettlementQuery::class);

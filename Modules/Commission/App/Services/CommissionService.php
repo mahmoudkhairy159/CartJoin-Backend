@@ -10,7 +10,9 @@ use Illuminate\Support\Collection;
 use Modules\Commission\App\Actions\CreateCommissionAdjustmentAction;
 use Modules\Commission\App\Actions\CreateOrderItemCommissionAction;
 use Modules\Commission\App\Actions\ReverseCommissionAction;
+use Modules\Commission\App\Contracts\CommissionPreviewServiceInterface;
 use Modules\Commission\App\Contracts\CommissionServiceInterface;
+use Modules\Commission\App\Contracts\OrderItemCommissionRepositoryInterface;
 use Modules\Commission\App\DTOs\CommissionAdjustmentData;
 use Modules\Commission\App\DTOs\ResolvedRate;
 use Modules\Commission\App\DTOs\SettlementSourceSelection;
@@ -21,7 +23,6 @@ use Modules\Commission\App\Queries\CommissionSettlementQuery;
 use Modules\Commission\App\Resolvers\CommissionRuleResolver;
 use Modules\Order\App\Enums\OrderStatus;
 use Modules\Order\App\Models\Order;
-use Modules\Order\App\Models\OrderItem;
 use Modules\Refund\App\Models\Refund;
 
 /**
@@ -30,8 +31,10 @@ use Modules\Refund\App\Models\Refund;
 final class CommissionService implements CommissionServiceInterface
 {
     public function __construct(
+        private readonly TenantContextInterface $context,
+        private readonly OrderItemCommissionRepositoryInterface $commissions,
         private readonly CommissionRuleResolver $resolver,
-        private readonly CommissionPreviewService $previewService,
+        private readonly CommissionPreviewServiceInterface $previewService,
         private readonly CreateOrderItemCommissionAction $captureAction,
         private readonly ReverseCommissionAction $reverseAction,
         private readonly CreateCommissionAdjustmentAction $adjustmentAction,
@@ -56,8 +59,8 @@ final class CommissionService implements CommissionServiceInterface
 
     public function captureForOrder(int $orderId): array
     {
-        $tenantId = app(TenantContextInterface::class)->id();
-        $order = Order::query()->when($tenantId !== null, fn ($query) => $query->where('tenant_id', $tenantId))->find($orderId);
+        $tenantId = $this->context->id();
+        $order = $this->commissions->findScopedOrder($orderId, $tenantId);
         if ($order === null) {
             abort_if($tenantId !== null, 404, __('commission::app.commissions.not-found'));
 
@@ -71,7 +74,7 @@ final class CommissionService implements CommissionServiceInterface
 
     public function captureForOrderItem(int $orderItemId): ?OrderItemCommission
     {
-        $item = OrderItem::with(['order', 'product'])->find($orderItemId);
+        $item = $this->commissions->itemForCapture($orderItemId, $this->context->id());
         if ($item === null || $item->order === null || (int) $item->order->tenant_id !== (int) $item->tenant_id) {
             return null;
         }
@@ -85,8 +88,7 @@ final class CommissionService implements CommissionServiceInterface
     {
         $confirmed = match ($order->status) {
             OrderStatus::PENDING => false,
-            OrderStatus::CANCELLED => $order->statusHistory()->where('tenant_id', $order->tenant_id)
-                ->where('to_status', OrderStatus::CONFIRMED->value)->exists(),
+            OrderStatus::CANCELLED => $this->commissions->wasConfirmed($order),
             default => true,
         };
 
@@ -117,7 +119,7 @@ final class CommissionService implements CommissionServiceInterface
 
     public function feeSummary(OrderItemCommission $commission): array
     {
-        abort_unless(app(TenantContextInterface::class)->id() === null || app(TenantContextInterface::class)->id() === (int) $commission->tenant_id, 404);
+        abort_unless($this->context->id() === null || $this->context->id() === (int) $commission->tenant_id, 404);
 
         return $this->settlementQuery->recordSummary($commission);
     }

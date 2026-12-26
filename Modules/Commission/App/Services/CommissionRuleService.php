@@ -8,6 +8,7 @@ use Carbon\CarbonImmutable;
 use DateTimeInterface;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
+use Modules\Commission\App\Contracts\CommissionRuleRepositoryInterface;
 use Modules\Commission\App\Contracts\CommissionRuleServiceInterface;
 use Modules\Commission\App\Enums\CommissionRuleStatus;
 use Modules\Commission\App\Enums\CommissionRuleType;
@@ -16,7 +17,6 @@ use Modules\Commission\App\Exceptions\CommissionRuleInUseException;
 use Modules\Commission\App\Exceptions\CommissionRuleTermsException;
 use Modules\Commission\App\Exceptions\InvalidTenantRelationshipException;
 use Modules\Commission\App\Models\CommissionRule;
-use Modules\Commission\App\Repositories\CommissionRuleRepository;
 use Modules\Commission\App\Support\CommissionMath;
 
 /**
@@ -48,7 +48,7 @@ class CommissionRuleService implements CommissionRuleServiceInterface
     private const SELECTOR = ['vendor_id', 'product_id', 'category_id', 'currency_id', 'priority'];
 
     public function __construct(
-        private readonly CommissionRuleRepository $ruleRepository,
+        private readonly CommissionRuleRepositoryInterface $ruleRepository,
     ) {}
 
     public function listForTenant(int $tenantId, array $filters = [], int $perPage = 15): LengthAwarePaginator
@@ -116,7 +116,7 @@ class CommissionRuleService implements CommissionRuleServiceInterface
         }
         $this->validateRule($tenantId, $attributes, $attributes['effective_from'] ?? $now);
 
-        return CommissionRule::create(['tenant_id' => $tenantId, 'replaces_rule_id' => $replacesId] + $attributes);
+        return $this->ruleRepository->createRule($tenantId, $replacesId === null ? null : (int) $replacesId, $attributes);
     }
 
     public function update(int $ruleId, int $tenantId, array $data): CommissionRule
@@ -152,9 +152,9 @@ class CommissionRuleService implements CommissionRuleServiceInterface
                 $ruleId,
                 $legacyCurrencylessFixed,
             );
-            $rule->update($attributes);
+            $this->ruleRepository->updateRule($rule, $attributes);
 
-            return $rule->fresh()->setAttribute('has_successor', $hasSuccessor);
+            return $this->ruleRepository->reload($rule)->setAttribute('has_successor', $hasSuccessor);
         }, 3);
     }
 
@@ -187,7 +187,7 @@ class CommissionRuleService implements CommissionRuleServiceInterface
                 throw new CommissionRuleInUseException($ruleId);
             }
 
-            $rule->delete();
+            $this->ruleRepository->deleteRule($rule);
         }, 3);
     }
 
@@ -241,7 +241,7 @@ class CommissionRuleService implements CommissionRuleServiceInterface
             throw CommissionRuleTermsException::invalid('replaces_rule_id', 'rule-invalid-replacement');
         }
 
-        $previous->update(['effective_until' => $start]);
+        $this->ruleRepository->updateRule($previous, ['effective_until' => $start]);
     }
 
     private function retire(CommissionRule $rule, CarbonImmutable $now, bool $preserveHistory, bool $hasSuccessor): CommissionRule
@@ -252,13 +252,13 @@ class CommissionRuleService implements CommissionRuleServiceInterface
 
         if ($preserveHistory) {
             if ($rule->effective_until === null || $rule->effective_until->gt($now)) {
-                $rule->update(['effective_until' => $now]);
+                $this->ruleRepository->updateRule($rule, ['effective_until' => $now]);
             }
         } else {
-            $rule->update(['status' => CommissionRuleStatus::INACTIVE->value]);
+            $this->ruleRepository->updateRule($rule, ['status' => CommissionRuleStatus::INACTIVE->value]);
         }
 
-        return $rule->fresh();
+        return $this->ruleRepository->reload($rule);
     }
 
     private function validateUpdate(
@@ -409,41 +409,20 @@ class CommissionRuleService implements CommissionRuleServiceInterface
     private function validateTenantReferences(int $tenantId, array $data): void
     {
         if ($data['currency_id'] !== null && (! is_int($data['currency_id']) || $data['currency_id'] < 1
-            || ! DB::table('currencies')->where('id', $data['currency_id'])->exists())) {
+            || ! $this->ruleRepository->currencyExists($data['currency_id']))) {
             throw CommissionRuleTermsException::invalid('currency_id', 'rule-invalid-currency');
         }
 
-        if (! empty($data['vendor_id'])) {
-            $exists = DB::table('tenant_vendors')
-                ->where('tenant_id', $tenantId)
-                ->where('vendor_id', $data['vendor_id'])
-                ->exists();
-            if (! $exists) {
-                throw InvalidTenantRelationshipException::for('vendor', (int) $data['vendor_id']);
-            }
+        if (! empty($data['vendor_id']) && ! $this->ruleRepository->vendorLinked($tenantId, (int) $data['vendor_id'])) {
+            throw InvalidTenantRelationshipException::for('vendor', (int) $data['vendor_id']);
         }
 
-        if (! empty($data['product_id'])) {
-            // Tenant-scoped existence check — REQ-057-001 explicitly forbids
-            // a bare `exists`, which would let a rule reference another
-            // tenant's product and leak its existence.
-            $exists = DB::table('products')
-                ->where('id', $data['product_id'])
-                ->where('tenant_id', $tenantId)
-                ->exists();
-            if (! $exists) {
-                throw InvalidTenantRelationshipException::for('product', (int) $data['product_id']);
-            }
+        if (! empty($data['product_id']) && ! $this->ruleRepository->ownsProduct($tenantId, (int) $data['product_id'])) {
+            throw InvalidTenantRelationshipException::for('product', (int) $data['product_id']);
         }
 
-        if (! empty($data['category_id'])) {
-            $exists = DB::table('categories')
-                ->where('id', $data['category_id'])
-                ->where('tenant_id', $tenantId)
-                ->exists();
-            if (! $exists) {
-                throw InvalidTenantRelationshipException::for('category', (int) $data['category_id']);
-            }
+        if (! empty($data['category_id']) && ! $this->ruleRepository->ownsCategory($tenantId, (int) $data['category_id'])) {
+            throw InvalidTenantRelationshipException::for('category', (int) $data['category_id']);
         }
     }
 

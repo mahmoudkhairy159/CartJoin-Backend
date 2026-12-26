@@ -7,15 +7,15 @@ namespace Modules\Commission\App\Actions;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Modules\Commission\App\Contracts\CommissionAdjustmentRepositoryInterface;
+use Modules\Commission\App\Contracts\OrderItemCommissionRepositoryInterface;
 use Modules\Commission\App\DTOs\ReversalPlan;
 use Modules\Commission\App\Enums\CommissionAdjustmentType;
 use Modules\Commission\App\Enums\CommissionRuleType;
-use Modules\Commission\App\Enums\CommissionStatus;
 use Modules\Commission\App\Events\CommissionReversed;
+use Modules\Commission\App\Exceptions\CommissionConfigurationException;
 use Modules\Commission\App\Models\CommissionAdjustment;
 use Modules\Commission\App\Models\OrderItemCommission;
-use Modules\Commission\App\Repositories\CommissionAdjustmentRepository;
-use Modules\Commission\App\Repositories\OrderItemCommissionRepository;
 use Modules\Commission\App\Resolvers\CommissionRuleResolver;
 use Modules\Commission\App\Support\CommissionMath;
 use Modules\Refund\App\Contracts\SettledRefundLinesReadInterface;
@@ -32,8 +32,8 @@ use Modules\Refund\App\Models\RefundItem;
 final class ReverseCommissionAction
 {
     public function __construct(
-        private readonly OrderItemCommissionRepository $commissionRepository,
-        private readonly CommissionAdjustmentRepository $adjustmentRepository,
+        private readonly OrderItemCommissionRepositoryInterface $commissionRepository,
+        private readonly CommissionAdjustmentRepositoryInterface $adjustmentRepository,
         private readonly SettledRefundLinesReadInterface $refundLines,
         private readonly CommissionRuleResolver $ruleResolver,
     ) {}
@@ -50,6 +50,7 @@ final class ReverseCommissionAction
             // use the same lock before reading their financial inputs.
             $this->adjustmentRepository->lockTenantForPosting($tenantId);
             $adjustments = [];
+            $refundOrder = null;
             foreach ($refund->items as $refundItem) {
                 if ($this->adjustmentRepository->existsForRefundItem($tenantId, (int) $refund->id, (int) $refundItem->order_item_id)) {
                     continue;
@@ -61,6 +62,10 @@ final class ReverseCommissionAction
                     // CURRENT commission rule and flagged as such in the
                     // reversal metadata; only a resolution that genuinely
                     // cannot be computed keeps the old skip-and-log path.
+                    $refundOrder ??= $this->commissionRepository->findScopedOrder((int) $refund->order_id, $tenantId);
+                    if ($refundOrder === null || (int) $refundOrder->currency_id !== (int) $refund->currency_id) {
+                        throw new \DomainException('Refund and order currency do not match.');
+                    }
                     $computed = $this->computedReversal($refund, $refundItem);
                     if ($computed !== null) {
                         $adjustments[] = $computed;
@@ -96,6 +101,10 @@ final class ReverseCommissionAction
     private function computedReversal(Refund $refund, RefundItem $refundItem): ?CommissionAdjustment
     {
         $orderItem = $refundItem->orderItem;
+        if ($orderItem !== null && ((int) $orderItem->tenant_id !== (int) $refund->tenant_id
+            || (int) $orderItem->order_id !== (int) $refund->order_id)) {
+            throw new \DomainException('Refund and order item scope do not match.');
+        }
         $vendorId = $orderItem?->vendor_id === null ? null : (int) $orderItem->vendor_id;
         if ($vendorId === null || $vendorId <= 0) {
             return null;
@@ -108,7 +117,7 @@ final class ReverseCommissionAction
                 productId: $orderItem->product_id === null ? null : (int) $orderItem->product_id,
                 currencyId: (int) $refund->currency_id,
             );
-        } catch (\Throwable) {
+        } catch (CommissionConfigurationException) {
             return null;
         }
 
@@ -152,7 +161,7 @@ final class ReverseCommissionAction
             'refunded_gross' => $gross,
             'reversal_amount' => $amount,
         ];
-        $adjustment->save();
+        $this->adjustmentRepository->persist($adjustment);
 
         Log::warning('Commission reversal computed from the current rule — original snapshot missing.', [
             'refund_id' => $refund->id,
@@ -166,7 +175,7 @@ final class ReverseCommissionAction
 
     private function reverseCommissionItem(OrderItemCommission $commission, int $refundItemId, Refund $refund): ?CommissionAdjustment
     {
-        $locked = $this->commissionRepository->lockForReversal($commission->id);
+        $locked = $this->commissionRepository->lockForReversal((int) $commission->tenant_id, $commission->id);
         if ($locked === null || CommissionMath::cmp($locked->gross_amount, '0') <= 0) {
             return null;
         }
@@ -229,12 +238,10 @@ final class ReverseCommissionAction
         $adjustment->actor_id = $refund->settled_by_id;
         $adjustment->fee_effective_at = CarbonImmutable::parse($settledAt, 'UTC')->utc()->format('Y-m-d H:i:s.u');
         $adjustment->metadata = $plan->toArray();
-        $adjustment->save();
+        $this->adjustmentRepository->persist($adjustment);
 
         if (CommissionMath::cmp($plan->reversalAmount, $plan->cap) === 0) {
-            OrderItemCommission::where('tenant_id', $commission->tenant_id)->whereKey($commission->id)
-                ->whereNull('settled_at')->where('status', '!=', CommissionStatus::SETTLED->value)
-                ->update(['status' => CommissionStatus::REVERSED->value]);
+            $this->commissionRepository->markReversedIfUnsettled($commission);
         }
 
         CommissionReversed::dispatch(

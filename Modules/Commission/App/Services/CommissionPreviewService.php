@@ -7,6 +7,7 @@ namespace Modules\Commission\App\Services;
 use Carbon\CarbonImmutable;
 use Modules\Commission\App\Builders\CommissionBaseBuilder;
 use Modules\Commission\App\Calculators\CommissionCalculator;
+use Modules\Commission\App\Contracts\CommissionPreviewServiceInterface;
 use Modules\Commission\App\Resolvers\CommissionRuleResolver;
 
 /**
@@ -14,7 +15,7 @@ use Modules\Commission\App\Resolvers\CommissionRuleResolver;
  * The response is flagged non-binding — actual commission is calculated from
  * frozen order-item snapshots.
  */
-final class CommissionPreviewService
+final class CommissionPreviewService implements CommissionPreviewServiceInterface
 {
     public function __construct(
         private readonly CommissionRuleResolver $resolver,

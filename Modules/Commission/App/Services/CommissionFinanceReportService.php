@@ -7,28 +7,26 @@ namespace Modules\Commission\App\Services;
 use App\Contracts\Tenancy\TenantContextInterface;
 use Carbon\CarbonImmutable;
 use DomainException;
-use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Database\Query\JoinClause;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Schema;
+use Modules\Commission\App\Contracts\CommissionAdjustmentRepositoryInterface;
 use Modules\Commission\App\Contracts\CommissionFinanceReportInterface;
+use Modules\Commission\App\Contracts\CommissionFinanceReportRepositoryInterface;
+use Modules\Commission\App\Contracts\OrderItemCommissionRepositoryInterface;
 use Modules\Commission\App\Enums\CommissionAdjustmentType;
 use Modules\Commission\App\Queries\CommissionSettlementQuery;
-use Modules\Commission\App\Repositories\CommissionAdjustmentRepository;
-use Modules\Commission\App\Repositories\OrderItemCommissionRepository;
 use Modules\Commission\App\Support\CommissionMath;
 use Modules\Commission\App\Support\RecognizedCommission;
 use Modules\Commission\App\Support\SettlementSourceWindow;
-use Modules\Refund\App\Enums\RefundStatus;
 
 final readonly class CommissionFinanceReportService implements CommissionFinanceReportInterface
 {
     public function __construct(
-        private OrderItemCommissionRepository $originals,
-        private CommissionAdjustmentRepository $adjustments,
+        private OrderItemCommissionRepositoryInterface $originals,
+        private CommissionAdjustmentRepositoryInterface $adjustments,
         private CommissionSettlementQuery $settlement,
         private TenantContextInterface $context,
+        private CommissionFinanceReportRepositoryInterface $reports,
     ) {}
 
     public function forPeriod(?int $tenantId, ?int $vendorId, string $from, string $to, bool $breakdown = false): array
@@ -46,7 +44,7 @@ final readonly class CommissionFinanceReportService implements CommissionFinance
         $from = $fromDate ?? '1000-01-01';
         $to = $toDate === null ? '9999-01-01' : CarbonImmutable::parse($toDate, 'UTC')->addDay()->toDateTimeString();
         $facts = $this->forPeriod($tenantId, null, $from, $to, breakdown: true);
-        $codes = DB::table('currencies')->whereIn('id', array_keys($facts))->pluck('code', 'id');
+        $codes = $this->reports->currencyCodes(array_keys($facts));
         $rows = [];
         foreach ($facts as $currencyId => $fact) {
             $earned = $fact['commission_earned'];
@@ -97,8 +95,7 @@ final readonly class CommissionFinanceReportService implements CommissionFinance
 
     private function statementFeeRows(int $tenantId, int $vendorId, int $currencyId, string $from, string $to): \Generator
     {
-        $originals = RecognizedCommission::query($this->originals->forSettlement($tenantId, $vendorId, $currencyId, $from, $to));
-        foreach ($originals->orderByRaw('COALESCE(available_at, created_at)')->orderBy('id')->lazy(500) as $row) {
+        foreach ($this->originals->statementFees($tenantId, $vendorId, $currencyId, $from, $to) as $row) {
             yield [
                 'kind' => 'commission', 'source_id' => $row->id,
                 'posted_at' => ($row->available_at ?? $row->created_at)->utc()->format('Y-m-d H:i:s.u'),
@@ -110,8 +107,7 @@ final readonly class CommissionFinanceReportService implements CommissionFinance
 
     private function statementAdjustmentRows(int $tenantId, int $vendorId, int $currencyId, string $from, string $to): \Generator
     {
-        $adjustments = $this->adjustments->forReporting($tenantId, $vendorId, $currencyId, $from, $to);
-        foreach ($adjustments->orderBy('source_effective_at')->orderBy('commission_adjustments.id')->lazy(500) as $row) {
+        foreach ($this->adjustments->statementAdjustments($tenantId, $vendorId, $currencyId, $from, $to) as $row) {
             $automatic = in_array($row->type, [CommissionAdjustmentType::REFUND, CommissionAdjustmentType::RETURN], true);
             if ($automatic && ! RecognizedCommission::adjustmentOriginal($row)) {
                 continue;
@@ -129,14 +125,10 @@ final readonly class CommissionFinanceReportService implements CommissionFinance
 
     private function collect(?int $tenantId, ?int $vendorId, string $from, string $to, bool $breakdown): array
     {
-        $effective = Schema::hasColumn('order_item_commissions', 'available_at') ? 'COALESCE(available_at, created_at)' : 'created_at';
-        $originals = RecognizedCommission::query($this->originals->makeModel()->newQuery())
-            ->when($tenantId !== null, fn (Builder $query) => $query->where('tenant_id', $tenantId))
-            ->when($vendorId !== null, fn (Builder $query) => $query->where('vendor_id', $vendorId))
-            ->whereRaw($effective.' >= ?', [$from])->whereRaw($effective.' < ?', [$to]);
+        $facts = $this->reports->recognizedTotals($tenantId, $vendorId, $from, $to, $breakdown, app()->getLocale());
 
         $currencies = [];
-        foreach ((clone $originals)->select('currency_id')->selectRaw('SUM(gross_amount) AS gross, SUM(commission_amount) AS fee, COUNT(*) AS row_count')->groupBy('currency_id')->get() as $row) {
+        foreach ($facts['totals'] as $row) {
             $currencies[(int) $row->currency_id] = array_replace($this->emptyCurrency(), [
                 'recognized_gross' => CommissionMath::roundHalfUp($row->gross, 2),
                 'commission_earned' => CommissionMath::roundHalfUp($row->fee, 2),
@@ -145,15 +137,15 @@ final readonly class CommissionFinanceReportService implements CommissionFinance
         }
 
         if ($breakdown) {
-            $this->breakdowns($originals, $currencies);
+            $this->breakdowns($facts, $currencies);
         }
 
-        $this->adjustments->forReporting($tenantId, $vendorId, null, $from, $to)
-            ->chunkById(200, function (Collection $rows) use (&$currencies): void {
+        $this->adjustments->eachReportingBatch($tenantId, $vendorId, $from, $to,
+            function (Collection $rows) use (&$currencies): void {
                 foreach ($rows->groupBy(fn ($row): string => "$row->tenant_id:$row->vendor_id:$row->currency_id") as $group) {
                     $this->addAdjustments($group, $currencies);
                 }
-            }, 'commission_adjustments.id', 'id');
+            });
 
         $this->addPendingRefunds($tenantId, $vendorId, $from, $to, $currencies);
 
@@ -197,7 +189,7 @@ final readonly class CommissionFinanceReportService implements CommissionFinance
                 continue;
             }
             $currencies[$currencyId] ??= $this->emptyCurrency();
-            $entry =& $currencies[$currencyId];
+            $entry = &$currencies[$currencyId];
             $amount = (string) $row->amount;
             if (! $automatic) {
                 $entry['manual_vendor_adjustments'] = bcadd($entry['manual_vendor_adjustments'], $amount, 2);
@@ -210,27 +202,19 @@ final readonly class CommissionFinanceReportService implements CommissionFinance
         }
     }
 
-    private function breakdowns(Builder $originals, array &$currencies): void
+    private function breakdowns(array $facts, array &$currencies): void
     {
-        $vendors = (clone $originals)->select('currency_id', 'vendor_id')
-            ->selectRaw('COUNT(*) AS row_count, SUM(commission_amount) AS fee, SUM(gross_amount) AS gross')
-            ->groupBy('currency_id', 'vendor_id')->orderBy('vendor_id')->get();
-        $vendorNames = DB::table('vendor_translations')->where('locale', app()->getLocale())
-            ->whereIn('vendor_id', $vendors->pluck('vendor_id')->unique()->all())->pluck('name', 'vendor_id');
-        foreach ($vendors as $row) {
+        foreach ($facts['vendors'] as $row) {
             $currencies[(int) $row->currency_id]['by_vendor'][] = [
                 'vendor_id' => (int) $row->vendor_id,
-                'vendor_name' => $vendorNames->get($row->vendor_id),
+                'vendor_name' => $facts['vendorNames']->get($row->vendor_id),
                 'commission_count' => (int) $row->row_count,
                 'gross_commission' => CommissionMath::roundHalfUp($row->fee, 2),
                 'gross_base' => CommissionMath::roundHalfUp($row->gross, 2),
             ];
         }
 
-        $categories = (clone $originals)->select('currency_id')
-            ->selectRaw("CASE WHEN JSON_VALID(base_components) THEN JSON_EXTRACT(base_components, '$.category_id') END AS captured_category_id, COUNT(*) AS row_count, SUM(commission_amount) AS fee")
-            ->groupBy('currency_id', 'captured_category_id')->orderBy('captured_category_id')->get();
-        foreach ($categories as $row) {
+        foreach ($facts['categories'] as $row) {
             $categoryId = filter_var($row->captured_category_id, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) ?: null;
             $key = $categoryId ?? 0;
             $currencyId = (int) $row->currency_id;
@@ -243,44 +227,7 @@ final readonly class CommissionFinanceReportService implements CommissionFinance
 
     private function addPendingRefunds(?int $tenantId, ?int $vendorId, string $from, string $to, array &$currencies): void
     {
-        if (! Schema::hasColumns('refunds', ['effects_requested_at', 'effects_published_at'])) {
-            return;
-        }
-
-        // Show settled customer refunds that have not published their fee effect.
-        // For missing settlement time the request clock is diagnostic only.
-        $fee = 'order_item_commissions';
-        $succeeded = RefundStatus::SUCCEEDED->value;
-        $event = "COALESCE(refund.settled_at, (SELECT MIN(h.created_at) FROM refund_status_history h
-            WHERE h.refund_id = refund.id AND h.tenant_id = refund.tenant_id AND h.to_status = {$succeeded}), refund.effects_requested_at)";
-        if (Schema::hasColumn($fee, 'available_at')) {
-            $event = "CASE WHEN {$fee}.available_at > {$event} THEN {$fee}.available_at ELSE {$event} END";
-        }
-
-        $pending = RecognizedCommission::query($this->originals->makeModel()->newQuery())
-            ->join('refund_items as line', 'line.order_item_id', '=', "{$fee}.order_item_id")
-            ->join('refunds as refund', function (JoinClause $join) use ($fee): void {
-                $join->on('refund.id', '=', 'line.refund_id')->on('refund.tenant_id', '=', "{$fee}.tenant_id")
-                    ->on('refund.order_id', '=', "{$fee}.order_id")->on('refund.currency_id', '=', "{$fee}.currency_id");
-            })->join('order_items as original_item', function (JoinClause $join) use ($fee): void {
-                $join->on('original_item.id', '=', "{$fee}.order_item_id")->on('original_item.tenant_id', '=', "{$fee}.tenant_id")
-                    ->on('original_item.order_id', '=', "{$fee}.order_id")->on('original_item.vendor_id', '=', "{$fee}.vendor_id");
-            })->when($tenantId !== null, fn (Builder $query) => $query->where("{$fee}.tenant_id", $tenantId))
-            ->when($vendorId !== null, fn (Builder $query) => $query->where("{$fee}.vendor_id", $vendorId))
-            ->where("{$fee}.commission_amount", '>', '0.00')->whereRaw('(line.amount + line.tax_amount) > 0')
-            ->where('refund.status', $succeeded)
-            ->whereNotNull('refund.effects_requested_at')->whereNull('refund.effects_published_at')
-            ->whereRaw($event.' >= ?', [$from])->whereRaw($event.' < ?', [$to])
-            ->whereNotExists(function ($query) use ($fee): void {
-                $query->selectRaw('1')->from('commission_adjustments as booked')
-                    ->whereColumn('booked.refund_id', 'refund.id')->whereColumn('booked.order_item_commission_id', "{$fee}.id")
-                    ->whereColumn('booked.tenant_id', "{$fee}.tenant_id")->whereColumn('booked.vendor_id', "{$fee}.vendor_id")
-                    ->whereColumn('booked.currency_id', "{$fee}.currency_id")->whereColumn('booked.order_id', "{$fee}.order_id")
-                    ->whereColumn('booked.order_item_id', 'line.order_item_id')
-                    ->whereIn('booked.type', CommissionAdjustmentType::systemOnly())->where('booked.amount', '<', '0.00');
-            })->select("{$fee}.currency_id")->selectRaw('COUNT(DISTINCT refund.id) AS pending_count')->groupBy("{$fee}.currency_id")->get();
-
-        foreach ($pending as $row) {
+        foreach ($this->reports->pendingRefundCounts($tenantId, $vendorId, $from, $to) as $row) {
             $currencyId = (int) $row->currency_id;
             $currencies[$currencyId] ??= $this->emptyCurrency();
             $currencies[$currencyId]['pending_refund_effect_count'] = (int) $row->pending_count;

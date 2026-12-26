@@ -7,14 +7,14 @@ namespace Modules\Commission\App\Queries;
 use App\Contracts\Tenancy\TenantContextInterface;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
+use Modules\Commission\App\Contracts\CommissionAdjustmentRepositoryInterface;
 use Modules\Commission\App\Contracts\CommissionSettlementReviewReadInterface;
+use Modules\Commission\App\Contracts\OrderItemCommissionRepositoryInterface;
 use Modules\Commission\App\DTOs\SettlementSourceSelection;
 use Modules\Commission\App\Enums\CommissionAdjustmentType;
 use Modules\Commission\App\Enums\CommissionStatus;
 use Modules\Commission\App\Exceptions\CommissionSettlementSourceHold;
 use Modules\Commission\App\Models\OrderItemCommission;
-use Modules\Commission\App\Repositories\CommissionAdjustmentRepository;
-use Modules\Commission\App\Repositories\OrderItemCommissionRepository;
 use Modules\Commission\App\Support\CommissionMath;
 use Modules\Commission\App\Support\RecognizedCommission;
 use Modules\Commission\App\Support\SettlementSourceWindow;
@@ -23,17 +23,14 @@ use Modules\Refund\App\Contracts\RefundCommissionClawbackReplayInterface;
 use Modules\Refund\App\Contracts\SettledRefundLinesReadInterface;
 
 /**
- * Pure-read settlement aggregation. Computes net commission at read time:
- *
- *   Recognized original fees + proven automatic fee reversals; signed manual vendor effects stay separate.
- *
- * Nothing denormalized, nothing cached, nothing rewritten.
+ * Resolves recognized fees and refund evidence for a settlement window.
+ * Closing may replay missing reversals and mark accepted fees as settled.
  */
 final class CommissionSettlementQuery implements CommissionSettlementReviewReadInterface
 {
     public function __construct(
-        private readonly OrderItemCommissionRepository $commissionRepository,
-        private readonly CommissionAdjustmentRepository $adjustmentRepository,
+        private readonly OrderItemCommissionRepositoryInterface $commissionRepository,
+        private readonly CommissionAdjustmentRepositoryInterface $adjustmentRepository,
         private readonly SettledRefundLinesReadInterface $refunds,
         private readonly RefundCommissionClawbackReplayInterface $replay,
         private readonly MerchantFundingReadInterface $funding,
@@ -45,12 +42,13 @@ final class CommissionSettlementQuery implements CommissionSettlementReviewReadI
      */
     public function totals(int $tenantId, int $vendorId, int $currencyId, string $from, string $to): array
     {
-        $originals = RecognizedCommission::query($this->commissionRepository->forSettlement($tenantId, $vendorId, $currencyId, $from, $to))->get();
+        $this->assertTenantScope($tenantId);
+        $originals = $this->commissionRepository->recognizedFees($tenantId, $vendorId, $currencyId, $from, $to);
         $commissionSum = '0.00';
         foreach ($originals as $original) {
             $commissionSum = bcadd($commissionSum, (string) $original->commission_amount, 2);
         }
-        $adjustments = $this->adjustmentRepository->forSettlement($tenantId, $vendorId, $currencyId, $from, $to)->get();
+        $adjustments = $this->adjustmentRepository->settlementAdjustments($tenantId, $vendorId, $currencyId, $from, $to);
         $proofs = $this->recognizedAdjustmentProofs($adjustments, $tenantId, $vendorId, $currencyId);
         $automatic = '0.00';
         $automaticCount = 0;
@@ -87,13 +85,9 @@ final class CommissionSettlementQuery implements CommissionSettlementReviewReadI
      */
     public function markSettled(int $tenantId, int $vendorId, int $currencyId, array $commissionIds): int
     {
-        return RecognizedCommission::query($this->commissionRepository->whereOwnedByVendor($vendorId, $tenantId))
-            ->where('currency_id', $currencyId)->whereIntegerInRaw('id', $commissionIds)
-            ->whereIn('status', [CommissionStatus::AVAILABLE->value, CommissionStatus::REVERSED->value])->whereNull('settled_at')
-            ->update([
-                'status' => CommissionStatus::SETTLED->value,
-                'settled_at' => now(),
-            ]);
+        $this->assertTenantScope($tenantId);
+
+        return $this->commissionRepository->markSettled($tenantId, $vendorId, $currencyId, $commissionIds);
     }
 
     public function hasFundedCaptureFailures(int $tenantId, int $vendorId, int $currencyId, string $from, string $to): bool
@@ -103,7 +97,7 @@ final class CommissionSettlementQuery implements CommissionSettlementReviewReadI
 
     public function fundedCaptureHold(int $tenantId, int $vendorId, int $currencyId, string $from, string $to): ?CommissionSettlementSourceHold
     {
-        $this->assertReviewScope($tenantId);
+        $this->assertTenantScope($tenantId);
         [$start, $end] = SettlementSourceWindow::normalize($from, $to);
         $start = CarbonImmutable::parse($start, 'UTC');
         $endTime = CarbonImmutable::parse($end, 'UTC');
@@ -129,17 +123,16 @@ final class CommissionSettlementQuery implements CommissionSettlementReviewReadI
 
     public function hasRepairedCapture(int $tenantId, int $vendorId, int $currencyId, int $orderId, int $orderItemId): bool
     {
-        $this->assertReviewScope($tenantId);
+        $this->assertTenantScope($tenantId);
 
         return $this->commissionRepository->hasRepairedCapture($tenantId, $vendorId, $currencyId, $orderId, $orderItemId);
     }
 
     public function hasProvenFeeReversal(int $tenantId, int $vendorId, int $currencyId, int $sourceId): bool
     {
-        $this->assertReviewScope($tenantId);
+        $this->assertTenantScope($tenantId);
         // A true refund clock can put a repaired source outside its original diagnostic window.
-        $reversals = $this->adjustmentRepository->forSettlement($tenantId, $vendorId, $currencyId, '1000-01-01', '9999-01-01')
-            ->whereKey($sourceId)->get();
+        $reversals = $this->adjustmentRepository->reversalEvidence($tenantId, $vendorId, $currencyId, $sourceId);
         $row = $reversals->first();
 
         return $row !== null && bccomp((string) $row->amount, '0.00', 2) < 0
@@ -155,12 +148,12 @@ final class CommissionSettlementQuery implements CommissionSettlementReviewReadI
 
     public function hasClearedSubsidyReview(int $tenantId, int $vendorId, int $currencyId, int $sourceId): bool
     {
-        $this->assertReviewScope($tenantId);
+        $this->assertTenantScope($tenantId);
 
         return $this->commissionRepository->hasClearedSubsidyReview($tenantId, $vendorId, $currencyId, $sourceId);
     }
 
-    private function assertReviewScope(int $tenantId): void
+    private function assertTenantScope(int $tenantId): void
     {
         abort_unless($tenantId > 0 && ($this->tenantContext->id() === null || $this->tenantContext->id() === $tenantId), 404);
     }
@@ -174,8 +167,8 @@ final class CommissionSettlementQuery implements CommissionSettlementReviewReadI
      */
     public function sources(int $tenantId, int $vendorId, int $currencyId, string $from, string $to, bool $replayMissingReversals = false, ?SettlementSourceSelection $selection = null): array
     {
-        $commissions = RecognizedCommission::query($this->commissionRepository->forSettlement($tenantId, $vendorId, $currencyId, $from, $to))
-            ->whereIn('status', [CommissionStatus::AVAILABLE->value, CommissionStatus::REVERSED->value])->whereNull('settled_at')->get();
+        $this->assertTenantScope($tenantId);
+        $commissions = $this->commissionRepository->recognizedFees($tenantId, $vendorId, $currencyId, $from, $to, unsettledOnly: true);
         $originalItemIds = $commissions->pluck('order_item_id')->map(fn ($id) => (int) $id)->all();
         $this->guardUnprovenRefundOwnership($tenantId, $vendorId, $currencyId, $from, $to, $originalItemIds);
         $refunds = collect($this->refunds->forVendor($tenantId, $vendorId, $currencyId, $from, $to, $selection?->postedRefundItems))->keyBy('id');
@@ -186,8 +179,7 @@ final class CommissionSettlementQuery implements CommissionSettlementReviewReadI
         }
         $originals = [];
         foreach (array_chunk($refunds->pluck('order_item_id')->unique()->all(), 200) as $ids) {
-            foreach ($this->commissionRepository->whereOwnedByVendor($vendorId, $tenantId)
-                ->where('currency_id', $currencyId)->whereIntegerInRaw('order_item_id', $ids)->get() as $row) {
+            foreach ($this->commissionRepository->feesForItems($tenantId, $vendorId, $currencyId, $ids) as $row) {
                 if ($this->originalRecognized($row)) {
                     $originals[$row->order_item_id] = $row;
                 }
@@ -196,8 +188,7 @@ final class CommissionSettlementQuery implements CommissionSettlementReviewReadI
         if ($replayMissingReversals) {
             $this->replayMissingReversals($tenantId, $vendorId, $currencyId, $refunds, $originals, $to);
         }
-        $adjustments = $this->adjustmentRepository->forSettlement($tenantId, $vendorId, $currencyId, $from, $to)
-            ->when($selection !== null, fn ($query) => $query->whereNotIn('commission_adjustments.id', $selection->postedAdjustments))->get();
+        $adjustments = $this->adjustmentRepository->settlementAdjustments($tenantId, $vendorId, $currencyId, $from, $to, $selection?->postedAdjustments);
         $proofs = $this->recognizedAdjustmentProofs($adjustments, $tenantId, $vendorId, $currencyId);
         $sources = [];
         foreach ($commissions as $c) {
@@ -319,8 +310,7 @@ final class CommissionSettlementQuery implements CommissionSettlementReviewReadI
     {
         // Commission owns the selected vendor's original references; Refund owns
         // settlement and frozen-item ownership proof. No mutable catalog inference.
-        $originalItems = RecognizedCommission::query($this->commissionRepository->whereOwnedByVendor($vendorId, $tenantId)
-            ->where('currency_id', $currencyId))->select('order_item_id')->toBase();
+        $originalItems = $this->commissionRepository->recognizedItemIds($tenantId, $vendorId, $currencyId);
         $hold = $this->refunds->firstUnprovenOwner($tenantId, $vendorId, $currencyId, $originalItems, $from, $to);
         if ($hold !== null) {
             throw CommissionSettlementSourceHold::unprovenOwnership($hold['id'], $hold['order_id'], $hold['order_item_id']);
@@ -361,8 +351,7 @@ final class CommissionSettlementQuery implements CommissionSettlementReviewReadI
             abort_if($tenant !== null && $tenant !== $tenantId, 404);
             $vendorId = (int) $first->vendor_id;
             $currencyId = (int) $first->currency_id;
-            $rows = $this->adjustmentRepository->forSettlement($tenantId, $vendorId, $currencyId, '1000-01-01', '9999-01-01')
-                ->whereIn('commission_adjustments.order_item_commission_id', $group->pluck('id'))->get();
+            $rows = $this->adjustmentRepository->forCommissions($tenantId, $vendorId, $currencyId, $group->pluck('id')->all());
             $proofs = $this->recognizedAdjustmentProofs($rows, $tenantId, $vendorId, $currencyId, false);
             $byCommission = $rows->groupBy('order_item_commission_id');
             foreach ($group as $entry) {

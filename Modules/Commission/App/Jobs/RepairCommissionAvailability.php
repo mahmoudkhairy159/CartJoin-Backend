@@ -9,8 +9,7 @@ use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Modules\Commission\App\Actions\CreateOrderItemCommissionAction;
 use Modules\Commission\App\Contracts\CommissionAvailabilityInterface;
-use Modules\Commission\App\Repositories\OrderItemCommissionRepository;
-use Modules\Order\App\Models\OrderItem;
+use Modules\Commission\App\Contracts\OrderItemCommissionRepositoryInterface;
 use Throwable;
 
 final class RepairCommissionAvailability implements RunsWithoutTenancy, ShouldQueue
@@ -24,14 +23,13 @@ final class RepairCommissionAvailability implements RunsWithoutTenancy, ShouldQu
 
     public function handle(
         CommissionAvailabilityInterface $availability,
-        OrderItemCommissionRepository $commissions,
+        OrderItemCommissionRepositoryInterface $commissions,
         CreateOrderItemCommissionAction $capture,
     ): void {
         foreach ($commissions->captureFailuresToRetry() as $failure) {
             $tenantId = (int) $failure->tenant_id;
             try {
-                $item = OrderItem::where('tenant_id', $tenantId)->where('order_id', $failure->order_id)
-                    ->with(['order', 'product'])->find($failure->order_item_id);
+                $item = $commissions->itemForCapture((int) $failure->order_item_id, $tenantId, (int) $failure->order_id);
                 if ($item !== null) {
                     $capture->execute($item);
                 }

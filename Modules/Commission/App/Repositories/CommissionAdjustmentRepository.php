@@ -5,15 +5,20 @@ declare(strict_types=1);
 namespace Modules\Commission\App\Repositories;
 
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Query\Builder as QueryBuilder;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
+use Modules\Commission\App\Contracts\CommissionAdjustmentRepositoryInterface;
 use Modules\Commission\App\Enums\CommissionAdjustmentType;
 use Modules\Commission\App\Models\CommissionAdjustment;
 use Modules\Commission\App\Models\OrderItemCommission;
 use Modules\Commission\App\Support\SettlementSourceWindow;
+use Modules\Vendor\App\Enums\TenantVendorStatus;
+use RuntimeException;
 
-class CommissionAdjustmentRepository extends CustomBaseRepository
+class CommissionAdjustmentRepository extends CustomBaseRepository implements CommissionAdjustmentRepositoryInterface
 {
     public function model(): string
     {
@@ -71,12 +76,7 @@ class CommissionAdjustmentRepository extends CustomBaseRepository
             ->all();
     }
 
-    public function forSettlement(int $tenantId, int $vendorId, int $currencyId, string $from, string $to): Builder
-    {
-        return $this->forReporting($tenantId, $vendorId, $currencyId, $from, $to);
-    }
-
-    public function forReporting(?int $tenantId, ?int $vendorId, ?int $currencyId, string $from, string $to): Builder
+    private function forReporting(?int $tenantId, ?int $vendorId, ?int $currencyId, string $from, string $to): Builder
     {
         [$from, $to] = SettlementSourceWindow::normalize($from, $to);
         $hasAvailability = Schema::hasColumn('order_item_commissions', 'available_at');
@@ -101,5 +101,54 @@ class CommissionAdjustmentRepository extends CustomBaseRepository
             ->whereRaw($effective.' >= ?', [$from])->whereRaw($effective.' < ?', [$to])
             ->select('commission_adjustments.*')->addSelect(['original_fee.id as original_id', 'original_fee.status as original_status', 'original_fee.settled_at as original_settled_at'])
             ->selectRaw(($hasAvailability ? 'original_fee.available_at' : 'NULL').' as original_available_at')->selectRaw($effective.' as source_effective_at');
+    }
+
+    public function persist(CommissionAdjustment $adjustment): void
+    {
+        if (! $adjustment->save()) {
+            throw new RuntimeException('Commission adjustment persistence was cancelled.');
+        }
+    }
+
+    public function vendorApproved(int $tenantId, int $vendorId): bool
+    {
+        return DB::table('tenant_vendors')->where('tenant_id', $tenantId)->where('vendor_id', $vendorId)
+            ->where('status', TenantVendorStatus::APPROVED->value)->exists();
+    }
+
+    public function originalForAdjustment(int $tenantId, int $vendorId, int $currencyId, int $id): ?OrderItemCommission
+    {
+        return OrderItemCommission::query()->where('tenant_id', $tenantId)->where('vendor_id', $vendorId)
+            ->where('currency_id', $currencyId)->find($id);
+    }
+
+    public function statementAdjustments(int $tenantId, int $vendorId, int $currencyId, string $from, string $to): iterable
+    {
+        return $this->forReporting($tenantId, $vendorId, $currencyId, $from, $to)
+            ->orderBy('source_effective_at')->orderBy('commission_adjustments.id')->lazy(500);
+    }
+
+    public function eachReportingBatch(?int $tenantId, ?int $vendorId, string $from, string $to, callable $consume): void
+    {
+        $this->forReporting($tenantId, $vendorId, null, $from, $to)
+            ->chunkById(200, $consume, 'commission_adjustments.id', 'id');
+    }
+
+    public function settlementAdjustments(int $tenantId, int $vendorId, int $currencyId, string $from, string $to, ?QueryBuilder $postedAdjustments = null): Collection
+    {
+        return $this->forReporting($tenantId, $vendorId, $currencyId, $from, $to)
+            ->when($postedAdjustments !== null, fn (Builder $query) => $query->whereNotIn('commission_adjustments.id', $postedAdjustments))->get();
+    }
+
+    public function reversalEvidence(int $tenantId, int $vendorId, int $currencyId, int $sourceId): Collection
+    {
+        return $this->forReporting($tenantId, $vendorId, $currencyId, '1000-01-01', '9999-01-01')
+            ->whereKey($sourceId)->get();
+    }
+
+    public function forCommissions(int $tenantId, int $vendorId, int $currencyId, array $commissionIds): Collection
+    {
+        return $this->forReporting($tenantId, $vendorId, $currencyId, '1000-01-01', '9999-01-01')
+            ->whereIn('commission_adjustments.order_item_commission_id', $commissionIds)->get();
     }
 }

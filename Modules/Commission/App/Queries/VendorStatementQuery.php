@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Commission\App\Queries;
 
-use Illuminate\Support\Facades\DB;
+use Modules\Commission\App\Contracts\CommissionFinanceReportRepositoryInterface;
 use Modules\Commission\App\Support\CommissionMath;
 
 /**
@@ -12,28 +12,18 @@ use Modules\Commission\App\Support\CommissionMath;
  */
 final class VendorStatementQuery
 {
-    public function __construct(private readonly CommissionSettlementQuery $settlement) {}
+    public function __construct(
+        private readonly CommissionSettlementQuery $settlement,
+        private readonly CommissionFinanceReportRepositoryInterface $reports,
+    ) {}
 
     /**
      * @return array<string, mixed>
      */
     public function execute(int $tenantId, int $vendorId, int $currencyId, string $from, string $to): array
     {
-        $commissions = DB::table('order_item_commissions')
-            ->where('tenant_id', $tenantId)
-            ->where('vendor_id', $vendorId)
-            ->where('currency_id', $currencyId)
-            ->whereBetween('created_at', [$from, $to])
-            ->orderBy('created_at')
-            ->get();
-
-        $adjustments = DB::table('commission_adjustments')
-            ->where('tenant_id', $tenantId)
-            ->where('vendor_id', $vendorId)
-            ->where('currency_id', $currencyId)
-            ->whereBetween('created_at', [$from, $to])
-            ->orderBy('created_at')
-            ->get();
+        $commissions = $this->reports->createdFees($tenantId, $vendorId, $currencyId, $from, $to);
+        $adjustments = $this->reports->createdAdjustments($tenantId, $vendorId, $currencyId, $from, $to);
 
         $summary = $this->settlement->totals($tenantId, $vendorId, $currencyId, $from, $to);
 

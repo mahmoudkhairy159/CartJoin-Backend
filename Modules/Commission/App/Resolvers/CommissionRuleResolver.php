@@ -8,6 +8,7 @@ use Carbon\CarbonImmutable;
 use DateTimeInterface;
 use Illuminate\Container\Container;
 use Illuminate\Contracts\Container\BindingResolutionException;
+use Modules\Commission\App\Contracts\CommissionRuleRepositoryInterface;
 use Modules\Commission\App\DTOs\ResolvedRate;
 use Modules\Commission\App\Enums\CommissionResolutionSource;
 use Modules\Commission\App\Enums\CommissionRuleScope;
@@ -15,12 +16,9 @@ use Modules\Commission\App\Enums\CommissionRuleType;
 use Modules\Commission\App\Exceptions\AmbiguousCommissionRuleException;
 use Modules\Commission\App\Exceptions\CommissionConfigurationMissingException;
 use Modules\Commission\App\Models\CommissionRule;
-use Modules\Commission\App\Repositories\CommissionRuleRepository;
 use Modules\Commission\App\Support\CommissionMath;
 use Modules\Commission\App\Support\CommissionPolicy;
 use Modules\Settings\App\Contracts\PlatformSettingServiceInterface;
-use Modules\Vendor\App\Enums\TenantVendorStatus;
-use Modules\Vendor\App\Models\TenantVendor;
 
 /**
  * Resolves the commission rate deterministically:
@@ -45,7 +43,7 @@ final class CommissionRuleResolver
     ];
 
     public function __construct(
-        private readonly CommissionRuleRepository $ruleRepository,
+        private readonly CommissionRuleRepositoryInterface $ruleRepository,
         private readonly CommissionPolicy $policy,
         private readonly Container $container,
     ) {}
@@ -93,11 +91,7 @@ final class CommissionRuleResolver
         }
 
         // ---- Tier 2: vendor-tenant contract default ---------------------
-        $contract = TenantVendor::where('tenant_id', $tenantId)
-            ->where('vendor_id', $vendorId)
-            ->where('status', TenantVendorStatus::APPROVED->value)
-            ->first();
-
+        $contract = $this->ruleRepository->approvedContract($tenantId, $vendorId);
         if ($contract !== null) {
             $trace[] = [
                 'tier' => 'vendor_contract',

@@ -12,8 +12,7 @@ exposes tenant/vendor/admin APIs with strict tenant scoping.
 
 ## Architecture overview
 
-The calculation domain is decomposed into small, individually testable
-components rather than concentrated in one service class:
+The public service delegates to the calculation, capture and reversal components.
 
 ```
 Controller → CommissionServiceInterface (façade)
@@ -23,11 +22,20 @@ Controller → CommissionServiceInterface (façade)
                 ├─ CreateOrderItemCommissionAction (capture, idempotent)
                 ├─ ReverseCommissionAction      (proportional clawback)
                 ├─ CreateCommissionAdjustmentAction (manual adjustments)
-                ├─ CommissionPreviewService     (non-binding preview)
+                ├─ CommissionPreviewServiceInterface (non-binding preview)
                 └─ CommissionSettlementQuery    (read-time aggregation)
 ```
 
-`CommissionService` is a **façade only** — it holds no calculation logic.
+The [service provider](App/Providers/CommissionServiceProvider.php) binds each
+repository contract. Services and actions decide eligibility and transaction
+boundaries. Repositories handle SQL, row locks and persistence.
+
+| Contract | Responsibility |
+|---|---|
+| [CommissionRuleRepositoryInterface](App/Contracts/CommissionRuleRepositoryInterface.php) | Serialize changes under the store lock, validate references, resolve approved vendor contracts and fetch active candidates. |
+| [OrderItemCommissionRepositoryInterface](App/Contracts/OrderItemCommissionRepositoryInterface.php) | Read order confirmation evidence and persist the frozen fee, retry state and settlement status. |
+| [CommissionAdjustmentRepositoryInterface](App/Contracts/CommissionAdjustmentRepositoryInterface.php) | Lock the store for posting, check idempotency and read or append adjustments. |
+| [CommissionFinanceReportRepositoryInterface](App/Contracts/CommissionFinanceReportRepositoryInterface.php) | Aggregate recognized fees and pending refund effects by currency, and read statement rows. |
 
 ---
 
@@ -37,7 +45,7 @@ Resolution is deterministic. For a given `(tenant, vendor, product, category)`
 context, exactly one rate wins:
 
 1. **Highest `priority`** active rule
-2. On priority tie, **most specific scope**: product → category → vendor → tenant-wide
+2. On a priority tie, the order is product → category → vendor → tenant-wide. An exact currency wins a further tie.
 3. **Vendor-tenant contract** (`tenant_vendors.commission_percentage`, approved only)
 4. **Platform default** (`default_commission_percentage` setting)
 5. **Config fallback** (`commission.default_percentage_fallback`)
@@ -50,15 +58,15 @@ silently picks.
 
 ## Commission base formula
 
-Built from frozen order-item snapshots (never live data after capture):
+For pricing snapshot version 2 or later, capture reads the exact paid line
+basis from Order. The fee calculation adds the store's coupon and price list
+funding to the buyer-paid gross, then applies the tax policy using the frozen
+line tax once. Refund ratios use the buyer-paid gross. Missing exact amounts
+leave a retry record. A fully subsidized version 3 line requires funding review.
 
-```
-line_gross   = order_items.line_total          (tax-inclusive, discount-applied)
-line_tax     = order_items.tax_amount × quantity
-line_net     = line_gross − line_tax
-shipping     = pro-rata on line_net (only when commission.base.include_shipping = true)
-commission_base = line_net (+ shipping_share, + tax under inclusive policy)
-```
+Legacy orders use the discount-adjusted line total and per-unit tax multiplied
+by quantity. The exclusive policy subtracts tax. An inclusive policy keeps it
+in the base. Optional shipping shares apply only if configured and supplied.
 
 **Defaults** (behind config, changeable without rewriting the domain):
 
@@ -104,7 +112,8 @@ snapshot. A rule or pricing evidence failure leaves a scoped retry record with
 the original vendor, category, and any successfully resolved rate. The
 commission repair job processes a bounded batch alongside availability repair.
 Manual capture requires a confirmed original order and can replay an existing
-snapshot.
+snapshot. The active store limits both order and order-item reads. The action
+locks the order item before checking for a prior capture or retry record.
 
 ### Refund / return reversal
 
@@ -117,25 +126,31 @@ RefundService::markSucceeded() / settle()
         → CommissionReversed (after commit)
 ```
 
-- Reversal = `original.commission_amount × (refunded_line_gross ÷ original.gross_amount)`
-- Capped at `commission_amount − already_reversed`, under a row lock.
-- Append-only: the original `OrderItemCommission` money columns are **never** edited.
-- `UNIQUE (refund_id, order_item_id)` on `commission_adjustments` is the
-  idempotency guard.
+The reversal uses the change in the rounded cumulative fee target at each
+refund's position in settlement order. A lock on the original fee protects
+the remaining cap. Replay uses the unique refund and order-item pair.
+The original amount stays intact.
+
+If a legacy item has no fee snapshot, the refund and item must belong to the
+same store and order. An eligible percentage rule can supply a provisional
+reversal, marked `computed_from_current_rule`. A mismatched reference aborts
+the transaction. Return adjustments use the refund command's typed source,
+with reason text as a fallback for older records.
 
 ### Settlement
 
-The Commission module does **not** create settlement periods or payouts. It
-provides:
+SettlementPayout owns settlement periods and payouts. Commission checks the
+active store before reading totals, enumerating sources or changing status.
+All three operations also scope the ledger to the requested seller and currency.
+Windows include the UTC start and exclude the UTC end.
 
-- `CommissionSettlementQuery::totals()` — pure-read aggregation:
-  `SUM(commission_amount) + SUM(adjustments.amount)`.
-- `CommissionSettlementQuery::markSettled()` — transitions
-  `pending/available → settled`, idempotent.
-
-A `settled` row is **immutable** — `guardNotSettled()` throws
-`SettledCommissionMutationException`. Post-settlement corrections are
-compensating adjustments.
+Recognized fees plus proven automatic reversals determine net commission.
+Manual seller adjustments retain their sign and appear separately. A missing
+reversal proof can leave net commission unknown and hold settlement. Pending
+fees remain outside settlement. Only eligible, unsettled available or reversed
+fees transition to settled, and repeating the transition changes zero rows.
+Attempts to edit or delete a settled fee raise `SettledCommissionMutationException`.
+Corrections use compensating adjustments.
 
 ---
 
@@ -145,7 +160,7 @@ compensating adjustments.
 
 - Capture: line_total = 100.00, rate = 10% → commission = 10.00
 - Full refund of 100.00 → reversal = 10.00 × (100/100) = **−10.00**
-- Commission status flips to `reversed`.
+- An unsettled fee moves to `reversed`. An already settled fee retains its status.
 
 ### Partial refund
 
@@ -276,14 +291,10 @@ through `settlement_lines.source` morph).
 
 ---
 
-## Open business decisions
+## Regression coverage
 
-1. **Order-level coupon discount allocation**: `order_items.line_total` is
-   already discount-applied; order-level `coupon_discount` is not split to
-   lines (no frozen allocation exists today). Recorded as a future
-   enhancement.
-2. **Return vs refund adjustment typing**: the `type` is inferred from the
-   refund's reason string today. A dedicated `return_request_id` column on
-   refunds would make this deterministic.
-3. **Non-2-dp currencies**: guarded by `UnsupportedCurrencyPrecisionException`
-   — no currency on the platform currently uses a precision other than 2.
+- [CommissionCaptureTest](Tests/Feature/CommissionCaptureTest.php) covers store isolation, confirmation requirements and replay.
+- [CommissionReversalTest](Tests/Feature/CommissionReversalTest.php) checks refund matching with and without fee snapshots, cumulative rounding, replay and reversal caps.
+- [SettlementAndAdjustmentTest](Tests/Feature/SettlementAndAdjustmentTest.php) covers store context, settlement eligibility and immutability.
+- [ProfitFeeAttributionTest](../Reports/Tests/Feature/ProfitFeeAttributionTest.php) verifies fee attribution across reports.
+- [FinanceStatementExportTest](../SettlementPayout/Tests/Feature/FinanceStatementExportTest.php) verifies exported statement effects.

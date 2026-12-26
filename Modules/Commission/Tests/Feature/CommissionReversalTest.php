@@ -115,6 +115,74 @@ class CommissionReversalTest extends TestCase
         return $refund;
     }
 
+    public function test_reversal_without_a_snapshot_must_still_match_the_refunded_order(): void
+    {
+        $order = Order::factory()->create(['tenant_id' => $this->tenant->id, 'currency_id' => $this->currency->id]);
+        $different = Order::factory()->create(['tenant_id' => $this->tenant->id, 'currency_id' => $this->currency->id]);
+        $item = OrderItem::factory()->create([
+            'order_id' => $different->id, 'tenant_id' => $this->tenant->id, 'vendor_id' => $this->vendor->id,
+        ]);
+        $refund = $this->makeRefund($order, $item, '15.00');
+
+        try {
+            $this->reverseAction->execute($refund);
+            self::fail('A refund cannot use the commission rules of a different order item.');
+        } catch (\DomainException) {
+            $this->assertDatabaseCount('commission_adjustments', 0);
+        }
+    }
+
+    public function test_reversal_without_a_snapshot_for_the_same_order_uses_the_current_percentage_once(): void
+    {
+        $order = Order::factory()->create(['tenant_id' => $this->tenant->id, 'currency_id' => $this->currency->id]);
+        $item = OrderItem::factory()->create([
+            'order_id' => $order->id, 'tenant_id' => $this->tenant->id, 'vendor_id' => $this->vendor->id,
+        ]);
+        $refund = $this->makeRefund($order, $item, '15.00');
+
+        [$reversal] = $this->reverseAction->execute($refund);
+
+        self::assertSame('-1.50', $reversal->amount);
+        self::assertSame($this->vendor->id, $reversal->vendor_id);
+        self::assertTrue($reversal->metadata['computed_from_current_rule']);
+        self::assertSame([], $this->reverseAction->execute($refund));
+        $this->assertDatabaseCount('commission_adjustments', 1);
+    }
+
+    public function test_reversal_without_a_snapshot_must_match_the_order_currency(): void
+    {
+        $order = Order::factory()->create(['tenant_id' => $this->tenant->id, 'currency_id' => $this->currency->id]);
+        $item = OrderItem::factory()->create([
+            'order_id' => $order->id, 'tenant_id' => $this->tenant->id, 'vendor_id' => $this->vendor->id,
+        ]);
+        $refund = $this->makeRefund($order, $item, '15.00');
+        $refund->currency_id = Currency::factory()->create()->id;
+
+        try {
+            $this->reverseAction->execute($refund);
+            self::fail('A refund must use the order currency.');
+        } catch (\DomainException) {
+            $this->assertDatabaseCount('commission_adjustments', 0);
+        }
+    }
+
+    public function test_reversal_rejected_by_a_saving_listener_aborts_posting(): void
+    {
+        [$order, $item, $commission] = $this->captureCommission();
+        $refund = $this->makeRefund($order, $item, '100.00');
+        CommissionAdjustment::saving(static fn (): bool => false);
+
+        try {
+            $this->reverseAction->execute($refund);
+            self::fail('A rejected commission adjustment cannot complete the refund.');
+        } catch (\RuntimeException $exception) {
+            self::assertSame('Commission adjustment persistence was cancelled.', $exception->getMessage());
+        }
+
+        $this->assertDatabaseCount('commission_adjustments', 0);
+        self::assertSame($commission->status, $commission->fresh()->status);
+    }
+
     public function test_full_refund_reverses_100_percent(): void
     {
         [$order, $item, $commission] = $this->captureCommission('100.00');

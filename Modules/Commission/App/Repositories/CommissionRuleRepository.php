@@ -12,14 +12,14 @@ use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
+use Modules\Commission\App\Contracts\CommissionRuleRepositoryInterface;
 use Modules\Commission\App\Enums\CommissionRuleStatusCode;
 use Modules\Commission\App\Models\CommissionRule;
 use Modules\Commission\App\Models\OrderItemCommission;
+use Modules\Vendor\App\Enums\TenantVendorStatus;
+use Modules\Vendor\App\Models\TenantVendor;
 
-/**
- * Concrete-only per project convention (see RefundServiceProvider docblock).
- */
-class CommissionRuleRepository extends CustomBaseRepository
+class CommissionRuleRepository extends CustomBaseRepository implements CommissionRuleRepositoryInterface
 {
     public function model(): string
     {
@@ -149,5 +149,51 @@ class CommissionRuleRepository extends CustomBaseRepository
                     ->where('tenant_id', $tenantId)
                     ->select('id', 'vendor_id'),
             ]);
+    }
+
+    public function createRule(int $tenantId, ?int $replacesId, array $terms): CommissionRule
+    {
+        return CommissionRule::create(['tenant_id' => $tenantId, 'replaces_rule_id' => $replacesId] + $terms);
+    }
+
+    public function updateRule(CommissionRule $rule, array $terms): void
+    {
+        $rule->update($terms);
+    }
+
+    public function reload(CommissionRule $rule): CommissionRule
+    {
+        return CommissionRule::query()->where('tenant_id', $rule->tenant_id)->findOrFail($rule->id);
+    }
+
+    public function deleteRule(CommissionRule $rule): void
+    {
+        $rule->delete();
+    }
+
+    public function currencyExists(int $currencyId): bool
+    {
+        return DB::table('currencies')->where('id', $currencyId)->exists();
+    }
+
+    public function vendorLinked(int $tenantId, int $vendorId): bool
+    {
+        return DB::table('tenant_vendors')->where('tenant_id', $tenantId)->where('vendor_id', $vendorId)->exists();
+    }
+
+    public function ownsProduct(int $tenantId, int $productId): bool
+    {
+        return DB::table('products')->where('id', $productId)->where('tenant_id', $tenantId)->exists();
+    }
+
+    public function ownsCategory(int $tenantId, int $categoryId): bool
+    {
+        return DB::table('categories')->where('id', $categoryId)->where('tenant_id', $tenantId)->exists();
+    }
+
+    public function approvedContract(int $tenantId, int $vendorId): ?TenantVendor
+    {
+        return TenantVendor::where('tenant_id', $tenantId)->where('vendor_id', $vendorId)
+            ->where('status', TenantVendorStatus::APPROVED->value)->first();
     }
 }

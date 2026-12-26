@@ -10,20 +10,26 @@ use Modules\Commission\App\Actions\CreateOrderItemCommissionAction;
 use Modules\Commission\App\Actions\ReverseCommissionAction;
 use Modules\Commission\App\Builders\CommissionBaseBuilder;
 use Modules\Commission\App\Calculators\CommissionCalculator;
+use Modules\Commission\App\Contracts\CommissionAdjustmentRepositoryInterface;
 use Modules\Commission\App\Contracts\CommissionAvailabilityInterface;
 use Modules\Commission\App\Contracts\CommissionAvailabilityRepositoryInterface;
 use Modules\Commission\App\Contracts\CommissionClawbackPortInterface;
 use Modules\Commission\App\Contracts\CommissionFinanceReportInterface;
+use Modules\Commission\App\Contracts\CommissionFinanceReportRepositoryInterface;
 use Modules\Commission\App\Contracts\CommissionLedgerRepositoryInterface;
 use Modules\Commission\App\Contracts\CommissionLedgerServiceInterface;
+use Modules\Commission\App\Contracts\CommissionPreviewServiceInterface;
+use Modules\Commission\App\Contracts\CommissionRuleRepositoryInterface;
 use Modules\Commission\App\Contracts\CommissionRuleServiceInterface;
 use Modules\Commission\App\Contracts\CommissionServiceInterface;
 use Modules\Commission\App\Contracts\CommissionSettlementReviewReadInterface;
+use Modules\Commission\App\Contracts\OrderItemCommissionRepositoryInterface;
 use Modules\Commission\App\Jobs\RepairCommissionAvailability;
 use Modules\Commission\App\Ports\RefundClawbackHandler;
 use Modules\Commission\App\Queries\CommissionSettlementQuery;
 use Modules\Commission\App\Repositories\CommissionAdjustmentRepository;
 use Modules\Commission\App\Repositories\CommissionAvailabilityRepository;
+use Modules\Commission\App\Repositories\CommissionFinanceReportRepository;
 use Modules\Commission\App\Repositories\CommissionLedgerRepository;
 use Modules\Commission\App\Repositories\CommissionRuleRepository;
 use Modules\Commission\App\Repositories\OrderItemCommissionRepository;
@@ -72,13 +78,11 @@ class CommissionServiceProvider extends ModuleServiceProvider
      */
     protected function registerServices(): void
     {
-        // Support + domain components are concrete-only (no interface) per
-        // project convention, but we bind them so the container can inject
-        // them into actions/resolvers/services.
         $this->app->bind(CommissionPolicy::class);
-        $this->app->bind(CommissionRuleRepository::class);
-        $this->app->bind(OrderItemCommissionRepository::class);
-        $this->app->bind(CommissionAdjustmentRepository::class);
+        $this->app->bind(CommissionFinanceReportRepositoryInterface::class, CommissionFinanceReportRepository::class);
+        $this->app->bind(CommissionRuleRepositoryInterface::class, CommissionRuleRepository::class);
+        $this->app->bind(OrderItemCommissionRepositoryInterface::class, OrderItemCommissionRepository::class);
+        $this->app->bind(CommissionAdjustmentRepositoryInterface::class, CommissionAdjustmentRepository::class);
         $this->app->bind(CommissionRuleResolver::class);
         $this->app->bind(CommissionBaseBuilder::class);
         $this->app->bind(CommissionCalculator::class);
@@ -91,7 +95,7 @@ class CommissionServiceProvider extends ModuleServiceProvider
         $this->app->bind(CommissionLedgerRepositoryInterface::class, CommissionLedgerRepository::class);
         $this->app->bind(CommissionLedgerServiceInterface::class, CommissionLedgerService::class);
         $this->app->bind(CommissionRuleServiceInterface::class, CommissionRuleService::class);
-        $this->app->bind(CommissionPreviewService::class);
+        $this->app->bind(CommissionPreviewServiceInterface::class, CommissionPreviewService::class);
 
         // Façade — the contract other modules bind against.
         $this->app->bind(CommissionServiceInterface::class, CommissionService::class);

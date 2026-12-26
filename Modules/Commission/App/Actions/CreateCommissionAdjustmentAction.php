@@ -6,6 +6,7 @@ namespace Modules\Commission\App\Actions;
 
 use App\Contracts\Tenancy\TenantContextInterface;
 use Illuminate\Support\Facades\DB;
+use Modules\Commission\App\Contracts\CommissionAdjustmentRepositoryInterface;
 use Modules\Commission\App\DTOs\CommissionAdjustmentData;
 use Modules\Commission\App\Enums\CommissionAdjustmentType;
 use Modules\Commission\App\Events\CommissionAdjustmentCreated;
@@ -13,7 +14,6 @@ use Modules\Commission\App\Exceptions\CommissionAdjustmentConflict;
 use Modules\Commission\App\Exceptions\InvalidTenantRelationshipException;
 use Modules\Commission\App\Models\CommissionAdjustment;
 use Modules\Commission\App\Models\OrderItemCommission;
-use Modules\Commission\App\Repositories\CommissionAdjustmentRepository;
 use Modules\Commission\App\Support\CommissionMath;
 use Modules\Order\App\Contracts\CommissionAdjustmentReferenceReadInterface;
 
@@ -31,12 +31,14 @@ use Modules\Order\App\Contracts\CommissionAdjustmentReferenceReadInterface;
 final class CreateCommissionAdjustmentAction
 {
     public function __construct(
-        private readonly CommissionAdjustmentRepository $adjustmentRepository,
+        private readonly CommissionAdjustmentRepositoryInterface $adjustmentRepository,
+        private readonly TenantContextInterface $context,
+        private readonly CommissionAdjustmentReferenceReadInterface $references,
     ) {}
 
     public function execute(CommissionAdjustmentData $data): CommissionAdjustment
     {
-        $contextId = app(TenantContextInterface::class)->id();
+        $contextId = $this->context->id();
         abort_unless($data->tenantId > 0 && ($contextId === null || $contextId === $data->tenantId), 404);
         $key = $data->idempotencyKey;
         if (trim($key) === '' || mb_strlen($key) > 64) {
@@ -72,7 +74,7 @@ final class CreateCommissionAdjustmentAction
             $adjustment->metadata = $data->metadata;
             $adjustment->request_key_hash = $hash;
             $adjustment->source_settlement_id = $data->sourceSettlementId;
-            $adjustment->save();
+            $this->adjustmentRepository->persist($adjustment);
 
             CommissionAdjustmentCreated::dispatch(
                 $adjustment->id,
@@ -143,31 +145,21 @@ final class CreateCommissionAdjustmentAction
             throw InvalidTenantRelationshipException::for('adjustment_reason', 0);
         }
 
-        // vendor↔tenant approval check
-        $approved = DB::table('tenant_vendors')
-            ->where('tenant_id', $data->tenantId)
-            ->where('vendor_id', $data->vendorId)
-            ->where('status', 2) // APPROVED
-            ->exists();
-
-        if (! $approved) {
+        if (! $this->adjustmentRepository->vendorApproved($data->tenantId, $data->vendorId)) {
             throw InvalidTenantRelationshipException::for('vendor', $data->vendorId);
         }
 
         if ($data->orderId !== null || $data->orderItemId !== null) {
-            abort_unless(app(CommissionAdjustmentReferenceReadInterface::class)->matches(
+            abort_unless($this->references->matches(
                 $data->tenantId, $data->vendorId, $data->currencyId, $data->orderId, $data->orderItemId), 404);
         }
         if ($data->orderItemCommissionId === null) {
             return null;
         }
 
-        $commission = OrderItemCommission::query()
-            ->where('id', $data->orderItemCommissionId)
-            ->where('tenant_id', $data->tenantId)
-            ->where('vendor_id', $data->vendorId)
-            ->where('currency_id', $data->currencyId)
-            ->first();
+        $commission = $this->adjustmentRepository->originalForAdjustment(
+            $data->tenantId, $data->vendorId, $data->currencyId, $data->orderItemCommissionId,
+        );
 
         abort_if($commission === null, 404);
 

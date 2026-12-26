@@ -4,21 +4,28 @@ declare(strict_types=1);
 
 namespace Modules\Commission\App\Repositories;
 
+use DateTimeInterface;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\LazyCollection;
 use Illuminate\Support\Str;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
+use Modules\Commission\App\Contracts\OrderItemCommissionRepositoryInterface;
 use Modules\Commission\App\DTOs\ResolvedRate;
 use Modules\Commission\App\Enums\CommissionStatus;
 use Modules\Commission\App\Models\OrderItemCommission;
+use Modules\Commission\App\Support\RecognizedCommission;
 use Modules\Commission\App\Support\SettlementSourceWindow;
+use Modules\Order\App\Enums\OrderStatus;
+use Modules\Order\App\Models\Order;
 use Modules\Order\App\Models\OrderItem;
+use RuntimeException;
 use Throwable;
 
-class OrderItemCommissionRepository extends CustomBaseRepository
+class OrderItemCommissionRepository extends CustomBaseRepository implements OrderItemCommissionRepositoryInterface
 {
     public function model(): string
     {
@@ -136,21 +143,21 @@ class OrderItemCommissionRepository extends CustomBaseRepository
      * Vendor-scoped reads — the row already carries the snapshotted vendor_id,
      * so no product hop is needed at read time (research.md R4).
      */
-    public function whereOwnedByVendor(int $vendorId, int $tenantId): Builder
+    private function whereOwnedByVendor(int $vendorId, int $tenantId): Builder
     {
         return OrderItemCommission::where('tenant_id', $tenantId)
             ->where('vendor_id', $vendorId);
     }
 
-    public function lockForReversal(int $commissionId): ?OrderItemCommission
+    public function lockForReversal(int $tenantId, int $commissionId): ?OrderItemCommission
     {
-        return OrderItemCommission::where('id', $commissionId)->lockForUpdate()->first();
+        return OrderItemCommission::where('tenant_id', $tenantId)->whereKey($commissionId)->lockForUpdate()->first();
     }
 
     /**
      * Find commissions within a settlement window.
      */
-    public function forSettlement(int $tenantId, int $vendorId, int $currencyId, string $from, string $to): Builder
+    private function forSettlement(int $tenantId, int $vendorId, int $currencyId, string $from, string $to): Builder
     {
         [$from, $to] = SettlementSourceWindow::normalize($from, $to);
 
@@ -164,5 +171,99 @@ class OrderItemCommissionRepository extends CustomBaseRepository
         return $query->where(fn (Builder $effective) => $effective
             ->where(fn (Builder $available) => $available->where('available_at', '>=', $from)->where('available_at', '<', $to))
             ->orWhere(fn (Builder $legacy) => $legacy->whereNull('available_at')->where('created_at', '>=', $from)->where('created_at', '<', $to)));
+    }
+
+    public function findScopedOrder(int $orderId, ?int $tenantId): ?Order
+    {
+        return Order::query()->when($tenantId !== null, fn ($query) => $query->where('tenant_id', $tenantId))->find($orderId);
+    }
+
+    public function itemForCapture(int $itemId, ?int $tenantId, ?int $orderId = null): ?OrderItem
+    {
+        return OrderItem::query()->with(['order', 'product'])
+            ->when($tenantId !== null, fn ($query) => $query->where('tenant_id', $tenantId))
+            ->when($orderId !== null, fn ($query) => $query->where('order_id', $orderId))
+            ->find($itemId);
+    }
+
+    public function loadCaptureItems(Order $order): void
+    {
+        $order->loadMissing('items.product');
+    }
+
+    public function confirmedAt(Order $order): ?DateTimeInterface
+    {
+        return $order->statusHistory()->where('tenant_id', $order->tenant_id)
+            ->where('to_status', OrderStatus::CONFIRMED->value)->oldest('id')->value('created_at');
+    }
+
+    public function wasConfirmed(Order $order): bool
+    {
+        return $order->statusHistory()->where('tenant_id', $order->tenant_id)
+            ->where('to_status', OrderStatus::CONFIRMED->value)->exists();
+    }
+
+    public function lockCaptured(int $tenantId, int $itemId): ?OrderItemCommission
+    {
+        return OrderItemCommission::where('tenant_id', $tenantId)->where('order_item_id', $itemId)
+            ->lockForUpdate()->first();
+    }
+
+    public function persist(OrderItemCommission $commission): void
+    {
+        if (! $commission->save()) {
+            throw new RuntimeException('Commission capture persistence was cancelled.');
+        }
+    }
+
+    public function primaryCategoryId(int $productId): ?int
+    {
+        $categoryId = DB::table('product_category')->where('product_id', $productId)
+            ->orderByDesc('is_primary')->orderBy('category_id')->value('category_id');
+
+        return $categoryId === null ? null : (int) $categoryId;
+    }
+
+    public function markReversedIfUnsettled(OrderItemCommission $commission): void
+    {
+        OrderItemCommission::where('tenant_id', $commission->tenant_id)->whereKey($commission->id)
+            ->whereNull('settled_at')->where('status', '!=', CommissionStatus::SETTLED->value)
+            ->update(['status' => CommissionStatus::REVERSED->value]);
+    }
+
+    public function markSettled(int $tenantId, int $vendorId, int $currencyId, array $commissionIds): int
+    {
+        return RecognizedCommission::query($this->whereOwnedByVendor($vendorId, $tenantId))
+            ->where('currency_id', $currencyId)->whereIntegerInRaw('id', $commissionIds)
+            ->whereIn('status', [CommissionStatus::AVAILABLE->value, CommissionStatus::REVERSED->value])->whereNull('settled_at')
+            ->update(['status' => CommissionStatus::SETTLED->value, 'settled_at' => now()]);
+    }
+
+    public function statementFees(int $tenantId, int $vendorId, int $currencyId, string $from, string $to): iterable
+    {
+        return RecognizedCommission::query($this->forSettlement($tenantId, $vendorId, $currencyId, $from, $to))
+            ->orderByRaw('COALESCE(available_at, created_at)')->orderBy('id')->lazy(500);
+    }
+
+    public function recognizedFees(int $tenantId, int $vendorId, int $currencyId, string $from, string $to, bool $unsettledOnly = false): Collection
+    {
+        $fees = RecognizedCommission::query($this->forSettlement($tenantId, $vendorId, $currencyId, $from, $to));
+        if ($unsettledOnly) {
+            $fees->whereIn('status', [CommissionStatus::AVAILABLE->value, CommissionStatus::REVERSED->value])->whereNull('settled_at');
+        }
+
+        return $fees->get();
+    }
+
+    public function feesForItems(int $tenantId, int $vendorId, int $currencyId, array $itemIds): Collection
+    {
+        return $this->whereOwnedByVendor($vendorId, $tenantId)
+            ->where('currency_id', $currencyId)->whereIntegerInRaw('order_item_id', $itemIds)->get();
+    }
+
+    public function recognizedItemIds(int $tenantId, int $vendorId, int $currencyId): QueryBuilder
+    {
+        return RecognizedCommission::query($this->whereOwnedByVendor($vendorId, $tenantId)
+            ->where('currency_id', $currencyId))->select('order_item_id')->toBase();
     }
 }

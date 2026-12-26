@@ -11,6 +11,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Modules\Commission\App\Builders\CommissionBaseBuilder;
 use Modules\Commission\App\Calculators\CommissionCalculator;
+use Modules\Commission\App\Contracts\OrderItemCommissionRepositoryInterface;
 use Modules\Commission\App\DTOs\ResolvedRate;
 use Modules\Commission\App\Enums\CommissionRuleType;
 use Modules\Commission\App\Enums\CommissionStatus;
@@ -18,11 +19,9 @@ use Modules\Commission\App\Events\OrderItemCommissionCreated;
 use Modules\Commission\App\Exceptions\CommissionConfigurationException;
 use Modules\Commission\App\Jobs\RefreshCommissionAvailability;
 use Modules\Commission\App\Models\OrderItemCommission;
-use Modules\Commission\App\Repositories\OrderItemCommissionRepository;
 use Modules\Commission\App\Resolvers\CommissionRuleResolver;
 use Modules\Order\App\Contracts\PaidOrderItemBasisInterface;
 use Modules\Order\App\DTOs\PaidOrderBasisData;
-use Modules\Order\App\Enums\OrderStatus;
 use Modules\Order\App\Models\Order;
 use Modules\Order\App\Models\OrderItem;
 use Throwable;
@@ -41,7 +40,7 @@ final class CreateOrderItemCommissionAction
         private readonly CommissionBaseBuilder $baseBuilder,
         private readonly CommissionCalculator $calculator,
         private readonly PaidOrderItemBasisInterface $paidBasis,
-        private readonly OrderItemCommissionRepository $commissions,
+        private readonly OrderItemCommissionRepositoryInterface $commissions,
     ) {}
 
     public function execute(OrderItem $orderItem): ?OrderItemCommission
@@ -49,14 +48,14 @@ final class CreateOrderItemCommissionAction
         return $this->capture(
             $orderItem,
             fn () => $this->paidBasis->forOrder((int) $orderItem->tenant_id, (int) $orderItem->order_id),
-            fn () => $this->confirmedAt($orderItem->order),
+            fn () => $this->commissions->confirmedAt($orderItem->order),
         );
     }
 
     /** @return list<OrderItemCommission> */
     public function executeForOrder(Order $order): array
     {
-        $order->loadMissing('items.product');
+        $this->commissions->loadCaptureItems($order);
         $basis = null;
         $loadPaidBasis = function () use ($order, &$basis): PaidOrderBasisData {
             return $basis ??= $this->paidBasis->forOrder((int) $order->tenant_id, (int) $order->id);
@@ -64,7 +63,7 @@ final class CreateOrderItemCommissionAction
         $confirmedAt = false;
         $loadConfirmedAt = function () use ($order, &$confirmedAt): ?DateTimeInterface {
             if ($confirmedAt === false) {
-                $confirmedAt = $this->confirmedAt($order);
+                $confirmedAt = $this->commissions->confirmedAt($order);
             }
 
             return $confirmedAt;
@@ -106,7 +105,7 @@ final class CreateOrderItemCommissionAction
                 return null;
             }
             $failure = $this->commissions->captureFailure($orderItem);
-            $existing = OrderItemCommission::where('tenant_id', $tenantId)->where('order_item_id', $orderItem->id)->lockForUpdate()->first();
+            $existing = $this->commissions->lockCaptured($tenantId, (int) $orderItem->id);
             if ($existing !== null) {
                 if ($failure !== null) {
                     $this->commissions->clearCaptureFailure($orderItem);
@@ -124,7 +123,9 @@ final class CreateOrderItemCommissionAction
                 return null;
             }
             $vendorId = (int) $vendor;
-            $category = $failure === null ? $this->categoryIdOf($product) : $failure->category_id;
+            $category = $failure === null && $product?->getKey() !== null
+                ? $this->commissions->primaryCategoryId((int) $product->getKey())
+                : ($failure->category_id ?? null);
             $categoryId = $category === null ? null : (int) $category;
             $productId = $orderItem->product_id === null ? null : (int) $orderItem->product_id;
             $currencyId = (int) $order->currency_id;
@@ -175,7 +176,7 @@ final class CreateOrderItemCommissionAction
             $commission->currency_id = $currencyId;
             $commission->status = CommissionStatus::PENDING->value;
             $commission->settled_at = null;
-            $commission->save();
+            $this->commissions->persist($commission);
             if ($failure !== null) {
                 $this->commissions->clearCaptureFailure($orderItem);
             }
@@ -200,15 +201,6 @@ final class CreateOrderItemCommissionAction
 
             return $commission;
         });
-    }
-
-    private function confirmedAt(Order $order): ?DateTimeInterface
-    {
-        return $order->statusHistory()
-            ->where('tenant_id', $order->tenant_id)
-            ->where('to_status', OrderStatus::CONFIRMED->value)
-            ->oldest('id')
-            ->value('created_at');
     }
 
     /** @param callable(): PaidOrderBasisData $loadPaidBasis */
@@ -243,26 +235,5 @@ final class CreateOrderItemCommissionAction
         }
 
         return [$base, $paidGross, $components];
-    }
-
-    /** Prefer the primary category, then the lowest ID for imported products without one. */
-    private function categoryIdOf($product): ?int
-    {
-        if ($product === null) {
-            return null;
-        }
-
-        $productId = $product->getKey();
-        if ($productId === null) {
-            return null;
-        }
-
-        $categoryId = DB::table('product_category')
-            ->where('product_id', $productId)
-            ->orderByDesc('is_primary')
-            ->orderBy('category_id')
-            ->value('category_id');
-
-        return $categoryId === null ? null : (int) $categoryId;
     }
 }

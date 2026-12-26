@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace Modules\Commission\Tests\Feature;
 
+use App\Contracts\Tenancy\TenantContextInterface;
+use App\Enums\Tenancy\Origin;
+use App\Enums\Tenancy\Surface;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -116,6 +119,21 @@ class CommissionCaptureTest extends TestCase
         $this->assertDatabaseCount('order_item_commissions', 1);
     }
 
+    public function test_capture_rejected_by_a_saving_listener_aborts_posting(): void
+    {
+        [, $item] = $this->makePaidOrderWithItem();
+        OrderItemCommission::saving(static fn (): bool => false);
+
+        try {
+            $this->action->execute($item);
+            self::fail('A rejected fee cannot complete capture.');
+        } catch (\RuntimeException $exception) {
+            self::assertSame('Commission capture persistence was cancelled.', $exception->getMessage());
+        }
+
+        $this->assertDatabaseCount('order_item_commissions', 0);
+    }
+
     public function test_replayed_event_is_idempotent(): void
     {
         [$order, $item] = $this->makePaidOrderWithItem();
@@ -140,6 +158,25 @@ class CommissionCaptureTest extends TestCase
             ->assertUnprocessable()->assertJsonValidationErrors('order_id');
         $this->postJson($url, ['order_id' => $order->id, 'tenant_id' => $this->tenant->id])->assertNotFound();
         $this->assertDatabaseCount('order_item_commissions', 0);
+    }
+
+    public function test_order_item_capture_rejects_a_foreign_store_and_replays_the_owned_item_once(): void
+    {
+        [$order, $item] = $this->makePaidOrderWithItem();
+        $order->update(['status' => OrderStatus::CONFIRMED]);
+        $service = app(CommissionServiceInterface::class);
+        $context = app(TenantContextInterface::class);
+        $context->run(Tenant::factory()->create(), Surface::BACKGROUND_WORK, Origin::UNIT_OF_WORK, function () use ($service, $item): void {
+            self::assertNull($service->captureForOrderItem($item->id));
+        });
+        $this->assertDatabaseCount('order_item_commissions', 0);
+        $context->run($this->tenant, Surface::BACKGROUND_WORK, Origin::UNIT_OF_WORK, function () use ($service, $item): void {
+            $captured = $service->captureForOrderItem($item->id);
+            self::assertNotNull($captured);
+            self::assertSame('10.00', $captured->commission_amount);
+            self::assertTrue($captured->is($service->captureForOrderItem($item->id)));
+        });
+        $this->assertDatabaseCount('order_item_commissions', 1);
     }
 
     public function test_manual_capture_rejects_a_pending_order(): void
