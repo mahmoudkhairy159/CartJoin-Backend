@@ -9,13 +9,13 @@ use App\Exceptions\Tenancy\TenantContextMissing;
 use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Routing\Controller;
+use Modules\Seo\App\Contracts\SeoRedirectDiagnosticsInterface;
+use Modules\Seo\App\Contracts\SeoRedirectServiceInterface;
+use Modules\Seo\App\Contracts\StorefrontRedirectResolverInterface;
 use Modules\Seo\App\Exceptions\SeoValidationException;
 use Modules\Seo\App\Http\Requests\Tenant\SeoRedirect\BulkSeoRedirectsRequest;
 use Modules\Seo\App\Http\Requests\Tenant\SeoRedirect\ImportSeoRedirectsRequest;
 use Modules\Seo\App\Http\Requests\Tenant\SeoRedirect\TestSeoRedirectRequest;
-use Modules\Seo\App\Services\SeoRedirectDiagnostics;
-use Modules\Seo\App\Services\SeoRedirectService;
-use Modules\Seo\App\Services\StorefrontRedirectResolver;
 use Modules\Seo\App\Support\RedirectUrl;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
@@ -29,9 +29,9 @@ final class SeoRedirectToolsController extends Controller
 
     public function __construct(
         private readonly TenantContextInterface $tenants,
-        private readonly SeoRedirectService $rules,
-        private readonly StorefrontRedirectResolver $redirects,
-        private readonly SeoRedirectDiagnostics $diagnostics,
+        private readonly SeoRedirectServiceInterface $rules,
+        private readonly StorefrontRedirectResolverInterface $redirects,
+        private readonly SeoRedirectDiagnosticsInterface $diagnostics,
     ) {
         $this->middleware('tenantPermission:seo.redirects.manage');
     }
@@ -154,6 +154,6 @@ final class SeoRedirectToolsController extends Controller
 
     private function tenantId(): int
     {
-        return $this->tenants->id() ?? throw new TenantContextMissing(static::class);
+        return $this->tenants->id() ?? throw new TenantContextMissing(self::class);
     }
 }

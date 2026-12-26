@@ -7,21 +7,27 @@ namespace Modules\Seo\App\Providers;
 use App\Jobs\Tenancy\FanOutTenantsJob;
 use Illuminate\Console\Scheduling\Schedule;
 use Modules\Seo\App\Contracts\SeoMetaOverrideRepositoryInterface;
+use Modules\Seo\App\Contracts\SeoRedirectDiagnosticsInterface;
 use Modules\Seo\App\Contracts\SeoRedirectMissRepositoryInterface;
 use Modules\Seo\App\Contracts\SeoRedirectRepositoryInterface;
+use Modules\Seo\App\Contracts\SeoRedirectServiceInterface;
 use Modules\Seo\App\Contracts\SeoServiceInterface;
 use Modules\Seo\App\Contracts\SeoSettingsServiceInterface;
 use Modules\Seo\App\Contracts\SeoStructuredDataServiceInterface;
 use Modules\Seo\App\Contracts\SitemapGeneratorServiceInterface;
+use Modules\Seo\App\Contracts\StorefrontRedirectResolverInterface;
 use Modules\Seo\App\Jobs\GenerateSitemapJob;
 use Modules\Seo\App\Jobs\PurgeSeoRedirectMissesJob;
 use Modules\Seo\App\Repositories\SeoMetaOverrideRepository;
 use Modules\Seo\App\Repositories\SeoRedirectMissRepository;
 use Modules\Seo\App\Repositories\SeoRedirectRepository;
+use Modules\Seo\App\Services\SeoRedirectDiagnostics;
+use Modules\Seo\App\Services\SeoRedirectService;
 use Modules\Seo\App\Services\SeoService;
 use Modules\Seo\App\Services\SeoSettingsService;
 use Modules\Seo\App\Services\SeoStructuredDataService;
 use Modules\Seo\App\Services\SitemapGeneratorService;
+use Modules\Seo\App\Services\StorefrontRedirectResolver;
 use Nwidart\Modules\Support\ModuleServiceProvider;
 
 class SeoServiceProvider extends ModuleServiceProvider
@@ -71,6 +77,9 @@ class SeoServiceProvider extends ModuleServiceProvider
      */
     protected function registerServices(): void
     {
+        $this->app->bind(SeoRedirectDiagnosticsInterface::class, SeoRedirectDiagnostics::class);
+        $this->app->bind(SeoRedirectServiceInterface::class, SeoRedirectService::class);
+        $this->app->bind(StorefrontRedirectResolverInterface::class, StorefrontRedirectResolver::class);
         $this->app->bind(SeoRedirectMissRepositoryInterface::class, SeoRedirectMissRepository::class);
         $this->app->bind(SeoRedirectRepositoryInterface::class, SeoRedirectRepository::class);
         $this->app->bind(SeoMetaOverrideRepositoryInterface::class, SeoMetaOverrideRepository::class);

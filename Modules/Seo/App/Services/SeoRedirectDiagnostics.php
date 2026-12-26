@@ -6,11 +6,12 @@ namespace Modules\Seo\App\Services;
 
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\RateLimiter;
+use Modules\Seo\App\Contracts\SeoRedirectDiagnosticsInterface;
 use Modules\Seo\App\Contracts\SeoRedirectMissRepositoryInterface;
 use Modules\Seo\App\Contracts\SeoRedirectRepositoryInterface;
 use Modules\Seo\App\Support\RedirectUrl;
 
-final readonly class SeoRedirectDiagnostics
+final readonly class SeoRedirectDiagnostics implements SeoRedirectDiagnosticsInterface
 {
     public function __construct(
         private SeoRedirectMissRepositoryInterface $misses,

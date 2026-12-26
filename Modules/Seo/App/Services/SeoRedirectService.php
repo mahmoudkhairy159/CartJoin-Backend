@@ -11,6 +11,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Modules\Product\App\Contracts\ProductRepositoryInterface;
 use Modules\Seo\App\Contracts\SeoRedirectRepositoryInterface;
+use Modules\Seo\App\Contracts\SeoRedirectServiceInterface;
 use Modules\Seo\App\Enums\SeoRedirectType;
 use Modules\Seo\App\Exceptions\SeoValidationException;
 use Modules\Seo\App\Jobs\GenerateSitemapJob;
@@ -18,7 +19,7 @@ use Modules\Seo\App\Models\SeoRedirect;
 use Modules\Seo\App\Support\RedirectUrl;
 use Modules\Seo\App\Support\StorefrontSeoUrls;
 
-final readonly class SeoRedirectService
+final readonly class SeoRedirectService implements SeoRedirectServiceInterface
 {
     private const MAX_HOPS = 32;
 

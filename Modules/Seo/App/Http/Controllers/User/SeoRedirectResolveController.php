@@ -7,17 +7,17 @@ namespace Modules\Seo\App\Http\Controllers\User;
 use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Routing\Controller;
+use Modules\Seo\App\Contracts\SeoRedirectDiagnosticsInterface;
+use Modules\Seo\App\Contracts\StorefrontRedirectResolverInterface;
 use Modules\Seo\App\Http\Requests\User\ResolveRedirectRequest;
-use Modules\Seo\App\Services\SeoRedirectDiagnostics;
-use Modules\Seo\App\Services\StorefrontRedirectResolver;
 
 final class SeoRedirectResolveController extends Controller
 {
     use ApiResponseTrait;
 
     public function __construct(
-        private readonly StorefrontRedirectResolver $redirects,
-        private readonly SeoRedirectDiagnostics $diagnostics,
+        private readonly StorefrontRedirectResolverInterface $redirects,
+        private readonly SeoRedirectDiagnosticsInterface $diagnostics,
     ) {}
 
     public function __invoke(ResolveRedirectRequest $request): JsonResponse
