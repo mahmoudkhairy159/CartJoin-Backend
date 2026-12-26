@@ -215,4 +215,9 @@ class TenantBranchRepository extends CustomBaseRepository implements TenantBranc
             throw new \RuntimeException('Branch transition was not persisted.');
         }
     }
+
+    public function deleteBranch(TenantBranch $branch): bool
+    {
+        return (bool) $branch->delete();
+    }
 }

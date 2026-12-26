@@ -40,4 +40,6 @@ interface TenantBranchRepositoryInterface extends CrudRepositoryInterface
     public function storeAddress(TenantBranch $branch, array $values): void;
 
     public function saveTransition(TenantBranch $branch): void;
+
+    public function deleteBranch(TenantBranch $branch): bool;
 }

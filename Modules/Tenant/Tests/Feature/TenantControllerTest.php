@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 namespace Modules\Tenant\Tests\Feature;
 
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Modules\Admin\App\Models\Admin;
 use Modules\Admin\App\Models\Role;
 use Modules\Core\App\Enums\WeekDay;
+use Modules\Tenant\App\Contracts\TenantServiceInterface;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\TenantAdmin\App\Models\TenantAdmin;
 use Modules\TenantAdmin\App\Models\TenantRole;
@@ -295,5 +297,18 @@ class TenantControllerTest extends TestCase
             'role_id' => $restricted->id,
             'is_active' => 1,
         ]);
+    }
+
+    public function test_missing_tenant_profile_returns_only_a_safe_not_found_message(): void
+    {
+        $tenant = $this->createTenant('Own Tenant', '+2010000004', 'own@example.test');
+        $admin = $this->tenantAdminFor($tenant);
+        $this->mock(TenantServiceInterface::class)->shouldReceive('findOneById')->once()
+            ->andThrow((new ModelNotFoundException)->setModel(Tenant::class, [$tenant->id]));
+
+        $this->actingAs($admin, 'tenant-api')->getJson('/api/tenant/v1/me')
+            ->assertNotFound()
+            ->assertJsonPath('message', __('basemodule::app.not-found'))
+            ->assertJsonMissingPath('errors');
     }
 }

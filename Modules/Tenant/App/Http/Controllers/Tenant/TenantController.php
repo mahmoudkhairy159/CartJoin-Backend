@@ -131,7 +131,7 @@ class TenantController extends BaseController
         } catch (\Exception $e) {
             if ($e instanceof ModelNotFoundException) {
                 return $this->errorResponse(
-                    [$e->getMessage()],
+                    [],
                     __('basemodule::app.not-found'),
                     404
                 );

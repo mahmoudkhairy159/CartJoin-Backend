@@ -534,4 +534,28 @@ class TenantBranchControllerTest extends TestCase
         }
         self::assertFalse((bool) $branch->refresh()->is_pickup_point);
     }
+
+    public function test_rejected_branch_deletion_does_not_record_the_branch_as_deleted(): void
+    {
+        [$tenant] = $this->twoTenants();
+        $branch = $this->createBranch($tenant, 'Unused', TenantBranchStatus::DRAFT);
+        $this->actingAs($this->tenantAdminFor($tenant), 'tenant-api');
+        $url = '/api/tenant/v1/tenant-branches/'.$branch->id;
+        $event = ['tenant_id' => $tenant->id, 'subject_id' => $branch->id, 'event' => 'tenant_branch.deleted'];
+
+        $dispatcher = TenantBranch::getEventDispatcher();
+        TenantBranch::setEventDispatcher(clone $dispatcher);
+        TenantBranch::deleting(static fn () => false);
+        try {
+            $this->deleteJson($url)->assertStatus(400)->assertJsonPath('success', false);
+        } finally {
+            TenantBranch::setEventDispatcher($dispatcher);
+        }
+        $this->assertModelExists($branch);
+        $this->assertDatabaseMissing('audit_logs', $event);
+
+        $this->deleteJson($url)->assertOk();
+        $this->assertModelMissing($branch);
+        $this->assertDatabaseHas('audit_logs', $event);
+    }
 }

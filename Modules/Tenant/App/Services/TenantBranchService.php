@@ -301,9 +301,12 @@ class TenantBranchService extends BaseService implements TenantBranchServiceInte
                 throw new BranchLifecycleConflict(__('tenant::branch.delete-blocked'), $blockers);
             }
 
+            if (! $this->tenantBranchRepository->deleteBranch($branch)) {
+                return false;
+            }
             app(AuditLogServiceInterface::class)->recordTransactional((int) $branch->tenant_id, 'tenant_branch.deleted', $branch, ['status' => $branch->status->value], $actor);
 
-            return (bool) $branch->delete();
+            return true;
         }, 3);
     }
 
