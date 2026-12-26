@@ -9,9 +9,9 @@ use App\Exceptions\Tenancy\TenantContextMissing;
 use App\Http\Controllers\Controller;
 use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Modules\Tax\App\Contracts\TaxServiceInterface;
+use Modules\Tax\App\Http\Requests\ListTaxesRequest;
 use Modules\Tax\App\resources\User\Tax\TaxCollection;
 use Modules\Tax\App\resources\User\Tax\TaxResource;
 
@@ -45,13 +45,13 @@ class TaxController extends Controller
         return $tenantId;
     }
 
-    public function index(Request $request): JsonResponse
+    public function index(ListTaxesRequest $request): JsonResponse
     {
         try {
             $data = $this->taxService->getAll(
                 ['isActive' => 1, 'tenantId' => $this->resolvedTenantId()],
                 with: ['translations', 'country'],
-                perPage: (int) $request->get('per_page', config('app.pagination.per_page'))
+                perPage: (int) $request->validated('per_page', config('app.pagination.per_page'))
             );
 
             return $this->successResponse(new TaxCollection($data));

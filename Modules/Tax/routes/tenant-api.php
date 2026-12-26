@@ -16,10 +16,10 @@ Route::prefix('v1')->name('tenant-api.')->group(function () {
     // Taxes routes
     Route::controller(TaxController::class)->prefix('taxes')->name('taxes.')->group(function () {
         Route::get('/list-dropdown', 'listDropdown')->name('listDropdown');
-        Route::patch('/{id}/toggle-is-active', 'toggleIsActive')->name('toggleIsActive');
+        Route::patch('/{id}/toggle-is-active', 'toggleIsActive')->whereNumber('id')->name('toggleIsActive');
     });
 
-    Route::apiResource('taxes', TaxController::class)->names([
+    Route::apiResource('taxes', TaxController::class)->whereNumber('tax')->names([
         'index' => 'taxes.index',
         'store' => 'taxes.store',
         'show' => 'taxes.show',

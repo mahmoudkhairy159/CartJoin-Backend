@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Tax\App\Http\Controllers\Admin;
 
-use App\Support\AdminDropdown;
+use App\Support\ApiPagination;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Auth;
 use Modules\BaseModule\App\Http\Controllers\BaseController;
@@ -94,15 +94,15 @@ class TaxController extends BaseController
         return $this->handleIndex($request);
     }
 
-    public function listDropdown(): JsonResponse
+    public function listDropdown(AdminResourceIndexRequest $request): JsonResponse
     {
         try {
-            $filters = request()->only(['search', 'isActive', 'tenantId', 'countryId']);
+            $filters = $request->safe()->only(['search', 'isActive', 'tenantId', 'countryId']);
             $data = $this->taxService->getAll(
                 $filters,
                 with: [],
                 selected: ['id', 'code', 'rate', 'country_id', 'is_active'],
-                perPage: AdminDropdown::perPageFromRequestDefault(10),
+                perPage: ApiPagination::limit($request->validated('per_page'), 10),
             );
 
             return $this->successResponse(new TaxDropdownCollection($data));

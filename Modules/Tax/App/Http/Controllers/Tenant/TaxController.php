@@ -6,7 +6,7 @@ namespace Modules\Tax\App\Http\Controllers\Tenant;
 
 use App\Contracts\Tenancy\TenantContextInterface;
 use App\Exceptions\Tenancy\TenantContextMissing;
-use App\Support\AdminDropdown;
+use App\Support\ApiPagination;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -144,18 +144,18 @@ class TaxController extends BaseController
         return $this->handleIndex($request);
     }
 
-    public function listDropdown(): JsonResponse
+    public function listDropdown(TenantResourceIndexRequest $request): JsonResponse
     {
         try {
             $filters = array_merge(
-                request()->only(['search', 'isActive', 'countryId']),
+                $request->safe()->only(['search', 'isActive', 'countryId']),
                 ['tenantId' => $this->resolvedTenantId()],
             );
             $data = $this->taxService->getAll(
                 $filters,
                 with: [],
                 selected: ['id', 'code', 'rate', 'country_id', 'is_active'],
-                perPage: AdminDropdown::perPageFromRequestDefault(10),
+                perPage: ApiPagination::limit($request->validated('per_page'), 10),
             );
 
             return $this->successResponse(new TaxDropdownCollection($data));

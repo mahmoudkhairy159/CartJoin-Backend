@@ -15,7 +15,7 @@ Route::prefix('v1')->name('vendor-api.')->group(function () {
 
     Route::controller(TaxController::class)->prefix('taxes')->name('taxes.')->group(function () {
         Route::get('/', 'index')->name('index');
-        Route::get('/{id}', 'show')->name('show');
+        Route::get('/{id}', 'show')->whereNumber('id')->name('show');
     });
 
 });
