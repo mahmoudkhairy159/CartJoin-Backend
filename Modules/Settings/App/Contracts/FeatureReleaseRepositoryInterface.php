@@ -4,8 +4,11 @@ declare(strict_types=1);
 
 namespace Modules\Settings\App\Contracts;
 
+use DateTimeInterface;
+use Illuminate\Database\Eloquent\Collection;
 use Modules\Settings\App\Models\FeatureRelease;
 use Modules\Settings\App\Models\FeatureReleaseRollout;
+use Modules\Settings\App\Models\FeatureReleaseStage;
 
 interface FeatureReleaseRepositoryInterface
 {
@@ -26,6 +29,15 @@ interface FeatureReleaseRepositoryInterface
     public function rollout(FeatureRelease $release, int $id): FeatureReleaseRollout;
 
     public function createRollout(FeatureRelease $release, array $fields): FeatureReleaseRollout;
+
+    public function updateRollout(FeatureReleaseRollout $rollout, array $fields): void;
+
+    /** @return Collection<int, FeatureReleaseStage> */
+    public function stages(FeatureReleaseRollout $rollout): Collection;
+
+    public function replaceStages(FeatureReleaseRollout $rollout, array $stages): void;
+
+    public function markApplied(FeatureReleaseStage $stage, DateTimeInterface $appliedAt): void;
 
     public function dueRollouts(): array;
 

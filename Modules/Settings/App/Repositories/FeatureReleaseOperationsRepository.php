@@ -30,7 +30,22 @@ final class FeatureReleaseOperationsRepository extends CustomBaseRepository impl
 
     public function createNotice(array $data): FeatureReleaseNotice
     {
-        return $this->model->newQuery()->create($data);
+        $notice = new FeatureReleaseNotice($data);
+        if (! $notice->save()) {
+            throw new \RuntimeException('Release notice was not saved.');
+        }
+
+        return $notice;
+    }
+
+    public function finishNotice(FeatureReleaseNotice $notice, int $recipientCount): void
+    {
+        if (! $notice->update([
+            $recipientCount === 0 ? 'cancelled_at' : 'delivered_at' => now(),
+            'recipient_count' => $recipientCount,
+        ])) {
+            throw new \RuntimeException('Release notice status was not saved.');
+        }
     }
 
     public function pendingNoticeIds(): array

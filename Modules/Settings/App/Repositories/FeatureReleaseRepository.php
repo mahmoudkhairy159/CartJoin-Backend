@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Modules\Settings\App\Repositories;
 
+use DateTimeInterface;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
@@ -11,6 +13,7 @@ use Modules\Settings\App\Contracts\FeatureReleaseRepositoryInterface;
 use Modules\Settings\App\Enums\FeatureReleaseStatus;
 use Modules\Settings\App\Models\FeatureRelease;
 use Modules\Settings\App\Models\FeatureReleaseRollout;
+use Modules\Settings\App\Models\FeatureReleaseStage;
 use Modules\Tenant\App\Models\Tenant;
 
 final class FeatureReleaseRepository extends CustomBaseRepository implements FeatureReleaseRepositoryInterface
@@ -63,7 +66,7 @@ final class FeatureReleaseRepository extends CustomBaseRepository implements Fea
             }
         }
         FeatureRelease::query()->whereKey($release->id)->lockForUpdate()->firstOrFail();
-        $release->update([
+        if (! $release->update([
             'enabled' => $policy['enabled'],
             'percentage' => $policy['percentage'],
             'tenant_ids' => $policy['tenant_ids'],
@@ -71,7 +74,9 @@ final class FeatureReleaseRepository extends CustomBaseRepository implements Fea
             'expires_at' => $policy['expires_at'],
             'managed' => $policy['managed'],
             'completed' => $policy['completed'],
-        ]);
+        ])) {
+            throw new \RuntimeException('Release policy was not saved.');
+        }
 
         $audience = DB::table('feature_release_tenants')->where('feature_release_id', $release->id);
         $removed = array_diff_key($oldMembers, $newMembers);
@@ -124,7 +129,49 @@ final class FeatureReleaseRepository extends CustomBaseRepository implements Fea
 
     public function createRollout(FeatureRelease $release, array $fields): FeatureReleaseRollout
     {
-        return FeatureReleaseRollout::query()->create(['feature_release_id' => $release->id] + $fields);
+        $rollout = new FeatureReleaseRollout(['feature_release_id' => $release->id] + $fields);
+        if (! $rollout->save()) {
+            throw new \RuntimeException('Release rollout was not saved.');
+        }
+
+        return $rollout;
+    }
+
+    public function updateRollout(FeatureReleaseRollout $rollout, array $fields): void
+    {
+        if (! $rollout->update($fields)) {
+            throw new \RuntimeException('Release rollout was not saved.');
+        }
+    }
+
+    public function stages(FeatureReleaseRollout $rollout): Collection
+    {
+        return $rollout->stages()->useWritePdo()->get();
+    }
+
+    public function replaceStages(FeatureReleaseRollout $rollout, array $stages): void
+    {
+        // A draft contains at most twenty stages. Keep model vetoes inside the revision lock.
+        if (! $rollout->wasRecentlyCreated) {
+            foreach ($this->stages($rollout) as $previous) {
+                if (! $previous->delete()) {
+                    throw new \RuntimeException('Release stage replacement was not saved.');
+                }
+            }
+        }
+
+        foreach ($stages as $fields) {
+            if (! $rollout->stages()->save(new FeatureReleaseStage($fields))) {
+                throw new \RuntimeException('Release stage was not saved.');
+            }
+        }
+    }
+
+    public function markApplied(FeatureReleaseStage $stage, DateTimeInterface $appliedAt): void
+    {
+        if (! $stage->update(['applied_at' => $appliedAt])) {
+            throw new \RuntimeException('Applied stage was not saved.');
+        }
     }
 
     public function dueRollouts(): array

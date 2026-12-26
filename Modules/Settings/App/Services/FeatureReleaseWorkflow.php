@@ -66,10 +66,9 @@ final readonly class FeatureReleaseWorkflow implements FeatureReleaseWorkflowInt
             if ($rollout === null) {
                 $rollout = $this->repository->createRollout($row, $fields);
             } else {
-                $rollout->update($fields);
-                $rollout->stages()->delete();
+                $this->repository->updateRollout($rollout, $fields);
             }
-            $rollout->stages()->createMany($stages);
+            $this->repository->replaceStages($rollout, $stages);
             $this->policies->commit($row, $head, $current, $current, $reason, [
                 'from' => $previous, 'to' => $this->activity($rollout) + ['stages' => $stages],
             ]);
@@ -93,46 +92,47 @@ final readonly class FeatureReleaseWorkflow implements FeatureReleaseWorkflowInt
                 case 'submit':
                 case 'schedule':
                     $this->assertStatus($rollout, Status::DRAFT);
-                    $stages = $rollout->stages()->get();
+                    $stages = $this->repository->stages($rollout);
                     foreach ($stages as $stage) {
                         $this->assertFresh($row, $stage->policy, $stage->scheduled_at);
                     }
                     $required = $this->approvalRequired($current, $stages->all());
-                    $rollout->update([
+                    $changes = [
                         'status' => $required ? Status::PENDING_APPROVAL : Status::SCHEDULED,
                         'baseline_policy' => $current, 'requested_by' => $actor, 'approval_required' => $required,
                         'next_stage_at' => $required ? null : $stages->firstOrFail()->scheduled_at,
-                    ]);
+                    ];
                     break;
 
                 case 'approve':
                     $this->assertStatus($rollout, Status::PENDING_APPROVAL);
                     $this->assertIndependentApprover($rollout, $actor, $canApprove);
-                    $first = $rollout->stages()->firstOrFail();
+                    $first = $this->repository->stages($rollout)->firstOrFail();
                     $this->assertFresh($row, $first->policy, $first->scheduled_at);
                     if ($rollout->immediate) {
                         $candidate = $first->policy;
-                        $first->update(['applied_at' => now()]);
-                        $rollout->update(['status' => Status::COMPLETED, 'completed_at' => now(), 'approved_by' => $actor]);
+                        $this->repository->markApplied($first, now());
+                        $changes = ['status' => Status::COMPLETED, 'completed_at' => now(), 'approved_by' => $actor];
                         $announce = $candidate['completed'] && ! $current['completed'];
                     } else {
-                        $rollout->update(['status' => Status::SCHEDULED, 'next_stage_at' => $first->scheduled_at, 'approved_by' => $actor]);
+                        $changes = ['status' => Status::SCHEDULED, 'next_stage_at' => $first->scheduled_at, 'approved_by' => $actor];
                     }
                     break;
 
                 case 'pause':
                     $this->assertStatus($rollout, Status::SCHEDULED, Status::ROLLING_OUT);
-                    $rollout->update(['status' => Status::PAUSED]);
+                    $changes = ['status' => Status::PAUSED];
                     break;
 
                 case 'resume':
                     $this->assertStatus($rollout, Status::PAUSED);
-                    $stage = $rollout->stages()->whereNull('applied_at')->first();
-                    $rollout->update([
-                        'status' => $rollout->stages()->whereNotNull('applied_at')->exists() ? Status::ROLLING_OUT : Status::SCHEDULED,
+                    $stages = $this->repository->stages($rollout);
+                    $stage = $stages->whereNull('applied_at')->first();
+                    $changes = [
+                        'status' => $stages->whereNotNull('applied_at')->isNotEmpty() ? Status::ROLLING_OUT : Status::SCHEDULED,
                         'next_stage_at' => $stage === null ? null : ($rollout->next_stage_at ?? $stage->scheduled_at),
                         'last_error' => null, 'attempts' => 0,
-                    ]);
+                    ];
                     break;
 
                 case 'advance':
@@ -141,22 +141,22 @@ final readonly class FeatureReleaseWorkflow implements FeatureReleaseWorkflowInt
                     return;
 
                 case 'rollback':
-                    if ($rollout->stages()->whereNotNull('applied_at')->exists()) {
+                    if ($this->repository->stages($rollout)->whereNotNull('applied_at')->isNotEmpty()) {
                         $candidate = $rollout->baseline_policy;
                         $this->policies->validateAudience($candidate);
                         if ($this->policies->requiresApproval($current, $candidate)) {
                             $this->assertIndependentApprover($rollout, $actor, $canApprove);
                         }
                     }
-                    $rollout->update(['status' => Status::ROLLED_BACK, 'next_stage_at' => null]);
+                    $changes = ['status' => Status::ROLLED_BACK, 'next_stage_at' => null];
                     break;
 
                 case 'complete':
                     $this->assertStatus($rollout, Status::ROLLING_OUT);
-                    abort_if($rollout->stages()->whereNull('applied_at')->exists(), 409, __('settings::feature_releases.stages-unapplied'));
+                    abort_if($this->repository->stages($rollout)->whereNull('applied_at')->isNotEmpty(), 409, __('settings::feature_releases.stages-unapplied'));
                     $this->assertIndependentApprover($rollout, $actor, $canApprove);
                     $candidate = $this->completedPolicy($row, $current);
-                    $rollout->update(['status' => Status::COMPLETED, 'completed_at' => now(), 'approved_by' => $actor]);
+                    $changes = ['status' => Status::COMPLETED, 'completed_at' => now(), 'approved_by' => $actor];
                     $announce = true;
                     break;
 
@@ -164,7 +164,7 @@ final readonly class FeatureReleaseWorkflow implements FeatureReleaseWorkflowInt
                     abort(404);
             }
 
-            $rollout->update(['reason' => $reason]);
+            $this->repository->updateRollout($rollout, $changes + ['reason' => $reason]);
             $this->policies->commit($row, $head, $current, $candidate, $reason, [
                 'from' => $previous, 'to' => $this->activity($rollout),
             ]);
@@ -234,7 +234,7 @@ final readonly class FeatureReleaseWorkflow implements FeatureReleaseWorkflowInt
             }
             $previous = $this->activity($rollout);
             $attempts = $rollout->attempts + 1;
-            $rollout->update([
+            $this->repository->updateRollout($rollout, [
                 'status' => $attempts >= 5 ? Status::PAUSED : $rollout->status,
                 'next_stage_at' => now()->addMinutes(min(30, 2 ** $attempts)),
                 'attempts' => $attempts, 'last_error' => $code,
@@ -266,7 +266,7 @@ final readonly class FeatureReleaseWorkflow implements FeatureReleaseWorkflowInt
             'status' => Status::PENDING_APPROVAL, 'requested_by' => $actor, 'reason' => $reason,
             'immediate' => true, 'approval_required' => true, 'baseline_policy' => $current,
         ]);
-        $rollout->stages()->create(['position' => 1, 'scheduled_at' => now(), 'policy' => $candidate]);
+        $this->repository->replaceStages($rollout, [['position' => 1, 'scheduled_at' => now(), 'policy' => $candidate]]);
         $this->policies->commit($row, $head, $current, $current, $reason, [
             'from' => null, 'to' => $this->activity($rollout) + ['candidate' => $candidate],
         ]);
@@ -279,7 +279,7 @@ final readonly class FeatureReleaseWorkflow implements FeatureReleaseWorkflowInt
             return null;
         }
         $previous = $this->activity($rollout);
-        $rollout->update(['status' => Status::ROLLED_BACK, 'next_stage_at' => null, 'reason' => $reason]);
+        $this->repository->updateRollout($rollout, ['status' => Status::ROLLED_BACK, 'next_stage_at' => null, 'reason' => $reason]);
 
         return ['from' => $previous, 'to' => $this->activity($rollout)];
     }
@@ -292,18 +292,19 @@ final readonly class FeatureReleaseWorkflow implements FeatureReleaseWorkflowInt
             return;
         }
 
-        $stage = $rollout->stages()->whereNull('applied_at')->firstOrFail();
+        $pending = $this->repository->stages($rollout)->whereNull('applied_at');
+        $stage = $pending->firstOrFail();
         $this->assertFresh($row, $stage->policy, $stage->scheduled_at);
         $previous = $this->activity($rollout);
         $appliedAt = now();
-        $stage->update(['applied_at' => $appliedAt]);
-        $next = $rollout->stages()->whereNull('applied_at')->first();
+        $this->repository->markApplied($stage, $appliedAt);
+        $next = $pending->skip(1)->first();
         $nextAt = null;
         if ($next !== null) {
             $dwellSeconds = (int) $stage->scheduled_at->diffInSeconds($next->scheduled_at);
             $nextAt = $appliedAt->copy()->addSeconds($dwellSeconds)->max($next->scheduled_at);
         }
-        $rollout->update([
+        $this->repository->updateRollout($rollout, [
             'status' => Status::ROLLING_OUT, 'next_stage_at' => $nextAt, 'attempts' => 0, 'last_error' => null,
         ]);
         $this->policies->commit($row, $head, $current, $stage->policy, $reason, [

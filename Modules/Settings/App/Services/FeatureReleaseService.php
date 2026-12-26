@@ -117,7 +117,7 @@ final readonly class FeatureReleaseService implements FeatureReleaseServiceInter
                 'completed_at' => $rollout->completed_at?->toIso8601String(),
                 'last_error' => $rollout->last_error,
                 'attempts' => $rollout->attempts,
-                'stages' => $rollout->stages()->useWritePdo()->get()->map(fn ($stage) => [
+                'stages' => $this->repository->stages($rollout)->map(fn ($stage) => [
                     'id' => $stage->id, 'position' => $stage->position,
                     'scheduled_at' => $stage->scheduled_at->toIso8601String(),
                     'applied_at' => $stage->applied_at?->toIso8601String(),

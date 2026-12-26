@@ -116,7 +116,7 @@ final readonly class FeatureReleaseOperationsService implements FeatureReleaseOp
                 return;
             }
             if ((int) $head->revision !== $notice->revision) {
-                $notice->update(['cancelled_at' => now()]);
+                $this->repository->finishNotice($notice, 0);
 
                 return;
             }
@@ -133,7 +133,7 @@ final readonly class FeatureReleaseOperationsService implements FeatureReleaseOp
                     $count++;
                 }
             }
-            $notice->update([$count === 0 ? 'cancelled_at' : 'delivered_at' => now(), 'recipient_count' => $count]);
+            $this->repository->finishNotice($notice, $count);
         }, 3);
     }
 

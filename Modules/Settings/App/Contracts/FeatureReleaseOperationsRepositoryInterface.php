@@ -15,6 +15,8 @@ interface FeatureReleaseOperationsRepositoryInterface
 
     public function createNotice(array $data): FeatureReleaseNotice;
 
+    public function finishNotice(FeatureReleaseNotice $notice, int $recipientCount): void;
+
     public function pendingNoticeIds(): array;
 
     public function owners(int $tenantId): LazyCollection;
