@@ -13,13 +13,14 @@ use Modules\Admin\App\Models\Admin;
 use Modules\Vendor\App\Enums\VendorExportJobStatus as Status;
 use Modules\VendorAdmin\App\Contracts\VendorAdminRepositoryInterface;
 use Modules\VendorAdmin\App\Contracts\VendorStaffExportJobRepositoryInterface;
+use Modules\VendorAdmin\App\Contracts\VendorStaffExportServiceInterface;
 use Modules\VendorAdmin\App\Exceptions\VendorAdminPrivilegeDeniedException;
 use Modules\VendorAdmin\App\Jobs\ExportVendorAdminsJob;
 use Modules\VendorAdmin\App\Models\VendorAdmin;
 use Modules\VendorAdmin\App\Models\VendorStaffExportJob;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
-final readonly class VendorStaffExportService
+final readonly class VendorStaffExportService implements VendorStaffExportServiceInterface
 {
     public const MAX_ROWS = 10_000;
 

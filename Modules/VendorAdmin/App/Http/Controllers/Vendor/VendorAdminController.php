@@ -11,6 +11,7 @@ use Illuminate\Support\Facades\Auth;
 use Modules\BaseModule\App\Http\Controllers\BaseController;
 use Modules\BaseModule\App\Http\Requests\Vendor\VendorResourceIndexRequest;
 use Modules\VendorAdmin\App\Contracts\VendorAdminServiceInterface;
+use Modules\VendorAdmin\App\Contracts\VendorStaffExportServiceInterface;
 use Modules\VendorAdmin\App\Exceptions\VendorAdminPrivilegeDeniedException;
 use Modules\VendorAdmin\App\Http\Requests\Admin\VendorAdmin\ImportVendorAdminsRequest;
 use Modules\VendorAdmin\App\Http\Requests\Vendor\VendorAdmin\ExportVendorAdminsRequest;
@@ -19,7 +20,6 @@ use Modules\VendorAdmin\App\Http\Requests\Vendor\VendorAdmin\UpdateVendorAdminRe
 use Modules\VendorAdmin\App\Models\VendorAdmin;
 use Modules\VendorAdmin\App\resources\Vendor\VendorAdmin\VendorAdminCollection;
 use Modules\VendorAdmin\App\resources\Vendor\VendorAdmin\VendorAdminResource;
-use Modules\VendorAdmin\App\Services\VendorStaffExportService;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 /**
@@ -237,18 +237,18 @@ class VendorAdminController extends BaseController
         }
     }
 
-    public function exportVendorAdmins(ExportVendorAdminsRequest $request, VendorStaffExportService $exports): JsonResponse
+    public function exportVendorAdmins(ExportVendorAdminsRequest $request, VendorStaffExportServiceInterface $exports): JsonResponse
     {
         return $this->handleImportResult($exports->start($this->guard, $request->validated(), 1000))
             ->header('Cache-Control', 'private, no-store');
     }
 
-    public function exportStatus(VendorStaffExportService $exports, string $job): JsonResponse
+    public function exportStatus(VendorStaffExportServiceInterface $exports, string $job): JsonResponse
     {
         return $this->successResponse($exports->status($this->guard, $job))->header('Cache-Control', 'private, no-store');
     }
 
-    public function downloadExport(VendorStaffExportService $exports, string $job): BinaryFileResponse
+    public function downloadExport(VendorStaffExportServiceInterface $exports, string $job): BinaryFileResponse
     {
         return $exports->download($this->guard, $job);
     }

@@ -17,6 +17,7 @@ use Modules\VendorAdmin\App\Contracts\VendorPermissionServiceInterface;
 use Modules\VendorAdmin\App\Contracts\VendorRoleRepositoryInterface;
 use Modules\VendorAdmin\App\Contracts\VendorRoleServiceInterface;
 use Modules\VendorAdmin\App\Contracts\VendorStaffExportJobRepositoryInterface;
+use Modules\VendorAdmin\App\Contracts\VendorStaffExportServiceInterface;
 use Modules\VendorAdmin\App\Repositories\VendorAdminInviteRepository;
 use Modules\VendorAdmin\App\Repositories\VendorAdminOtpRepository;
 use Modules\VendorAdmin\App\Repositories\VendorAdminRepository;
@@ -66,6 +67,7 @@ class VendorAdminServiceProvider extends ServiceProvider
 
     protected function registerServices(): void
     {
+        $this->app->bind(VendorStaffExportServiceInterface::class, VendorStaffExportService::class);
         $this->app->bind(VendorStaffExportJobRepositoryInterface::class, VendorStaffExportJobRepository::class);
         $this->app->bind(VendorAdminInviteRepositoryInterface::class, VendorAdminInviteRepository::class);
         $this->app->bind(VendorAdminRepositoryInterface::class, VendorAdminRepository::class);
