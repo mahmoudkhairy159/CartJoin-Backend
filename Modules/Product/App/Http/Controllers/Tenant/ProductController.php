@@ -15,6 +15,7 @@ use Modules\BaseModule\App\Http\Controllers\BaseController;
 use Modules\Product\App\Contracts\ProductImportServiceInterface;
 use Modules\Product\App\Contracts\ProductServiceInterface;
 use Modules\Product\App\Http\Requests\Tenant\Product\ExportProductsRequest;
+use Modules\Product\App\Http\Requests\Tenant\Product\ImportProductsRequest;
 use Modules\Product\App\Http\Requests\Tenant\Product\ListProductDropdownRequest;
 use Modules\Product\App\Http\Requests\Tenant\Product\StoreProductRequest;
 use Modules\Product\App\Http\Requests\Tenant\Product\UpdateProductRequest;
@@ -263,13 +264,11 @@ class ProductController extends BaseController
         }
     }
 
-    public function import(Request $request): JsonResponse
+    public function import(ImportProductsRequest $request): JsonResponse
     {
         try {
-            $request->validate(['file' => 'required|file|mimes:xlsx,xls,csv']);
-
             $result = $this->productService->import(
-                $request->file('file'),
+                $request->validated('file'),
                 tenantId: $this->resolvedTenantId(),
             );
 

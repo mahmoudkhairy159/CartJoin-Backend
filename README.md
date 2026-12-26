@@ -104,6 +104,10 @@ The API shares a database and isolates tenant records at three levels.
 
 Auth runs on four JWT guards (`admin-api`, `tenant-api`, `vendor-api`, `user-api`), each with its own config-driven RBAC catalogue.
 
+## Product gallery
+
+The Tenant Dashboard sends one gallery image at a time. Each file must be JPEG, PNG, WebP, GIF or BMP and no larger than 5 MiB. Reordering takes a list of distinct positive image IDs. Invalid submissions return 422. The product must belong to the current store, and a missing image or an image from another product returns 404 on deletion in either language. The separate product create and edit forms have their own upload rules.
+
 ## Platform loyalty reconciliation
 
 An administrator with `loyalty.reconcile` can preview the eligible stores with `GET /api/admin/v1/loyalty/reconciliation`. The preview writes nothing. Its mismatch counts are null. To start work, send a POST to the same route. The 202 response includes one job ID per eligible store. Use `GET /api/admin/v1/loyalty/reconciliation/{job_id}` to check the outcome.

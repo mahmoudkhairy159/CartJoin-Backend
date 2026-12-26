@@ -91,6 +91,11 @@ class ProductRepository extends CustomBaseRepository
 
     public function existsForRedirectTarget(int $tenantId, int $productId): bool
     {
+        return $this->existsForTenant($tenantId, $productId);
+    }
+
+    public function existsForTenant(int $tenantId, int $productId): bool
+    {
         return $this->model->newQuery()->where('tenant_id', $tenantId)->whereKey($productId)->exists();
     }
 
