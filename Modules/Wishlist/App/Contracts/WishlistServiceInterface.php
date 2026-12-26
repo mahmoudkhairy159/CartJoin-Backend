@@ -11,6 +11,10 @@ use Modules\Wishlist\App\Models\WishlistItem;
 
 interface WishlistServiceInterface extends BaseServiceInterface
 {
+    public function hasSavedVariant(int $userId, int $tenantId, int $variantId): bool;
+
+    public function canAddVariant(int $userId, int $tenantId, int $variantId): bool;
+
     /**
      * Resolve (or create) the buyer's wishlist for the given tenant.
      */
@@ -19,7 +23,7 @@ interface WishlistServiceInterface extends BaseServiceInterface
     /**
      * @return array{items: LengthAwarePaginator, variant_ids: list<int>}
      */
-    public function list(Wishlist $wishlist, int $perPage): array;
+    public function list(Wishlist $wishlist, int $perPage, ?int $page = null): array;
 
     /**
      * Add a variant to the wishlist. Idempotent — returns the existing

@@ -20,6 +20,7 @@ use Modules\Wishlist\App\Contracts\WishlistServiceInterface;
 use Modules\Wishlist\App\Exceptions\WishlistActionRejected;
 use Modules\Wishlist\App\Exceptions\WishlistItemNotFoundException;
 use Modules\Wishlist\App\Http\Requests\User\Wishlist\StoreWishlistItemRequest;
+use Modules\Wishlist\App\Http\Requests\User\Wishlist\WishlistPageRequest;
 use Modules\Wishlist\App\Models\Wishlist;
 use Modules\Wishlist\App\resources\User\Wishlist\WishlistResource;
 use Throwable;
@@ -57,9 +58,13 @@ class WishlistController extends Controller
         return $this->wishlistService->getOrCreateForUser($userId, $tenantId);
     }
 
-    private function pageResource(Wishlist $wishlist, Request $request): WishlistResource
+    private function pageResource(Wishlist $wishlist, WishlistPageRequest $request): WishlistResource
     {
-        $page = $this->wishlistService->list($wishlist, ApiPagination::limit($request->query('per_page')));
+        $page = $this->wishlistService->list(
+            $wishlist,
+            ApiPagination::limit($request->validated('per_page')),
+            (int) $request->validated('page', 1),
+        );
 
         return new WishlistResource($wishlist, $page['items'], $page['variant_ids']);
     }
@@ -67,7 +72,7 @@ class WishlistController extends Controller
     /**
      * GET /api/user/v1/wishlist — list with items (availability badge per item).
      */
-    public function index(Request $request): JsonResponse
+    public function index(WishlistPageRequest $request): JsonResponse
     {
         try {
             $tenantId = $this->resolveTenantId($request);
@@ -118,7 +123,7 @@ class WishlistController extends Controller
     /**
      * DELETE /api/user/v1/wishlist/items/{variantId} — remove.
      */
-    public function destroy(Request $request, int $variantId): JsonResponse
+    public function destroy(WishlistPageRequest $request, int $variantId): JsonResponse
     {
         try {
             $tenantId = $this->resolveTenantId($request);

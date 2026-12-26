@@ -58,14 +58,30 @@ class WishlistService extends BaseService implements WishlistServiceInterface
         ]);
     }
 
+    public function hasSavedVariant(int $userId, int $tenantId, int $variantId): bool
+    {
+        return $this->wishlistItemRepository->hasSavedVariant($userId, $tenantId, $variantId);
+    }
+
+    public function canAddVariant(int $userId, int $tenantId, int $variantId): bool
+    {
+        if (! $this->wishlistItemRepository->variantBelongsToTenant($tenantId, $variantId)) {
+            return false;
+        }
+
+        $this->featurePolicies->assertAvailable($tenantId, 'customer.wishlist.add', $userId);
+
+        return true;
+    }
+
     /** @return array{items: LengthAwarePaginator, variant_ids: list<int>} */
-    public function list(Wishlist $wishlist, int $perPage): array
+    public function list(Wishlist $wishlist, int $perPage, ?int $page = null): array
     {
         $items = $wishlist->items()
             ->with(['variant.product.vendor', 'variant.product.translations', 'variant.image'])
             ->latest('added_at')
             ->orderByDesc('id')
-            ->paginate($perPage);
+            ->paginate($perPage, page: $page);
 
         // Product cards only need membership, including variants from other pages.
         $variantIds = $wishlist->items()

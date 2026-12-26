@@ -9,6 +9,10 @@ use Modules\Wishlist\App\Models\WishlistItem;
 
 interface WishlistItemRepositoryInterface
 {
+    public function hasSavedVariant(int $userId, int $tenantId, int $variantId): bool;
+
+    public function variantBelongsToTenant(int $tenantId, int $variantId): bool;
+
     public function lockForAddition(Wishlist $wishlist, int $variantId): bool;
 
     public function item(Wishlist $wishlist, int $variantId, bool $withProduct = false): ?WishlistItem;

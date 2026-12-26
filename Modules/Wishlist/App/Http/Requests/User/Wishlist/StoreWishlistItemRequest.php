@@ -4,13 +4,17 @@ declare(strict_types=1);
 
 namespace Modules\Wishlist\App\Http\Requests\User\Wishlist;
 
-use Modules\BaseModule\App\Http\Requests\BaseFormRequest;
-
-class StoreWishlistItemRequest extends BaseFormRequest
+class StoreWishlistItemRequest extends WishlistPageRequest
 {
+    public function validationData(): array
+    {
+        return ['variant_id' => $this->input('variant_id')] + parent::validationData();
+    }
+
     public function rules(): array
     {
         return [
+            ...parent::rules(),
             'variant_id' => ['required', 'integer', 'min:1'],
         ];
     }

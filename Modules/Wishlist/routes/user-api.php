@@ -20,8 +20,8 @@ Route::prefix('v1')->name('user-api.')->middleware('auth:user-api')->group(funct
         Route::get('/', 'index')->name('index');
 
         Route::post('/items', 'store')->name('items.store');
-        Route::delete('/items/{variantId}', 'destroy')->name('items.destroy');
-        Route::post('/items/{variantId}/move-to-cart', 'moveToCart')->name('items.move-to-cart');
+        Route::delete('/items/{variantId}', 'destroy')->whereNumber('variantId')->name('items.destroy');
+        Route::post('/items/{variantId}/move-to-cart', 'moveToCart')->whereNumber('variantId')->name('items.move-to-cart');
     });
 
 });

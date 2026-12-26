@@ -29,12 +29,29 @@ class WishlistItemRepository extends CustomBaseRepository implements WishlistIte
         $owner = Wishlist::query()->whereKey($wishlist->id)->where('user_id', $wishlist->user_id)
             ->where('tenant_id', $wishlist->tenant_id)->lockForUpdate()->first(['id']);
 
-        return $owner !== null && ProductVariant::query()
+        return $owner !== null && $this->tenantVariant((int) $wishlist->tenant_id, $variantId)
+            ->lockForUpdate()->first(['product_variants.id']) !== null;
+    }
+
+    public function hasSavedVariant(int $userId, int $tenantId, int $variantId): bool
+    {
+        return WishlistItem::query()->where('tenant_id', $tenantId)->where('variant_id', $variantId)
+            ->whereHas('wishlist', fn (Builder $list) => $list->where('user_id', $userId)->where('tenant_id', $tenantId))
+            ->exists();
+    }
+
+    public function variantBelongsToTenant(int $tenantId, int $variantId): bool
+    {
+        return $this->tenantVariant($tenantId, $variantId)->exists();
+    }
+
+    private function tenantVariant(int $tenantId, int $variantId): Builder
+    {
+        return ProductVariant::query()
             ->join('products', 'products.id', '=', 'product_variants.product_id')
             ->where('product_variants.id', $variantId)
-            ->where('product_variants.tenant_id', $wishlist->tenant_id)
-            ->where('products.tenant_id', $wishlist->tenant_id)
-            ->lockForUpdate()->first(['product_variants.id']) !== null;
+            ->where('product_variants.tenant_id', $tenantId)
+            ->where('products.tenant_id', $tenantId);
     }
 
     public function item(Wishlist $wishlist, int $variantId, bool $withProduct = false): ?WishlistItem

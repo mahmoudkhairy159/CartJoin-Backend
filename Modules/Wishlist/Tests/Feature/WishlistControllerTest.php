@@ -9,6 +9,8 @@ use Modules\Currency\App\Models\Currency;
 use Modules\Product\App\Enums\ProductStatus;
 use Modules\Product\App\Models\Product;
 use Modules\Product\App\Models\ProductVariant;
+use Modules\Settings\App\Contracts\FeaturePolicyServiceInterface;
+use Modules\Settings\App\Exceptions\FeatureUnavailableException;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\User\App\Models\User;
 use Modules\Wishlist\App\Contracts\WishlistServiceInterface;
@@ -332,6 +334,45 @@ class WishlistControllerTest extends TestCase
     // ---------------------------------------------------------------
     // Helpers
     // ---------------------------------------------------------------
+
+    public function test_disabled_addition_still_hides_unknown_variants_and_precedes_page_validation(): void
+    {
+        $url = '/api/user/v1/wishlist/items';
+        $variant = $this->createActiveVariant($this->tenant->id);
+        $this->mock(FeaturePolicyServiceInterface::class)
+            ->shouldReceive('assertAvailable')->with($this->tenant->id, 'customer.wishlist.add', $this->user->id)
+            ->twice()->andThrow(new FeatureUnavailableException('customer.wishlist.add', 'not_included'));
+        $this->actingAs($this->user, 'user-api')->withHeader('X-Tenant-ID', (string) $this->tenant->id);
+        $this->postJson($url.'?page=0', ['variant_id' => 999999])->assertNotFound();
+        $this->postJson($url, ['variant_id' => $variant->id])->assertForbidden();
+        $this->postJson($url.'?page=0', ['variant_id' => $variant->id])->assertForbidden();
+        $this->assertDatabaseCount('wishlist_items', 0);
+    }
+
+    public function test_invalid_wishlist_pages_check_auth_and_ownership_without_changing_items(): void
+    {
+        $url = '/api/user/v1/wishlist';
+        $variant = $this->createActiveVariant($this->tenant->id);
+        $input = ['variant_id' => $variant->id];
+        $this->withHeader('X-Tenant-ID', (string) $this->tenant->id);
+        $this->getJson($url.'?page=0')->assertUnauthorized();
+        $this->actingAs($this->user, 'user-api');
+        $this->getJson($url.'?page=0&per_page[]=1')->assertUnprocessable()->assertJsonValidationErrors(['page', 'per_page']);
+        $this->postJson($url.'/items?perPage=-1', $input)->assertUnprocessable()->assertJsonValidationErrors('per_page');
+        $this->postJson($url.'/items?page=0', ['variant_id' => 999999])->assertNotFound();
+        $this->deleteJson($url.'/items/'.$variant->id.'?page=0')->assertNotFound();
+        $this->deleteJson($url.'/items/bad')->assertNotFound();
+        $this->postJson($url.'/items/bad/move-to-cart')->assertNotFound();
+        $this->assertDatabaseCount('wishlist_items', 0);
+
+        $this->postJson($url.'/items?perPage=101', $input)->assertOk()->assertJsonPath('data.pagination.per_page', 100);
+        $this->deleteJson($url.'/items/'.$variant->id.'?page[]=2&per_page=0')
+            ->assertUnprocessable()->assertJsonValidationErrors(['page', 'per_page']);
+        $this->assertDatabaseCount('wishlist_items', 1);
+        $this->getJson($url.'?perPage=1')->assertOk()->assertJsonPath('data.pagination.per_page', 1)->assertJsonCount(1, 'data.items');
+        $this->deleteJson($url.'/items/'.$variant->id.'?perPage=3')->assertOk()->assertJsonPath('data.pagination.per_page', 3);
+        $this->assertDatabaseCount('wishlist_items', 0);
+    }
 
     public function test_index_pages_saved_items_and_keeps_membership_for_all_cards(): void
     {
