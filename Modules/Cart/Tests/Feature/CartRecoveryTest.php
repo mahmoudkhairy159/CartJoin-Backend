@@ -368,6 +368,34 @@ final class CartRecoveryTest extends TestCase
         $work->forceFill(['deadline_at' => now()->addDays(7)])->save();
     }
 
+    public function test_cart_query_recovery_pagination_is_bounded_and_preserves_the_flat_envelope(): void
+    {
+        $work = $this->scheduled();
+        $row = $work->replicate()->getAttributes();
+        $rows = [];
+        for ($i = 1; $i <= 100; $i++) {
+            $rows[] = [...$row, 'action_revision' => $work->action_revision + $i];
+        }
+        DB::table('cart_recovery_work')->insert($rows);
+
+        $url = '/api/tenant/v1/cart-recovery';
+        $invalid = '?perPage[]=20&page=0';
+        $this->getJson($url.$invalid)->assertUnauthorized();
+        $role = TenantRole::create(['tenant_id' => $this->store->id, 'permission_type' => TenantRole::PERMISSION_TYPE_ALL]);
+        $staff = TenantAdmin::factory()->create(['tenant_id' => $this->store->id, 'role_id' => $role->id]);
+        $this->actingAs($staff, 'tenant-api')->withHeader('X-Tenant-ID', (string) $this->store->id);
+        $this->getJson($url.$invalid)->assertUnprocessable()->assertJsonValidationErrors(['page', 'per_page'])
+            ->assertJsonPath('success', false)->assertJsonPath('statusCode', 422);
+        $this->getJson($url.'?per_page=0&page[]=1')->assertUnprocessable()->assertJsonValidationErrors(['page', 'per_page']);
+        $this->getJson($url)->assertOk()->assertJsonCount(20, 'data.items')->assertJsonPath('data.total', 101)
+            ->assertJsonPath('data.current_page', 1)->assertJsonPath('data.last_page', 6)
+            ->assertJsonPath('data.enabled', true)->assertJsonPath('data.test_adapter_only', true)
+            ->assertJsonMissingPath('data.pagination');
+        $this->getJson($url.'?perPage=500&page=2&tenant_id=999')->assertOk()->assertJsonCount(1, 'data.items')
+            ->assertJsonPath('data.current_page', 2)->assertJsonPath('data.last_page', 2)
+            ->assertJsonPath('data.items.0.id', $work->id);
+    }
+
     public function test_operator_api_auth_permission_validation_and_wrong_tenant_404(): void
     {
         $work = $this->scheduled();

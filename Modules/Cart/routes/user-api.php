@@ -77,6 +77,6 @@ Route::prefix('v1')->name('user-api.')->middleware('auth:user-api')->group(funct
 
     // Cart items
     Route::post('cart/items', [CartController::class, 'store'])->name('cart.items.store');
-    Route::put('cart/items/{itemId}', [CartController::class, 'update'])->name('cart.items.update');
-    Route::delete('cart/items/{itemId}', [CartController::class, 'destroy'])->name('cart.items.destroy');
+    Route::put('cart/items/{itemId}', [CartController::class, 'update'])->whereNumber('itemId')->name('cart.items.update');
+    Route::delete('cart/items/{itemId}', [CartController::class, 'destroy'])->whereNumber('itemId')->name('cart.items.destroy');
 });

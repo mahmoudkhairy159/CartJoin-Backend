@@ -129,6 +129,13 @@ class CartControllerTest extends TestCase
         }
     }
 
+    public function test_cart_query_non_numeric_item_ids_have_no_update_or_delete_route(): void
+    {
+        $this->actingAs($this->user, 'user-api')->withHeader('X-Tenant-ID', (string) $this->tenant->id);
+        $this->putJson('/api/user/v1/cart/items/1abc', ['quantity' => 2])->assertNotFound();
+        $this->deleteJson('/api/user/v1/cart/items/1abc')->assertNotFound();
+    }
+
     public function test_index_requires_authentication(): void
     {
         $this->getJson('/api/user/v1/cart')
