@@ -7,16 +7,19 @@ namespace Modules\Vendor\App\Http\Controllers\User;
 use App\Contracts\Tenancy\TenantContextInterface;
 use App\Http\Controllers\Controller;
 use App\Traits\ApiResponseTrait;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Log;
 use Modules\Vendor\App\Contracts\VendorAddressServiceInterface;
+use Modules\Vendor\App\Http\Requests\User\ListVendorAddressesRequest;
 use Modules\Vendor\App\resources\User\VendorAddress\VendorAddressCollection;
 use Modules\Vendor\App\resources\User\VendorAddress\VendorAddressResource;
+use Throwable;
 
 /**
  * Storefront-facing (user-api guard) read-only access to a vendor's public
- * addresses (warehouse/office/returns locations relevant to customers).
+ * addresses (office and returns locations).
  *
  * Every read requires the address's vendor to be active AND approved for the
  * resolved tenant (TENANCY-001), and the address itself to be tenant-agnostic
@@ -40,7 +43,7 @@ class VendorAddressController extends Controller
         // public maker page guests browse (matching VendorController).
     }
 
-    public function index(Request $request): JsonResponse
+    public function index(ListVendorAddressesRequest $request): JsonResponse
     {
         try {
             $tenantId = $this->resolvedTenantId();
@@ -53,29 +56,16 @@ class VendorAddressController extends Controller
                 );
             }
 
-            $vendorId = $request->integer('vendor_id');
-            if (! $vendorId) {
-                return $this->errorResponse(
-                    ['vendor_id' => ['The vendor_id query parameter is required.']],
-                    __('basemodule::app.validation-error-message'),
-                    422
-                );
-            }
-
             $data = $this->vendorAddressService->listPublicByVendorForTenant(
-                $vendorId,
+                (int) $request->validated('vendor_id'),
                 $tenantId,
-                $request->only(['search', 'type']),
-                perPage: (int) $request->get('per_page', config('app.pagination.per_page'))
+                $request->safe()->only(['search', 'type']),
+                perPage: (int) $request->validated('per_page', config('app.pagination.per_page'))
             );
 
             return $this->successResponse(new VendorAddressCollection($data));
-        } catch (\Exception $e) {
-            return $this->errorResponse(
-                [$e->getMessage()],
-                __('basemodule::app.something-went-wrong'),
-                500
-            );
+        } catch (Throwable $error) {
+            return $this->unexpectedFailure($error);
         }
     }
 
@@ -95,13 +85,21 @@ class VendorAddressController extends Controller
             $address = $this->vendorAddressService->findOnePublicForTenant($id, $tenantId);
 
             return $this->successResponse(new VendorAddressResource($address));
-        } catch (\Exception $e) {
-            return $this->errorResponse(
-                [$e->getMessage()],
-                __('vendor::app.admin.vendors.not-found'),
-                404
-            );
+        } catch (ModelNotFoundException) {
+            return $this->errorResponse([], __('vendor::app.admin.vendors.not-found'), 404);
+        } catch (Throwable $error) {
+            return $this->unexpectedFailure($error);
         }
+    }
+
+    private function unexpectedFailure(Throwable $error): JsonResponse
+    {
+        Log::error('Storefront vendor address read failed.', [
+            'route' => request()->route()?->getName(),
+            'exception_type' => $error::class,
+        ]);
+
+        return $this->errorResponse([], __('basemodule::app.something-went-wrong'), 500);
     }
 
     /**

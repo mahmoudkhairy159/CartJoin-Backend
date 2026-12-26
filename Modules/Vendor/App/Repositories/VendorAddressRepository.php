@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Vendor\App\Repositories;
 
+use App\Support\CatalogSearchText;
 use Illuminate\Database\Eloquent\Builder;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\Vendor\App\Enums\TenantVendorStatus;
@@ -215,9 +216,21 @@ class VendorAddressRepository extends CustomBaseRepository
         string $sortDirection = 'desc',
         array $withCount = []
     ): Builder {
-        $query = $this->publicAddresses($tenantId)
-            ->where('vendor_id', $vendorId)
-            ->filter($filters);
+        $query = $this->publicAddresses($tenantId)->where('vendor_id', $vendorId);
+        if (isset($filters['type'])) {
+            $query->where('type', $filters['type']);
+        }
+
+        // The back-office search includes private phone numbers and account
+        // details. Storefront matches must come from the displayed address.
+        $search = $filters['search'] ?? null;
+        if (is_string($search) && trim($search) !== '') {
+            $pattern = CatalogSearchText::containsPattern(mb_substr(trim($search), 0, 100));
+            $query->where(fn (Builder $match) => $match
+                ->whereRaw("LOWER(line1) LIKE ? ESCAPE '!'", [$pattern])
+                ->orWhereRaw("LOWER(line2) LIKE ? ESCAPE '!'", [$pattern])
+                ->orWhereRaw("LOWER(postal_code) LIKE ? ESCAPE '!'", [$pattern]));
+        }
 
         if (! empty($selected)) {
             $query->select($selected);

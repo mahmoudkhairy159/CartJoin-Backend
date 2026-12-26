@@ -8,7 +8,7 @@ use Illuminate\Http\Resources\Json\JsonResource;
 
 /**
  * Public storefront resource (user-api guard). Exposes only the location
- * fields a customer needs (e.g. a returns/warehouse address) — no internal
+ * fields a customer needs for returns and office addresses, with no internal
  * `tenant_id` and no private phone contact.
  */
 class VendorAddressResource extends JsonResource

@@ -7,6 +7,7 @@ namespace Modules\Vendor\App\Services;
 use App\Support\ApiPagination;
 use Exception;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\BaseModule\App\Services\BaseService;
 use Modules\Vendor\App\Contracts\VendorAddressServiceInterface;
@@ -126,7 +127,7 @@ class VendorAddressService extends BaseService implements VendorAddressServiceIn
         $address = $this->vendorAddressRepository->findOnePublicForTenant($id, $tenantId, $with);
 
         if (! $address) {
-            throw new Exception(__('basemodule::app.not-found'));
+            throw (new ModelNotFoundException)->setModel(VendorAddress::class, [$id]);
         }
 
         return $address;
