@@ -5,9 +5,10 @@ declare(strict_types=1);
 namespace Modules\Currency\App\Repositories;
 
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
+use Modules\Currency\App\Contracts\CurrencyRepositoryInterface;
 use Modules\Currency\App\Models\Currency;
 
-class CurrencyRepository extends CustomBaseRepository
+class CurrencyRepository extends CustomBaseRepository implements CurrencyRepositoryInterface
 {
     public function model(): string
     {

@@ -9,21 +9,20 @@ use Exception;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Auth;
-use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\BaseModule\App\Services\BaseService;
+use Modules\Currency\App\Contracts\CurrencyRepositoryInterface;
 use Modules\Currency\App\Contracts\CurrencyServiceInterface;
 use Modules\Currency\App\Exceptions\CurrencyInUseException;
 use Modules\Currency\App\Models\Currency;
-use Modules\Currency\App\Repositories\CurrencyRepository;
 use Modules\Currency\App\Support\CurrencyReferenceGuard;
 
 class CurrencyService extends BaseService implements CurrencyServiceInterface
 {
     public function __construct(
-        protected CurrencyRepository $currencyRepository
+        protected CurrencyRepositoryInterface $currencyRepository
     ) {}
 
-    protected function getRepository(): CustomBaseRepository
+    protected function getRepository(): CurrencyRepositoryInterface
     {
         return $this->currencyRepository;
     }

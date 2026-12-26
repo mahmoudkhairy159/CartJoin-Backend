@@ -6,7 +6,9 @@ namespace Modules\Currency\App\Providers;
 
 use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\ServiceProvider;
+use Modules\Currency\App\Contracts\CurrencyRepositoryInterface;
 use Modules\Currency\App\Contracts\CurrencyServiceInterface;
+use Modules\Currency\App\Repositories\CurrencyRepository;
 use Modules\Currency\App\Services\CurrencyService;
 use Nwidart\Modules\Traits\PathNamespace;
 use RecursiveDirectoryIterator;
@@ -46,6 +48,7 @@ class CurrencyServiceProvider extends ServiceProvider
 
     protected function registerServices(): void
     {
+        $this->app->bind(CurrencyRepositoryInterface::class, CurrencyRepository::class);
         $this->app->bind(CurrencyServiceInterface::class, CurrencyService::class);
     }
 
