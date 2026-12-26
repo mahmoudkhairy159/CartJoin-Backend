@@ -137,31 +137,32 @@ class VendorAdmin extends Authenticatable implements JWTSubject
         return $this->belongsTo(VendorRole::class, 'role_id');
     }
 
-    public function permissions()
+    private function assignedRole(): ?VendorRole
     {
-        if (! $this->role) {
-            return collect([]);
+        $role = $this->role;
+        if (! $role || ! $this->role_id || ! $this->vendor_id || (int) $role->vendor_id !== (int) $this->vendor_id) {
+            return null;
         }
 
-        return collect($this->role->permissions);
+        return (int) $role->id === (int) $this->role_id ? $role : null;
+    }
+
+    public function permissions()
+    {
+        return collect($this->assignedRole()?->permissions ?? []);
     }
 
     public function hasPermission($permission)
     {
-        if (! $this->role || (int) $this->role->vendor_id !== (int) $this->vendor_id) {
+        $role = $this->assignedRole();
+        if (! $role) {
             return false;
         }
-        if ($this->role->permission_type === VendorRolePermissionType::ALL) {
-            return true;
-        }
-        if ($this->role->permission_type === VendorRolePermissionType::CUSTOM && ! $this->role->permissions) {
-            return false;
-        }
-        if (in_array($permission, $this->role->permissions ?? [])) {
+        if ($role->permission_type === VendorRolePermissionType::ALL) {
             return true;
         }
 
-        return false;
+        return in_array($permission, $role->permissions ?? [], true);
     }
 
     /**

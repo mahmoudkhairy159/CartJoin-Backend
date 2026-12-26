@@ -20,6 +20,8 @@ interface AuthServiceInterface
      */
     public function getAuthenticatedVendorAdmin(): VendorAdmin;
 
+    public function profile(): VendorAdmin;
+
     /**
      * Update the authenticated vendor admin's profile.
      *

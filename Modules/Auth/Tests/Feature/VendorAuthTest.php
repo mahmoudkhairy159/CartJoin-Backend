@@ -92,6 +92,8 @@ class VendorAuthTest extends TestCase
             'permissions' => ['orders.show'],
         ]);
         $this->vendorAdmin->update(['role_id' => $role->id]);
+        $this->assertTrue($this->vendorAdmin->hasPermission('orders.show'));
+        $this->assertSame(['orders.show'], $this->vendorAdmin->permissions()->all());
 
         $login = $this->postJson('/api/vendor/v1/auth/login', [
             'identity' => $this->vendorAdmin->email,
@@ -102,6 +104,47 @@ class VendorAuthTest extends TestCase
             ->assertOk()
             ->assertJsonPath('data.role.permission_type', VendorRole::PERMISSION_TYPE_CUSTOM)
             ->assertJsonPath('data.role.permissions', ['orders.show']);
+
+        $this->postJson('/api/vendor/v1/auth/update-info', [
+            'name' => 'Updated Seller Staff',
+            'phone' => '+201112345678',
+        ])->assertOk()
+            ->assertJsonPath('data.name', 'Updated Seller Staff')
+            ->assertJsonPath('data.vendor_id', $this->vendorAdmin->vendor_id)
+            ->assertJsonPath('data.role.permissions', ['orders.show'])
+            ->assertJsonMissingPath('data.password');
+    }
+
+    public function test_vendor_profile_does_not_expose_permissions_from_a_mismatched_role(): void
+    {
+        $otherVendor = Vendor::factory()->create();
+        $foreignRole = VendorRole::create([
+            'vendor_id' => $otherVendor->id,
+            'permission_type' => VendorRole::PERMISSION_TYPE_CUSTOM,
+            'permissions' => ['orders.show'],
+        ]);
+        $this->vendorAdmin->update(['role_id' => $foreignRole->id]);
+        $this->assertFalse($this->vendorAdmin->hasPermission('orders.show'));
+        $this->assertTrue($this->vendorAdmin->permissions()->isEmpty());
+
+        $login = $this->postJson('/api/vendor/v1/auth/login', [
+            'identity' => $this->vendorAdmin->email,
+            'password' => self::VALID_PASSWORD,
+        ])->assertOk()
+            ->assertJsonPath('data.vendor_admin.role', null)
+            ->assertJsonMissingPath('data.vendor_admin.role.permissions');
+
+        $this->withToken($login->json('data.token'))->getJson('/api/vendor/v1/auth/get-info')
+            ->assertOk()
+            ->assertJsonPath('data.role', null)
+            ->assertJsonMissingPath('data.role.permissions');
+
+        $this->postJson('/api/vendor/v1/auth/update-info', [
+            'name' => 'Updated Seller Staff',
+            'phone' => '+201112345678',
+        ])->assertOk()
+            ->assertJsonPath('data.role', null)
+            ->assertJsonMissingPath('data.role.permissions');
     }
 
     /**

@@ -12,6 +12,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 use Modules\AuditLog\App\Contracts\AuditLogServiceInterface;
+use Modules\Auth\App\Contracts\StaffProfileRepositoryInterface;
 use Modules\Auth\App\Contracts\Tenant\AuthServiceInterface;
 use Modules\Auth\App\Traits\IssuesJwtSessions;
 use Modules\Auth\App\Traits\ResolvesTenantAuthContext;
@@ -39,6 +40,7 @@ class AuthService implements AuthServiceInterface
 
     public function __construct(
         private readonly TenantAdminRepository $tenantAdminRepository,
+        private readonly StaffProfileRepositoryInterface $profiles,
         private readonly string $guard = 'tenant-api'
     ) {}
 
@@ -108,12 +110,17 @@ class AuthService implements AuthServiceInterface
         return auth($this->guard)->user();
     }
 
+    public function profile(): TenantAdmin
+    {
+        return $this->profiles->tenantProfile($this->getAuthenticatedTenantAdmin());
+    }
+
     /** @throws Exception */
     public function updateProfile(array $data): TenantAdmin
     {
         $actor = $this->getAuthenticatedTenantAdmin();
 
-        return DB::transaction(function () use ($data, $actor): TenantAdmin {
+        $updated = DB::transaction(function () use ($data, $actor): TenantAdmin {
             $data = array_intersect_key($data, array_flip(['name', 'username', 'email', 'phone', 'birth_date']));
             if (empty($data['username'])) {
                 unset($data['username']);
@@ -148,6 +155,8 @@ class AuthService implements AuthServiceInterface
 
             return $updated;
         });
+
+        return $this->profiles->tenantProfile($updated, includeSchedule: true);
     }
 
     /** @throws Exception */

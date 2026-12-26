@@ -104,6 +104,8 @@ The API shares a database and isolates tenant records at three levels.
 
 Auth runs on four JWT guards (`admin-api`, `tenant-api`, `vendor-api`, `user-api`), each with its own config-driven RBAC catalogue.
 
+Tenant and vendor staff receive permissions only when the assigned role ID and the role owner both match the staff record. This applies to custom permissions and full access. The [profile repository](Modules/Auth/App/Repositories/StaffProfileRepository.php) applies the same owner constraint when it loads roles. A vendor account can read its own profile before choosing a store. Marketplace actions still require the appropriate workspace and approval. See the [tenant](Modules/Auth/Tests/Feature/TenantAuthTest.php) and [vendor](Modules/Auth/Tests/Feature/VendorAuthTest.php) login tests.
+
 ## Cart expiry
 
 Cart line updates and removals require a matching buyer, store and active cart. A stale line returns 404. The mutation rechecks ownership and expiry after taking the cart lock. The scheduled cleaner limits each batch to the job's store and rechecks expiry when deleting, so a renewed cart survives even when the batch already contains its ID.

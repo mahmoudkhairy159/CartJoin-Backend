@@ -67,7 +67,7 @@ class AuthController extends Controller
     public function get(): JsonResponse
     {
         try {
-            $tenantAdmin = $this->authService->getAuthenticatedTenantAdmin()->load(['role']);
+            $tenantAdmin = $this->authService->profile();
 
             return $this->successResponse(new TenantAdminResource($tenantAdmin));
         } catch (Exception $e) {
@@ -86,7 +86,7 @@ class AuthController extends Controller
             $updated = $this->authService->updateProfile($request->validated());
 
             return $this->successResponse(
-                new TenantAdminResource($updated->load(['role', 'tenant', 'workingDays', 'dayOff'])),
+                new TenantAdminResource($updated),
                 __('auth::app.tenant.profile.updated')
             );
         } catch (ValidationException $e) {

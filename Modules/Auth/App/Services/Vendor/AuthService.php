@@ -9,6 +9,7 @@ use Exception;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
+use Modules\Auth\App\Contracts\StaffProfileRepositoryInterface;
 use Modules\Auth\App\Contracts\Vendor\AuthServiceInterface;
 use Modules\Auth\App\Traits\IssuesJwtSessions;
 use Modules\Notification\App\Repositories\NotificationPushEndpointRepository;
@@ -32,6 +33,7 @@ class AuthService implements AuthServiceInterface
 
     public function __construct(
         private readonly VendorAdminRepository $vendorAdminRepository,
+        private readonly StaffProfileRepositoryInterface $profiles,
         private readonly string $guard = 'vendor-api'
     ) {}
 
@@ -78,7 +80,7 @@ class AuthService implements AuthServiceInterface
         ]);
 
         return [
-            'vendor_admin' => $vendorAdmin->load('role'),
+            'vendor_admin' => $this->profiles->vendorProfile($vendorAdmin, includeVendor: false),
             'token' => $jwtToken,
             'expires_in_minutes' => $this->accessTokenMinutes(),
             'refresh_expires_in_minutes' => $this->refreshWindowMinutes(),
@@ -88,6 +90,11 @@ class AuthService implements AuthServiceInterface
     public function getAuthenticatedVendorAdmin(): VendorAdmin
     {
         return Auth::guard($this->guard)->user();
+    }
+
+    public function profile(): VendorAdmin
+    {
+        return $this->profiles->vendorProfile($this->getAuthenticatedVendorAdmin());
     }
 
     /**
@@ -101,7 +108,9 @@ class AuthService implements AuthServiceInterface
             unset($data['password']);
         }
 
-        return $this->vendorAdminRepository->update($data, $vendorAdmin->id);
+        $updated = $this->vendorAdminRepository->update($data, $vendorAdmin->id);
+
+        return $this->profiles->vendorProfile($updated);
     }
 
     /**
