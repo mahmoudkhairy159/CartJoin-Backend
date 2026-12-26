@@ -6,9 +6,9 @@ namespace Modules\Tax\App\Http\Controllers\Admin;
 
 use App\Support\AdminDropdown;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Modules\BaseModule\App\Http\Controllers\BaseController;
+use Modules\BaseModule\App\Http\Requests\Admin\AdminResourceIndexRequest;
 use Modules\Tax\App\Contracts\TaxServiceInterface;
 use Modules\Tax\App\Http\Requests\Admin\ExportTaxesRequest;
 use Modules\Tax\App\Http\Requests\Admin\Tax\StoreTaxRequest;
@@ -55,13 +55,7 @@ class TaxController extends BaseController
         return TaxCollection::class;
     }
 
-    /**
-     * Admin is global — allows client-supplied tenantId, countryId, isActive, search.
-     */
-    protected function indexFilters(Request $request): array
-    {
-        return $request->only(['search', 'isActive', 'tenantId', 'countryId', 'dateRange']);
-    }
+    public const INDEX_FILTERS = ['search', 'isActive', 'tenantId', 'countryId', 'dateRange'];
 
     protected function indexWith(): array
     {
@@ -98,7 +92,7 @@ class TaxController extends BaseController
         return __('tax::app.taxes.not-found');
     }
 
-    public function index(Request $request): JsonResponse
+    public function index(AdminResourceIndexRequest $request): JsonResponse
     {
         return $this->handleIndex($request);
     }

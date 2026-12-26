@@ -8,6 +8,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Modules\BaseModule\App\Http\Controllers\BaseController;
+use Modules\BaseModule\App\Http\Requests\Tenant\TenantResourceIndexRequest;
 use Modules\Currency\App\Contracts\CurrencyServiceInterface;
 use Modules\Currency\App\resources\Admin\Currency\CurrencyDropdownCollection;
 use Modules\Currency\App\resources\Tenant\Currency\CurrencyCollection;
@@ -66,11 +67,13 @@ class CurrencyController extends BaseController
         ];
     }
 
+    public const INDEX_FILTERS = ['search', 'code'];
+
     protected function indexFilters(Request $request): array
     {
         // Tenants only ever see active currencies.
         return array_merge(
-            $request->only(['search', 'code']),
+            parent::indexFilters($request),
             ['isActive' => 1],
         );
     }
@@ -90,7 +93,7 @@ class CurrencyController extends BaseController
         return __('currency::app.tenant.currencies.not-found');
     }
 
-    public function index(Request $request): JsonResponse
+    public function index(TenantResourceIndexRequest $request): JsonResponse
     {
         return $this->handleIndex($request);
     }

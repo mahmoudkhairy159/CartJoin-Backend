@@ -11,6 +11,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Modules\BaseModule\App\Http\Controllers\BaseController;
+use Modules\BaseModule\App\Http\Requests\Vendor\VendorResourceIndexRequest;
 use Modules\Product\App\Contracts\ProductServiceInterface;
 use Modules\Product\App\Http\Requests\Vendor\Product\StoreProductRequest;
 use Modules\Product\App\Http\Requests\Vendor\Product\UpdateProductRequest;
@@ -65,6 +66,10 @@ class ProductController extends BaseController
         return app(TenantContextInterface::class)->id();
     }
 
+    public const MULTI_ID_FILTERS = ['brandId', 'categoryId'];
+
+    public const INDEX_FILTERS = ['search', 'status', 'type', 'brandId', 'categoryId'];
+
     /**
      * Dual-scoping: every query restricts to the authenticated vendor
      * AND the current tenant workspace (Constitution Principle I).
@@ -78,7 +83,7 @@ class ProductController extends BaseController
         }
 
         return array_merge(
-            $request->only(['search', 'status', 'type', 'brandId', 'categoryId']),
+            parent::indexFilters($request),
             [
                 'tenantId' => $tenantId,
                 'vendorId' => $this->resolvedVendorId(),
@@ -139,7 +144,7 @@ class ProductController extends BaseController
         return $this->productService->requireVendorProduct($tenantId, $this->resolvedVendorId(), $id, $with);
     }
 
-    public function index(Request $request): JsonResponse
+    public function index(VendorResourceIndexRequest $request): JsonResponse
     {
         $tenantId = $this->tenantId();
 

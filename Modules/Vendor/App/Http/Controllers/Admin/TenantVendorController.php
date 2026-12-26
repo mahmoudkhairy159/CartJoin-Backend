@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace Modules\Vendor\App\Http\Controllers\Admin;
 
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Modules\BaseModule\App\Http\Controllers\BaseController;
+use Modules\BaseModule\App\Http\Requests\Admin\AdminResourceIndexRequest;
 use Modules\Vendor\App\Contracts\TenantVendorServiceInterface;
 use Modules\Vendor\App\Exceptions\InvalidTenantVendorTransitionException;
 use Modules\Vendor\App\Http\Requests\Admin\TenantVendor\StoreTenantVendorRequest;
@@ -61,10 +61,7 @@ class TenantVendorController extends BaseController
         return TenantVendorCollection::class;
     }
 
-    protected function indexFilters(Request $request): array
-    {
-        return $request->only(['search', 'status', 'tenantId', 'vendorId']);
-    }
+    public const INDEX_FILTERS = ['search', 'status', 'tenantId', 'vendorId'];
 
     protected function indexWith(): array
     {
@@ -89,7 +86,7 @@ class TenantVendorController extends BaseController
         return __('vendor::app.admin.tenant_vendors.created-successfully');
     }
 
-    public function index(Request $request): JsonResponse
+    public function index(AdminResourceIndexRequest $request): JsonResponse
     {
         return $this->handleIndex($request);
     }

@@ -178,6 +178,27 @@ class TenantAdminControllerTest extends TestCase
         $response->assertJsonPath('success', true);
     }
 
+    public function test_tenant_index_honors_deleted_by_user_without_changing_store(): void
+    {
+        $deleted = $this->adminA->replicate();
+        $deleted->forceFill([
+            'username' => 'deleted_local', 'email' => 'deleted@example.test', 'phone' => '+2000001234',
+            'deleted_by_user_at' => now()->subMinute(),
+        ])->save();
+        $foreign = $deleted->replicate();
+        $foreign->forceFill([
+            'tenant_id' => $this->tenantB->id, 'role_id' => $this->createRole($this->tenantB)->id,
+            'username' => 'deleted_foreign', 'email' => 'foreign@example.test', 'phone' => '+2000001235',
+        ])->save();
+
+        $this->actingAs($this->adminA, 'tenant-api');
+        $path = '/api/tenant/v1/tenant-admins?tenantId='.$this->tenantB->id;
+        $this->getJson($path.'&deletedByUser=1')->assertOk()
+            ->assertJsonCount(1, 'data.data')->assertJsonPath('data.data.0.id', $deleted->id);
+        $this->getJson($path.'&deletedByUser=0')->assertOk()
+            ->assertJsonCount(1, 'data.data')->assertJsonPath('data.data.0.id', $this->adminA->id);
+    }
+
     public function test_admin_index_returns_the_deliberate_list_field_set(): void
     {
         $deletedAt = now()->subMinute();

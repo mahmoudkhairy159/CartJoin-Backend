@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace Modules\Core\App\Http\Controllers\Vendor;
 
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Modules\BaseModule\App\Http\Controllers\BaseController;
+use Modules\BaseModule\App\Http\Requests\Vendor\VendorResourceIndexRequest;
 use Modules\Core\App\Contracts\ColorServiceInterface;
 use Modules\Core\App\resources\Vendor\Color\ColorCollection;
 use Modules\Core\App\resources\Vendor\Color\ColorResource;
@@ -54,10 +54,7 @@ class ColorController extends BaseController
         return ColorCollection::class;
     }
 
-    protected function indexFilters(Request $request): array
-    {
-        return $request->only(['search', 'title', 'code']);
-    }
+    public const INDEX_FILTERS = ['search', 'title', 'code'];
 
     protected function indexWith(): array
     {
@@ -69,7 +66,7 @@ class ColorController extends BaseController
         return ['translations'];
     }
 
-    public function index(Request $request): JsonResponse
+    public function index(VendorResourceIndexRequest $request): JsonResponse
     {
         return $this->handleIndex($request);
     }

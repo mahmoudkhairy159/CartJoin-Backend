@@ -8,6 +8,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Modules\BaseModule\App\Http\Controllers\BaseController;
+use Modules\BaseModule\App\Http\Requests\Admin\AdminResourceIndexRequest;
 use Modules\Coupon\App\Contracts\CouponServiceInterface;
 use Modules\Coupon\App\Http\Requests\Admin\ExportCouponsRequest;
 use Modules\Coupon\App\Http\Requests\Admin\Coupon\StoreCouponRequest;
@@ -52,13 +53,7 @@ class CouponController extends BaseController
         return CouponCollection::class;
     }
 
-    protected function indexFilters(Request $request): array
-    {
-        return $request->only([
-            'search', 'tenantId', 'type', 'isActive', 'active', 'expired',
-            'firstOrderOnly', 'valueRange', 'dateRange',
-        ]);
-    }
+    public const INDEX_FILTERS = ['search', 'tenantId', 'type', 'isActive', 'active', 'expired', 'firstOrderOnly', 'valueRange', 'dateRange'];
 
     protected function indexWith(): array
     {
@@ -103,7 +98,7 @@ class CouponController extends BaseController
         return __('coupon::app.coupons.not-found');
     }
 
-    public function index(Request $request): JsonResponse
+    public function index(AdminResourceIndexRequest $request): JsonResponse
     {
         return $this->handleIndex($request);
     }

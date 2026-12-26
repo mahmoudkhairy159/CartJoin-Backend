@@ -9,6 +9,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Modules\BaseModule\App\Http\Controllers\BaseController;
+use Modules\BaseModule\App\Http\Requests\Tenant\TenantResourceIndexRequest;
 use Modules\PriceList\App\Contracts\UserGroupServiceInterface;
 use Modules\PriceList\App\Http\Requests\Tenant\UserGroup\AddMembersRequest;
 use Modules\PriceList\App\Http\Requests\Tenant\UserGroup\StoreUserGroupRequest;
@@ -59,10 +60,12 @@ class UserGroupController extends BaseController
         ];
     }
 
+    public const INDEX_FILTERS = ['search', 'isDefault', 'dateRange'];
+
     protected function indexFilters(Request $request): array
     {
         return array_merge(
-            $request->only(['search', 'isDefault', 'dateRange']),
+            parent::indexFilters($request),
             ['tenantId' => $this->resolvedTenantId()],
         );
     }
@@ -117,7 +120,7 @@ class UserGroupController extends BaseController
         return app(TenantContextInterface::class)->id();
     }
 
-    public function index(Request $request): JsonResponse
+    public function index(TenantResourceIndexRequest $request): JsonResponse
     {
         return $this->handleIndex($request);
     }

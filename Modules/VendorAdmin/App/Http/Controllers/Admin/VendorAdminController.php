@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace Modules\VendorAdmin\App\Http\Controllers\Admin;
 
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Modules\BaseModule\App\Http\Controllers\BaseController;
+use Modules\BaseModule\App\Http\Requests\Admin\AdminResourceIndexRequest;
 use Modules\VendorAdmin\App\Contracts\VendorAdminServiceInterface;
 use Modules\VendorAdmin\App\Exceptions\VendorAdminPrivilegeDeniedException;
 use Modules\VendorAdmin\App\Http\Requests\Admin\VendorAdmin\ExportVendorAdminsRequest;
@@ -57,10 +57,7 @@ class VendorAdminController extends BaseController
         return VendorAdminCollection::class;
     }
 
-    protected function indexFilters(Request $request): array
-    {
-        return $request->only(['search', 'vendorId', 'roleId', 'isActive', 'isOwner']);
-    }
+    public const INDEX_FILTERS = ['search', 'vendorId', 'roleId', 'isActive', 'isOwner'];
 
     protected function indexWith(): array
     {
@@ -97,16 +94,16 @@ class VendorAdminController extends BaseController
         return __('vendoradmin::app.admin.vendor_admins.not-found');
     }
 
-    public function index(Request $request): JsonResponse
+    public function index(AdminResourceIndexRequest $request): JsonResponse
     {
         return $this->handleIndex($request);
     }
 
-    public function indexVendorAdmins(int $vendorId): JsonResponse
+    public function indexVendorAdmins(AdminResourceIndexRequest $request, int $vendorId): JsonResponse
     {
         try {
-            $filters = $this->indexFilters(request());
-            $perPage = (int) request()->get('per_page', config('app.pagination.per_page'));
+            $filters = $this->indexFilters($request);
+            $perPage = (int) $request->validated('per_page', config('app.pagination.per_page'));
             $data = $this->vendorAdminService->listVendorAdmins(
                 $vendorId,
                 $filters,

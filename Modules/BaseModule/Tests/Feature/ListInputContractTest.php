@@ -27,6 +27,9 @@ final class ListInputContractTest extends TestCase
     {
         $model = new class extends Model {};
         foreach ([
+            \Modules\Cms\App\Filters\CmsPageFilter::class,
+            \Modules\Product\App\Filters\ProductFilter::class,
+            \Modules\ShippingProvider\App\Filters\ShippingProviderFilter::class,
             \Modules\Order\App\Filters\OrderFilter::class,
             \Modules\Seo\App\Filters\SeoRedirectFilter::class,
             \Modules\Seo\App\Filters\SeoMetaOverrideFilter::class,

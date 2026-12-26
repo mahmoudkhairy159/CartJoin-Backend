@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace Modules\Vendor\App\Http\Controllers\Admin;
 
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Modules\BaseModule\App\Http\Controllers\BaseController;
+use Modules\BaseModule\App\Http\Requests\Admin\AdminResourceIndexRequest;
 use Modules\Vendor\App\Contracts\VendorPayoutAccountServiceInterface;
 use Modules\Vendor\App\Exceptions\DuplicatePayoutAccountException;
 use Modules\Vendor\App\Exceptions\PayoutAccountDestinationChangedException;
@@ -58,10 +58,7 @@ class VendorPayoutAccountController extends BaseController
         return VendorPayoutAccountCollection::class;
     }
 
-    protected function indexFilters(Request $request): array
-    {
-        return $request->only(['search', 'vendorId', 'tenantId', 'provider', 'isVerified']);
-    }
+    public const INDEX_FILTERS = ['search', 'vendorId', 'tenantId', 'provider', 'isVerified'];
 
     protected function indexWith(): array
     {
@@ -94,7 +91,7 @@ class VendorPayoutAccountController extends BaseController
         return __('vendor::app.admin.vendor_payout_accounts.not-found');
     }
 
-    public function index(Request $request): JsonResponse
+    public function index(AdminResourceIndexRequest $request): JsonResponse
     {
         return $this->handleIndex($request);
     }

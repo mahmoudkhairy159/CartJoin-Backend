@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace Modules\Cms\App\Http\Controllers\Admin;
 
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Modules\BaseModule\App\Http\Controllers\BaseController;
+use Modules\BaseModule\App\Http\Requests\Admin\AdminResourceIndexRequest;
 use Modules\Cms\App\Contracts\ContentBlockServiceInterface;
 use Modules\Cms\App\resources\Admin\ContentBlock\ContentBlockCollection;
 use Modules\Cms\App\resources\Admin\ContentBlock\ContentBlockResource;
@@ -55,10 +55,7 @@ class ContentBlockController extends BaseController
         return ContentBlockCollection::class;
     }
 
-    protected function indexFilters(Request $request): array
-    {
-        return $request->only(['search', 'type', 'isActive', 'tenantId', 'dateRange']);
-    }
+    public const INDEX_FILTERS = ['search', 'type', 'isActive', 'tenantId', 'dateRange'];
 
     protected function indexWith(): array
     {
@@ -75,7 +72,7 @@ class ContentBlockController extends BaseController
         return __('cms::app.content-blocks.not-found');
     }
 
-    public function index(Request $request): JsonResponse
+    public function index(AdminResourceIndexRequest $request): JsonResponse
     {
         return $this->handleIndex($request);
     }

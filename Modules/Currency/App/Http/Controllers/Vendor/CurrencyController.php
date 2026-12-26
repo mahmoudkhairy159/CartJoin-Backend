@@ -8,6 +8,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Modules\BaseModule\App\Http\Controllers\BaseController;
+use Modules\BaseModule\App\Http\Requests\Vendor\VendorResourceIndexRequest;
 use Modules\Currency\App\Contracts\CurrencyServiceInterface;
 use Modules\Currency\App\resources\Admin\Currency\CurrencyDropdownCollection;
 use Modules\Currency\App\resources\Vendor\Currency\CurrencyCollection;
@@ -50,11 +51,13 @@ class CurrencyController extends BaseController
         return CurrencyCollection::class;
     }
 
+    public const INDEX_FILTERS = ['search', 'code'];
+
     protected function indexFilters(Request $request): array
     {
         // Vendors only ever see active currencies.
         return array_merge(
-            $request->only(['search', 'code']),
+            parent::indexFilters($request),
             ['isActive' => 1],
         );
     }
@@ -74,7 +77,7 @@ class CurrencyController extends BaseController
         return __('currency::app.vendor.currencies.not-found');
     }
 
-    public function index(Request $request): JsonResponse
+    public function index(VendorResourceIndexRequest $request): JsonResponse
     {
         return $this->handleIndex($request);
     }

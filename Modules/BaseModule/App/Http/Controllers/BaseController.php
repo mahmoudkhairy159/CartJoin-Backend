@@ -16,6 +16,7 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Modules\BaseModule\App\Contracts\BaseServiceInterface;
+use Modules\BaseModule\App\Http\Requests\ResourceIndexRequest;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 abstract class BaseController extends Controller
@@ -41,19 +42,17 @@ abstract class BaseController extends Controller
     // Overridable hooks (empty / sensible defaults)
     // ---------------------------------------------------------------------
 
+    public const MULTI_ID_FILTERS = [];
+
+    /** Public list criteria only. Guard-owned filters are added after validation. */
+    public const INDEX_FILTERS = [
+        'search', 'status', 'blocked', 'tenantId', 'verified', 'createdBetween', 'createdBy', 'updatedBy', 'deletedBy',
+    ];
+
     protected function indexFilters(Request $request): array
     {
-        return $request->only([
-            'search',
-            'status',
-            'blocked',
-            'tenantId',
-            'verified',
-            'createdBetween',
-            'createdBy',
-            'updatedBy',
-            'deletedBy',
-        ]);
+        // Some legacy selectors reuse the index whitelist without paging.
+        return $request instanceof ResourceIndexRequest ? $request->safe()->only(static::INDEX_FILTERS) : $request->only(static::INDEX_FILTERS);
     }
 
     protected function indexWith(): array
@@ -167,7 +166,7 @@ abstract class BaseController extends Controller
     /**
      * Paginated list. Concrete controllers delegate from their index() method.
      */
-    protected function handleIndex(Request $request): JsonResponse
+    protected function handleIndex(ResourceIndexRequest $request): JsonResponse
     {
         try {
             $data = $this->getService()->getAll(
@@ -177,7 +176,7 @@ abstract class BaseController extends Controller
                 sortBy: $this->indexSortBy($request),
                 sortDirection: $this->indexSortDirection($request),
                 withCount: $this->indexWithCount(),
-                perPage: (int) $request->get('per_page', 10),
+                perPage: (int) $request->validated('per_page', 10),
             );
 
             $collectionClass = $this->collectionClass();

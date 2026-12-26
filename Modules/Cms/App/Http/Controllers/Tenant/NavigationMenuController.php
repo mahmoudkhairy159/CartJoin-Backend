@@ -8,6 +8,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Modules\BaseModule\App\Http\Controllers\BaseController;
+use Modules\BaseModule\App\Http\Requests\Tenant\TenantResourceIndexRequest;
 use Modules\Cms\App\Contracts\NavigationMenuServiceInterface;
 use Modules\Cms\App\Http\Requests\Tenant\NavigationMenu\StoreNavigationMenuRequest;
 use Modules\Cms\App\Http\Requests\Tenant\NavigationMenu\UpdateNavigationMenuRequest;
@@ -74,10 +75,12 @@ class NavigationMenuController extends BaseController
         ];
     }
 
+    public const INDEX_FILTERS = ['search', 'location', 'isActive', 'dateRange'];
+
     protected function indexFilters(Request $request): array
     {
         return array_merge(
-            $request->only(['search', 'location', 'isActive', 'dateRange']),
+            parent::indexFilters($request),
             ['tenantId' => $this->resolvedTenantId()],
         );
     }
@@ -112,7 +115,7 @@ class NavigationMenuController extends BaseController
         return __('cms::app.navigation-menus.not-found');
     }
 
-    public function index(Request $request): JsonResponse
+    public function index(TenantResourceIndexRequest $request): JsonResponse
     {
         return $this->handleIndex($request);
     }

@@ -6,9 +6,9 @@ namespace Modules\Core\App\Http\Controllers\Admin;
 
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Modules\BaseModule\App\Http\Controllers\BaseController;
+use Modules\BaseModule\App\Http\Requests\Admin\AdminResourceIndexRequest;
 use Modules\Core\App\Contracts\ColorServiceInterface;
 use Modules\Core\App\Http\Requests\Admin\Color\StoreColorRequest;
 use Modules\Core\App\Http\Requests\Admin\Color\UpdateColorRequest;
@@ -53,10 +53,7 @@ class ColorController extends BaseController
         return ColorCollection::class;
     }
 
-    protected function indexFilters(Request $request): array
-    {
-        return $request->only(['search', 'title', 'code']);
-    }
+    public const INDEX_FILTERS = ['search', 'title', 'code'];
 
     protected function indexWith(): array
     {
@@ -83,7 +80,7 @@ class ColorController extends BaseController
         return __('core::app.colors.deleted-successfully');
     }
 
-    public function index(Request $request): JsonResponse
+    public function index(AdminResourceIndexRequest $request): JsonResponse
     {
         return $this->handleIndex($request);
     }

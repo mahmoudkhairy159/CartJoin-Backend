@@ -12,6 +12,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Storage;
 use Modules\BaseModule\App\Http\Controllers\BaseController;
+use Modules\BaseModule\App\Http\Requests\Admin\AdminResourceIndexRequest;
 use Modules\User\App\Contracts\UserServiceInterface;
 use Modules\User\App\Http\Requests\Admin\ExportUsersRequest;
 use Modules\User\App\Http\Requests\Admin\User\ImportUsersRequest;
@@ -46,14 +47,7 @@ class UserController extends BaseController
         $this->middleware(['permission:users.import'])->only(['importUsers', 'validateImportUsers', 'importPreviewStatus']);
     }
 
-    /**
-     * The base whitelist plus `userGroupId`, so a user group's members are a
-     * real server-filtered list (UserFilter::userGroupId()).
-     */
-    protected function indexFilters(Request $request): array
-    {
-        return array_merge(parent::indexFilters($request), $request->only(['userGroupId', 'customerTenantId']));
-    }
+    public const INDEX_FILTERS = [...parent::INDEX_FILTERS, 'userGroupId', 'customerTenantId'];
 
     protected function getService(): UserServiceInterface
     {
@@ -127,19 +121,19 @@ class UserController extends BaseController
     /**
      * Display a listing of the resource.
      */
-    public function index(Request $request): JsonResponse
+    public function index(AdminResourceIndexRequest $request): JsonResponse
     {
         return $this->handleIndex($request);
     }
 
-    public function indexTenantUsers(int|string $tenantId): JsonResponse
+    public function indexTenantUsers(AdminResourceIndexRequest $request, int|string $tenantId): JsonResponse
     {
         try {
             $with = $this->indexWith();
             $withCount = $this->indexWithCount();
             $selected = $this->indexSelected();
-            $filters = $this->indexFilters(request());
-            $perPage = request()->get('per_page', 10);
+            $filters = $this->indexFilters($request);
+            $perPage = $request->validated('per_page', 10);
             $data = $this->userService->getAllTenantUsers((int) $tenantId, $filters, $with, $selected, withCount: $withCount, perPage: $perPage);
 
             return $this->successResponse(new UserCollection($data));

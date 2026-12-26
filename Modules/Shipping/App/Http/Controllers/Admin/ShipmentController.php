@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace Modules\Shipping\App\Http\Controllers\Admin;
 
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Modules\BaseModule\App\Http\Controllers\BaseController;
+use Modules\BaseModule\App\Http\Requests\Admin\AdminResourceIndexRequest;
 use Modules\Shipping\App\Contracts\ShipmentServiceInterface;
 use Modules\Shipping\App\resources\Admin\Shipment\ShipmentCollection;
 use Modules\Shipping\App\resources\Admin\Shipment\ShipmentResource;
@@ -41,7 +41,7 @@ class ShipmentController extends BaseController
     /**
      * Cross-tenant list. Base getAll() does not tenant-scope (admin is global).
      */
-    public function index(Request $request): JsonResponse
+    public function index(AdminResourceIndexRequest $request): JsonResponse
     {
         return $this->handleIndex($request);
     }
@@ -96,13 +96,5 @@ class ShipmentController extends BaseController
         return ['events'];
     }
 
-    /**
-     * Every key ShipmentFilter implements. The inherited BaseController
-     * whitelist dropped orderId/vendorId/dateRange (SHIP-OPEN-4), which made
-     * order- and vendor-scoped shipment tabs impossible on the admin surface.
-     */
-    protected function indexFilters(Request $request): array
-    {
-        return $request->only(['search', 'status', 'tenantId', 'orderId', 'vendorId', 'dateRange', 'attentionOnly']);
-    }
+    public const INDEX_FILTERS = ['search', 'status', 'tenantId', 'orderId', 'vendorId', 'dateRange', 'attentionOnly'];
 }

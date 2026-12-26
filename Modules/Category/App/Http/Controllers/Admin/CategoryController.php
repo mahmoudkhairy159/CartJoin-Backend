@@ -7,9 +7,9 @@ namespace Modules\Category\App\Http\Controllers\Admin;
 use App\Support\AdminDropdown;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Modules\BaseModule\App\Http\Controllers\BaseController;
+use Modules\BaseModule\App\Http\Requests\Admin\AdminResourceIndexRequest;
 use Modules\Category\App\Contracts\CategoryServiceInterface;
 use Modules\Category\App\Http\Requests\Admin\ExportCategoriesRequest;
 use Modules\Category\App\Http\Requests\Admin\Category\CategoryTreeRequest;
@@ -57,10 +57,7 @@ class CategoryController extends BaseController
         return CategoryCollection::class;
     }
 
-    protected function indexFilters(Request $request): array
-    {
-        return $request->only(['search', 'isActive', 'tenantId', 'parentId', 'dateRange', 'excludeSubtreeId']);
-    }
+    public const INDEX_FILTERS = ['search', 'isActive', 'tenantId', 'parentId', 'dateRange', 'excludeSubtreeId'];
 
     protected function indexWith(): array
     {
@@ -97,7 +94,7 @@ class CategoryController extends BaseController
         return __('category::app.categories.not-found');
     }
 
-    public function index(Request $request): JsonResponse
+    public function index(AdminResourceIndexRequest $request): JsonResponse
     {
         return $this->handleIndex($request);
     }

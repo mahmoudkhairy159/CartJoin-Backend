@@ -17,6 +17,7 @@ use Modules\Banner\App\Http\Requests\Tenant\Banner\UpdateBannerRequest;
 use Modules\Banner\App\resources\Tenant\Banner\BannerCollection;
 use Modules\Banner\App\resources\Tenant\Banner\BannerResource;
 use Modules\BaseModule\App\Http\Controllers\BaseController;
+use Modules\BaseModule\App\Http\Requests\Tenant\TenantResourceIndexRequest;
 
 class BannerController extends BaseController
 {
@@ -83,13 +84,15 @@ class BannerController extends BaseController
         return $tenantId;
     }
 
+    public const INDEX_FILTERS = ['search', 'isActive', 'placement', 'dateRange'];
+
     /**
      * Force-scope every list to the authenticated tenant (Principle I).
      */
     protected function indexFilters(Request $request): array
     {
         return array_merge(
-            $request->only(['search', 'isActive', 'placement', 'dateRange']),
+            parent::indexFilters($request),
             ['tenantId' => $this->resolvedTenantId()],
         );
     }
@@ -162,7 +165,7 @@ class BannerController extends BaseController
         return parent::internalServerErrorResponse($exception);
     }
 
-    public function index(Request $request): JsonResponse
+    public function index(TenantResourceIndexRequest $request): JsonResponse
     {
         return $this->handleIndex($request);
     }

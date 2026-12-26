@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace Modules\Cms\App\Http\Controllers\Admin;
 
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Modules\BaseModule\App\Http\Controllers\BaseController;
+use Modules\BaseModule\App\Http\Requests\Admin\AdminResourceIndexRequest;
 use Modules\Cms\App\Contracts\CmsPageServiceInterface;
 use Modules\Cms\App\Http\Requests\Admin\CmsPage\PreviewCmsPageRequest;
 use Modules\Cms\App\Http\Requests\Admin\ModerationRequest;
@@ -58,14 +58,7 @@ class CmsPageController extends BaseController
         return CmsPageCollection::class;
     }
 
-    /**
-     * Admin is global — `tenantId` is an allowed filter here, not an
-     * injection risk, because this guard is the platform operator.
-     */
-    protected function indexFilters(Request $request): array
-    {
-        return $request->only(['search', 'status', 'tenantId', 'dateRange']);
-    }
+    public const INDEX_FILTERS = ['search', 'status', 'tenantId', 'dateRange'];
 
     protected function indexWith(): array
     {
@@ -82,7 +75,7 @@ class CmsPageController extends BaseController
         return __('cms::app.cms-pages.not-found');
     }
 
-    public function index(Request $request): JsonResponse
+    public function index(AdminResourceIndexRequest $request): JsonResponse
     {
         return $this->handleIndex($request);
     }

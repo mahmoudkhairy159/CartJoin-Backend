@@ -10,6 +10,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Modules\BaseModule\App\Http\Controllers\BaseController;
+use Modules\BaseModule\App\Http\Requests\Tenant\TenantResourceIndexRequest;
 use Modules\Faqs\App\Contracts\FaqCategoryServiceInterface;
 use Modules\Faqs\App\Http\Requests\Tenant\FaqCategory\StoreFaqCategoryRequest;
 use Modules\Faqs\App\Http\Requests\SetFaqPublicationRequest;
@@ -76,10 +77,12 @@ class FaqCategoryController extends BaseController
         return $tenantId;
     }
 
+    public const INDEX_FILTERS = ['search', 'isActive', 'dateRange'];
+
     protected function indexFilters(Request $request): array
     {
         return array_merge(
-            $request->only(['search', 'isActive', 'dateRange']),
+            parent::indexFilters($request),
             ['tenantId' => $this->resolvedTenantId()],
         );
     }
@@ -129,7 +132,7 @@ class FaqCategoryController extends BaseController
         $this->faqCategoryService->findOneByIdForTenant($id, $this->resolvedTenantId());
     }
 
-    public function index(Request $request): JsonResponse
+    public function index(TenantResourceIndexRequest $request): JsonResponse
     {
         return $this->handleIndex($request);
     }

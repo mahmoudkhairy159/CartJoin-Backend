@@ -7,11 +7,11 @@ namespace Modules\Vendor\App\Http\Controllers\Admin;
 use App\Support\AdminDropdown;
 use Illuminate\Filesystem\FilesystemAdapter;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 use Modules\BaseModule\App\Http\Controllers\BaseController;
+use Modules\BaseModule\App\Http\Requests\Admin\AdminResourceIndexRequest;
 use Modules\Vendor\App\Contracts\VendorServiceInterface;
 use Modules\Vendor\App\Http\Requests\Admin\ExportVendorsRequest;
 use Modules\Vendor\App\Http\Requests\Admin\Vendor\ImportVendorsRequest;
@@ -60,10 +60,7 @@ class VendorController extends BaseController
         return VendorCollection::class;
     }
 
-    protected function indexFilters(Request $request): array
-    {
-        return $request->only(['search', 'isActive']);
-    }
+    public const INDEX_FILTERS = ['search', 'isActive'];
 
     protected function indexWith(): array
     {
@@ -100,7 +97,7 @@ class VendorController extends BaseController
         return __('vendor::app.admin.vendors.not-found');
     }
 
-    public function index(Request $request): JsonResponse
+    public function index(AdminResourceIndexRequest $request): JsonResponse
     {
         return $this->handleIndex($request);
     }

@@ -8,6 +8,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Modules\BaseModule\App\Http\Controllers\BaseController;
+use Modules\BaseModule\App\Http\Requests\Tenant\TenantResourceIndexRequest;
 use Modules\Cms\App\Contracts\ContentBlockServiceInterface;
 use Modules\Cms\App\Http\Requests\Tenant\ContentBlock\PreviewContentBlocksRequest;
 use Modules\Cms\App\Http\Requests\Tenant\ContentBlock\StoreContentBlockRequest;
@@ -77,10 +78,12 @@ class ContentBlockController extends BaseController
         ];
     }
 
+    public const INDEX_FILTERS = ['search', 'type', 'isActive', 'dateRange'];
+
     protected function indexFilters(Request $request): array
     {
         return array_merge(
-            $request->only(['search', 'type', 'isActive', 'dateRange']),
+            parent::indexFilters($request),
             ['tenantId' => $this->resolvedTenantId()],
         );
     }
@@ -115,7 +118,7 @@ class ContentBlockController extends BaseController
         return __('cms::app.content-blocks.not-found');
     }
 
-    public function index(Request $request): JsonResponse
+    public function index(TenantResourceIndexRequest $request): JsonResponse
     {
         return $this->handleIndex($request);
     }

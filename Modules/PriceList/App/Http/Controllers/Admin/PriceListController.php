@@ -9,6 +9,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Modules\BaseModule\App\Http\Controllers\BaseController;
+use Modules\BaseModule\App\Http\Requests\Admin\AdminResourceIndexRequest;
 use Modules\PriceList\App\Contracts\PriceListServiceInterface;
 use Modules\PriceList\App\resources\Tenant\PriceList\PriceListCollection;
 use Modules\PriceList\App\resources\Tenant\PriceList\PriceListResource;
@@ -46,10 +47,7 @@ class PriceListController extends BaseController
         return PriceListCollection::class;
     }
 
-    protected function indexFilters(Request $request): array
-    {
-        return $request->only(['search', 'tenantId', 'userGroupId', 'currencyId', 'isActive', 'dateRange']);
-    }
+    public const INDEX_FILTERS = ['search', 'tenantId', 'userGroupId', 'currencyId', 'isActive', 'dateRange'];
 
     protected function indexWith(): array
     {
@@ -74,7 +72,7 @@ class PriceListController extends BaseController
         return ['items', 'versions'];
     }
 
-    public function index(Request $request): JsonResponse
+    public function index(AdminResourceIndexRequest $request): JsonResponse
     {
         return $this->handleIndex($request);
     }

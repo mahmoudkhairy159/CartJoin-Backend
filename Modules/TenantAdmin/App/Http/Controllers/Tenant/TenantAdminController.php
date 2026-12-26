@@ -10,6 +10,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Storage;
 use Modules\BaseModule\App\Http\Controllers\BaseController;
+use Modules\BaseModule\App\Http\Requests\Tenant\TenantResourceIndexRequest;
 use Modules\TenantAdmin\App\Contracts\TenantAdminServiceInterface;
 use Modules\TenantAdmin\App\Http\Requests\Admin\TenantAdmin\ImportTenantAdminsRequest;
 use Modules\TenantAdmin\App\Http\Requests\Tenant\ExportTenantAdminsRequest;
@@ -78,12 +79,14 @@ class TenantAdminController extends BaseController
         ];
     }
 
+    public const INDEX_FILTERS = ['search', 'roleId', 'isActive', 'blocked', 'deletedByUser'];
+
     protected function indexFilters(Request $request): array
     {
         // Force-scope every list to the authenticated tenant (Principle I).
         // 'status' removed — tenant_admins has is_active/blocked, no status column.
         return array_merge(
-            $request->only(['search', 'tenantId', 'roleId', 'isActive', 'blocked']),
+            parent::indexFilters($request),
             ['tenantId' => $this->resolvedTenantId()],
         );
     }
@@ -182,7 +185,7 @@ class TenantAdminController extends BaseController
         }
     }
 
-    public function index(Request $request): JsonResponse
+    public function index(TenantResourceIndexRequest $request): JsonResponse
     {
         return $this->handleIndex($request);
     }

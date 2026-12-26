@@ -6,9 +6,9 @@ namespace Modules\ShippingProvider\App\Http\Controllers\Admin;
 
 use Exception;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
 use Modules\BaseModule\App\Http\Controllers\BaseController;
+use Modules\BaseModule\App\Http\Requests\Admin\AdminResourceIndexRequest;
 use Modules\ShippingProvider\App\Contracts\ShippingProviderServiceInterface;
 use Modules\ShippingProvider\App\Http\Requests\Admin\ShippingProvider\StoreShippingProviderRequest;
 use Modules\ShippingProvider\App\Http\Requests\Admin\ShippingProvider\UpdateShippingProviderRequest;
@@ -42,10 +42,7 @@ class ShippingProviderController extends BaseController
         return ShippingProviderCollection::class;
     }
 
-    protected function indexFilters(Request $request): array
-    {
-        return $request->only(['search', 'supportsLabels', 'supportsTracking', 'dateRange']);
-    }
+    public const INDEX_FILTERS = ['search', 'supportsLabels', 'supportsTracking', 'dateRange'];
 
     /**
      * ShippingProvider is a global registry with no tenant() relation — override the
@@ -71,7 +68,7 @@ class ShippingProviderController extends BaseController
         return __('shippingprovider::app.admin.shipping_providers.deleted-successfully');
     }
 
-    public function index(Request $request): JsonResponse
+    public function index(AdminResourceIndexRequest $request): JsonResponse
     {
         return $this->handleIndex($request);
     }

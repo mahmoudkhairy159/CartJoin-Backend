@@ -9,6 +9,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Modules\BaseModule\App\Http\Controllers\BaseController;
+use Modules\BaseModule\App\Http\Requests\Tenant\TenantResourceIndexRequest;
 use Modules\Coupon\App\Contracts\CouponServiceInterface;
 use Modules\Coupon\App\Http\Requests\Tenant\ExportCouponsRequest;
 use Modules\Coupon\App\Http\Requests\Tenant\Coupon\CreateCouponBatchRequest;
@@ -78,10 +79,12 @@ class CouponController extends BaseController
         ];
     }
 
+    public const INDEX_FILTERS = ['search', 'type', 'isActive', 'active', 'firstOrderOnly', 'valueRange', 'dateRange'];
+
     protected function indexFilters(Request $request): array
     {
         return array_merge(
-            $request->only(['search', 'type', 'isActive', 'active', 'firstOrderOnly', 'valueRange', 'dateRange']),
+            parent::indexFilters($request),
             ['tenantId' => $this->resolvedTenantId()],
         );
     }
@@ -151,7 +154,7 @@ class CouponController extends BaseController
         return $coupon;
     }
 
-    public function index(Request $request): JsonResponse
+    public function index(TenantResourceIndexRequest $request): JsonResponse
     {
         return $this->handleIndex($request);
     }

@@ -8,6 +8,7 @@ use App\Contracts\Tenancy\TenantContextInterface;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Modules\BaseModule\App\Http\Requests\Tenant\TenantResourceIndexRequest;
 use Modules\Pricing\App\Contracts\ProductPriceServiceInterface;
 use Modules\Pricing\App\Http\Controllers\ScopedProductPriceController;
 use Modules\Pricing\App\Http\Requests\Tenant\ProductPrice\StoreProductPriceRequest;
@@ -59,6 +60,8 @@ class ProductPriceController extends ScopedProductPriceController
         ];
     }
 
+    public const INDEX_FILTERS = ['search', 'variantId', 'type', 'minQty', 'active', 'priceRange', 'dateRange'];
+
     /**
      * Tenant surface: list every price row of this tenant's catalog —
      * tenant-owned AND vendor-set — scoped by tenant_id in the service layer.
@@ -66,7 +69,7 @@ class ProductPriceController extends ScopedProductPriceController
     protected function indexFilters(Request $request): array
     {
         return array_merge(
-            $request->only(['search', 'variantId', 'type', 'minQty', 'active', 'priceRange', 'dateRange']),
+            parent::indexFilters($request),
             ['tenantId' => app(TenantContextInterface::class)->id(), 'vendorId' => null],
         );
     }
@@ -101,7 +104,7 @@ class ProductPriceController extends ScopedProductPriceController
         return __('pricing::app.product-price.not-found');
     }
 
-    public function index(Request $request): JsonResponse
+    public function index(TenantResourceIndexRequest $request): JsonResponse
     {
         return $this->handleIndex($request);
     }

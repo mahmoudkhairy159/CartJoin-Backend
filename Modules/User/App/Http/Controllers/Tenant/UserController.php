@@ -12,6 +12,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Storage;
 use Modules\BaseModule\App\Http\Controllers\BaseController;
+use Modules\BaseModule\App\Http\Requests\Tenant\TenantResourceIndexRequest;
 use Modules\User\App\Contracts\UserServiceInterface;
 use Modules\User\App\Http\Requests\Tenant\ExportUsersRequest;
 use Modules\User\App\Http\Requests\Tenant\User\ImportUsersRequest;
@@ -95,13 +96,15 @@ class UserController extends BaseController
         return [];
     }
 
+    public const INDEX_FILTERS = ['search', 'isActive', 'blocked', 'verified', 'createdBetween'];
+
     /**
      * Force-scope every list to the authenticated tenant (Principle I).
      */
     protected function indexFilters(Request $request): array
     {
         return array_merge(
-            $request->only(['search', 'isActive', 'blocked', 'verified', 'createdBetween']),
+            parent::indexFilters($request),
             ['customerTenantId' => $this->resolvedTenantId()],
         );
     }
@@ -166,7 +169,7 @@ class UserController extends BaseController
     /**
      * Display a listing of the resource (scoped to the authenticated tenant).
      */
-    public function index(Request $request): JsonResponse
+    public function index(TenantResourceIndexRequest $request): JsonResponse
     {
         return $this->handleIndex($request);
     }
@@ -175,7 +178,7 @@ class UserController extends BaseController
      * List users for a specific tenant. Tenant admins may only target their
      * own tenant — wrong-tenant requests return 404, never 403 (Principle I).
      */
-    public function indexTenantUsers($tenantId): JsonResponse
+    public function indexTenantUsers(TenantResourceIndexRequest $request, $tenantId): JsonResponse
     {
         try {
             if ((int) $tenantId !== (int) $this->resolvedTenantId()) {
@@ -186,8 +189,8 @@ class UserController extends BaseController
                 );
             }
 
-            $filters = $this->indexFilters(request());
-            $perPage = (int) request()->get('per_page', 10);
+            $filters = $this->indexFilters($request);
+            $perPage = (int) $request->validated('per_page', 10);
             $data = $this->userService->getAllTenantUsers(
                 (int) $tenantId,
                 $filters,

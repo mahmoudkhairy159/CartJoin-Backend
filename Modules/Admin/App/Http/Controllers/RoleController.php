@@ -6,7 +6,6 @@ namespace Modules\Admin\App\Http\Controllers;
 
 use App\Support\ApiPagination;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Modules\Admin\App\Contracts\RoleServiceInterface;
 use Modules\Admin\App\Exceptions\AdminPrivilegeDeniedException;
@@ -20,6 +19,7 @@ use Modules\Admin\App\resources\Role\RoleCollection;
 use Modules\Admin\App\resources\Role\RoleDropdownCollection;
 use Modules\Admin\App\resources\Role\RoleResource;
 use Modules\BaseModule\App\Http\Controllers\BaseController;
+use Modules\BaseModule\App\Http\Requests\Admin\AdminResourceIndexRequest;
 
 class RoleController extends BaseController
 {
@@ -141,7 +141,7 @@ class RoleController extends BaseController
     /**
      * Display a paginated listing of the resource.
      */
-    public function index(Request $request): JsonResponse
+    public function index(AdminResourceIndexRequest $request): JsonResponse
     {
         return $this->handleIndex($request);
     }

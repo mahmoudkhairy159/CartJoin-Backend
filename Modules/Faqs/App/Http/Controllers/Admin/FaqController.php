@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace Modules\Faqs\App\Http\Controllers\Admin;
 
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Modules\BaseModule\App\Http\Controllers\BaseController;
+use Modules\BaseModule\App\Http\Requests\Admin\AdminResourceIndexRequest;
 use Modules\Faqs\App\Contracts\FaqServiceInterface;
 use Modules\Faqs\App\Http\Requests\Admin\ExportFaqsRequest;
 use Modules\Faqs\App\Http\Requests\Admin\Faq\ReorderFaqsRequest;
@@ -55,11 +55,7 @@ class FaqController extends BaseController
         return FaqCollection::class;
     }
 
-    protected function indexFilters(Request $request): array
-    {
-        // Admin is global — allow client-supplied tenantId, categoryId, isActive, search.
-        return $request->only(['search', 'isActive', 'tenantId', 'faqCategoryId', 'dateRange']);
-    }
+    public const INDEX_FILTERS = ['search', 'isActive', 'tenantId', 'faqCategoryId', 'dateRange'];
 
     /**
      * `sort_order` is what the reorder endpoint writes — without it on this
@@ -116,7 +112,7 @@ class FaqController extends BaseController
         return __('faqs::app.faqs.not-found');
     }
 
-    public function index(Request $request): JsonResponse
+    public function index(AdminResourceIndexRequest $request): JsonResponse
     {
         return $this->handleIndex($request);
     }

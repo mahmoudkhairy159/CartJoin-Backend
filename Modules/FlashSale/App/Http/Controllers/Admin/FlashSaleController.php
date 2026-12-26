@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace Modules\FlashSale\App\Http\Controllers\Admin;
 
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Modules\BaseModule\App\Http\Controllers\BaseController;
+use Modules\BaseModule\App\Http\Requests\Admin\AdminResourceIndexRequest;
 use Modules\FlashSale\App\Contracts\FlashSaleServiceInterface;
 use Modules\FlashSale\App\Http\Requests\Admin\FlashSale\ModerateFlashSaleRequest;
 use Modules\FlashSale\App\Http\Requests\Admin\FlashSale\UpdateFlashSaleRequest;
@@ -42,10 +42,7 @@ class FlashSaleController extends BaseController
         return FlashSaleCollection::class;
     }
 
-    protected function indexFilters(Request $request): array
-    {
-        return $request->only(['search', 'tenantId', 'status', 'dateRange']);
-    }
+    public const INDEX_FILTERS = ['search', 'tenantId', 'status', 'dateRange'];
 
     protected function indexWith(): array
     {
@@ -62,7 +59,7 @@ class FlashSaleController extends BaseController
         return ['tenant', 'products', 'translations'];
     }
 
-    public function index(Request $request): JsonResponse
+    public function index(AdminResourceIndexRequest $request): JsonResponse
     {
         return $this->handleIndex($request);
     }

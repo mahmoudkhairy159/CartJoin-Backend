@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace Modules\Vendor\App\Http\Controllers\Admin;
 
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Modules\BaseModule\App\Http\Controllers\BaseController;
+use Modules\BaseModule\App\Http\Requests\Admin\AdminResourceIndexRequest;
 use Modules\Vendor\App\Contracts\VendorDocumentServiceInterface;
 use Modules\Vendor\App\Http\Requests\Admin\VendorDocument\StoreVendorDocumentRequest;
 use Modules\Vendor\App\Http\Requests\Admin\VendorDocument\UpdateVendorDocumentRequest;
@@ -57,10 +57,7 @@ class VendorDocumentController extends BaseController
         return VendorDocumentCollection::class;
     }
 
-    protected function indexFilters(Request $request): array
-    {
-        return $request->only(['search', 'vendorId', 'type', 'status', 'expiry']);
-    }
+    public const INDEX_FILTERS = ['search', 'vendorId', 'type', 'status', 'expiry'];
 
     protected function indexWith(): array
     {
@@ -93,7 +90,7 @@ class VendorDocumentController extends BaseController
         return __('vendor::app.admin.vendor_documents.not-found');
     }
 
-    public function index(Request $request): JsonResponse
+    public function index(AdminResourceIndexRequest $request): JsonResponse
     {
         return $this->handleIndex($request);
     }

@@ -6,9 +6,9 @@ namespace Modules\Brand\App\Http\Controllers\Admin;
 
 use App\Support\AdminDropdown;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Modules\BaseModule\App\Http\Controllers\BaseController;
+use Modules\BaseModule\App\Http\Requests\Admin\AdminResourceIndexRequest;
 use Modules\Brand\App\Contracts\BrandServiceInterface;
 use Modules\Brand\App\Http\Requests\Admin\ExportBrandsRequest;
 use Modules\Brand\App\Http\Requests\Admin\Brand\StoreBrandRequest;
@@ -55,11 +55,7 @@ class BrandController extends BaseController
         return BrandCollection::class;
     }
 
-    protected function indexFilters(Request $request): array
-    {
-        // Admin is global — allow client-supplied tenantId, search, websiteUrl, isActive, dateRange.
-        return $request->only(['search', 'isActive', 'tenantId', 'websiteUrl', 'dateRange']);
-    }
+    public const INDEX_FILTERS = ['search', 'isActive', 'tenantId', 'websiteUrl', 'dateRange'];
 
     protected function indexWith(): array
     {
@@ -98,7 +94,7 @@ class BrandController extends BaseController
         return __('brand::app.brands.not-found');
     }
 
-    public function index(Request $request): JsonResponse
+    public function index(AdminResourceIndexRequest $request): JsonResponse
     {
         return $this->handleIndex($request);
     }
