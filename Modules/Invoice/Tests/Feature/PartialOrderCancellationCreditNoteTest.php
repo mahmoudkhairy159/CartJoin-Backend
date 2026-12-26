@@ -5,10 +5,13 @@ declare(strict_types=1);
 namespace Modules\Invoice\Tests\Feature;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Modules\Invoice\App\Contracts\CreditNoteServiceInterface;
 use Modules\Invoice\App\Contracts\InvoiceServiceInterface;
 use Modules\Invoice\App\Enums\InvoiceStatus;
+use Modules\Invoice\App\Exceptions\InvoiceNotCreditableException;
 use Modules\Invoice\App\Models\CreditNote;
+use Modules\Invoice\App\Models\CreditNoteItem;
 use Modules\Invoice\App\Models\Invoice;
 use Modules\Invoice\Tests\Feature\Concerns\BuildsInvoiceFixtures;
 use Modules\Order\App\Enums\OrderStatus;
@@ -36,6 +39,72 @@ class PartialOrderCancellationCreditNoteTest extends TestCase
         $this->setUpInvoiceFixtures();
         $this->invoices = app(InvoiceServiceInterface::class);
         $this->creditNotes = app(CreditNoteServiceInterface::class);
+    }
+
+    public function test_a_vetoed_credit_line_rolls_back_the_note_and_a_valid_historical_refund_can_retry(): void
+    {
+        $order = $this->createPaidOrder('60.00');
+        [$item] = $this->createOrderItems($order, [['line_total' => '60.00']]);
+        $invoice = $this->markInvoicePaid($this->invoices->issueForOrders([$order], (int) $order->user_id, 'legacy-refund'));
+        // Historical invoice lines may lack their optional order item reference.
+        DB::table('invoice_items')->where('invoice_id', $invoice->id)->update(['order_item_id' => null]);
+        $refund = $this->createSettledRefund($order, [['order_item_id' => $item->id, 'amount' => '20.00']]);
+        $veto = true;
+        CreditNoteItem::creating(static function () use (&$veto): bool {
+            return ! $veto;
+        });
+        try {
+            $this->creditNotes->issueForRefund($refund);
+            self::fail('A missing credit line must abort issuance.');
+        } catch (\RuntimeException $error) {
+            self::assertStringContainsString('CreditNoteItem', $error->getMessage());
+        }
+        $this->assertDatabaseCount('credit_notes', 0);
+        self::assertSame('0.00', (string) $invoice->fresh()->amount_credited);
+        $veto = false;
+        $note = $this->creditNotes->issueForRefund($refund);
+        self::assertSame('20.00', (string) $note->grand_total);
+        self::assertNull($note->items()->sole()->invoice_item_id);
+        self::assertSame($note->id, $this->creditNotes->issueForRefund($refund)->id);
+    }
+
+    public function test_a_refund_line_from_a_sibling_order_cannot_be_credited(): void
+    {
+        $first = $this->createPaidOrder('60.00');
+        $second = $this->createPaidOrder('40.00', (int) $first->user_id);
+        $this->createOrderItems($first, [['line_total' => '60.00']]);
+        [$other] = $this->createOrderItems($second, [['line_total' => '40.00']]);
+        $invoice = $this->markInvoicePaid($this->invoices->issueForOrders(
+            [$first, $second], (int) $first->user_id, 'idem-credit-mismatch',
+        ));
+        $refund = $this->createSettledRefund($first, [['order_item_id' => $other->id, 'amount' => '20.00']]);
+        try {
+            $this->creditNotes->issueForRefund($refund);
+            self::fail('The refund must refer to its own order lines.');
+        } catch (InvoiceNotCreditableException $error) {
+            self::assertFalse($error->retryable);
+        }
+        self::assertSame('0.00', (string) $invoice->fresh()->amount_credited);
+        $this->assertDatabaseCount('credit_notes', 0);
+    }
+
+    public function test_issued_cancellation_credits_only_the_selected_order_once(): void
+    {
+        $first = $this->createPaidOrder('60.00');
+        $second = $this->createPaidOrder('40.00', (int) $first->user_id);
+        $this->createOrderItems($first, [['line_total' => '60.00']]);
+        $this->createOrderItems($second, [['line_total' => '40.00']]);
+        $invoice = $this->invoices->finalize($this->invoices->issueForOrders(
+            [$first, $second], (int) $first->user_id, 'idem-issued-cancel',
+        ));
+        $first->refresh()->forceFill(['status' => OrderStatus::CANCELLED])->save();
+
+        $note = $this->creditNotes->issueForOrderCancellation($first);
+        self::assertNotNull($note);
+        self::assertSame('60.00', (string) $note->grand_total);
+        self::assertSame($note->id, $this->creditNotes->issueForOrderCancellation($first)->id);
+        self::assertSame('40.00', (string) $invoice->fresh()->amount_due);
+        self::assertSame(1, CreditNote::query()->where('invoice_id', $invoice->id)->count());
     }
 
     public function test_cancelling_and_refunding_one_order_leaves_the_sibling_order_and_invoice_portion_untouched(): void

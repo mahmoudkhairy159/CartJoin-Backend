@@ -8,13 +8,25 @@ use App\Support\ApiPagination;
 use App\Support\ListDateRange;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Support\Facades\DB;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\Invoice\App\Contracts\InvoiceRepositoryInterface;
+use Modules\Invoice\App\Enums\InvoiceStatus;
 use Modules\Invoice\App\Models\Invoice;
+use Modules\Invoice\App\Models\InvoiceItem;
+use Modules\Invoice\App\Repositories\Concerns\ChecksDocumentWrites;
+use Modules\Order\App\Enums\OrderAddressTypeCode;
+use Modules\Order\App\Enums\OrderStatusCode;
+use Modules\Order\App\Enums\PaymentStatusCode;
 use Modules\Order\App\Models\Order;
+use Modules\Order\App\Models\OrderAddress;
+use Modules\Order\App\Models\OrderItem;
 
 class InvoiceRepository extends CustomBaseRepository implements InvoiceRepositoryInterface
 {
+    use ChecksDocumentWrites;
+
     public function model(): string
     {
         return Invoice::class;
@@ -78,7 +90,7 @@ class InvoiceRepository extends CustomBaseRepository implements InvoiceRepositor
 
     public function create(array $data): Invoice
     {
-        return Invoice::create($data);
+        return $this->persistDocument(new Invoice($data));
     }
 
     public function findIssuedCheckout(int $tenantId, int $userId, string $idempotencyKey): ?Invoice
@@ -255,5 +267,136 @@ class InvoiceRepository extends CustomBaseRepository implements InvoiceRepositor
             'orders' => fn ($query) => $query->where('vendor_id', $vendorId)->where('tenant_id', $tenantId),
             'currency.translations',
         ]);
+    }
+
+    public function lockTenant(int $tenantId): bool
+    {
+        return DB::table('tenants')->where('id', $tenantId)->lockForUpdate()->first(['id']) !== null;
+    }
+
+    public function lockDocument(Invoice $invoice): ?Invoice
+    {
+        return Invoice::query()->where('tenant_id', $invoice->tenant_id)->lockForUpdate()->find($invoice->id);
+    }
+
+    public function lockUnassigned(int $tenantId, int $buyerId, int $currencyId, array $orderIds): Collection
+    {
+        return Order::query()->where('tenant_id', $tenantId)->where('user_id', $buyerId)
+            ->where('currency_id', $currencyId)->whereKey($orderIds)->whereNull('invoice_id')
+            ->with(['items' => fn ($items) => $items->where('tenant_id', $tenantId)])
+            ->orderBy('id')->lockForUpdate()->get()->keyBy('id');
+    }
+
+    public function attachOrder(Invoice $invoice, int $orderId): bool
+    {
+        return Order::query()->where('tenant_id', $invoice->tenant_id)->where('user_id', $invoice->user_id)
+            ->where('currency_id', $invoice->currency_id)->whereKey($orderId)
+            ->whereNull('invoice_id')->update(['invoice_id' => $invoice->id]) === 1;
+    }
+
+    public function transcribe(Invoice $invoice, OrderItem $item, array $attributes, array $locales): InvoiceItem
+    {
+        $line = $this->persistDocument(new InvoiceItem(['invoice_id' => $invoice->id, 'order_item_id' => $item->id] + $attributes));
+        foreach ($locales as $locale) {
+            $translation = $line->translateOrNew($locale);
+            $translation->name = $item->product_name ?? $item->sku;
+            $translation->description = $item->variant_name;
+        }
+        $this->persistDocument($line);
+
+        return $line;
+    }
+
+    public function firstBillingOrder(Invoice $invoice): ?Order
+    {
+        return $invoice->orders()->where('tenant_id', $invoice->tenant_id)
+            ->where('user_id', $invoice->user_id)->where('currency_id', $invoice->currency_id)->orderBy('id')->first();
+    }
+
+    public function billingAddress(Order $order): ?OrderAddress
+    {
+        return OrderAddress::query()->where('order_id', $order->id)->where('tenant_id', $order->tenant_id)
+            ->whereIn('type', [OrderAddressTypeCode::BILLING->value, OrderAddressTypeCode::SHIPPING->value])
+            ->orderByRaw('CASE WHEN type = ? THEN 0 ELSE 1 END', [OrderAddressTypeCode::BILLING->value])
+            ->orderBy('id')->first();
+    }
+
+    public function withDocumentLines(Invoice $invoice): Invoice
+    {
+        return Invoice::query()->where('tenant_id', $invoice->tenant_id)->where('user_id', $invoice->user_id)
+            ->with(['items', 'orders' => fn ($orders) => $orders->where('tenant_id', $invoice->tenant_id)
+                ->where('user_id', $invoice->user_id)->where('currency_id', $invoice->currency_id)])->findOrFail($invoice->id);
+    }
+
+    public function markIssued(Invoice $invoice, array $attributes): Invoice
+    {
+        $this->persistDocument($invoice->forceFill(['status' => InvoiceStatus::ISSUED] + $attributes));
+
+        return $this->withDocumentLines($invoice);
+    }
+
+    public function hasLiveOrders(Invoice $invoice): bool
+    {
+        return $invoice->orders()->where('tenant_id', $invoice->tenant_id)
+            ->where('user_id', $invoice->user_id)->where('currency_id', $invoice->currency_id)
+            ->where('status', '!=', OrderStatusCode::CANCELLED->value)->exists();
+    }
+
+    public function markCancelled(Invoice $invoice, array $attributes): Invoice
+    {
+        $this->persistDocument($invoice->forceFill(['status' => InvoiceStatus::CANCELLED] + $attributes));
+
+        return Invoice::query()->where('tenant_id', $invoice->tenant_id)->findOrFail($invoice->id);
+    }
+
+    public function capturedPaymentTotal(Invoice $invoice): string
+    {
+        $total = DB::table('payments')->where('tenant_id', $invoice->tenant_id)
+            ->where('invoice_id', $invoice->id)->where('currency_id', $invoice->currency_id)->whereIn('status', [
+                PaymentStatusCode::PAID->value, PaymentStatusCode::PARTIAL_REFUND->value, PaymentStatusCode::REFUNDED->value,
+            ])->sum('amount');
+
+        return bcadd((string) $total, '0', 2);
+    }
+
+    public function creditedTotal(Invoice $invoice): string
+    {
+        $total = DB::table('credit_notes')->where('tenant_id', $invoice->tenant_id)
+            ->where('invoice_id', $invoice->id)->sum('grand_total');
+
+        return bcadd((string) $total, '0', 2);
+    }
+
+    public function recordAmounts(Invoice $invoice, array $attributes): Invoice
+    {
+        Invoice::query()->where('tenant_id', $invoice->tenant_id)->whereKey($invoice->id)
+            ->update(array_intersect_key($attributes, array_flip(['amount_due', 'amount_paid', 'amount_credited', 'pdf_path'])));
+        $fresh = Invoice::query()->where('tenant_id', $invoice->tenant_id)->findOrFail($invoice->id);
+
+        return $invoice->setRawAttributes($fresh->getAttributes(), true);
+    }
+
+    public function checkoutExists(int $tenantId, int $buyerId, string $key): bool
+    {
+        return Invoice::query()->where('tenant_id', $tenantId)->where('user_id', $buyerId)
+            ->where('idempotency_key', $key)->exists();
+    }
+
+    public function loadCheckout(Invoice $invoice): void
+    {
+        $tenantId = (int) $invoice->tenant_id;
+        $invoice->loadMissing([
+            'items.translations', 'currency',
+            'orders' => fn ($orders) => $orders->where('tenant_id', $tenantId)
+                ->where('user_id', $invoice->user_id)->where('currency_id', $invoice->currency_id),
+            'orders.items' => fn ($items) => $items->where('tenant_id', $tenantId),
+            'orders.addresses' => fn ($addresses) => $addresses->where('tenant_id', $tenantId),
+            'orders.vendor.translations',
+        ]);
+    }
+
+    public function retainGuestProof(Invoice $invoice, string $fingerprint): void
+    {
+        $this->persistDocument($invoice->forceFill(['guest_claim_phone_hash' => $fingerprint]));
     }
 }

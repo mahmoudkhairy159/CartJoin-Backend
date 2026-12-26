@@ -11,6 +11,7 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Modules\Coupon\App\Contracts\CouponRedemptionServiceInterface;
 use Modules\Invoice\App\Contracts\InvoiceNumberGeneratorInterface;
+use Modules\Invoice\App\Contracts\InvoiceNumberingPolicyRepositoryInterface;
 use Modules\Invoice\App\Contracts\InvoiceRepositoryInterface;
 use Modules\Invoice\App\Contracts\InvoiceServiceInterface;
 use Modules\Invoice\App\Enums\InvoiceNumberingReset;
@@ -22,17 +23,11 @@ use Modules\Invoice\App\Jobs\RenderInvoicePdfJob;
 use Modules\Invoice\App\Models\Invoice;
 use Modules\Invoice\App\Models\InvoiceItem;
 use Modules\Invoice\App\Models\InvoiceSetting;
-use Modules\Invoice\App\Repositories\InvoiceNumberingPolicyRepository;
 use Modules\Order\App\Contracts\CohortPurchasePlacementInterface;
 use Modules\Order\App\Contracts\OrderOperationsPlacementInterface;
-use Modules\Order\App\Enums\OrderAddressTypeCode;
-use Modules\Order\App\Enums\OrderStatusCode;
-use Modules\Order\App\Enums\PaymentStatusCode;
 use Modules\Order\App\Models\Order;
-use Modules\Order\App\Models\OrderAddress;
 use Modules\Order\App\Models\OrderItem;
 use Modules\Payment\App\Services\FlashSalePaymentState;
-use Modules\Tenant\App\Models\Tenant;
 
 class InvoiceService implements InvoiceServiceInterface
 {
@@ -41,7 +36,7 @@ class InvoiceService implements InvoiceServiceInterface
         protected readonly InvoiceNumberGeneratorInterface $numberGenerator,
         protected readonly CohortPurchasePlacementInterface $cohortPlacement,
         protected readonly OrderOperationsPlacementInterface $operationsPlacement,
-        protected readonly InvoiceNumberingPolicyRepository $numberingPolicies,
+        protected readonly InvoiceNumberingPolicyRepositoryInterface $numberingPolicies,
     ) {}
 
     /**
@@ -88,7 +83,7 @@ class InvoiceService implements InvoiceServiceInterface
         }
 
         return DB::transaction(function () use ($orders, $tenantId, $userId, $idempotencyKey): Invoice {
-            DB::table('tenants')->where('id', $tenantId)->lockForUpdate()->first();
+            $this->invoiceRepository->lockTenant((int) $tenantId);
             $existing = $this->invoiceRepository->findIssuedCheckout($tenantId, $userId, $idempotencyKey);
             if ($existing !== null) {
                 return $existing;
@@ -137,9 +132,7 @@ class InvoiceService implements InvoiceServiceInterface
 
             foreach ($orders as $order) {
                 $this->transcribeItems($invoice, $order);
-                $attached = Order::where('tenant_id', $tenantId)->whereKey($order->id)
-                    ->whereNull('invoice_id')->update(['invoice_id' => $invoice->id]);
-                if ($attached !== 1) {
+                if (! $this->invoiceRepository->attachOrder($invoice, (int) $order->id)) {
                     throw new InvalidInvoiceTransitionException('The order could not be attached to its invoice.');
                 }
                 $this->cohortPlacement->attachInvoice($tenantId, (int) $order->id, (int) $invoice->id);
@@ -150,9 +143,10 @@ class InvoiceService implements InvoiceServiceInterface
                 $this->operationsPlacement->bindInvoice($tenantId, array_map(fn (Order $order): int => (int) $order->id, $placementBatch), (int) $invoice->id);
             }
 
-            InvoiceIssued::dispatch($invoice->fresh(['items', 'orders']));
+            $draft = $this->invoiceRepository->withDocumentLines($invoice);
+            InvoiceIssued::dispatch($draft);
 
-            return $invoice->fresh(['items', 'orders']);
+            return $draft;
         }, 3);
     }
 
@@ -178,10 +172,10 @@ class InvoiceService implements InvoiceServiceInterface
     public function finalize(Invoice $invoice): Invoice
     {
         return DB::transaction(function () use ($invoice): Invoice {
-            DB::table('tenants')->where('id', $invoice->tenant_id)->lockForUpdate()->first();
+            $this->invoiceRepository->lockTenant((int) $invoice->tenant_id);
 
             /** @var Invoice|null $locked */
-            $locked = Invoice::where('tenant_id', $invoice->tenant_id)->whereKey($invoice->id)->lockForUpdate()->first();
+            $locked = $this->invoiceRepository->lockDocument($invoice);
 
             if ($locked === null) {
                 throw new InvalidInvoiceTransitionException(__('invoice::app.errors.not-found'));
@@ -198,19 +192,16 @@ class InvoiceService implements InvoiceServiceInterface
 
             $sequence = $this->numberGenerator->allocate((int) $locked->tenant_id, InvoiceSeries::STANDARD);
             $issuedAt = $sequence->issuedAt;
-            $firstOrder = $locked->orders()->where('tenant_id', $locked->tenant_id)->orderBy('id')->first();
+            $firstOrder = $this->invoiceRepository->firstBillingOrder($locked);
 
-            $locked->forceFill([
+            $finalized = $this->invoiceRepository->markIssued($locked, [
                 'invoice_number' => $sequence->number,
                 ...$sequence->attributes(),
                 'issued_at' => $issuedAt,
                 'billing_snapshot' => $firstOrder === null ? null : $this->buildBillingSnapshot($firstOrder),
                 'issuer_snapshot' => $this->buildIssuerSnapshot((int) $locked->tenant_id),
                 'due_at' => $this->dueDateFor((int) $locked->tenant_id, $issuedAt),
-                'status' => InvoiceStatus::ISSUED,
-            ])->save();
-
-            $finalized = $locked->fresh(['items', 'orders']);
+            ]);
 
             // The document is now legal and numbered — render its PDF and
             // notify the buyer (BE-2 item 1: both happen only after
@@ -228,7 +219,7 @@ class InvoiceService implements InvoiceServiceInterface
      */
     private function dueDateFor(int $tenantId, CarbonImmutable $issuedAt): ?CarbonImmutable
     {
-        $dueDays = InvoiceSetting::query()->where('tenant_id', $tenantId)->value('due_days');
+        $dueDays = $this->numberingPolicies->settings($tenantId)?->due_days;
 
         if ($dueDays === null || (int) $dueDays <= 0) {
             return null;
@@ -251,8 +242,8 @@ class InvoiceService implements InvoiceServiceInterface
      */
     public function recalculateAmounts(Invoice $invoice): Invoice
     {
-        $amountPaid = $this->capturedPaymentTotal($invoice);
-        $amountCredited = $this->creditedTotal($invoice);
+        $amountPaid = $this->invoiceRepository->capturedPaymentTotal($invoice);
+        $amountCredited = $this->invoiceRepository->creditedTotal($invoice);
         $amountDue = $this->amountDue((string) $invoice->grand_total, $amountPaid, $amountCredited);
 
         $attributes = [
@@ -269,36 +260,7 @@ class InvoiceService implements InvoiceServiceInterface
             $attributes['pdf_path'] = null;
         }
 
-        Invoice::where('tenant_id', $invoice->tenant_id)->whereKey($invoice->id)->update($attributes);
-
-        return $invoice->refresh()->setRawAttributes($invoice->getAttributes(), true);
-    }
-
-    /** Σ captured payment amounts for the invoice (paid / refunded / partial_refund). */
-    private function capturedPaymentTotal(Invoice $invoice): string
-    {
-        $total = DB::table('payments')
-            ->where('tenant_id', $invoice->tenant_id)
-            ->where('invoice_id', $invoice->id)
-            ->whereIn('status', [
-                PaymentStatusCode::PAID->value,
-                PaymentStatusCode::PARTIAL_REFUND->value,
-                PaymentStatusCode::REFUNDED->value,
-            ])
-            ->sum('amount');
-
-        return bcadd((string) $total, '0', 2);
-    }
-
-    /** Σ credit-note grand totals against the invoice (refund + cancellation sources). */
-    private function creditedTotal(Invoice $invoice): string
-    {
-        $total = DB::table('credit_notes')
-            ->where('tenant_id', $invoice->tenant_id)
-            ->where('invoice_id', $invoice->id)
-            ->sum('grand_total');
-
-        return bcadd((string) $total, '0', 2);
+        return $this->invoiceRepository->recordAmounts($invoice, $attributes);
     }
 
     /**
@@ -327,9 +289,7 @@ class InvoiceService implements InvoiceServiceInterface
             throw new \InvalidArgumentException('Each invoice order must appear only once.');
         }
 
-        $locked = Order::where('tenant_id', $tenantId)->where('user_id', $userId)
-            ->where('currency_id', $requested[0]->currency_id)->whereKey($ids)->whereNull('invoice_id')
-            ->orderBy('id')->lockForUpdate()->get()->keyBy('id');
+        $locked = $this->invoiceRepository->lockUnassigned($tenantId, $userId, (int) $requested[0]->currency_id, $ids);
         if ($locked->count() !== count($ids)) {
             throw new \InvalidArgumentException('Invoice orders must exist in the same scope and be unassigned.');
         }
@@ -346,7 +306,7 @@ class InvoiceService implements InvoiceServiceInterface
         $items = [];
 
         /** @var OrderItem $orderItem */
-        foreach (OrderItem::where('order_id', $order->id)->where('tenant_id', $order->tenant_id)->get() as $orderItem) {
+        foreach ($order->items as $orderItem) {
             $quantity = (int) $orderItem->quantity;
             // BE-2 item 6: snapshot v4 (loyalty as a tender) keeps v3's exact
             // per-line allocation — only the order-level tender bookkeeping
@@ -373,9 +333,7 @@ class InvoiceService implements InvoiceServiceInterface
                 ? '0.00'
                 : bcadd(bcmul(bcdiv($taxAmount, $taxableBase, 4), '100', 4), '0', 2);
 
-            $invoiceItem = InvoiceItem::create([
-                'invoice_id' => $invoice->id,
-                'order_item_id' => $orderItem->id,
+            $invoiceItem = $this->invoiceRepository->transcribe($invoice, $orderItem, [
                 'product_id' => $orderItem->product_id,
                 'vendor_id' => $orderItem->vendor_id ?? $order->vendor_id,
                 'sku' => $orderItem->sku,
@@ -388,16 +346,7 @@ class InvoiceService implements InvoiceServiceInterface
                 'tax_amount' => $taxAmount,
                 'line_total' => $lineTotal,
                 'tax_rate' => $lineTaxRate,
-            ]);
-
-            $name = $orderItem->product_name ?? $orderItem->sku;
-
-            foreach (config('translatable.locales', ['en', 'ar']) as $locale) {
-                $invoiceItem->translateOrNew($locale)->name = $name;
-                $invoiceItem->translateOrNew($locale)->description = $orderItem->variant_name;
-            }
-
-            $invoiceItem->save();
+            ], config('translatable.locales', ['en', 'ar']));
 
             $items[] = $invoiceItem;
         }
@@ -427,17 +376,7 @@ class InvoiceService implements InvoiceServiceInterface
      */
     protected function buildBillingSnapshot(Order $order): array
     {
-        $address = OrderAddress::where('order_id', $order->id)
-            ->where('tenant_id', $order->tenant_id)
-            ->where('type', OrderAddressTypeCode::BILLING->value)
-            ->first();
-
-        if ($address === null) {
-            $address = OrderAddress::where('order_id', $order->id)
-                ->where('tenant_id', $order->tenant_id)
-                ->where('type', OrderAddressTypeCode::SHIPPING->value)
-                ->first();
-        }
+        $address = $this->invoiceRepository->billingAddress($order);
 
         return [
             'name' => $address ? trim(($address->first_name ?? '').' '.($address->last_name ?? '')) : null,
@@ -456,8 +395,8 @@ class InvoiceService implements InvoiceServiceInterface
      */
     protected function buildIssuerSnapshot(int $tenantId): array
     {
-        $settings = InvoiceSetting::where('tenant_id', $tenantId)->first();
-        $tenant = Tenant::find($tenantId);
+        $settings = $this->numberingPolicies->settings($tenantId);
+        $tenant = $this->numberingPolicies->issuer($tenantId);
 
         return [
             'legal_name' => $settings?->legal_name ?? $tenant?->name,
@@ -484,9 +423,9 @@ class InvoiceService implements InvoiceServiceInterface
     public function cancel(Invoice $invoice, string $reason, mixed $actor = null): Invoice
     {
         return DB::transaction(function () use ($invoice, $reason, $actor): Invoice {
-            DB::table('tenants')->where('id', $invoice->tenant_id)->lockForUpdate()->first();
+            $this->invoiceRepository->lockTenant((int) $invoice->tenant_id);
             /** @var Invoice|null $locked */
-            $locked = Invoice::where('tenant_id', $invoice->tenant_id)->whereKey($invoice->id)->lockForUpdate()->first();
+            $locked = $this->invoiceRepository->lockDocument($invoice);
 
             // `status` is cast to InvoiceStatus — compare its backing value
             // against the int list, never the enum instance itself.
@@ -494,8 +433,7 @@ class InvoiceService implements InvoiceServiceInterface
                 throw new InvalidInvoiceTransitionException(__('invoice::app.errors.not-cancellable'));
             }
 
-            if ($locked->orders()->where('tenant_id', $locked->tenant_id)
-                ->where('status', '!=', OrderStatusCode::CANCELLED->value)->exists()) {
+            if ($this->invoiceRepository->hasLiveOrders($locked)) {
                 throw new InvalidInvoiceTransitionException(__('invoice::app.errors.resolve-child-orders'));
             }
 
@@ -506,8 +444,7 @@ class InvoiceService implements InvoiceServiceInterface
             }
             $payments->cancelUnfundedManualAttempts((int) $locked->tenant_id, (int) $locked->id);
 
-            $locked->forceFill([
-                'status' => InvoiceStatus::CANCELLED,
+            $cancelled = $this->invoiceRepository->markCancelled($locked, [
                 // BE-2 item 7 (the chosen invalidation strategy): the status
                 // just changed, so any cached PDF still prints the old
                 // "Issued"/"Paid" label — drop it and let the next download
@@ -518,7 +455,7 @@ class InvoiceService implements InvoiceServiceInterface
                 'cancelled_by_type' => $actor === null ? null : ($actor->getMorphClass() ?? get_class($actor)),
                 'cancelled_by_id' => $actor?->id ?? $actor?->getKey() ?? null,
                 'cancelled_at' => now(),
-            ])->save();
+            ]);
 
             if (app()->bound(CouponRedemptionServiceInterface::class)) {
                 app(CouponRedemptionServiceInterface::class)->reconcileForInvoice((int) $locked->tenant_id, (int) $locked->id);
@@ -530,7 +467,7 @@ class InvoiceService implements InvoiceServiceInterface
                 'reason' => $reason,
             ]);
 
-            return $locked->fresh();
+            return $cancelled;
         });
     }
 
@@ -605,16 +542,13 @@ class InvoiceService implements InvoiceServiceInterface
 
     public function getOrCreateSettings(int $tenantId): InvoiceSetting
     {
-        return InvoiceSetting::firstOrCreate(
-            ['tenant_id' => $tenantId],
-            ['is_enabled' => 1, 'numbering_reset' => InvoiceNumberingReset::MONTHLY->value],
-        );
+        return $this->numberingPolicies->ensureSettings($tenantId);
     }
 
     public function updateSettings(int $tenantId, array $data, ?int $actorId = null): InvoiceSetting
     {
         return DB::transaction(function () use ($tenantId, $data, $actorId): InvoiceSetting {
-            DB::table('tenants')->where('id', $tenantId)->lockForUpdate()->first();
+            $this->invoiceRepository->lockTenant((int) $tenantId);
             $settings = $this->getOrCreateSettings($tenantId);
             if (array_key_exists('numbering_reset', $data)) {
                 $value = $data['numbering_reset'];
@@ -627,9 +561,7 @@ class InvoiceService implements InvoiceServiceInterface
                 unset($data['numbering_reset']);
             }
 
-            $settings->update($data);
-
-            return $settings->fresh();
+            return $this->numberingPolicies->updateSettings($settings, $data);
         }, 3);
     }
 
@@ -679,9 +611,7 @@ class InvoiceService implements InvoiceServiceInterface
      */
     private function tenantTimezone(int $tenantId): ?string
     {
-        $timezone = DB::table('tenant_settings')->where('tenant_id', $tenantId)->value('timezone');
-
-        return is_string($timezone) && $timezone !== '' ? $timezone : null;
+        return $this->numberingPolicies->timezone($tenantId);
     }
 
     public function numberingSettings(InvoiceSetting $settings): array

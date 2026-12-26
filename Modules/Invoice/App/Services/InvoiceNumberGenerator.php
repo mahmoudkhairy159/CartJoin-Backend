@@ -8,13 +8,12 @@ use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use LogicException;
 use Modules\Invoice\App\Contracts\InvoiceNumberGeneratorInterface;
+use Modules\Invoice\App\Contracts\InvoiceNumberingPolicyRepositoryInterface;
+use Modules\Invoice\App\Contracts\InvoiceRepositoryInterface;
 use Modules\Invoice\App\Contracts\InvoiceSequenceAuditInterface;
 use Modules\Invoice\App\DTOs\InvoiceNumberAllocation;
 use Modules\Invoice\App\Enums\InvoiceNumberingReset;
 use Modules\Invoice\App\Enums\InvoiceSeries;
-use Modules\Invoice\App\Models\InvoiceNumberSequence;
-use Modules\Invoice\App\Models\InvoiceSetting;
-use Modules\Invoice\App\Repositories\InvoiceNumberingPolicyRepository;
 
 /**
  * Gapless per-(tenant_id, series, period) sequential number allocator.
@@ -24,7 +23,10 @@ use Modules\Invoice\App\Repositories\InvoiceNumberingPolicyRepository;
  */
 class InvoiceNumberGenerator implements InvoiceNumberGeneratorInterface
 {
-    public function __construct(private readonly InvoiceNumberingPolicyRepository $policies) {}
+    public function __construct(
+        private readonly InvoiceNumberingPolicyRepositoryInterface $policies,
+        private readonly InvoiceRepositoryInterface $invoices,
+    ) {}
 
     public function next(int $tenantId, string $series): string
     {
@@ -37,7 +39,7 @@ class InvoiceNumberGenerator implements InvoiceNumberGeneratorInterface
             throw new LogicException('Invoice number allocation requires the document transaction.');
         }
 
-        DB::table('tenants')->where('id', $tenantId)->lockForUpdate()->first();
+        $this->invoices->lockTenant($tenantId);
         $issuedAt = CarbonImmutable::now('UTC');
         $policy = $this->policies->active($tenantId, $issuedAt, lock: true);
         // BE-2 item 8: the period is computed in the timezone carried by the
@@ -49,54 +51,21 @@ class InvoiceNumberGenerator implements InvoiceNumberGeneratorInterface
         $period = ($policy?->numbering_reset ?? $this->resetPolicyFor($tenantId))
             ->periodFor($issuedAt->setTimezone($policy?->timezoneOrDefault() ?? 'UTC'));
 
-        $sequence = $this->findLocked($tenantId, $series->value, $period) ?? InvoiceNumberSequence::create([
-            'tenant_id' => $tenantId,
-            'series' => $series->value,
-            'period' => $period,
-            'last_number' => 0,
-        ]);
-        $sequence->increment('last_number');
+        $ordinal = $this->policies->nextOrdinal($tenantId, $series->value, $period);
 
         return new InvoiceNumberAllocation(
-            $this->formatNumber($series, $period, $sequence->last_number),
+            $this->formatNumber($series, $period, $ordinal),
             $series,
             $period,
-            $sequence->last_number,
+            $ordinal,
             $policy?->version ?? 1,
             $issuedAt,
         );
     }
 
-    protected function findLocked(int $tenantId, string $series, string $period): ?InvoiceNumberSequence
-    {
-        return InvoiceNumberSequence::query()
-            ->where('tenant_id', $tenantId)
-            ->where('series', $series)
-            ->where('period', $period)
-            ->lockForUpdate()
-            ->first();
-    }
-
     protected function resetPolicyFor(int $tenantId): InvoiceNumberingReset
     {
-        $value = InvoiceSetting::query()
-            ->where('tenant_id', $tenantId)
-            ->lockForUpdate()
-            ->value('numbering_reset');
-
-        if ($value === null) {
-            // Mirrors invoice_settings.numbering_reset's own column default
-            // (3 = monthly) for a tenant that has not saved settings yet.
-            return InvoiceNumberingReset::MONTHLY;
-        }
-
-        // Eloquent's Builder::value() still hydrates the attribute through
-        // the model's cast (Laravel 12), so this may already be the enum.
-        if ($value instanceof InvoiceNumberingReset) {
-            return $value;
-        }
-
-        return InvoiceNumberingReset::from((int) $value);
+        return $this->policies->lockReset($tenantId) ?? InvoiceNumberingReset::MONTHLY;
     }
 
     protected function formatNumber(InvoiceSeries $series, string $period, int $number): string

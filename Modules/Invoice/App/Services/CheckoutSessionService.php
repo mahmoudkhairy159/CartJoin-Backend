@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Modules\Invoice\App\Services;
 
 use Illuminate\Support\Str;
+use Modules\Cart\App\Contracts\CartItemRepositoryInterface;
+use Modules\Cart\App\Contracts\CartRepositoryInterface;
 use Modules\Cart\App\Contracts\CartServiceInterface;
 use Modules\Cart\App\Models\Cart;
 use Modules\Cart\App\Models\GuestShoppingSession;
@@ -19,6 +21,8 @@ final class CheckoutSessionService implements CheckoutSessionInterface
     public function __construct(
         private readonly CheckoutSessionRepositoryInterface $sessions,
         private readonly CartServiceInterface $carts,
+        private readonly CartRepositoryInterface $baskets,
+        private readonly CartItemRepositoryInterface $lines,
     ) {}
 
     /** Canonical object order, integer fields and fixed-point money. Never persist the body. */
@@ -60,24 +64,20 @@ final class CheckoutSessionService implements CheckoutSessionInterface
             if (! $session?->confirmed_at) {
                 $cart = $this->sessions->cart($tenant, $buyer, true);
                 if (! $cart || $cart->purchase_cycle !== $input['purchase_cycle'] || $cart->basket_version !== (int) $input['basket_version']
-                    || ! $cart->items()->exists()) {
+                    || $this->lines->lineCount($cart) === 0) {
                     throw CheckoutValidationException::conflict();
                 }
                 if ($input['restart'] ?? false) {
                     if (! $session || $session->status($cart) !== 'expired') {
                         throw CheckoutValidationException::conflict();
                     }
-                    $cart->forceFill(['purchase_cycle' => (string) Str::uuid(), 'basket_version' => 1])->save();
+                    $this->baskets->setCycle($cart, (string) Str::uuid(), 1);
                     $session = null;
                 }
                 if (! $session) {
-                    $session = CheckoutSession::create([
-                        'tenant_id' => $tenant, 'user_id' => $buyer, 'cart_id' => $cart->id,
-                        'purchase_cycle' => $cart->purchase_cycle, 'basket_version' => $cart->basket_version,
-                        'public_id' => (string) Str::uuid(), 'expires_at' => now()->addMinutes(30),
-                    ]);
+                    $session = $this->sessions->openSession($cart, (string) Str::uuid(), now()->addMinutes(30));
                 } elseif ($session->status($cart) === 'open' && $session->basket_version !== $cart->basket_version) {
-                    $session->update(['basket_version' => $cart->basket_version]);
+                    $this->sessions->recordVersion($session, (int) $cart->basket_version);
                 }
             }
             $this->sessions->remember($session, CheckoutSessionRepositoryInterface::START, $key, $hash);
@@ -141,12 +141,12 @@ final class CheckoutSessionService implements CheckoutSessionInterface
                 return $this->carts->snapshot($cart);
             }
             if ($cart?->purchase_cycle !== $input['purchase_cycle'] || $cart?->basket_version !== (isset($input['basket_version']) ? (int) $input['basket_version'] : null)
-                || $cart?->items()->exists()) {
+                || ($cart && $this->lines->lineCount($cart) > 0)) {
                 throw CheckoutValidationException::conflict();
             }
             $cart ??= $this->carts->getOrCreateForUser($buyer, $tenant);
-            $cart->forceFill(['purchase_cycle' => (string) Str::uuid(), 'basket_version' => 1])->save();
-            $orders = $invoice->orders()->where('tenant_id', $tenant)->where('user_id', $buyer)->orderBy('id')->get();
+            $this->baskets->setCycle($cart, (string) Str::uuid(), 1);
+            $orders = $this->sessions->repeatOrders($invoice);
             abort_if($orders->isEmpty(), 404);
             foreach ($orders as $order) {
                 $cart = $this->carts->repeatOrder($cart, (int) $order->id);

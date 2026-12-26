@@ -10,7 +10,7 @@ use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
-use Modules\Invoice\App\Repositories\OrderDraftRepository;
+use Modules\Invoice\App\Contracts\OrderDraftRepositoryInterface;
 
 final class QueueDueOrderDraftReminders implements RunsWithoutTenancy, ShouldBeUnique, ShouldQueue
 {
@@ -23,7 +23,7 @@ final class QueueDueOrderDraftReminders implements RunsWithoutTenancy, ShouldBeU
         $this->onQueue('maintenance');
     }
 
-    public function handle(OrderDraftRepository $drafts): void
+    public function handle(OrderDraftRepositoryInterface $drafts): void
     {
         $drafts->eachDueReminder(fn (int $tenantId, int $id) => DeliverOrderDraftReminder::dispatch($tenantId, $id));
     }

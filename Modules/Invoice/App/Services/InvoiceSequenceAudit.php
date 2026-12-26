@@ -8,21 +8,21 @@ use App\Support\ApiPagination;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
+use Modules\Invoice\App\Contracts\InvoiceNumberingPolicyRepositoryInterface;
 use Modules\Invoice\App\Contracts\InvoiceSequenceAuditInterface;
+use Modules\Invoice\App\Contracts\InvoiceSequenceAuditRepositoryInterface;
 use Modules\Invoice\App\Enums\InvoiceNumberingReset;
 use Modules\Invoice\App\Enums\InvoiceSequenceExceptionKind as Finding;
 use Modules\Invoice\App\Enums\InvoiceSeries;
 use Modules\Invoice\App\Enums\SequenceDocumentType;
-use Modules\Invoice\App\Repositories\InvoiceNumberingPolicyRepository;
-use Modules\Invoice\App\Repositories\InvoiceSequenceAuditRepository;
 
 final readonly class InvoiceSequenceAudit implements InvoiceSequenceAuditInterface
 {
     private const MAX_ORDINAL = 4294967295;
 
     public function __construct(
-        private InvoiceSequenceAuditRepository $repository,
-        private InvoiceNumberingPolicyRepository $policy,
+        private InvoiceSequenceAuditRepositoryInterface $repository,
+        private InvoiceNumberingPolicyRepositoryInterface $policy,
     ) {}
 
     public function refresh(int $tenantId): void
@@ -42,7 +42,7 @@ final readonly class InvoiceSequenceAudit implements InvoiceSequenceAuditInterfa
             $auditId = $this->repository->begin($tenantId, $now, ($active?->numbering_reset ?? $baseline)->value, $active?->version ?? 1);
             $scope = ['tenant_id' => $tenantId, 'audit_id' => $auditId];
 
-            foreach ($this->repository->counters($tenantId)->lazyById(InvoiceSequenceAuditRepository::BATCH)->chunk(InvoiceSequenceAuditRepository::BATCH) as $batch) {
+            foreach ($this->repository->counterBatches($tenantId) as $batch) {
                 $this->repository->stageCohorts($batch->map(static fn (object $counter): array => $scope + [
                     'series' => $counter->series,
                     'period' => $counter->period,
@@ -52,7 +52,7 @@ final readonly class InvoiceSequenceAudit implements InvoiceSequenceAuditInterfa
             foreach (SequenceDocumentType::cases() as $type) {
                 $this->stageDocuments($scope, $type);
             }
-            foreach ($this->repository->cohorts($tenantId, $auditId)->lazyById(InvoiceSequenceAuditRepository::BATCH) as $cohort) {
+            foreach ($this->repository->cohorts($tenantId, $auditId) as $cohort) {
                 $this->diagnoseCohort($cohort);
             }
 
@@ -62,7 +62,7 @@ final readonly class InvoiceSequenceAudit implements InvoiceSequenceAuditInterfa
 
     private function stageDocuments(array $scope, SequenceDocumentType $type): void
     {
-        $this->repository->documents($scope['tenant_id'], $type)->chunkById(InvoiceSequenceAuditRepository::BATCH, function ($batch) use ($scope, $type): void {
+        $this->repository->chunkDocuments($scope['tenant_id'], $type, function ($batch) use ($scope, $type): void {
             $cohorts = [];
             $documents = [];
             $exceptions = [];
@@ -201,7 +201,7 @@ final readonly class InvoiceSequenceAudit implements InvoiceSequenceAuditInterfa
             }
             $count += count($exceptions);
             $this->repository->writeExceptions($exceptions);
-        } while ($size === InvoiceSequenceAuditRepository::BATCH);
+        } while ($size === InvoiceSequenceAuditRepositoryInterface::BATCH);
 
         $tail = match (true) {
             $counter === null => [$this->finding($scope, Finding::MISSING_COUNTER, document: $firstDocument ?? [])],
@@ -251,7 +251,7 @@ final readonly class InvoiceSequenceAudit implements InvoiceSequenceAuditInterfa
     {
         return DB::transaction(function () use ($tenantId, $filters): array {
             $auditedAt = $this->repository->latestAudit($tenantId);
-            $page = $this->repository->findExceptions($tenantId, $filters)->paginate(ApiPagination::limit($filters['per_page'] ?? 15), ['*'], 'page', $filters['page'] ?? 1);
+            $page = $this->repository->findExceptions($tenantId, $filters, ApiPagination::limit($filters['per_page'] ?? 15), (int) ($filters['page'] ?? 1));
 
             return [
                 'findings' => [

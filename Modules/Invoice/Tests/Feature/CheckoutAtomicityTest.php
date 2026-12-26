@@ -51,6 +51,24 @@ class CheckoutAtomicityTest extends TestCase
         $this->setUpCheckoutFixtures();
     }
 
+    public function test_a_vetoed_address_insert_aborts_checkout_before_cart_consumption(): void
+    {
+        $cart = $this->createCart();
+        $this->addCartItem($cart, $this->createActiveVariant(), 1, '50.00');
+        $this->bindInventoryDouble();
+        OrderAddress::creating(static fn () => false);
+        try {
+            $this->runCheckout('veto-address');
+            self::fail('A missing shipping snapshot must abort placement.');
+        } catch (\RuntimeException $failure) {
+            self::assertStringContainsString('OrderAddress', $failure->getMessage());
+        }
+        $this->assertDatabaseCount('orders', 0);
+        $this->assertDatabaseCount('order_items', 0);
+        $this->assertDatabaseCount('invoices', 0);
+        self::assertSame(1, $cart->items()->count());
+    }
+
     public function test_rollback_at_consumption_then_retry_and_replay_have_one_set_of_financial_effects(): void
     {
         Notification::fake();

@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Modules\Invoice\App\Services;
 
 use Illuminate\Support\Collection;
-use Modules\Product\App\Models\Product;
 
 /**
  * 079-multi-vendor-checkout: groups validated cart items by vendor_id ahead
@@ -19,11 +18,7 @@ use Modules\Product\App\Models\Product;
 class OrderGroupingService
 {
     /**
-     * @param  Collection  $cartItems  Cart items, ideally eager-loaded with
-     *                                 `variant.product` (mirrors
-     *                                 CheckoutService's own eager-load) —
-     *                                 falls back to a direct Product lookup
-     *                                 per item otherwise.
+     * @param  Collection  $cartItems  Validated lines with the tenant-scoped variant and product loaded.
      * @return array<int|string, Collection> Keyed by vendor_id, or the
      *                                       string 'tenant' for products
      *                                       with no vendor (first-party
@@ -35,7 +30,7 @@ class OrderGroupingService
         $groups = [];
 
         foreach ($cartItems as $item) {
-            $vendorId = $this->resolveVendorId($item);
+            $vendorId = $item->variant->product->vendor_id;
             $key = $vendorId ?? 'tenant';
 
             if (! isset($groups[$key])) {
@@ -46,24 +41,5 @@ class OrderGroupingService
         }
 
         return $groups;
-    }
-
-    protected function resolveVendorId($cartItem): ?int
-    {
-        $vendorId = $cartItem->variant?->product?->vendor_id;
-
-        if ($vendorId !== null) {
-            return (int) $vendorId;
-        }
-
-        $productId = $cartItem->variant?->product_id ?? $cartItem->product_id ?? null;
-
-        if ($productId === null) {
-            return null;
-        }
-
-        $resolved = Product::whereKey($productId)->value('vendor_id');
-
-        return $resolved === null ? null : (int) $resolved;
     }
 }

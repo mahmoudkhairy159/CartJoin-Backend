@@ -5,18 +5,18 @@ declare(strict_types=1);
 namespace Modules\Invoice\App\Repositories;
 
 use Carbon\CarbonImmutable;
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Database\Query\JoinClause;
 use Illuminate\Support\Facades\DB;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
+use Modules\Invoice\App\Contracts\InvoiceSequenceAuditRepositoryInterface;
 use Modules\Invoice\App\Enums\InvoiceSequenceExceptionKind;
 use Modules\Invoice\App\Enums\SequenceDocumentType;
 use Modules\Invoice\App\Models\InvoiceSequenceAudit;
 
-final class InvoiceSequenceAuditRepository extends CustomBaseRepository
+final class InvoiceSequenceAuditRepository extends CustomBaseRepository implements InvoiceSequenceAuditRepositoryInterface
 {
-    public const BATCH = 100;
-
     private const AUDITS = 'invoice_sequence_audits';
 
     private const COHORTS = 'invoice_sequence_audit_cohorts';
@@ -28,11 +28,6 @@ final class InvoiceSequenceAuditRepository extends CustomBaseRepository
     public function model(): string
     {
         return InvoiceSequenceAudit::class;
-    }
-
-    public function lockTenant(int $tenantId): bool
-    {
-        return DB::table('tenants')->where('id', $tenantId)->lockForUpdate()->first() !== null;
     }
 
     public function savedReset(int $tenantId): ?int
@@ -56,17 +51,21 @@ final class InvoiceSequenceAuditRepository extends CustomBaseRepository
         return $audit->id;
     }
 
-    public function counters(int $tenantId): Builder
+    public function counterBatches(int $tenantId): iterable
     {
-        return DB::table('invoice_number_sequences')->where('tenant_id', $tenantId)->select('id', 'series', 'period', 'last_number');
+        return DB::table('invoice_number_sequences')->where('tenant_id', $tenantId)->select('id', 'series', 'period', 'last_number')
+            ->lazyById(self::BATCH)->chunk(self::BATCH);
     }
 
-    public function documents(int $tenantId, SequenceDocumentType $type): Builder
+    public function chunkDocuments(int $tenantId, SequenceDocumentType $type, callable $consume): void
     {
         $query = DB::table($type->sourceTable())->where('tenant_id', $tenantId)
             ->select('id', $type->numberColumn().' as number', 'sequence_series', 'sequence_period', 'sequence_ordinal', 'sequence_policy_version');
 
-        return $type === SequenceDocumentType::INVOICE ? $query->addSelect('series') : $query;
+        if ($type === SequenceDocumentType::INVOICE) {
+            $query->addSelect('series');
+        }
+        $query->chunkById(self::BATCH, $consume);
     }
 
     public function stageCohorts(array $cohorts): void
@@ -90,9 +89,9 @@ final class InvoiceSequenceAuditRepository extends CustomBaseRepository
         }
     }
 
-    public function cohorts(int $tenantId, int $auditId): Builder
+    public function cohorts(int $tenantId, int $auditId): iterable
     {
-        return $this->snapshot(self::COHORTS, $tenantId, $auditId);
+        return $this->snapshot(self::COHORTS, $tenantId, $auditId)->lazyById(self::BATCH);
     }
 
     public function ordinalPage(object $cohort, int $afterOrdinal, int $afterId): iterable
@@ -106,7 +105,7 @@ final class InvoiceSequenceAuditRepository extends CustomBaseRepository
 
     public function recordCohort(object $cohort, int $issuedCount, int $exceptionCount): void
     {
-        $this->cohorts($cohort->tenant_id, $cohort->audit_id)->where('id', $cohort->id)
+        $this->snapshot(self::COHORTS, $cohort->tenant_id, $cohort->audit_id)->where('id', $cohort->id)
             ->update(['issued_count' => $issuedCount, 'exception_count' => $exceptionCount]);
     }
 
@@ -120,13 +119,13 @@ final class InvoiceSequenceAuditRepository extends CustomBaseRepository
         return $this->read(self::COHORTS, $tenantId)->orderBy('entry.tenant_id')->orderBy('entry.series')->orderBy('entry.period')->get()->all();
     }
 
-    public function findExceptions(?int $tenantId, array $filters): Builder
+    public function findExceptions(?int $tenantId, array $filters, int $perPage, int $page): LengthAwarePaginator
     {
         return $this->read(self::EXCEPTIONS, $tenantId)
             ->when(isset($filters['series']), fn (Builder $query) => $query->where('entry.series', $filters['series']))
             ->when(isset($filters['period']), fn (Builder $query) => $query->where('entry.period', $filters['period']))
             ->when(isset($filters['kind']), fn (Builder $query) => $query->where('entry.kind', InvoiceSequenceExceptionKind::fromWire($filters['kind'])->value))
-            ->orderByDesc('audit.audited_at')->orderBy('entry.id');
+            ->orderByDesc('audit.audited_at')->orderBy('entry.id')->paginate($perPage, ['*'], 'page', $page);
     }
 
     public function documentExceptions(?int $tenantId, SequenceDocumentType $type, int $id): array

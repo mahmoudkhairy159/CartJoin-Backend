@@ -7,15 +7,19 @@ namespace Modules\Invoice\App\Providers;
 use App\Jobs\Tenancy\FanOutTenantsJob;
 use Illuminate\Console\Scheduling\Schedule;
 use Modules\Invoice\App\Console\QueueInvoiceSequenceAudit;
+use Modules\Invoice\App\Contracts\CheckoutOrderRepositoryInterface;
 use Modules\Invoice\App\Contracts\CheckoutServiceInterface;
 use Modules\Invoice\App\Contracts\CheckoutSessionInterface;
 use Modules\Invoice\App\Contracts\CheckoutSessionRepositoryInterface;
 use Modules\Invoice\App\Contracts\CreditNoteRepositoryInterface;
-use Modules\Invoice\App\Contracts\InvoiceRepositoryInterface;
 use Modules\Invoice\App\Contracts\CreditNoteServiceInterface;
 use Modules\Invoice\App\Contracts\InvoiceNumberGeneratorInterface;
+use Modules\Invoice\App\Contracts\InvoiceNumberingPolicyRepositoryInterface;
+use Modules\Invoice\App\Contracts\InvoiceRepositoryInterface;
 use Modules\Invoice\App\Contracts\InvoiceSequenceAuditInterface;
+use Modules\Invoice\App\Contracts\InvoiceSequenceAuditRepositoryInterface;
 use Modules\Invoice\App\Contracts\InvoiceServiceInterface;
+use Modules\Invoice\App\Contracts\OrderDraftRepositoryInterface;
 use Modules\Invoice\App\Contracts\OrderDraftServiceInterface;
 use Modules\Invoice\App\Jobs\EnsureCreditNotesForSettledRefundsJob;
 use Modules\Invoice\App\Jobs\QueueDueOrderDraftReminders;
@@ -28,9 +32,13 @@ use Modules\Invoice\App\Observers\CreditNoteItemObserver;
 use Modules\Invoice\App\Observers\CreditNoteObserver;
 use Modules\Invoice\App\Observers\InvoiceItemObserver;
 use Modules\Invoice\App\Observers\InvoiceObserver;
+use Modules\Invoice\App\Repositories\CheckoutOrderRepository;
 use Modules\Invoice\App\Repositories\CheckoutSessionRepository;
 use Modules\Invoice\App\Repositories\CreditNoteRepository;
+use Modules\Invoice\App\Repositories\InvoiceNumberingPolicyRepository;
 use Modules\Invoice\App\Repositories\InvoiceRepository;
+use Modules\Invoice\App\Repositories\InvoiceSequenceAuditRepository;
+use Modules\Invoice\App\Repositories\OrderDraftRepository;
 use Modules\Invoice\App\Services\CheckoutService;
 use Modules\Invoice\App\Services\CheckoutSessionService;
 use Modules\Invoice\App\Services\CreditNoteService;
@@ -104,6 +112,10 @@ class InvoiceServiceProvider extends ModuleServiceProvider
 
     protected function registerServices(): void
     {
+        $this->app->bind(OrderDraftRepositoryInterface::class, OrderDraftRepository::class);
+        $this->app->bind(InvoiceNumberingPolicyRepositoryInterface::class, InvoiceNumberingPolicyRepository::class);
+        $this->app->bind(InvoiceSequenceAuditRepositoryInterface::class, InvoiceSequenceAuditRepository::class);
+        $this->app->bind(CheckoutOrderRepositoryInterface::class, CheckoutOrderRepository::class);
         $this->app->bind(InvoiceNumberGeneratorInterface::class, InvoiceNumberGenerator::class);
         $this->app->bind(InvoiceSequenceAuditInterface::class, InvoiceSequenceAudit::class);
         $this->app->bind(InvoiceServiceInterface::class, InvoiceService::class);

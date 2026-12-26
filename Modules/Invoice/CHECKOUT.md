@@ -36,6 +36,14 @@ The durable binding transaction records the confirmation before placement so a r
 
 Provider initiation is outside placement. See [payment operations and reconciliation](../Payment/README.md) for crash recovery, explicit decline deadlines, pending outcomes and worker requirements. Check the scheduler for `payment-checkout-outbox` every minute and `payment-reconciliation-work` and `payment-expire-stale` every five minutes. Monitor unbound operations older than two minutes, missing notification receipts, payment reviews, queue lag, conflict rates and lock waits. Correlate by tenant, checkout, invoice and operation IDs. Exclude request bodies, keys, guest tokens, provider URLs and contact details from logs.
 
+### Document ownership and settlement
+
+The checkout service validates the basket before grouping lines by vendor. Stored carts reload their tenant's lines. Assisted drafts keep their validated in-memory lines and leave the buyer's current cart intact. Issuance locks orders by store, buyer and currency, then fetches their lines in one batch. The numbering repository advances the sequence in the document transaction. If a model listener rejects a required write, the transaction rolls back.
+
+Payment replay and captured totals use the invoice currency. A cancellation credit uses only the cancelled order's lines on the invoice. A refund line must identify an item from that order and store, even when a historical invoice line lacks its optional order-item reference. A retry after a failed write can issue the credit once.
+
+See [checkout rollback](Tests/Feature/CheckoutAtomicityTest.php), [invoice issuance](Tests/Feature/InvoiceIssuanceTest.php) and [partial cancellation](Tests/Feature/PartialOrderCancellationCreditNoteTest.php).
+
 ### Deployment and rollback
 
 1. Back up the affected tables. Run root migrations followed by `php artisan module:migrate-ordered` in the existing release workflow. Apply all three additions before enabling new writers. The payment operation migration depends on payment intents and can run before Invoice. Cart adds a nullable unique UUID and a version, backfills existing carts in chunks and lazily fills nulls left by old writers. Invoice adds sessions, scoped bindings and a nullable unique checkout reference with a foreign key. Existing invoices and assisted drafts retain null references. None of the new unique keys uses a soft-delete timestamp.

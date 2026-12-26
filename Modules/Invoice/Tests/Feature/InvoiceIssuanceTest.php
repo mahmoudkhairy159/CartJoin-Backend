@@ -5,10 +5,15 @@ declare(strict_types=1);
 namespace Modules\Invoice\Tests\Feature;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Modules\Invoice\App\Contracts;
 use Modules\Invoice\App\Contracts\InvoiceServiceInterface;
 use Modules\Invoice\App\Enums\InvoiceStatus;
+use Modules\Invoice\App\Models\Invoice;
+use Modules\Invoice\App\Repositories;
 use Modules\Invoice\Tests\Feature\Concerns\BuildsInvoiceFixtures;
 use Modules\Order\App\Models\Order;
+use Modules\Payment\App\Models\Payment;
 use Tests\TestCase;
 
 /**
@@ -35,6 +40,94 @@ class InvoiceIssuanceTest extends TestCase
         parent::setUp();
         $this->setUpInvoiceFixtures();
         $this->invoices = app(InvoiceServiceInterface::class);
+    }
+
+    public function test_vetoed_issuance_rolls_back_the_sequence_and_preserves_the_draft(): void
+    {
+        $order = $this->createPaidOrder('10.00');
+        $this->createOrderItems($order, [['line_total' => '10.00']]);
+        $draft = $this->invoices->issueForOrders([$order], (int) $order->user_id, 'veto-issue');
+        Invoice::updating(static fn () => false);
+        try {
+            $this->invoices->finalize($draft);
+            self::fail('A veto must abort finalization.');
+        } catch (\RuntimeException $failure) {
+            self::assertStringContainsString('Invoice', $failure->getMessage());
+        }
+        self::assertSame(InvoiceStatus::DRAFT, $draft->fresh()->status);
+        self::assertNull($draft->fresh()->invoice_number);
+        $this->assertDatabaseCount('invoice_number_sequences', 0);
+    }
+
+    public function test_checkout_and_captured_total_ignore_mismatched_payment_currency(): void
+    {
+        $order = $this->createPaidOrder('50.00');
+        $this->createOrderItems($order, [['line_total' => '50.00']]);
+        $invoice = $this->invoices->issueForOrders([$order], (int) $order->user_id, 'currency-guard');
+        $payment = ['tenant_id' => $this->tenantId, 'invoice_id' => $invoice->id, 'order_id' => null, 'amount' => '10.00'];
+        $valid = Payment::factory()->paid()->create($payment + ['currency_id' => $invoice->currency_id]);
+        Payment::factory()->paid()->create($payment + ['currency_id' => $invoice->currency_id + 1]);
+        self::assertSame('10.00', $this->invoices->recalculateAmounts($invoice)->amount_paid);
+        self::assertSame($valid->id, app(Contracts\CheckoutOrderRepositoryInterface::class)->latestPayment($invoice)->id);
+    }
+
+    public function test_live_order_check_requires_the_same_buyer_and_currency(): void
+    {
+        $own = $this->createPaidOrder('20.00');
+        $other = $this->createPaidOrder('30.00');
+        $differentCurrency = $this->createPaidOrder('40.00', (int) $own->user_id);
+        $this->createOrderItems($own, [['line_total' => '20.00']]);
+        $invoice = $this->invoices->issueForOrders([$own], (int) $own->user_id, 'live-guard');
+        $documents = app(Contracts\InvoiceRepositoryInterface::class);
+        self::assertTrue($documents->hasLiveOrders($invoice));
+        DB::table('orders')->where('id', $own->id)->update(['status' => \Modules\Order\App\Enums\OrderStatusCode::CANCELLED->value]);
+        DB::table('orders')->where('id', $other->id)->update(['invoice_id' => $invoice->id]);
+        DB::table('orders')->where('id', $differentCurrency->id)->update(['invoice_id' => $invoice->id, 'currency_id' => $invoice->currency_id + 1]);
+        self::assertFalse($documents->hasLiveOrders($invoice));
+    }
+
+    public function test_document_persistence_contracts_are_bound(): void
+    {
+        self::assertInstanceOf(Repositories\OrderDraftRepository::class, app(Contracts\OrderDraftRepositoryInterface::class));
+        self::assertInstanceOf(Repositories\InvoiceNumberingPolicyRepository::class, app(Contracts\InvoiceNumberingPolicyRepositoryInterface::class));
+        self::assertInstanceOf(Repositories\InvoiceSequenceAuditRepository::class, app(Contracts\InvoiceSequenceAuditRepositoryInterface::class));
+        self::assertInstanceOf(Repositories\CheckoutOrderRepository::class, app(Contracts\CheckoutOrderRepositoryInterface::class));
+    }
+
+    public function test_finalization_loads_only_orders_belonging_to_the_document_owner(): void
+    {
+        $otherBuyer = $this->createPaidOrder('30.00');
+        $otherTenant = Order::factory()->create(['tenant_id' => \Modules\Tenant\App\Models\Tenant::factory()->create()->id]);
+        $own = $this->createPaidOrder('20.00');
+        $this->createOrderItems($own, [['line_total' => '20.00']]);
+        $draft = $this->invoices->issueForOrders([$own], (int) $own->user_id, 'idem-owner');
+        DB::table('orders')->whereIn('id', [$otherBuyer->id, $otherTenant->id])->update(['invoice_id' => $draft->id]);
+
+        $issued = $this->invoices->finalize($draft);
+        self::assertSame([$own->id], $issued->orders->modelKeys());
+        self::assertSame('20.00', $issued->grand_total);
+    }
+
+    public function test_split_issuance_reads_order_lines_in_one_batch(): void
+    {
+        $first = $this->createPaidOrder('20.00');
+        $second = $this->createPaidOrder('30.00', (int) $first->user_id);
+        $this->createOrderItems($first, [['line_total' => '20.00']]);
+        $this->createOrderItems($second, [['line_total' => '30.00']]);
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        try {
+            $draft = $this->invoices->issueForOrders([$first, $second], (int) $first->user_id, 'idem-batch');
+            $reads = array_filter(DB::getQueryLog(), static fn (array $entry) =>
+                preg_match('/\bfrom\s+["\x60]?order_items\b/i', $entry['query']));
+        } finally {
+            DB::disableQueryLog();
+            DB::flushQueryLog();
+        }
+
+        self::assertCount(2, $draft->items);
+        self::assertSame('50.00', $draft->grand_total);
+        self::assertCount(1, $reads);
     }
 
     public function test_issuing_an_invoice_transcribes_the_orders_frozen_totals_exactly(): void

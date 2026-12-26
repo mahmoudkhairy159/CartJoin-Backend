@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Invoice\App\Contracts;
 
+use DateTimeInterface;
 use Illuminate\Database\Eloquent\Collection;
 use Modules\Cart\App\Models\Cart;
 use Modules\Cart\App\Models\GuestShoppingSession;
@@ -36,4 +37,12 @@ interface CheckoutSessionRepositoryInterface
     public function binding(int $tenantId, int $buyerId, int $operation, string $key, string $fingerprint): ?CheckoutSession;
 
     public function remember(CheckoutSession $checkout, int $operation, string $key, string $fingerprint): void;
+
+    public function openSession(Cart $cart, string $publicId, DateTimeInterface $expiresAt): CheckoutSession;
+
+    public function recordVersion(CheckoutSession $session, int $version): void;
+
+    public function linkConfirmation(CheckoutSession $session, Invoice $invoice, string $hash): void;
+
+    public function repeatOrders(Invoice $invoice): Collection;
 }

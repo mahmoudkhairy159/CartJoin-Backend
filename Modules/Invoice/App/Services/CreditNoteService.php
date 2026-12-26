@@ -21,14 +21,10 @@ use Modules\Invoice\App\Exceptions\InvoiceNotCreditableException;
 use Modules\Invoice\App\Exceptions\InvoiceNotFoundForRefundException;
 use Modules\Invoice\App\Jobs\RenderCreditNotePdfJob;
 use Modules\Invoice\App\Models\CreditNote;
-use Modules\Invoice\App\Models\CreditNoteItem;
 use Modules\Invoice\App\Models\Invoice;
-use Modules\Invoice\App\Models\InvoiceItem;
-use Modules\Order\App\Enums\OrderStatusCode;
 use Modules\Order\App\Models\Order;
 use Modules\Refund\App\Enums\RefundStatus;
 use Modules\Refund\App\Models\Refund;
-use Modules\Refund\App\Models\RefundItem;
 
 /**
  * Issues exactly one credit note per settled refund (REQ-078-009,
@@ -56,32 +52,35 @@ class CreditNoteService implements CreditNoteServiceInterface
         $tenantId = (int) $refund->tenant_id;
 
         return DB::transaction(function () use ($refund, $tenantId): CreditNote {
-            DB::table('tenants')->where('id', $tenantId)->lockForUpdate()->first();
+            $this->invoiceRepository->lockTenant((int) $tenantId);
             $existing = $this->creditNoteRepository->findBySource($tenantId, CreditNoteSource::REFUND, (int) $refund->id);
             if ($existing !== null) {
                 return $existing;
             }
 
-            $refund = Refund::where('tenant_id', $tenantId)->whereKey($refund->id)->lockForUpdate()->first();
+            $refund = $this->creditNoteRepository->lockRefund($tenantId, (int) $refund->id);
             if ($refund?->status !== RefundStatus::SUCCEEDED) {
                 throw new InvoiceNotCreditableException('A credit note requires a settled refund.', retryable: false);
             }
 
-            $order = Order::where('tenant_id', $tenantId)->whereKey($refund->order_id)->first();
+            $order = $this->creditNoteRepository->sourceOrder($tenantId, (int) $refund->order_id);
             $invoice = $order?->invoice_id !== null
                 ? $this->invoiceRepository->findById((int) $order->invoice_id, $tenantId)
                 : null;
-            if ($invoice === null) {
+            if ($invoice === null || (int) $invoice->user_id !== (int) $order->user_id
+                || (int) $invoice->currency_id !== (int) $order->currency_id || (int) $invoice->currency_id !== (int) $refund->currency_id) {
                 throw new InvoiceNotFoundForRefundException((int) $refund->id, (int) $refund->order_id);
             }
 
-            $refundItems = RefundItem::where('refund_id', $refund->id)->get();
-            $invoiceItemsByOrderItemId = InvoiceItem::where('invoice_id', $invoice->id)
-                ->whereNotNull('order_item_id')->get()->keyBy('order_item_id');
+            $refundItems = $this->creditNoteRepository->refundLines($refund);
+            $invoiceItemsByOrderItemId = $this->creditNoteRepository->invoiceLines($invoice, $order)->keyBy('order_item_id');
 
             $subtotal = '0.00';
             $taxTotal = '0.00';
             foreach ($refundItems as $refundItem) {
+                if ($refundItem->orderItem === null) {
+                    throw new InvoiceNotCreditableException('Refund line does not belong to its order.', retryable: false);
+                }
                 $subtotal = bcadd($subtotal, (string) $refundItem->amount, 2);
                 $taxTotal = bcadd($taxTotal, (string) $refundItem->tax_amount, 2);
             }
@@ -113,8 +112,7 @@ class CreditNoteService implements CreditNoteServiceInterface
             foreach ($refundItems as $refundItem) {
                 $invoiceItem = $invoiceItemsByOrderItemId->get((int) $refundItem->order_item_id);
 
-                CreditNoteItem::create([
-                    'credit_note_id' => $creditNote->id,
+                $this->creditNoteRepository->recordLine($creditNote, [
                     'invoice_item_id' => $invoiceItem?->id,
                     'refund_item_id' => $refundItem->id,
                     'quantity' => $refundItem->quantity,
@@ -148,17 +146,19 @@ class CreditNoteService implements CreditNoteServiceInterface
         $tenantId = (int) $order->tenant_id;
 
         return DB::transaction(function () use ($order, $tenantId, $excludedInvoiceItemIds): ?CreditNote {
-            DB::table('tenants')->where('id', $tenantId)->lockForUpdate()->first();
+            $this->invoiceRepository->lockTenant((int) $tenantId);
 
             $existing = $this->creditNoteRepository->findBySource($tenantId, CreditNoteSource::ORDER_CANCELLATION, (int) $order->id);
             if ($existing !== null) {
                 return $existing;
             }
 
-            $invoice = $order->invoice_id !== null
+            $order = $this->creditNoteRepository->sourceOrder($tenantId, (int) $order->id);
+            $invoice = $order?->invoice_id !== null
                 ? $this->invoiceRepository->findById((int) $order->invoice_id, $tenantId)
                 : null;
-            if ($invoice === null || ! $invoice->isFinalized()) {
+            if ($invoice === null || (int) $invoice->user_id !== (int) $order->user_id
+                || (int) $invoice->currency_id !== (int) $order->currency_id || ! $invoice->isFinalized()) {
                 // Numberless drafts are re-priced instead (the caller —
                 // CancelInvoiceWhenAllOrdersCancelled — handles that); a
                 // missing invoice has nothing to credit.
@@ -173,12 +173,7 @@ class CreditNoteService implements CreditNoteServiceInterface
                 return null;
             }
 
-            $invoiceItems = InvoiceItem::where('invoice_id', $invoice->id)
-                ->where('tenant_id', $tenantId)
-                ->whereIn('order_item_id', $order->items()->pluck('id'))
-                ->whereNotIn('id', $excludedInvoiceItemIds)
-                ->orderBy('id')
-                ->get();
+            $invoiceItems = $this->creditNoteRepository->invoiceLines($invoice, $order, $excludedInvoiceItemIds);
             if ($invoiceItems->isEmpty()) {
                 return null;
             }
@@ -210,8 +205,7 @@ class CreditNoteService implements CreditNoteServiceInterface
             ]);
 
             foreach ($invoiceItems as $invoiceItem) {
-                CreditNoteItem::create([
-                    'credit_note_id' => $creditNote->id,
+                $this->creditNoteRepository->recordLine($creditNote, [
                     'invoice_item_id' => $invoiceItem->id,
                     'refund_item_id' => null,
                     'quantity' => $invoiceItem->quantity,
@@ -278,7 +272,7 @@ class CreditNoteService implements CreditNoteServiceInterface
     private function transitionInvoiceStatus(Invoice $invoice): void
     {
         /** @var Invoice|null $locked */
-        $locked = Invoice::where('tenant_id', $invoice->tenant_id)->whereKey($invoice->id)->lockForUpdate()->first();
+        $locked = $this->invoiceRepository->lockDocument($invoice);
 
         if ($locked === null) {
             return;
@@ -294,7 +288,7 @@ class CreditNoteService implements CreditNoteServiceInterface
             return;
         }
 
-        $orders = $locked->orders()->get(['refunded_total', 'grand_total']);
+        $orders = $this->creditNoteRepository->orderRefundTotals($locked);
 
         $fullyRefunded = $orders->isNotEmpty() && $orders->every(
             fn (Order $order): bool => bccomp((string) $order->refunded_total, (string) $order->grand_total, 2) >= 0
@@ -302,10 +296,7 @@ class CreditNoteService implements CreditNoteServiceInterface
 
         $status = $fullyRefunded ? InvoiceStatus::CREDITED : InvoiceStatus::PARTIALLY_CREDITED;
 
-        Invoice::where('tenant_id', $locked->tenant_id)->whereKey($locked->id)->update([
-            'status' => $status,
-            'pdf_path' => null,
-        ]);
+        $this->creditNoteRepository->markCredited($locked, $status);
     }
 
     /**
@@ -320,24 +311,17 @@ class CreditNoteService implements CreditNoteServiceInterface
         }
 
         DB::transaction(function () use ($invoice): void {
-            DB::table('tenants')->where('id', $invoice->tenant_id)->lockForUpdate()->first();
+            $this->invoiceRepository->lockTenant((int) $invoice->tenant_id);
 
             /** @var Invoice|null $locked */
-            $locked = Invoice::where('tenant_id', $invoice->tenant_id)->whereKey($invoice->id)->lockForUpdate()->first();
+            $locked = $this->invoiceRepository->lockDocument($invoice);
             if ($locked === null || $locked->isFinalized() || $locked->status !== InvoiceStatus::DRAFT) {
                 return;
             }
 
-            $live = Order::query()
-                ->where('invoice_id', $locked->id)
-                ->where('tenant_id', $locked->tenant_id)
-                ->where('status', '!=', OrderStatusCode::CANCELLED->value)
-                ->selectRaw('COALESCE(SUM(subtotal), 0) AS subtotal, COALESCE(SUM(discount_total), 0) AS discount_total,
-                    COALESCE(SUM(tax_total), 0) AS tax_total, COALESCE(SUM(shipping_total), 0) AS shipping_total,
-                    COALESCE(SUM(grand_total), 0) AS grand_total')
-                ->first();
+            $live = $this->creditNoteRepository->liveTotals($locked);
 
-            Invoice::where('tenant_id', $locked->tenant_id)->whereKey($locked->id)->update([
+            $this->creditNoteRepository->repriceDraft($locked, [
                 'subtotal' => bcadd((string) ($live?->subtotal ?? '0'), '0', 2),
                 'discount_total' => bcadd((string) ($live?->discount_total ?? '0'), '0', 2),
                 'tax_total' => bcadd((string) ($live?->tax_total ?? '0'), '0', 2),

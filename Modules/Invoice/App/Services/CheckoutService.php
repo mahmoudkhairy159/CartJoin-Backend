@@ -10,10 +10,10 @@ use Illuminate\Contracts\Container\Container;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
-use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\BaseModule\App\Services\BaseService;
 use Modules\Cart\App\Contracts\CartMeasurementReadInterface;
 use Modules\Cart\App\Contracts\CartQuoteInterface;
+use Modules\Cart\App\Contracts\CartRepositoryInterface;
 use Modules\Cart\App\Contracts\CartServiceInterface;
 use Modules\Cart\App\Contracts\GuestShoppingServiceInterface;
 use Modules\Cart\App\Contracts\ShippingEstimatorInterface;
@@ -28,10 +28,12 @@ use Modules\FlashSale\App\Exceptions\FlashSaleCapacityUnavailable;
 use Modules\GiftCard\App\Contracts\GiftCardCheckoutInterface;
 use Modules\GiftCard\App\DTOs\GiftCardApplicationData;
 use Modules\Inventory\App\Contracts\InventoryServiceInterface;
-use Modules\Inventory\App\Models\InventoryLocation;
+use Modules\Invoice\App\Contracts\CheckoutOrderRepositoryInterface;
 use Modules\Invoice\App\Contracts\CheckoutServiceInterface;
 use Modules\Invoice\App\Contracts\CheckoutSessionRepositoryInterface;
+use Modules\Invoice\App\Contracts\InvoiceRepositoryInterface;
 use Modules\Invoice\App\Contracts\InvoiceServiceInterface;
+use Modules\Invoice\App\Contracts\OrderDraftRepositoryInterface;
 use Modules\Invoice\App\Contracts\PaymentInitiatorInterface;
 use Modules\Invoice\App\DTOs\CheckoutResult;
 use Modules\Invoice\App\DTOs\PaymentInitiationResult;
@@ -39,18 +41,14 @@ use Modules\Invoice\App\Exceptions\CheckoutPaymentException;
 use Modules\Invoice\App\Exceptions\CheckoutValidationException;
 use Modules\Invoice\App\Models\Invoice;
 use Modules\Invoice\App\Models\OrderDraft;
-use Modules\Invoice\App\Repositories\OrderDraftRepository;
 use Modules\Loyalty\App\Contracts\LoyaltyCheckoutInterface;
+use Modules\Order\App\Contracts\OrderRepositoryInterface;
 use Modules\Order\App\Enums\OrderStatus;
 use Modules\Order\App\Enums\PaymentStatus;
-use Modules\Order\App\Enums\PaymentStatusCode;
 use Modules\Order\App\Enums\ShippingStatus;
 use Modules\Order\App\Events\OrderPlaced;
 use Modules\Order\App\Models\Order;
 use Modules\Order\App\Models\OrderAddress;
-use Modules\Order\App\Models\OrderItem;
-use Modules\Order\App\Repositories\OrderItemRepository;
-use Modules\Order\App\Repositories\OrderRepository;
 use Modules\Payment\App\Contracts\PaymentOperationInterface;
 use Modules\Payment\App\Models\Payment;
 use Modules\Product\App\Contracts\VendorPublicationRequirementsInterface;
@@ -75,25 +73,21 @@ use Modules\Webhook\App\Contracts\WebhookPublicationInterface;
 
 class CheckoutService extends BaseService implements CheckoutServiceInterface
 {
-    /**
-     * Relation graph every returned invoice carries â€” loaded exactly once
-     * per checkout call (no load()+fresh() double round-trip).
-     */
-    private const INVOICE_GRAPH = ['items.translations', 'orders.items', 'orders.addresses', 'orders.vendor.translations', 'currency'];
-
     public function __construct(
-        protected readonly OrderRepository $orderRepository,
-        protected readonly OrderItemRepository $orderItemRepository,
+        protected readonly OrderRepositoryInterface $orderRepository,
+        private readonly CheckoutOrderRepositoryInterface $placement,
+        private readonly InvoiceRepositoryInterface $invoices,
+        private readonly CartRepositoryInterface $baskets,
         protected readonly CartServiceInterface $cartService,
         protected readonly CartQuoteInterface $quotes,
         protected readonly InventoryServiceInterface $inventoryService,
         protected readonly OrderGroupingService $orderGroupingService,
         protected readonly Container $container,
-        private readonly OrderDraftRepository $drafts,
+        private readonly OrderDraftRepositoryInterface $drafts,
         private readonly CheckoutSessionRepositoryInterface $sessions,
     ) {}
 
-    protected function getRepository(): CustomBaseRepository
+    protected function getRepository(): OrderRepositoryInterface
     {
         return $this->orderRepository;
     }
@@ -154,8 +148,7 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
                 return;
             }
             $session = $this->sessions->lockById($tenantId, $userId, $checkoutData['checkout_id']);
-            $existing = Invoice::query()->where('tenant_id', $tenantId)->where('user_id', $userId)
-                ->where('idempotency_key', $idempotencyKey)->lockForUpdate()->first();
+            $existing = $this->invoices->findIssuedCheckout($tenantId, $userId, $idempotencyKey);
             if ($existing || ($session->confirmed_at && ! hash_equals($session->confirmation_hash, $hash))) {
                 throw CheckoutValidationException::conflict('idempotency_conflict');
             }
@@ -201,10 +194,10 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
             $created = false;
             $session = null;
             if ($draft) {
-                DB::table('tenants')->where('id', $tenantId)->lockForUpdate()->firstOrFail();
+                abort_unless($this->invoices->lockTenant($tenantId), 404);
                 $draft = $this->drafts->forBuyer($tenantId, $userId, $draft->public_id, lock: true);
                 if ($draft->invoice_id !== null) {
-                    return Invoice::query()->where('tenant_id', $tenantId)->where('user_id', $userId)->findOrFail($draft->invoice_id);
+                    return $this->drafts->placedInvoice($draft);
                 }
                 abort_unless($draft->isOpen(), 409, __('invoice::drafts.closed'));
             }
@@ -221,8 +214,7 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
                     return $this->sessions->invoice($session, true);
                 }
                 // An invoice may have been claimed since the confirmation key was bound.
-                if (Invoice::query()->where('tenant_id', $tenantId)->where('user_id', $userId)
-                    ->where('idempotency_key', $idempotencyKey)->lockForUpdate()->first()) {
+                if ($this->invoices->findIssuedCheckout($tenantId, $userId, $idempotencyKey)) {
                     throw CheckoutValidationException::conflict('idempotency_conflict');
                 }
                 if (! $session->expires_at->isFuture()) {
@@ -259,11 +251,7 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
             // Step 2: Validate addresses
             $this->validateAddresses($checkoutData);
             $prices = $this->validatedPrices($cart);
-            $cartItems = $cart->items->loadMissing([
-                'variant.translations',
-                'variant.product.translations',
-                'variant.product.categories',
-            ]);
+            $cartItems = $this->placement->placementLines($cart);
             $shipping = $this->selectedShippingOption($this->shippingOptions($cart, $checkoutData), $checkoutData);
             $quote = $this->quotes->quote($cart, $prices, (string) $shipping['cost']);
             $quotePayload = $draft ? $this->draftQuote($draft, $quote, $checkoutData, $shipping) : $quote->toArray();
@@ -343,8 +331,7 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
             // Keep seller eligibility stable through placement. Lock vendors in
             // a consistent order after the tenant lock, including across stores.
             $vendorIds = collect(array_keys($groups))->filter(fn ($key) => $key !== 'tenant')->map(fn ($key) => (int) $key);
-            $activeVendors = DB::table('vendors')->whereIn('id', $vendorIds)
-                ->where('is_active', 1)->orderBy('id')->lockForUpdate()->pluck('id')->map(fn ($id) => (int) $id);
+            $activeVendors = $this->placement->lockActiveVendors($vendorIds->all());
 
             // One tenant lock + one COUNT for all N order numbers.
             $orderNumbers = $this->generateOrderNumbers($tenantId, $orderCount);
@@ -403,17 +390,14 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
             $invoiceService = $this->container->make(InvoiceServiceInterface::class);
             $invoice = $invoiceService->issueForOrders($orders, $userId, $idempotencyKey);
             if ($session) {
-                $invoice->forceFill(['checkout_session_id' => $session->public_id])->save();
-                $session->forceFill(['confirmed_at' => now(), 'confirmation_hash' => $hash])->save();
+                $this->sessions->linkConfirmation($session, $invoice, $hash);
             }
             if ($orders[0]->is_guest_checkout) {
                 $phone = PhoneNormalizer::normalizePhone($checkoutData['shipping_address']['phone']);
                 if ($phone === null) {
                     throw new CheckoutValidationException(['shipping_address.phone' => 'Enter a valid phone number.']);
                 }
-                $invoice->forceFill([
-                    'guest_claim_phone_hash' => GuestPurchaseProof::fingerprint($tenantId, (int) $invoice->id, $phone),
-                ])->save();
+                $this->invoices->retainGuestProof($invoice, GuestPurchaseProof::fingerprint($tenantId, (int) $invoice->id, $phone));
             }
             $this->reserveCoupon($cart, $invoice, $quote);
             $this->measurePlacement($measurement, $submission, (int) $invoice->id, $measurementChildren);
@@ -437,7 +421,7 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
             // empty it inside the transaction so a rollback restores it.
             if ($draft) {
                 $placedAt = now();
-                $draft->update(['invoice_id' => $invoice->id, 'placed_at' => $placedAt]);
+                $this->drafts->markPlaced($draft, $invoice, $placedAt);
                 $this->drafts->suppressReminder($draft, $placedAt);
             } else {
                 $this->cartService->clearAfterCheckout($cart);
@@ -448,7 +432,7 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
             return $invoice;
         });
 
-        $invoice->loadMissing(self::INVOICE_GRAPH);
+        $this->invoices->loadCheckout($invoice);
 
         if (! $created) {
             return new CheckoutResult(
@@ -470,11 +454,11 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
         if (! $validation->ready) {
             throw new CheckoutValidationException($validation->issues, 'Cart validation failed.');
         }
-        $items = $cart->exists ? $cart->items()->with(['variant.product', 'variant.image'])->orderBy('id')->get() : $cart->items;
+        // Validation loads persisted lines under the basket tenant and preserves transient draft lines.
+        $items = $cart->items;
         if ($items->isEmpty()) {
             throw new CheckoutValidationException([], 'Cart is empty.');
         }
-        $cart->setRelation('items', $items);
         $prices = $this->quotes->priceLines($cart, $items);
         foreach ($prices as $line) {
             if (($line['quote']->source['resolved'] ?? true) === false) {
@@ -516,8 +500,7 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
         }
         try {
             // This is only a telemetry replay precheck; the locked check below remains authoritative.
-            if (Invoice::query()->where('tenant_id', $tenantId)->where('user_id', $userId)
-                ->where('idempotency_key', $key)->exists()) {
+            if ($this->invoices->checkoutExists($tenantId, $userId, $key)) {
                 return [null, null];
             }
             $context = $this->container->make(ShoppingMeasurementRequestContextInterface::class)->forRequest(request());
@@ -567,10 +550,7 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
      */
     protected function getActiveCart(int $userId, int $tenantId, int $cartId): Cart
     {
-        $cart = Cart::where('tenant_id', $tenantId)->whereKey($cartId)
-            ->where('user_id', $userId)
-            ->lockForUpdate()
-            ->first();
+        $cart = $this->baskets->lockForBuyerMutation($tenantId, $userId, $cartId);
 
         if (! $cart) {
             throw new CheckoutValidationException([], 'No active cart found.');
@@ -583,7 +563,7 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
             );
         }
 
-        return $cart->load('items');
+        return $cart;
     }
 
     protected function validateAddresses(array $checkoutData): void
@@ -620,7 +600,6 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
 
     private function shippingOptions(Cart $cart, array $checkoutData): array
     {
-        $cart->loadMissing('items.variant.product');
         foreach ($cart->items->pluck('variant.product.vendor_id')->filter()->unique() as $vendorId) {
             $reason = app(VendorFulfillment::class)->unavailableReason((int) $cart->tenant_id, (int) $vendorId, $checkoutData['shipping_address']);
             if ($reason !== null) {
@@ -882,23 +861,19 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
         $fulfillmentLocation = null;
         $fulfillment = app(VendorFulfillment::class);
         if ($vendorId !== null && $fulfillment->hasBranchRestrictions($tenantId, $vendorId)) {
-            $locations = InventoryLocation::query()->where('inventory_locations.tenant_id', $tenantId)
-                ->availableForCheckout()->inCheckoutOrder()->select('inventory_locations.*');
-            $fulfillmentLocation = $fulfillment->scopeLocations($locations, $vendorId)->first();
+            $fulfillmentLocation = $this->placement->vendorLocation($tenantId, $vendorId, $fulfillment);
             if ($fulfillmentLocation === null) {
                 throw new CheckoutValidationException(['fulfillment' => __('vendor::fulfillment.no-location')]);
             }
         }
         $fulfillmentLocation ??= $this->inventoryService->getDefaultLocation($tenantId);
 
-        $order = Order::create([
+        $order = $this->placement->placeOrder($tenantId, $userId, [
             'pricing_snapshot_version' => 4,
             'is_guest_checkout' => (int) ($cart->user?->is_guest ?? 0),
-            'tenant_id' => $tenantId,
             'tenant_branch_id' => $fulfillmentLocation->tenant_branch_id,
             'fulfillment_location_id' => $fulfillmentLocation->id,
             'subscription_order_period_start' => $subscriptionOrderPeriod,
-            'user_id' => $userId,
             'vendor_id' => $vendorId,
             'order_number' => $orderNumber,
             'notes' => $checkoutData['notes'] ?? null,
@@ -950,9 +925,7 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
             if ($agreement !== null && (int) $lineVendorId !== (int) $agreement['vendor_id']) {
                 throw new CheckoutValidationException(['items' => __('cart::app.cart-item.not-found')], 'A cart item is unavailable.');
             }
-            $orderItem = OrderItem::create([
-                'order_id' => $order->id,
-                'tenant_id' => $tenantId,
+            $orderItem = $this->placement->recordLine($order, [
                 'flash_sale_product_id' => $line['flash_sale_product_id'],
                 'variant_id' => $item->variant_id,
                 'product_id' => $productId,
@@ -1168,10 +1141,7 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
 
             $reserved = bcadd((string) $result->reservedTotal, '0', 2);
             $reservedTotal = bcadd($reservedTotal, $reserved, 2);
-            $order->forceFill([
-                'gift_card_total' => $reserved,
-                'external_payment_due' => $this->clampNegative(bcsub((string) $order->payable_total, $reserved, 2)),
-            ])->save();
+            $this->placement->applyGiftCards($order, $reserved, $this->clampNegative(bcsub((string) $order->payable_total, $reserved, 2)));
         }
 
         return $this->clampNegative(bcsub($expected, $reservedTotal, 2));
@@ -1285,10 +1255,7 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
         ));
 
         foreach ($orders as $index => $order) {
-            $order->forceFill([
-                'wallet_total' => $shares[$index],
-                'external_payment_due' => $this->clampNegative(bcsub($remainders[$index], $shares[$index], 2)),
-            ])->save();
+            $this->placement->applyWallet($order, $shares[$index], $this->clampNegative(bcsub($remainders[$index], $shares[$index], 2)));
         }
     }
 
@@ -1390,10 +1357,7 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
             correlationId: $idempotencyKey,
         ));
 
-        $order->forceFill([
-            'wallet_total' => $walletAmount,
-            'external_payment_due' => $externalAmount,
-        ])->save();
+        $this->placement->applyWallet($order, $walletAmount, $externalAmount);
     }
 
     /**
@@ -1462,11 +1426,7 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
         }
 
         try {
-            $payment = Payment::where('tenant_id', $invoice->tenant_id)
-                ->where('invoice_id', $invoice->id)
-                ->where('status', '!=', PaymentStatusCode::FAILED->value)
-                ->orderByDesc('id')
-                ->first();
+            $payment = $this->placement->latestPayment($invoice);
         } catch (\Throwable) {
             return null;
         }
@@ -1493,9 +1453,7 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
 
     protected function createAddressSnapshot(Order $order, int $tenantId, string $type, array $address): OrderAddress
     {
-        return OrderAddress::create([
-            'order_id' => $order->id,
-            'tenant_id' => $tenantId,
+        return $this->placement->recordAddress($order, [
             'type' => $type,
             'first_name' => $address['first_name'] ?? '',
             'last_name' => $address['last_name'] ?? '',
@@ -1545,15 +1503,9 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
         $datePart = $now->format('Ym');
 
         // Serialize concurrent order-number generation for this tenant.
-        DB::table('tenants')
-            ->where('id', $tenantId)
-            ->lockForUpdate()
-            ->first();
-
-        $sequence = Order::where('tenant_id', $tenantId)
-            ->where('created_at', '>=', $now->copy()->startOfMonth())
-            ->where('created_at', '<', $now->copy()->startOfMonth()->addMonth())
-            ->count();
+        $this->invoices->lockTenant($tenantId);
+        $start = $now->copy()->startOfMonth();
+        $sequence = $this->placement->orderCount($tenantId, $start, $start->copy()->addMonth());
 
         $numbers = [];
         for ($i = 1; $i <= max(1, $count); $i++) {

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Invoice\App\Repositories;
 
 use App\Contracts\Tenancy\TenantContextInterface;
+use DateTimeInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\QueryException;
@@ -17,9 +18,12 @@ use Modules\Invoice\App\Contracts\CheckoutSessionRepositoryInterface;
 use Modules\Invoice\App\Exceptions\CheckoutValidationException;
 use Modules\Invoice\App\Models\CheckoutSession;
 use Modules\Invoice\App\Models\Invoice;
+use Modules\Invoice\App\Repositories\Concerns\ChecksDocumentWrites;
 
 final class CheckoutSessionRepository extends CustomBaseRepository implements CheckoutSessionRepositoryInterface
 {
+    use ChecksDocumentWrites;
+
     public function model(): string
     {
         return CheckoutSession::class;
@@ -136,5 +140,32 @@ final class CheckoutSessionRepository extends CustomBaseRepository implements Ch
             'checkout_session_id' => $checkout->id, 'operation' => $operation,
             'key_hash' => hash('sha256', $key), 'input_hash' => $fingerprint, 'created_at' => now(),
         ]);
+    }
+
+    public function openSession(Cart $cart, string $publicId, DateTimeInterface $expiresAt): CheckoutSession
+    {
+        return $this->persistDocument(new CheckoutSession([
+            'tenant_id' => $cart->tenant_id, 'user_id' => $cart->user_id, 'cart_id' => $cart->id,
+            'purchase_cycle' => $cart->purchase_cycle, 'basket_version' => $cart->basket_version,
+            'public_id' => $publicId, 'expires_at' => $expiresAt,
+        ]));
+    }
+
+    public function recordVersion(CheckoutSession $session, int $version): void
+    {
+        $this->persistDocument($session->fill(['basket_version' => $version]));
+    }
+
+    public function linkConfirmation(CheckoutSession $session, Invoice $invoice, string $hash): void
+    {
+        abort_unless((int) $invoice->tenant_id === (int) $session->tenant_id && (int) $invoice->user_id === (int) $session->user_id, 404);
+        $this->persistDocument($invoice->forceFill(['checkout_session_id' => $session->public_id]));
+        $this->persistDocument($session->forceFill(['confirmed_at' => now(), 'confirmation_hash' => $hash]));
+    }
+
+    public function repeatOrders(Invoice $invoice): Collection
+    {
+        return $invoice->orders()->where('tenant_id', $invoice->tenant_id)->where('user_id', $invoice->user_id)
+            ->where('currency_id', $invoice->currency_id)->orderBy('id')->get(['id']);
     }
 }
