@@ -8,9 +8,10 @@ use App\Support\ApiPagination;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
+use Modules\Settings\App\Contracts\FeatureFlagRepositoryInterface;
 use Modules\Settings\App\Models\FeatureFlag;
 
-class FeatureFlagRepository extends CustomBaseRepository
+class FeatureFlagRepository extends CustomBaseRepository implements FeatureFlagRepositoryInterface
 {
     public function model(): string
     {

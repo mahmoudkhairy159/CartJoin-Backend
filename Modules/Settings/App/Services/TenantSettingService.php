@@ -7,8 +7,8 @@ namespace Modules\Settings\App\Services;
 use Illuminate\Support\Facades\DB;
 use Modules\Core\App\Services\ReferenceDataCache;
 use Modules\Settings\App\Contracts\PlatformSettingServiceInterface;
+use Modules\Settings\App\Contracts\TenantSettingRepositoryInterface;
 use Modules\Settings\App\Contracts\TenantSettingServiceInterface;
-use Modules\Settings\App\Repositories\TenantSettingRepository;
 use Modules\Settings\App\Support\SettingsAuditLogger;
 use Modules\Settings\App\Support\SettingsRegistry;
 use Modules\Storefront\App\Contracts\StorefrontSettingsServiceInterface;
@@ -26,7 +26,7 @@ use Modules\Tenant\App\Models\TenantSetting;
 class TenantSettingService implements TenantSettingServiceInterface
 {
     public function __construct(
-        protected TenantSettingRepository $tenantSettingRepository,
+        protected TenantSettingRepositoryInterface $tenantSettingRepository,
         protected PlatformSettingServiceInterface $platformSettingService,
         protected SettingsAuditLogger $auditLogger,
         protected ReferenceDataCache $cache,

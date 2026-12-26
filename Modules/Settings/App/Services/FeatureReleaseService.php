@@ -9,12 +9,12 @@ use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Modules\Settings\App\Contracts\FeatureReleaseRepositoryInterface;
 use Modules\Settings\App\Contracts\FeatureReleaseServiceInterface;
+use Modules\Settings\App\Contracts\SettingRevisionRepositoryInterface;
 use Modules\Settings\App\Exceptions\FeatureUnavailableException;
 use Modules\Settings\App\Models\FeatureRelease;
 use Modules\Settings\App\Models\SettingRevisionHead;
-use Modules\Settings\App\Repositories\FeatureReleaseRepository;
-use Modules\Settings\App\Repositories\SettingRevisionRepository;
 use Modules\Settings\App\Support\FlashSaleRelease;
 use Modules\Settings\App\Support\ReleaseGateRegistry;
 use Throwable;
@@ -28,9 +28,9 @@ final readonly class FeatureReleaseService implements FeatureReleaseServiceInter
     private const APPROVAL_NAMED_PILOTS = 10;
 
     public function __construct(
-        private FeatureReleaseRepository $repository,
+        private FeatureReleaseRepositoryInterface $repository,
         private SettingRevisions $revisions,
-        private SettingRevisionRepository $history,
+        private SettingRevisionRepositoryInterface $history,
         private TenantContextInterface $tenantContext,
     ) {}
 

@@ -10,8 +10,8 @@ use Modules\AuditLog\App\Contracts\AuditLogServiceInterface;
 use Modules\Settings\App\Contracts\FeaturePolicyServiceInterface;
 use Modules\Settings\App\Contracts\FeatureReleaseServiceInterface;
 use Modules\Settings\App\Contracts\StorefrontEarlyAccessInterface;
+use Modules\Settings\App\Contracts\StorefrontEarlyAccessRepositoryInterface;
 use Modules\Settings\App\Exceptions\FeatureUnavailableException;
-use Modules\Settings\App\Repositories\StorefrontEarlyAccessRepository;
 use Modules\Subscription\App\Support\PackageFeatureCatalog;
 use Throwable;
 
@@ -20,7 +20,7 @@ final readonly class StorefrontEarlyAccessService implements StorefrontEarlyAcce
     public const CATALOG_QUICK_FILTERS = 'storefront.catalog-quick-filters';
 
     public function __construct(
-        private StorefrontEarlyAccessRepository $choices,
+        private StorefrontEarlyAccessRepositoryInterface $choices,
         private FeatureReleaseServiceInterface $releases,
         private FeaturePolicyServiceInterface $policies,
         private AuditLogServiceInterface $audit,

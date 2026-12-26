@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Settings\App\Repositories;
 
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
+use Modules\Settings\App\Contracts\TenantSettingRepositoryInterface;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\Tenant\App\Models\TenantSetting;
 
@@ -17,7 +18,7 @@ use Modules\Tenant\App\Models\TenantSetting;
  * global tenant scope later is a change here and nowhere else
  * (CLAUDE.md — "centralize tenant filtering in the Repository").
  */
-class TenantSettingRepository extends CustomBaseRepository
+class TenantSettingRepository extends CustomBaseRepository implements TenantSettingRepositoryInterface
 {
     public function model(): string
     {

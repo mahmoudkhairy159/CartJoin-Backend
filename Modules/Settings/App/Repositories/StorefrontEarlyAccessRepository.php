@@ -5,10 +5,11 @@ declare(strict_types=1);
 namespace Modules\Settings\App\Repositories;
 
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
+use Modules\Settings\App\Contracts\StorefrontEarlyAccessRepositoryInterface;
 use Modules\Settings\App\Models\StorefrontEarlyAccess;
 use Modules\Tenant\App\Models\Tenant;
 
-final class StorefrontEarlyAccessRepository extends CustomBaseRepository
+final class StorefrontEarlyAccessRepository extends CustomBaseRepository implements StorefrontEarlyAccessRepositoryInterface
 {
     public function model(): string
     {

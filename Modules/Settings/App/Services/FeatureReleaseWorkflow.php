@@ -7,13 +7,13 @@ namespace Modules\Settings\App\Services;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Modules\Settings\App\Contracts\FeatureReleaseRepositoryInterface;
 use Modules\Settings\App\Contracts\FeatureReleaseWorkflowInterface;
 use Modules\Settings\App\Enums\FeatureReleaseStatus as Status;
 use Modules\Settings\App\Events\FeatureReleaseCompleted;
 use Modules\Settings\App\Models\FeatureRelease;
 use Modules\Settings\App\Models\FeatureReleaseRollout;
 use Modules\Settings\App\Models\SettingRevisionHead;
-use Modules\Settings\App\Repositories\FeatureReleaseRepository;
 use Modules\Settings\App\Support\ReleaseGateRegistry;
 use Throwable;
 
@@ -22,7 +22,7 @@ final readonly class FeatureReleaseWorkflow implements FeatureReleaseWorkflowInt
     private const MIN_STAGE_DWELL_MINUTES = 5;
 
     public function __construct(
-        private FeatureReleaseRepository $repository,
+        private FeatureReleaseRepositoryInterface $repository,
         private FeatureReleaseService $policies,
         private SettingRevisions $revisions,
     ) {}

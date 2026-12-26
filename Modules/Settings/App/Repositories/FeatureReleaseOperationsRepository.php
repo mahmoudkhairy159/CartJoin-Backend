@@ -4,13 +4,14 @@ declare(strict_types=1);
 
 namespace Modules\Settings\App\Repositories;
 
-use Illuminate\Support\LazyCollection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\LazyCollection;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
+use Modules\Settings\App\Contracts\FeatureReleaseOperationsRepositoryInterface;
 use Modules\Settings\App\Models\FeatureReleaseNotice;
 use Modules\TenantAdmin\App\Models\TenantAdmin;
 
-final class FeatureReleaseOperationsRepository extends CustomBaseRepository
+final class FeatureReleaseOperationsRepository extends CustomBaseRepository implements FeatureReleaseOperationsRepositoryInterface
 {
     public function model(): string
     {

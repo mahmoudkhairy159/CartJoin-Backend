@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace Modules\Settings\App\Services;
 
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Modules\Settings\App\Contracts\FeatureFlagRepositoryInterface;
 use Modules\Settings\App\Contracts\FeatureFlagServiceInterface;
-use Modules\Settings\App\Repositories\FeatureFlagRepository;
 
 /**
  * Read-only archive of retired feature flag rows.
@@ -15,7 +15,7 @@ use Modules\Settings\App\Repositories\FeatureFlagRepository;
  */
 class FeatureFlagService implements FeatureFlagServiceInterface
 {
-    public function __construct(protected FeatureFlagRepository $featureFlagRepository) {}
+    public function __construct(protected FeatureFlagRepositoryInterface $featureFlagRepository) {}
 
     public function list(string $search = '', int $perPage = 20): LengthAwarePaginator
     {

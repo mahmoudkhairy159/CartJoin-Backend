@@ -9,20 +9,34 @@ use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\ServiceProvider;
 use Modules\Core\App\Services\ReferenceDataCache;
 use Modules\Settings\App\Console\BackfillTenantSettingsCommand;
+use Modules\Settings\App\Contracts\FeatureFlagRepositoryInterface;
 use Modules\Settings\App\Contracts\FeatureFlagServiceInterface;
 use Modules\Settings\App\Contracts\FeaturePolicyRepositoryInterface;
 use Modules\Settings\App\Contracts\FeaturePolicyServiceInterface;
 use Modules\Settings\App\Contracts\FeatureReleaseOperationsInterface;
+use Modules\Settings\App\Contracts\FeatureReleaseOperationsRepositoryInterface;
+use Modules\Settings\App\Contracts\FeatureReleaseRepositoryInterface;
 use Modules\Settings\App\Contracts\FeatureReleaseServiceInterface;
 use Modules\Settings\App\Contracts\FeatureReleaseWorkflowInterface;
+use Modules\Settings\App\Contracts\PlatformSettingRepositoryInterface;
 use Modules\Settings\App\Contracts\PlatformSettingServiceInterface;
 use Modules\Settings\App\Contracts\SettingRevisionReadInterface;
+use Modules\Settings\App\Contracts\SettingRevisionRepositoryInterface;
 use Modules\Settings\App\Contracts\StorefrontEarlyAccessInterface;
+use Modules\Settings\App\Contracts\StorefrontEarlyAccessRepositoryInterface;
+use Modules\Settings\App\Contracts\TenantSettingRepositoryInterface;
 use Modules\Settings\App\Contracts\TenantSettingServiceInterface;
 use Modules\Settings\App\Contracts\VendorTenantSettingServiceInterface;
 use Modules\Settings\App\Jobs\AdvanceFeatureReleases;
 use Modules\Settings\App\Models\PlatformSetting;
+use Modules\Settings\App\Repositories\FeatureFlagRepository;
 use Modules\Settings\App\Repositories\FeaturePolicyRepository;
+use Modules\Settings\App\Repositories\FeatureReleaseOperationsRepository;
+use Modules\Settings\App\Repositories\FeatureReleaseRepository;
+use Modules\Settings\App\Repositories\PlatformSettingRepository;
+use Modules\Settings\App\Repositories\SettingRevisionRepository;
+use Modules\Settings\App\Repositories\StorefrontEarlyAccessRepository;
+use Modules\Settings\App\Repositories\TenantSettingRepository;
 use Modules\Settings\App\Services\FeatureFlagService;
 use Modules\Settings\App\Services\FeaturePolicyService;
 use Modules\Settings\App\Services\FeatureReleaseOperationsService;
@@ -81,6 +95,13 @@ class SettingsServiceProvider extends ServiceProvider
      */
     protected function registerServices(): void
     {
+        $this->app->bind(FeatureFlagRepositoryInterface::class, FeatureFlagRepository::class);
+        $this->app->bind(FeatureReleaseOperationsRepositoryInterface::class, FeatureReleaseOperationsRepository::class);
+        $this->app->bind(FeatureReleaseRepositoryInterface::class, FeatureReleaseRepository::class);
+        $this->app->bind(SettingRevisionRepositoryInterface::class, SettingRevisionRepository::class);
+        $this->app->bind(PlatformSettingRepositoryInterface::class, PlatformSettingRepository::class);
+        $this->app->bind(StorefrontEarlyAccessRepositoryInterface::class, StorefrontEarlyAccessRepository::class);
+        $this->app->bind(TenantSettingRepositoryInterface::class, TenantSettingRepository::class);
         $this->app->bind(PlatformSettingServiceInterface::class, PlatformSettingService::class);
         $this->app->bind(SettingRevisionReadInterface::class, SettingRevisions::class);
         $this->app->bind(TenantSettingServiceInterface::class, TenantSettingService::class);

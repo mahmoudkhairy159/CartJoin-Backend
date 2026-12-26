@@ -8,9 +8,9 @@ use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Modules\Core\App\Services\ReferenceDataCache;
+use Modules\Settings\App\Contracts\PlatformSettingRepositoryInterface;
 use Modules\Settings\App\Contracts\PlatformSettingServiceInterface;
 use Modules\Settings\App\Models\PlatformSetting;
-use Modules\Settings\App\Repositories\PlatformSettingRepository;
 use Modules\Settings\App\Support\SettingsAuditLogger;
 use Modules\Settings\App\Support\SettingsRegistry;
 
@@ -24,7 +24,7 @@ class PlatformSettingService implements PlatformSettingServiceInterface
     public const MASKED = '********';
 
     public function __construct(
-        protected PlatformSettingRepository $platformSettingRepository,
+        protected PlatformSettingRepositoryInterface $platformSettingRepository,
         protected SettingsAuditLogger $auditLogger,
         protected ReferenceDataCache $cache,
         protected SettingRevisions $revisions,
@@ -175,7 +175,7 @@ class PlatformSettingService implements PlatformSettingServiceInterface
 
     /**
      * Inbound API value → the canonical string the column stores. Must match
-     * what PlatformSettingRepository::upsertKey() persists, or the audit diff's
+     * what PlatformSettingRepositoryInterface::upsertKey() persists, or the audit diff's
      * "new" side would disagree with the row.
      */
     protected function normalizeForKey(string $key, mixed $value): ?string

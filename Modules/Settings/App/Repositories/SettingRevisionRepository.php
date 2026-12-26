@@ -7,9 +7,10 @@ namespace Modules\Settings\App\Repositories;
 use Illuminate\Database\Eloquent\Builder;
 use Modules\AuditLog\App\Models\AuditLog;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
+use Modules\Settings\App\Contracts\SettingRevisionRepositoryInterface;
 use Modules\Settings\App\Models\SettingRevisionHead;
 
-final class SettingRevisionRepository extends CustomBaseRepository
+final class SettingRevisionRepository extends CustomBaseRepository implements SettingRevisionRepositoryInterface
 {
     public function model(): string
     {

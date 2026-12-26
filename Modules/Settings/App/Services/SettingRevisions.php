@@ -13,15 +13,15 @@ use Illuminate\Support\Facades\DB;
 use Modules\AuditLog\App\Contracts\AuditLogServiceInterface;
 use Modules\AuditLog\App\Models\AuditLog;
 use Modules\Settings\App\Contracts\SettingRevisionReadInterface;
+use Modules\Settings\App\Contracts\SettingRevisionRepositoryInterface;
 use Modules\Settings\App\Models\SettingRevisionHead;
-use Modules\Settings\App\Repositories\SettingRevisionRepository;
 use Modules\Settings\App\Support\SettingsRegistry;
 
 final readonly class SettingRevisions implements SettingRevisionReadInterface
 {
     public const HEADER = 'X-Settings-Revision';
 
-    public function __construct(private SettingRevisionRepository $repository, private AuditLogServiceInterface $audit) {}
+    public function __construct(private SettingRevisionRepositoryInterface $repository, private AuditLogServiceInterface $audit) {}
 
     public static function expected(Request $request, bool $required = false): ?int
     {

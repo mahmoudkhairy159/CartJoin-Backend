@@ -13,11 +13,11 @@ use Illuminate\Validation\ValidationException;
 use Modules\AuditLog\App\Contracts\AuditLogServiceInterface;
 use Modules\Notification\App\Contracts\NotificationServiceInterface;
 use Modules\Settings\App\Contracts\FeatureReleaseOperationsInterface;
+use Modules\Settings\App\Contracts\FeatureReleaseOperationsRepositoryInterface;
 use Modules\Settings\App\Contracts\FeatureReleaseServiceInterface;
 use Modules\Settings\App\Contracts\StorefrontEarlyAccessInterface;
 use Modules\Settings\App\Jobs\DeliverFeatureReleaseNoticeJob;
 use Modules\Settings\App\Models\FeatureReleaseNotice;
-use Modules\Settings\App\Repositories\FeatureReleaseOperationsRepository;
 use Modules\Settings\App\Support\FlashSaleRelease;
 use Modules\Settings\App\Support\ReleaseGateRegistry;
 use Throwable;
@@ -26,7 +26,7 @@ final readonly class FeatureReleaseOperationsService implements FeatureReleaseOp
 {
     public function __construct(
         private FeatureReleaseServiceInterface $releases,
-        private FeatureReleaseOperationsRepository $repository,
+        private FeatureReleaseOperationsRepositoryInterface $repository,
         private SettingRevisions $revisions,
         private StorefrontEarlyAccessInterface $earlyAccess,
         private NotificationServiceInterface $notifications,

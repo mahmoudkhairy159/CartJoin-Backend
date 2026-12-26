@@ -7,12 +7,13 @@ namespace Modules\Settings\App\Repositories;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
+use Modules\Settings\App\Contracts\FeatureReleaseRepositoryInterface;
 use Modules\Settings\App\Enums\FeatureReleaseStatus;
 use Modules\Settings\App\Models\FeatureRelease;
 use Modules\Settings\App\Models\FeatureReleaseRollout;
 use Modules\Tenant\App\Models\Tenant;
 
-final class FeatureReleaseRepository extends CustomBaseRepository
+final class FeatureReleaseRepository extends CustomBaseRepository implements FeatureReleaseRepositoryInterface
 {
     public function model(): string
     {

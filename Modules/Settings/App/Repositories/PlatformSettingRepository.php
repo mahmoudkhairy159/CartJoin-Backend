@@ -7,10 +7,11 @@ namespace Modules\Settings\App\Repositories;
 use Illuminate\Support\Collection;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\Core\App\Enums\ConfigValueType;
+use Modules\Settings\App\Contracts\PlatformSettingRepositoryInterface;
 use Modules\Settings\App\Models\PlatformSetting;
 use Modules\Settings\App\Support\SettingsRegistry;
 
-class PlatformSettingRepository extends CustomBaseRepository
+class PlatformSettingRepository extends CustomBaseRepository implements PlatformSettingRepositoryInterface
 {
     public function model(): string
     {
