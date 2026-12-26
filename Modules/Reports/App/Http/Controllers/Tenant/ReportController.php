@@ -4,12 +4,11 @@ declare(strict_types=1);
 
 namespace Modules\Reports\App\Http\Controllers\Tenant;
 
-use App\Contracts\Tenancy\TenantContextInterface;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Modules\Reports\App\Contracts\CohortReportServiceInterface;
 use Modules\Reports\App\Contracts\ReportServiceInterface;
 use Modules\Reports\App\Http\Controllers\ReportController as BaseReportController;
+use Modules\Reports\App\Http\Requests\Tenant\ReportRequest;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 class ReportController extends BaseReportController
@@ -21,19 +20,14 @@ class ReportController extends BaseReportController
         $this->middleware('auth:tenant-api')->only(['exportStatus']);
     }
 
-    private function tenantId(): int
+    public function show(ReportRequest $request, ReportServiceInterface $service, string $type)
     {
-        return (int) app(TenantContextInterface::class)->id();
+        return $this->showReport($request, $service, $type, $request->tenantId(), null);
     }
 
-    public function show(Request $request, ReportServiceInterface $service, string $type)
+    public function export(ReportRequest $request, ReportServiceInterface $service, string $type)
     {
-        return $this->showReport($request, $service, $type, $this->tenantId(), null, 'tenant-api', (int) Auth::guard('tenant-api')->id());
-    }
-
-    public function export(Request $request, ReportServiceInterface $service, string $type)
-    {
-        return $this->queueExport($request, $service, $type, $this->tenantId(), null, 'tenant-api', (int) Auth::guard('tenant-api')->id());
+        return $this->queueExport($request, $service, $type, $request->tenantId(), null, 'tenant-api', (int) Auth::guard('tenant-api')->id());
     }
 
     public function exportStatus(ReportServiceInterface $service, string $jobId)

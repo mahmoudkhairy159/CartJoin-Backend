@@ -157,6 +157,41 @@ final class GenericReportExportDownloadTest extends TestCase
         $this->get(self::BASE.'/exports/'.$jobId.'/download')->assertUnauthorized();
     }
 
+    public function test_report_filters_reject_non_scalar_input_before_querying_or_queueing(): void
+    {
+        $tenant = Tenant::factory()->create();
+        $this->actingAs(Admin::factory()->superAdmin()->create(), 'admin-api');
+        $base = '/api/admin/v1/reports/revenue';
+        foreach (['tenantId='.$tenant->id.'.9', 'tenant_id=0', 'tenantId[]=1', 'tenantId='.$tenant->id.'&tenant_id=99'] as $query) {
+            $this->getJson($base.'?'.$query)->assertUnprocessable()
+                ->assertJsonPath('statusCode', 422)->assertJsonValidationErrors('tenantId');
+        }
+        $this->getJson($base.'?period[]=daily')->assertUnprocessable()->assertJsonValidationErrors('period');
+        $this->getJson($base.'?from=2026-02-29')->assertUnprocessable()->assertJsonValidationErrors('from');
+        $this->postJson($base.'/export', ['from' => '2026-03-05', 'to' => '2026-03-04'])
+            ->assertUnprocessable()->assertJsonValidationErrors('to');
+        $this->operator($tenant);
+        $this->postJson('/api/tenant/v1/reports/revenue/export', ['from' => ['2026-03-05']])
+            ->assertUnprocessable()->assertJsonValidationErrors('from');
+        self::assertSame(0, ReportExportFile::query()->count());
+    }
+
+    public function test_platform_report_scope_never_widens_on_ambiguous_filters(): void
+    {
+        $tenant = Tenant::factory()->create();
+        $this->actingAs(Admin::factory()->superAdmin()->create(), 'admin-api');
+        Queue::fake([ExportTenantReportJob::class]);
+        $base = '/api/admin/v1/reports/revenue/export';
+        $this->postJson($base.'?tenantId='.$tenant->id, ['tenantId' => $tenant->id + 1])
+            ->assertUnprocessable()->assertJsonValidationErrors('tenantId');
+        foreach (['tenantId', 'tenant_id'] as $field) {
+            $jobId = $this->postJson($base, [$field => $tenant->id, 'from' => '2026-11-18'])
+                ->assertOk()->json('data.job_id');
+            $export = ReportExportFile::query()->where('public_id', $jobId)->firstOrFail();
+            self::assertSame($tenant->id, (int) $export->tenant_id);
+        }
+    }
+
     public function test_vendor_export_requires_currently_approved_workspace(): void
     {
         $tenant = Tenant::factory()->create();
@@ -168,6 +203,7 @@ final class GenericReportExportDownloadTest extends TestCase
         $service->generateSnapshot('refunds', (int) $tenant->id, $vendor->id, 'daily', '2026-11-18', '2026-11-18');
         Queue::fake([ExportTenantReportJob::class]);
         $base = '/api/vendor/v1/reports';
+        $this->getJson($base.'/refunds?to[]=today')->assertUnprocessable()->assertJsonValidationErrors('to');
         $jobId = $this->postJson($base.'/refunds/export', ['period' => 'daily', 'from' => '2026-11-18', 'to' => '2026-11-18'])->assertOk()->json('data.job_id');
         Queue::pushed(ExportTenantReportJob::class)->first()->handle($service);
         $this->getJson($base.'/exports/'.$jobId)->assertOk()->assertJsonPath('data.status', 'ready');
