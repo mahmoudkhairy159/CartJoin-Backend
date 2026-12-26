@@ -7,7 +7,7 @@ namespace Modules\Notification\App\Services;
 use App\Contracts\Tenancy\TenantContextInterface;
 use Illuminate\Support\Facades\DB;
 use Modules\Notification\App\Contracts\CustomerMarketingConsentInterface;
-use Modules\Notification\App\Repositories\CustomerMarketingConsentRepository;
+use Modules\Notification\App\Contracts\CustomerMarketingConsentRepositoryInterface;
 
 final class CustomerMarketingConsentService implements CustomerMarketingConsentInterface
 {
@@ -17,7 +17,7 @@ final class CustomerMarketingConsentService implements CustomerMarketingConsentI
 
     public const NOTICE_VERSION = '2026-11-19';
 
-    public function __construct(private readonly CustomerMarketingConsentRepository $consents, private readonly TenantContextInterface $context) {}
+    public function __construct(private readonly CustomerMarketingConsentRepositoryInterface $consents, private readonly TenantContextInterface $context) {}
 
     public function preferences(int $userId): array
     {

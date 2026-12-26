@@ -8,14 +8,14 @@ use App\Contracts\Tenancy\TenantContextInterface;
 use App\Support\PhoneNormalizer;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
+use Modules\Notification\App\Contracts\NotificationRepositoryInterface;
 use Modules\Notification\App\Contracts\ReviewReminderTransportInterface;
 use Modules\Notification\App\Enums\MarketingTestAcceptanceKind;
-use Modules\Notification\App\Repositories\NotificationRepository;
 use Modules\User\App\Models\User;
 
 final class ReviewReminderTestTransport implements ReviewReminderTransportInterface
 {
-    public function __construct(private readonly NotificationRepository $notifications) {}
+    public function __construct(private readonly NotificationRepositoryInterface $notifications) {}
 
     public function available(): bool
     {

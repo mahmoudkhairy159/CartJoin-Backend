@@ -7,9 +7,10 @@ namespace Modules\Notification\App\Repositories;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
+use Modules\Notification\App\Contracts\NotificationCampaignRepositoryInterface;
 use Modules\Notification\App\Models\NotificationCampaign;
 
-final class NotificationCampaignRepository extends CustomBaseRepository
+final class NotificationCampaignRepository extends CustomBaseRepository implements NotificationCampaignRepositoryInterface
 {
     public function model(): string
     {

@@ -7,11 +7,12 @@ namespace Modules\Notification\App\Repositories;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Modules\Notification\App\Contracts\NotificationDeliveryRepositoryInterface;
 use Modules\Notification\App\Enums\NotificationDeliveryStatus as Status;
 use Modules\Notification\App\Models\NotificationDelivery;
 use Prettus\Repository\Eloquent\BaseRepository;
 
-final class NotificationDeliveryRepository extends BaseRepository
+final class NotificationDeliveryRepository extends BaseRepository implements NotificationDeliveryRepositoryInterface
 {
     public function model(): string
     {

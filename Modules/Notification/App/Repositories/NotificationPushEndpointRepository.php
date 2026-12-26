@@ -9,13 +9,14 @@ use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
+use Modules\Notification\App\Contracts\NotificationPushEndpointRepositoryInterface;
 use Modules\Notification\App\Enums\NotificationUserType;
 use Modules\Notification\App\Models\NotificationPushEndpoint;
 use Modules\User\App\Models\User;
 use PHPOpenSourceSaver\JWTAuth\Exceptions\JWTException;
 use Prettus\Repository\Eloquent\BaseRepository;
 
-final class NotificationPushEndpointRepository extends BaseRepository
+final class NotificationPushEndpointRepository extends BaseRepository implements NotificationPushEndpointRepositoryInterface
 {
     public function model(): string
     {

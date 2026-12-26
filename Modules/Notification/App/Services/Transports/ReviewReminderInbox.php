@@ -6,14 +6,14 @@ namespace Modules\Notification\App\Services\Transports;
 
 use App\Contracts\Tenancy\TenantContextInterface;
 use Illuminate\Support\Facades\DB;
+use Modules\Notification\App\Contracts\NotificationRepositoryInterface;
 use Modules\Notification\App\Models\Notification;
-use Modules\Notification\App\Repositories\NotificationRepository;
 use Modules\User\App\Models\User;
 
 final readonly class ReviewReminderInbox
 {
     public function __construct(
-        private NotificationRepository $notifications,
+        private NotificationRepositoryInterface $notifications,
         private TenantContextInterface $tenant,
     ) {}
 

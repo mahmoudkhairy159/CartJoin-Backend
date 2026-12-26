@@ -12,6 +12,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
+use Modules\Notification\App\Contracts\NotificationRepositoryInterface;
 use Modules\Notification\App\Enums\NotificationUserType;
 use Modules\Notification\App\Models\Notification;
 use Modules\Notification\App\Models\NotificationUser;
@@ -29,7 +30,7 @@ use Modules\User\App\Models\User;
  * (createOne/updateOne/deleteOne/getOneById/getAll); the methods below add the
  * Notification-specific polymorphic-recipient and pivot-table queries.
  */
-class NotificationRepository extends CustomBaseRepository
+class NotificationRepository extends CustomBaseRepository implements NotificationRepositoryInterface
 {
     /**
      * In-app notification list uses the database channel pivot only (not fcm/email/sms rows).

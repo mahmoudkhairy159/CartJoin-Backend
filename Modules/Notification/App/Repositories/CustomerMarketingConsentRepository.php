@@ -6,9 +6,10 @@ namespace Modules\Notification\App\Repositories;
 
 use Illuminate\Support\Facades\DB;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
+use Modules\Notification\App\Contracts\CustomerMarketingConsentRepositoryInterface;
 use Modules\Notification\App\Models\CustomerMarketingConsent;
 
-final class CustomerMarketingConsentRepository extends CustomBaseRepository
+final class CustomerMarketingConsentRepository extends CustomBaseRepository implements CustomerMarketingConsentRepositoryInterface
 {
     public function model(): string
     {

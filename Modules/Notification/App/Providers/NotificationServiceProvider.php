@@ -9,15 +9,25 @@ use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\ServiceProvider;
 use Modules\Notification\App\Console\ReadTestSmsCommand;
 use Modules\Notification\App\Contracts\CustomerMarketingConsentInterface;
+use Modules\Notification\App\Contracts\CustomerMarketingConsentRepositoryInterface;
 use Modules\Notification\App\Contracts\MarketingTestTransportInterface;
+use Modules\Notification\App\Contracts\NotificationCampaignRepositoryInterface;
 use Modules\Notification\App\Contracts\NotificationCampaignServiceInterface;
+use Modules\Notification\App\Contracts\NotificationDeliveryRepositoryInterface;
 use Modules\Notification\App\Contracts\NotificationPushEndpointInterface;
+use Modules\Notification\App\Contracts\NotificationPushEndpointRepositoryInterface;
+use Modules\Notification\App\Contracts\NotificationRepositoryInterface;
 use Modules\Notification\App\Contracts\NotificationServiceInterface;
 use Modules\Notification\App\Contracts\ReviewReminderTransportInterface;
 use Modules\Notification\App\Contracts\SmsTransportInterface;
 use Modules\Notification\App\Jobs\ExpireMarketingTestPayloads;
 use Modules\Notification\App\Jobs\ReconcileNotificationDeliveries;
 use Modules\Notification\App\Models\Notification;
+use Modules\Notification\App\Repositories\CustomerMarketingConsentRepository;
+use Modules\Notification\App\Repositories\NotificationCampaignRepository;
+use Modules\Notification\App\Repositories\NotificationDeliveryRepository;
+use Modules\Notification\App\Repositories\NotificationPushEndpointRepository;
+use Modules\Notification\App\Repositories\NotificationRepository;
 use Modules\Notification\App\Services\CustomerMarketingConsentService;
 use Modules\Notification\App\Services\NotificationCampaignService;
 use Modules\Notification\App\Services\NotificationPushEndpointService;
@@ -56,6 +66,11 @@ class NotificationServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
+        $this->app->bind(CustomerMarketingConsentRepositoryInterface::class, CustomerMarketingConsentRepository::class);
+        $this->app->bind(NotificationCampaignRepositoryInterface::class, NotificationCampaignRepository::class);
+        $this->app->bind(NotificationRepositoryInterface::class, NotificationRepository::class);
+        $this->app->bind(NotificationDeliveryRepositoryInterface::class, NotificationDeliveryRepository::class);
+        $this->app->bind(NotificationPushEndpointRepositoryInterface::class, NotificationPushEndpointRepository::class);
         $this->app->bind(ReviewReminderTransportInterface::class, ReviewReminderTestTransport::class);
         $this->app->bind(MarketingTestTransportInterface::class, MarketingTestTransport::class);
         $this->app->bind(CustomerMarketingConsentInterface::class, CustomerMarketingConsentService::class);

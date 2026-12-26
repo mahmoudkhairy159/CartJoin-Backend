@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Notification\App\Services;
 
 use App\Contracts\Tenancy\TenantContextInterface;
+use App\Enums\Tenancy\Surface;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -12,6 +13,7 @@ use Illuminate\Support\Facades\App;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Lang;
 use Modules\Admin\App\Models\Admin;
+use Modules\Notification\App\Contracts\NotificationRepositoryInterface;
 use Modules\Notification\App\Contracts\NotificationServiceInterface;
 use Modules\Notification\App\Contracts\SmsTransportInterface;
 use Modules\Notification\App\Enums\NotificationDeliveryStatus;
@@ -24,17 +26,16 @@ use Modules\Notification\App\Models\NotificationDelivery;
 use Modules\Notification\App\Models\NotificationSubscription;
 use Modules\Notification\App\Models\NotificationTopic as ModelsNotificationTopic;
 use Modules\Notification\App\Models\NotificationUser;
-use Modules\Notification\App\Repositories\NotificationRepository;
 use Modules\TenantAdmin\App\Models\TenantAdmin;
 use Modules\User\App\Models\User;
-use Modules\VendorAdmin\App\Models\VendorAdmin;
 use Modules\Vendor\App\Enums\TenantVendorStatus;
 use Modules\Vendor\App\Models\TenantVendor;
+use Modules\VendorAdmin\App\Models\VendorAdmin;
 
 class NotificationService implements NotificationServiceInterface
 {
     public function __construct(
-        protected NotificationRepository $repository,
+        protected NotificationRepositoryInterface $repository,
         protected NotificationDeliveryService $delivery,
     ) {}
 
@@ -805,9 +806,9 @@ class NotificationService implements NotificationServiceInterface
         $tenantId = $context->id();
         $canUseTenantTopics = $tenantId !== null;
         $guard = match ($context->surface()) {
-            \App\Enums\Tenancy\Surface::CUSTOMER => 'user-api',
-            \App\Enums\Tenancy\Surface::TENANT_ADMIN => 'tenant-api',
-            \App\Enums\Tenancy\Surface::VENDOR_ADMIN => 'vendor-api',
+            Surface::CUSTOMER => 'user-api',
+            Surface::TENANT_ADMIN => 'tenant-api',
+            Surface::VENDOR_ADMIN => 'vendor-api',
             default => null,
         };
         if ($guard !== null) {

@@ -7,6 +7,7 @@ namespace Modules\Notification\App\Services;
 use App\Contracts\Tenancy\TenantContextInterface;
 use App\Enums\Tenancy\Origin;
 use App\Enums\Tenancy\Surface;
+use App\Exceptions\Tenancy\TenantNotResolvable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Collection;
@@ -14,10 +15,12 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\RateLimiter;
 use Modules\Notification\App\Contracts\CustomerMarketingConsentInterface;
+use Modules\Notification\App\Contracts\NotificationDeliveryRepositoryInterface;
+use Modules\Notification\App\Contracts\NotificationPushEndpointRepositoryInterface;
 use Modules\Notification\App\Contracts\SmsTransportInterface;
+use Modules\Notification\App\Enums\NotificationCampaignStatus;
 use Modules\Notification\App\Enums\NotificationDeliveryChannel as Channel;
 use Modules\Notification\App\Enums\NotificationDeliveryStatus as Status;
-use Modules\Notification\App\Enums\NotificationCampaignStatus;
 use Modules\Notification\App\Enums\NotificationUserType as Recipient;
 use Modules\Notification\App\Jobs\SendNotificationJob;
 use Modules\Notification\App\Models\Notification;
@@ -26,8 +29,6 @@ use Modules\Notification\App\Models\NotificationDelivery;
 use Modules\Notification\App\Models\NotificationPushEndpoint;
 use Modules\Notification\App\Models\NotificationSubscription;
 use Modules\Notification\App\Models\NotificationUser;
-use Modules\Notification\App\Repositories\NotificationDeliveryRepository;
-use Modules\Notification\App\Repositories\NotificationPushEndpointRepository;
 use Modules\Notification\App\Services\Drivers\EmailDriver;
 use Modules\Notification\App\Services\Drivers\FcmDriver;
 use Modules\Notification\App\Support\InboxAction;
@@ -42,8 +43,8 @@ final class NotificationDeliveryService
     private const MAX_ATTEMPTS = 4;
 
     public function __construct(
-        private readonly NotificationDeliveryRepository $deliveries,
-        private readonly NotificationPushEndpointRepository $endpoints,
+        private readonly NotificationDeliveryRepositoryInterface $deliveries,
+        private readonly NotificationPushEndpointRepositoryInterface $endpoints,
         private readonly TenantContextInterface $context,
         private readonly CustomerMarketingConsentInterface $consent,
     ) {}
@@ -137,7 +138,7 @@ final class NotificationDeliveryService
         $surface = Surface::BACKGROUND_WORK;
         try {
             $tenant = $this->context->resolve($delivery->tenant_id, $surface);
-        } catch (\App\Exceptions\Tenancy\TenantNotResolvable) {
+        } catch (TenantNotResolvable) {
             $this->complete($delivery, Status::SUPPRESSED, 'store_unavailable');
 
             return;
@@ -446,8 +447,7 @@ final class NotificationDeliveryService
         Model $actor,
         #[\SensitiveParameter] string $destination,
         array $copy,
-    ): array
-    {
+    ): array {
         try {
             $channel = $delivery->channel->label();
             $driver = app(config("notification.drivers.{$channel}"));

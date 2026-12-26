@@ -15,7 +15,9 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Modules\Admin\App\Models\Admin;
+use Modules\Notification\App\Contracts\NotificationCampaignRepositoryInterface;
 use Modules\Notification\App\Contracts\NotificationCampaignServiceInterface;
+use Modules\Notification\App\Contracts\NotificationRepositoryInterface;
 use Modules\Notification\App\Enums\NotificationCampaignStatus as Status;
 use Modules\Notification\App\Enums\NotificationDeliveryStatus as DeliveryStatus;
 use Modules\Notification\App\Enums\NotificationType;
@@ -25,8 +27,6 @@ use Modules\Notification\App\Models\Notification;
 use Modules\Notification\App\Models\NotificationCampaign as Campaign;
 use Modules\Notification\App\Models\NotificationDelivery;
 use Modules\Notification\App\Models\NotificationUser;
-use Modules\Notification\App\Repositories\NotificationCampaignRepository;
-use Modules\Notification\App\Repositories\NotificationRepository;
 use Modules\Notification\App\Support\InboxAction;
 use Modules\Settings\App\Contracts\TenantSettingServiceInterface;
 use Modules\Tenant\App\Models\Tenant;
@@ -39,8 +39,8 @@ final readonly class NotificationCampaignService implements NotificationCampaign
     private const AUDIENCE_BATCH_SIZE = 100;
 
     public function __construct(
-        private NotificationCampaignRepository $campaigns,
-        private NotificationRepository $notifications,
+        private NotificationCampaignRepositoryInterface $campaigns,
+        private NotificationRepositoryInterface $notifications,
         private NotificationDeliveryService $delivery,
         private NotificationMarketingService $marketing,
         private NotificationCampaignAuthorization $authorization,
