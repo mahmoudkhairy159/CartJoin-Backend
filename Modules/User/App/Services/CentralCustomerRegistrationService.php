@@ -52,17 +52,13 @@ final readonly class CentralCustomerRegistrationService implements CentralCustom
             return false;
         }
         $isEmail = filter_var($identity, FILTER_VALIDATE_EMAIL) !== false;
-        $user->forceFill([
+        $this->users->saveSecurityChanges($user, [
             'password' => $password, 'must_change_password' => 0, 'login_attempts' => 0,
             'last_failed_login_at' => null, 'verified_at' => now(),
             ...($isEmail ? ['email_verified_at' => now()] : ['phone_verified_at' => now()]),
         ]);
 
-        if (! $user->save()) {
-            return false;
-        }
         $this->otps->deleteAllByUserId($userId);
-        $user->fcmTokens()->delete();
         app(AuditLogServiceInterface::class)->recordTransactional(null, 'customer.password_recovered', $user, [], $user);
 
         return true;
@@ -96,14 +92,13 @@ final readonly class CentralCustomerRegistrationService implements CentralCustom
     public function updateVerifiedContact(User $user, string $destination): void
     {
         $field = filter_var($destination, FILTER_VALIDATE_EMAIL) ? 'email' : 'phone';
-        $user->forceFill([
+        $this->users->saveSecurityChanges($user, [
             $field => $destination,
             $field.'_verified_at' => now(),
             'verified_at' => $user->verified_at ?? now(),
             'token_version' => (int) $user->token_version + 1,
-        ])->saveOrFail();
+        ]);
         $this->otps->deleteAllByUserId((int) $user->id);
-        $user->fcmTokens()->delete();
         app(AuditLogServiceInterface::class)->recordTransactional(null, 'customer.'.$field.'_changed', $user, [], $user);
     }
 

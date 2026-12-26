@@ -10,6 +10,8 @@ use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Modules\Auth\App\Contracts\User\CustomerSocialLinkInterface;
 use Modules\Auth\App\Http\Requests\User\CloseAccountRequest;
+use Modules\Auth\App\Http\Requests\User\ConfirmSocialLinkRequest;
+use Modules\Auth\App\Http\Requests\User\ReceiveSocialLinkRequest;
 
 final readonly class CustomerSocialLinkController
 {
@@ -29,12 +31,9 @@ final readonly class CustomerSocialLinkController
         ))->header('Cache-Control', 'no-store');
     }
 
-    public function receive(Request $request): Response
+    public function receive(ReceiveSocialLinkRequest $request): Response
     {
-        $state = $request->query('state');
-        $code = $request->query('code');
-        abort_unless(is_string($state) && is_string($code) && strlen($code) <= 2048, 422);
-        $this->links->receive($state, $code);
+        $this->links->receive($request->validated('state'), $request->validated('code'));
 
         return response('Google account verified. Return to CartJoin to confirm the link.', 200, [
             'Content-Type' => 'text/plain; charset=UTF-8',
@@ -43,11 +42,9 @@ final readonly class CustomerSocialLinkController
         ]);
     }
 
-    public function confirm(Request $request): JsonResponse
+    public function confirm(ConfirmSocialLinkRequest $request): JsonResponse
     {
-        $state = $request->input('state');
-        abort_unless(is_string($state), 422);
-        $this->links->confirm($request->user('user-api'), $state);
+        $this->links->confirm($request->user('user-api'), $request->validated('state'));
 
         return $this->successResponse([]);
     }

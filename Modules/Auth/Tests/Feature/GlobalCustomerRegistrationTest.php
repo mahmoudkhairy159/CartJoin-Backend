@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Auth\Tests\Feature;
 
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -17,7 +18,9 @@ use Modules\Auth\App\Models\CustomerVerificationChallenge;
 use Modules\Notification\App\Contracts\SmsTransportInterface;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\User\App\Contracts\CentralCustomerRegistrationInterface;
+use Modules\User\App\Models\CustomerSession;
 use Modules\User\App\Models\User;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 final class GlobalCustomerRegistrationTest extends TestCase
@@ -241,5 +244,41 @@ final class GlobalCustomerRegistrationTest extends TestCase
     private function registration(string $id, string $code): array
     {
         return ['challenge_id' => $id, 'code' => $code, 'name' => 'Global Customer', 'password' => 'Customer@123', 'password_confirmation' => 'Customer@123'];
+    }
+
+    public static function rejectedWrites(): array
+    {
+        return [
+            'consume challenge' => [CustomerVerificationChallenge::class, 'updating'],
+            'create identity' => [User::class, 'creating'],
+            'record login' => [User::class, 'updating'],
+            'start customer session' => [CustomerSession::class, 'creating'],
+        ];
+    }
+
+    #[DataProvider('rejectedWrites')]
+    public function test_rejected_registration_writes_roll_back_the_identity_and_keep_the_proof(string $model, string $event): void
+    {
+        [$id, $code] = $this->challenge();
+        $data = $this->registration($id, $code);
+        $registration = app(CustomerRegistrationServiceInterface::class);
+        $events = Model::getEventDispatcher();
+        Model::setEventDispatcher(clone $events);
+        try {
+            $model::$event(static fn () => false);
+            $registration->register($data);
+            self::fail('Registration returned a session after a cancelled write.');
+        } catch (\RuntimeException $error) {
+            self::assertStringContainsString('not saved', $error->getMessage());
+        } finally {
+            Model::setEventDispatcher($events);
+        }
+
+        self::assertDatabaseCount('users', 0);
+        self::assertSame(0, CustomerSession::count());
+        self::assertNull(CustomerVerificationChallenge::sole()->consumed_at);
+        self::assertNotEmpty($registration->register($data)['token']);
+        self::assertSame(1, CustomerSession::count());
+        self::assertNotNull(CustomerVerificationChallenge::sole()->consumed_at);
     }
 }

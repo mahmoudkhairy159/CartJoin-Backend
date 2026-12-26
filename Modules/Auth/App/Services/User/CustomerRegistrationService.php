@@ -72,7 +72,7 @@ final readonly class CustomerRegistrationService implements CustomerRegistration
                     return null; // Commit failed-attempt counters before emitting the error.
                 }
                 $customer = $this->customers->createVerifiedPhoneCustomer($challenge->destination, $data['name'], $data['password'], $challenge->locale->toLocaleEnum()->value);
-                $challenge->forceFill(['consumed_at' => now(), 'code_hash' => null])->save();
+                $this->challenges->persist($challenge, ['consumed_at' => now(), 'code_hash' => null]);
 
                 return $this->auth->loginToPlatform(['identity' => $customer->phone, 'password' => $data['password']]);
             }, 3);
@@ -170,7 +170,7 @@ final readonly class CustomerRegistrationService implements CustomerRegistration
                     return false;
                 }
                 $this->customers->updateVerifiedContact($user, $challenge->destination);
-                $challenge->forceFill(['consumed_at' => now(), 'code_hash' => null])->save();
+                $this->challenges->persist($challenge, ['consumed_at' => now(), 'code_hash' => null]);
 
                 return true;
             }, 3);
@@ -199,7 +199,7 @@ final readonly class CustomerRegistrationService implements CustomerRegistration
             )) {
                 return false;
             }
-            $challenge->forceFill(['consumed_at' => now(), 'code_hash' => null])->save();
+            $this->challenges->persist($challenge, ['consumed_at' => now(), 'code_hash' => null]);
 
             return true;
         }, 3);
@@ -233,7 +233,7 @@ final readonly class CustomerRegistrationService implements CustomerRegistration
             $challenge->delivery_started_at = now();
             if (in_array($challenge->purpose, [OtpPurpose::PhoneChange->value, OtpPurpose::EmailChange->value], true)) {
                 if ($this->customers->changeableCustomer((int) $challenge->user_id, (int) $challenge->user_token_version, $challenge->destination) === null) {
-                    $challenge->save();
+                    $this->challenges->persist($challenge);
 
                     return null;
                 }
@@ -242,14 +242,14 @@ final readonly class CustomerRegistrationService implements CustomerRegistration
                 if (! $customer || (int) $challenge->user_id !== $customer['id']
                     || (int) $challenge->user_token_version !== $customer['token_version']
                     || $customer['setup_required'] !== ($challenge->purpose === OtpPurpose::AccountSetup->value)) {
-                    $challenge->save();
+                    $this->challenges->persist($challenge);
 
                     return null;
                 }
             }
             $code = (string) random_int(100000, 999999);
             $challenge->code_hash = OtpHash::make($code);
-            $challenge->save();
+            $this->challenges->persist($challenge);
 
             return [$challenge->public_id, $challenge->purpose, $challenge->destination, $code, $challenge->locale->toLocaleEnum()->value];
         }, 3);
@@ -276,7 +276,7 @@ final readonly class CustomerRegistrationService implements CustomerRegistration
         DB::transaction(function () use ($publicId, $purpose, $delivered): void {
             $challenge = $this->challenges->lockPublic($publicId, $purpose);
             if ($challenge && ! $challenge->consumed_at) {
-                $challenge->forceFill($delivered ? ['delivered_at' => now()] : ['code_hash' => null])->save();
+                $this->challenges->persist($challenge, $delivered ? ['delivered_at' => now()] : ['code_hash' => null]);
             }
         }, 3);
     }
@@ -288,13 +288,13 @@ final readonly class CustomerRegistrationService implements CustomerRegistration
             if ($challenge->issued_at->gt(now()->subSeconds(self::CHALLENGE_RESEND_SECONDS))) {
                 return null;
             }
-            $challenge->forceFill([
+            $this->challenges->persist($challenge, [
                 'public_id' => (string) Str::uuid(), 'destination' => $destination, 'user_id' => $customer['id'] ?? null,
                 'user_token_version' => $customer['token_version'] ?? null,
                 'locale' => $locale === 'ar' ? PreferredLanguageEnum::Arabic : PreferredLanguageEnum::English,
                 'code_hash' => null, 'attempts' => 0, 'expires_at' => now()->addSeconds(self::CHALLENGE_EXPIRY_SECONDS), 'issued_at' => now(),
                 'consumed_at' => null, 'delivery_started_at' => null, 'delivered_at' => null,
-            ])->save();
+            ]);
             DeliverCustomerVerificationChallenge::dispatch((int) $challenge->id, $challenge->public_id)->afterCommit();
 
             return $challenge;
@@ -307,7 +307,7 @@ final readonly class CustomerRegistrationService implements CustomerRegistration
             return false;
         }
         if (! OtpHash::matches($code, $challenge->code_hash)) {
-            $challenge->increment('attempts');
+            $this->challenges->persist($challenge, ['attempts' => $challenge->attempts + 1]);
 
             return false;
         }

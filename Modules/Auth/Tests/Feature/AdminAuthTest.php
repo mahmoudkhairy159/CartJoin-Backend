@@ -7,6 +7,8 @@ namespace Modules\Auth\Tests\Feature;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Modules\Admin\App\Models\Admin;
 use Modules\Admin\App\Models\Role;
+use Modules\Auth\App\Contracts\Admin\AuthServiceInterface;
+use Modules\Auth\App\Contracts\LoginStateRepositoryInterface;
 use Tests\TestCase;
 
 /**
@@ -208,5 +210,39 @@ class AdminAuthTest extends TestCase
         ]);
 
         $sixth->assertStatus(429);
+    }
+
+    public function test_rejected_login_state_never_leaves_a_signed_in_staff_guard(): void
+    {
+        $events = Admin::getEventDispatcher();
+        Admin::setEventDispatcher(clone $events);
+        try {
+            Admin::updating(static fn () => false);
+            app(AuthServiceInterface::class)->login(['identity' => $this->admin->email, 'password' => self::VALID_PASSWORD]);
+            self::fail('A cancelled login state write returned a session.');
+        } catch (\RuntimeException $error) {
+            self::assertStringContainsString('not saved', $error->getMessage());
+        } finally {
+            Admin::setEventDispatcher($events);
+        }
+
+        self::assertNull($this->admin->fresh()->last_login_at);
+        $this->assertGuest('admin-api');
+    }
+
+    public function test_login_state_requires_a_persisted_actor_even_when_only_one_row_exists(): void
+    {
+        $state = app(LoginStateRepositoryInterface::class);
+        foreach (['recordFailure', 'recordSuccess', 'clearFailures'] as $method) {
+            $unpersisted = $this->admin->replicate();
+            try {
+                $state->{$method}($unpersisted);
+                self::fail('Login activity accepted an account that had not been saved.');
+            } catch (\LogicException $error) {
+                self::assertStringContainsString('persisted', $error->getMessage());
+            }
+            self::assertSame(0, (int) $this->admin->fresh()->login_attempts);
+            self::assertDatabaseCount('admins', 1);
+        }
     }
 }

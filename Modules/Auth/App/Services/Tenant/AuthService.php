@@ -13,6 +13,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 use Modules\AuditLog\App\Contracts\AuditLogServiceInterface;
+use Modules\Auth\App\Contracts\LoginStateRepositoryInterface;
 use Modules\Auth\App\Contracts\StaffProfileRepositoryInterface;
 use Modules\Auth\App\Contracts\Tenant\AuthServiceInterface;
 use Modules\Auth\App\Traits\IssuesJwtSessions;
@@ -41,6 +42,7 @@ class AuthService implements AuthServiceInterface
 
     public function __construct(
         private readonly NotificationPushEndpointRepositoryInterface $endpoints,
+        private readonly LoginStateRepositoryInterface $loginState,
         private readonly TenantAdminRepositoryInterface $tenantAdminRepository,
         private readonly StaffProfileRepositoryInterface $profiles,
         private readonly string $guard = 'tenant-api'
@@ -86,11 +88,7 @@ class AuthService implements AuthServiceInterface
         // granted.
         try {
             DB::transaction(function () use ($tenantAdmin): void {
-                $tenantAdmin->update([
-                    'last_login_at' => now(),
-                    'login_attempts' => 0,
-                    'last_failed_login_at' => null,
-                ]);
+                $this->loginState->recordSuccess($tenantAdmin);
                 app(MerchantLifecycleWriteInterface::class)
                     ->ownerAccess((int) $tenantAdmin->tenant_id, (int) $tenantAdmin->id);
             });
@@ -250,9 +248,7 @@ class AuthService implements AuthServiceInterface
             throw new Exception(__('auth::app.tenant.login.account-temporarily-blocked'), 429);
         }
 
-        $tenantAdmin->login_attempts = 0;
-        $tenantAdmin->last_failed_login_at = null;
-        $tenantAdmin->save();
+        $this->loginState->clearFailures($tenantAdmin);
     }
 
     /**
@@ -265,8 +261,6 @@ class AuthService implements AuthServiceInterface
             return;
         }
 
-        $tenantAdmin->increment('login_attempts');
-        $tenantAdmin->last_failed_login_at = now();
-        $tenantAdmin->save();
+        $this->loginState->recordFailure($tenantAdmin);
     }
 }

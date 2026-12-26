@@ -17,4 +17,6 @@ interface CustomerVerificationChallengeRepositoryInterface
     public function lockId(int $id): ?CustomerVerificationChallenge;
 
     public function pruneExpired(): int;
+
+    public function persist(CustomerVerificationChallenge $challenge, array $changes = []): void;
 }

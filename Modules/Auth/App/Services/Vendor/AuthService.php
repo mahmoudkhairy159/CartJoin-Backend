@@ -9,6 +9,7 @@ use Exception;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
+use Modules\Auth\App\Contracts\LoginStateRepositoryInterface;
 use Modules\Auth\App\Contracts\StaffProfileRepositoryInterface;
 use Modules\Auth\App\Contracts\Vendor\AuthServiceInterface;
 use Modules\Auth\App\Traits\IssuesJwtSessions;
@@ -33,6 +34,7 @@ class AuthService implements AuthServiceInterface
 
     public function __construct(
         private readonly NotificationPushEndpointRepositoryInterface $endpoints,
+        private readonly LoginStateRepositoryInterface $loginState,
         private readonly VendorAdminRepositoryInterface $vendorAdminRepository,
         private readonly StaffProfileRepositoryInterface $profiles,
         private readonly string $guard = 'vendor-api'
@@ -74,11 +76,13 @@ class AuthService implements AuthServiceInterface
         // passes — otherwise a 400/403 rejection would wipe failed-attempt
         // history and stamp last_login_at for a session that was never
         // granted.
-        $vendorAdmin->update([
-            'last_login_at' => now(),
-            'login_attempts' => 0,
-            'last_failed_login_at' => null,
-        ]);
+        try {
+            $this->loginState->recordSuccess($vendorAdmin);
+        } catch (\Throwable $error) {
+            Auth::guard($this->guard)->logout();
+
+            throw $error;
+        }
 
         return [
             'vendor_admin' => $this->profiles->vendorProfile($vendorAdmin, includeVendor: false),
@@ -190,9 +194,7 @@ class AuthService implements AuthServiceInterface
             throw new Exception(__('auth::app.vendor.login.account-temporarily-blocked'), 429);
         }
 
-        $vendorAdmin->login_attempts = 0;
-        $vendorAdmin->last_failed_login_at = null;
-        $vendorAdmin->save();
+        $this->loginState->clearFailures($vendorAdmin);
     }
 
     private function handleFailedLogin(?VendorAdmin $vendorAdmin): void
@@ -203,8 +205,6 @@ class AuthService implements AuthServiceInterface
 
         // Temporary lockout only — never flip `blocked` here. Permanent blocks
         // are an admin/security action, not a password-guess side effect.
-        $vendorAdmin->increment('login_attempts');
-        $vendorAdmin->last_failed_login_at = now();
-        $vendorAdmin->save();
+        $this->loginState->recordFailure($vendorAdmin);
     }
 }

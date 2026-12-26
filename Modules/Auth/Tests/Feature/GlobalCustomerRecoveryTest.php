@@ -12,9 +12,12 @@ use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Modules\Auth\App\Contracts\User\CustomerRegistrationServiceInterface;
+use Modules\Auth\App\Contracts\User\CustomerSocialLinkInterface;
 use Modules\Auth\App\Contracts\User\GlobalCustomerRecoveryServiceInterface;
+use Modules\Auth\App\Contracts\VerifiedCustomerSocialLinkRepositoryInterface;
 use Modules\Auth\App\Enums\OtpPurpose;
 use Modules\Auth\App\Models\CustomerVerificationChallenge;
+use Modules\Auth\App\Models\VerifiedCustomerSocialLink;
 use Modules\Auth\App\Services\User\CustomerVerificationEmailOutbox;
 use Modules\Notification\App\Contracts\SmsTransportInterface;
 use Modules\User\App\Contracts\CentralCustomerRegistrationInterface;
@@ -211,5 +214,73 @@ final class GlobalCustomerRecoveryTest extends TestCase
     private function resetData(string $code): array
     {
         return ['identity' => '201099880091', 'code' => $code, 'password' => 'Replacement@123', 'password_confirmation' => 'Replacement@123'];
+    }
+
+    public function test_rejected_recovery_receipt_leaves_original_credentials_and_proof_for_retry(): void
+    {
+        $code = $this->requestCode();
+        $events = CustomerVerificationChallenge::getEventDispatcher();
+        CustomerVerificationChallenge::setEventDispatcher(clone $events);
+        try {
+            CustomerVerificationChallenge::updating(static fn () => false);
+            app(GlobalCustomerRecoveryServiceInterface::class)->reset($this->resetData($code));
+            self::fail('The rejected recovery receipt must abort the password change.');
+        } catch (\RuntimeException $error) {
+            self::assertStringContainsString('not saved', $error->getMessage());
+        } finally {
+            CustomerVerificationChallenge::setEventDispatcher($events);
+        }
+        self::assertTrue(Hash::check('Original@123', $this->customer->fresh()->password));
+        self::assertNull(CustomerVerificationChallenge::sole()->consumed_at);
+        app(GlobalCustomerRecoveryServiceInterface::class)->reset($this->resetData($code));
+        self::assertTrue(Hash::check('Replacement@123', $this->customer->fresh()->password));
+    }
+
+    public function test_unlink_does_not_acknowledge_a_cancelled_social_identity_removal(): void
+    {
+        $this->customer->refresh();
+        $links = app(VerifiedCustomerSocialLinkRepositoryInterface::class);
+        $links->link($this->customer->id, hash('sha256', 'subject'));
+        $service = app(CustomerSocialLinkInterface::class);
+        $events = VerifiedCustomerSocialLink::getEventDispatcher();
+        VerifiedCustomerSocialLink::setEventDispatcher(clone $events);
+        try {
+            VerifiedCustomerSocialLink::deleting(static fn () => false);
+            $service->unlink($this->customer, 'Original@123');
+            self::fail('The rejected delete must abort unlinking.');
+        } catch (\RuntimeException $error) {
+            self::assertStringContainsString('not removed', $error->getMessage());
+        } finally {
+            VerifiedCustomerSocialLink::setEventDispatcher($events);
+        }
+        self::assertNotNull($links->forUser($this->customer->id));
+        $service->unlink($this->customer, 'Original@123');
+        self::assertNull($links->forUser($this->customer->id));
+    }
+
+    public function test_successful_login_clears_failure_recorded_between_credential_check_and_customer_lock(): void
+    {
+        $events = User::getEventDispatcher();
+        User::setEventDispatcher(clone $events);
+        $attempted = false;
+        try {
+            User::retrieved(function (User $customer) use (&$attempted): void {
+                if (! $attempted && $customer->is($this->customer)) {
+                    $attempted = true;
+                    DB::table('users')->where('id', $customer->id)->update([
+                        'login_attempts' => 1, 'last_failed_login_at' => now(),
+                    ]);
+                }
+            });
+            $this->postJson(self::BASE.'/login', [
+                'identity' => $this->customer->phone, 'password' => 'Original@123',
+            ])->assertOk();
+        } finally {
+            User::setEventDispatcher($events);
+        }
+
+        self::assertTrue($attempted);
+        self::assertSame(0, (int) $this->customer->fresh()->login_attempts);
+        self::assertNull($this->customer->fresh()->last_failed_login_at);
     }
 }

@@ -137,7 +137,7 @@ final readonly class CustomerSocialLinkService implements CustomerSocialLinkInte
             $this->checkPassword($actor, $password);
             if ($link = $this->links->forUser((int) $actor->id)) {
                 $this->audit->recordTransactional(null, 'customer.google_unlinked', $link, [], $actor);
-                $link->delete();
+                $this->links->removeOwned((int) $actor->id, $link);
             }
         }, 3);
     }

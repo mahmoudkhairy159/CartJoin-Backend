@@ -22,7 +22,12 @@ class UserRepository extends CustomBaseRepository implements UserRepositoryInter
 {
     public function registerCentralCustomer(array $attributes): User
     {
-        return $this->create($attributes);
+        $user = $this->create($attributes);
+        if (! $user->exists) {
+            throw new \RuntimeException('Customer identity was not saved.');
+        }
+
+        return $user;
     }
 
     use UploadFileTrait;
@@ -100,9 +105,9 @@ class UserRepository extends CustomBaseRepository implements UserRepositoryInter
     public function updateUserLastLoginAt(User $user): void
     {
 
-        $user->update([
-            'last_login_at' => Carbon::now(),
-        ]);
+        if (! $user->update(['last_login_at' => Carbon::now()])) {
+            throw new \RuntimeException('Customer login time was not saved.');
+        }
     }
 
     public function toggleIsActive(int $id): User
@@ -141,14 +146,6 @@ class UserRepository extends CustomBaseRepository implements UserRepositoryInter
 
             return false;
         }
-    }
-
-    public function updatePassword(User $user, string $password): bool
-    {
-        return $user->update([
-            'password' => $password,
-            'must_change_password' => 0,
-        ]);
     }
 
     /**
@@ -270,5 +267,28 @@ class UserRepository extends CustomBaseRepository implements UserRepositoryInter
             return;
         }
         parent::applySorting($query, $sortBy, $sortDirection);
+    }
+
+    public function loadOriginTenant(User $user): void
+    {
+        $user->load('tenant');
+    }
+
+    public function saveSecurityChanges(User $user, array $changes): void
+    {
+        if (! $user->forceFill($changes)->save()) {
+            throw new \RuntimeException('Customer account state was not saved.');
+        }
+        $user->fcmTokens()->delete();
+        app(NotificationPushEndpointRepositoryInterface::class)->revoke($user);
+    }
+
+    public function saveProviderIdentity(User $user, string $provider, string $providerId, string $email, ?string $avatar): void
+    {
+        $identity = $user->authProviders()->lockForUpdate()
+            ->firstOrNew(['provider' => $provider, 'provider_id' => $providerId]);
+        if (! $identity->fill(['provider_email' => $email, 'provider_avatar' => $avatar])->save()) {
+            throw new \RuntimeException('Customer provider identity was not saved.');
+        }
     }
 }

@@ -22,9 +22,21 @@ final class VerifiedCustomerSocialLinkRepository extends CustomBaseRepository im
 
     public function link(int $userId, string $subjectHash): VerifiedCustomerSocialLink
     {
-        return VerifiedCustomerSocialLink::query()->create([
+        $link = new VerifiedCustomerSocialLink([
             'user_id' => $userId,
             'google_subject_hash' => $subjectHash,
         ]);
+        if (! $link->save()) {
+            throw new \RuntimeException('Customer identity link was not saved.');
+        }
+
+        return $link;
+    }
+
+    public function removeOwned(int $userId, VerifiedCustomerSocialLink $link): void
+    {
+        if ((int) $link->user_id !== $userId || ! $link->delete()) {
+            throw new \RuntimeException('Customer identity link was not removed.');
+        }
     }
 }

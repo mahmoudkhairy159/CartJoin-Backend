@@ -7,10 +7,10 @@ namespace Modules\Auth\App\Services\Tenant;
 use Exception;
 use Illuminate\Support\Facades\DB;
 use Modules\AuditLog\App\Contracts\AuditLogServiceInterface;
+use Modules\Auth\App\Contracts\LoginStateRepositoryInterface;
 use Modules\Auth\App\Contracts\Tenant\PasswordResetServiceInterface;
 use Modules\Auth\App\Traits\ResolvesTenantAuthContext;
 use Modules\Auth\App\Traits\TenantAdminOtpTrait;
-use Modules\Tenant\App\Models\Tenant;
 use Modules\TenantAdmin\App\Contracts\TenantAdminRepositoryInterface;
 use Modules\TenantAdmin\App\Services\TenantStaffPolicy;
 
@@ -20,7 +20,8 @@ class PasswordResetService implements PasswordResetServiceInterface
     use TenantAdminOtpTrait;
 
     public function __construct(
-        private readonly TenantAdminRepositoryInterface $tenantAdminRepository
+        private readonly TenantAdminRepositoryInterface $tenantAdminRepository,
+        private readonly LoginStateRepositoryInterface $loginState,
     ) {}
 
     /**
@@ -87,7 +88,7 @@ class PasswordResetService implements PasswordResetServiceInterface
 
         return DB::transaction(function () use ($tenant, $email, $password, $otpCode): bool {
             app(TenantStaffPolicy::class)->lockTenants((int) $tenant->id);
-            if (! Tenant::withoutActiveScope()->where('is_active', 1)->whereKey($tenant->id)->exists()) {
+            if (! $this->loginState->activeTenant((int) $tenant->id)) {
                 return false;
             }
             $admin = $this->tenantAdminRepository->findByEmailAndTenant($email, (int) $tenant->id);

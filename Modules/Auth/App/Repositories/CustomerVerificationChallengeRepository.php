@@ -48,4 +48,11 @@ final class CustomerVerificationChallengeRepository extends BaseRepository imple
     {
         return $this->model->newQuery()->where('expires_at', '<', now()->subDay())->delete();
     }
+
+    public function persist(CustomerVerificationChallenge $challenge, array $changes = []): void
+    {
+        if (! $challenge->forceFill($changes)->save()) {
+            throw new \RuntimeException('Customer verification state was not saved.');
+        }
+    }
 }

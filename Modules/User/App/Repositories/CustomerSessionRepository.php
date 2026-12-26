@@ -7,7 +7,7 @@ namespace Modules\User\App\Repositories;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
-use Modules\Notification\App\Repositories\NotificationPushEndpointRepository;
+use Modules\Notification\App\Contracts\NotificationPushEndpointRepositoryInterface;
 use Modules\User\App\Contracts\CustomerSessionRepositoryInterface;
 use Modules\User\App\Enums\CustomerSessionSurface;
 use Modules\User\App\Models\CustomerSession;
@@ -28,13 +28,17 @@ final class CustomerSessionRepository extends CustomBaseRepository implements Cu
     public function start(User $user, CustomerSessionSurface $surface, int $expiryMinutes): string
     {
         $identifier = bin2hex(random_bytes(32));
-        CustomerSession::query()->create([
+        $session = new CustomerSession([
             'user_id' => $user->id,
             'session_hash' => hash('sha256', $identifier),
             'surface' => $surface,
             'token_version' => $user->token_version,
             'expires_at' => now()->addMinutes($expiryMinutes),
         ]);
+
+        if (! $session->save()) {
+            throw new \RuntimeException('Customer session was not saved.');
+        }
 
         return $identifier;
     }
@@ -77,9 +81,12 @@ final class CustomerSessionRepository extends CustomBaseRepository implements Cu
 
     public function revoke(User $user, CustomerSession $session): void
     {
-        $session->update(['revoked_at' => now()]);
+        if ((int) $session->user_id !== (int) $user->id || (int) $session->token_version !== (int) $user->token_version
+            || ! $session->update(['revoked_at' => now()])) {
+            throw new \RuntimeException('Customer session revocation was not saved.');
+        }
         $user->fcmTokens()->where('customer_session_id', $session->id)->delete();
-        app(NotificationPushEndpointRepository::class)->revoke($user, sessionId: (int) $session->id);
+        app(NotificationPushEndpointRepositoryInterface::class)->revoke($user, sessionId: (int) $session->id);
     }
 
     private function currentForUser(User $user): Builder

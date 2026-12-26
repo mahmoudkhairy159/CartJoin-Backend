@@ -21,6 +21,7 @@ use Illuminate\Validation\ValidationException;
 use Laravel\Socialite\Contracts\User as SocialiteUser;
 use Laravel\Socialite\Facades\Socialite;
 use Modules\AuditLog\App\Contracts\AuditLogServiceInterface;
+use Modules\Auth\App\Contracts\LoginStateRepositoryInterface;
 use Modules\Auth\App\Contracts\User\AuthServiceInterface;
 use Modules\Auth\App\Traits\IssuesJwtSessions;
 use Modules\Notification\App\Contracts\NotificationPushEndpointRepositoryInterface;
@@ -52,6 +53,7 @@ class AuthService implements AuthServiceInterface
 
     public function __construct(
         private readonly NotificationPushEndpointRepositoryInterface $endpoints,
+        private readonly LoginStateRepositoryInterface $loginState,
         private readonly UserRepositoryInterface $userRepository,
         private readonly StorefrontTenantResolver $tenantResolver,
         private readonly CustomerSessionRepositoryInterface $sessions,
@@ -78,7 +80,7 @@ class AuthService implements AuthServiceInterface
         $user = $this->verifyCredentials($credentials);
         app(TenantContextInterface::class)->run($tenant, Surface::CUSTOMER, Origin::STOREFRONT_ADDRESS,
             fn () => app(TenantCustomerServiceInterface::class)->ensureRelationship($user));
-        $user->load('tenant');
+        $this->userRepository->loadOriginTenant($user);
 
         return $this->issueSession($user, CustomerSessionSurface::Storefront);
     }
@@ -131,10 +133,9 @@ class AuthService implements AuthServiceInterface
             }
             $this->validateUserForLogin($locked);
             $identifier = $this->sessions->start($locked, $surface, max($this->accessTokenMinutes(), $this->refreshWindowMinutes()));
-            $user->last_login_at = now();
-            $user->login_attempts = 0;
-            $user->last_failed_login_at = null;
-            $user->saveOrFail();
+            $this->loginState->recordSuccess($locked);
+            // Retain the loaded origin tenant while reflecting the row used for the session.
+            $user->setRawAttributes($locked->getAttributes(), true);
 
             $guard = Auth::guard($this->guard);
             try {
@@ -203,8 +204,7 @@ class AuthService implements AuthServiceInterface
             $user = $this->userRepository->lockCentralCustomer($userId);
             abort_unless($user && ! $user->is_guest && $user->token_version === $tokenVersion, 401);
 
-            $user->forceFill(['token_version' => $tokenVersion + 1])->saveOrFail();
-            $user->fcmTokens()->delete();
+            $this->userRepository->saveSecurityChanges($user, ['token_version' => $tokenVersion + 1]);
             app(AuditLogServiceInterface::class)->recordTransactional(null, 'customer.sessions_revoked', $user, [], $user);
         }, 3);
     }
@@ -303,19 +303,16 @@ class AuthService implements AuthServiceInterface
                     'password' => Str::random(24),
                     'is_active' => 1,
                 ]);
+                if (! $user instanceof User) {
+                    throw new \RuntimeException('Social customer was not saved.');
+                }
                 app(WebhookPublicationInterface::class)
                     ->record(new UserRegistered($user));
             }
 
             // SEC-003 — the provider bearer token is never persisted; nothing
             // in this codebase makes later provider API calls with it.
-            $user->authProviders()->updateOrCreate(
-                ['provider' => $provider, 'provider_id' => (string) $socialUser->getId()],
-                [
-                    'provider_email' => $email,
-                    'provider_avatar' => $socialUser->getAvatar(),
-                ]
-            );
+            $this->userRepository->saveProviderIdentity($user, $provider, (string) $socialUser->getId(), $email, $socialUser->getAvatar());
 
             return $user;
         });
@@ -388,8 +385,7 @@ class AuthService implements AuthServiceInterface
                 throw ValidationException::withMessages(['current_password' => __('validation.current_password')]);
             }
 
-            $user->forceFill(['deleted_by_user_at' => now(), 'token_version' => $tokenVersion + 1])->saveOrFail();
-            $user->fcmTokens()->delete();
+            $this->userRepository->saveSecurityChanges($user, ['deleted_by_user_at' => now(), 'token_version' => $tokenVersion + 1]);
             app(AuditLogServiceInterface::class)->recordTransactional(null, 'customer.account_closed', $user, [], $user);
 
             return true;
@@ -423,9 +419,7 @@ class AuthService implements AuthServiceInterface
             throw new Exception(__('auth::app.user.login.temporarily_blocked'), 429);
         }
 
-        $user->login_attempts = 0;
-        $user->last_failed_login_at = null;
-        $user->save();
+        $this->loginState->clearFailures($user);
     }
 
     /**
@@ -438,9 +432,7 @@ class AuthService implements AuthServiceInterface
             return;
         }
 
-        $user->increment('login_attempts');
-        $user->last_failed_login_at = now();
-        $user->save();
+        $this->loginState->recordFailure($user);
     }
 
     /** @throws Exception */

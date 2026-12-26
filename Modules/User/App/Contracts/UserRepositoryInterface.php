@@ -28,8 +28,6 @@ interface UserRepositoryInterface extends CrudRepositoryInterface
 
     public function verify(int $userId): bool;
 
-    public function updatePassword(User $user, string $password): bool;
-
     public function getAllTenantUsers(int $tenantId, array $filters = [], array $with = [], array $selected = [], ?string $sortBy = null, string $sortDirection = 'desc', array $withCount = []): Builder;
 
     public function setFcmToken(array $data, ?int $sessionId = null): mixed;
@@ -43,4 +41,10 @@ interface UserRepositoryInterface extends CrudRepositoryInterface
     public function lockClosedCustomer(int $id): User;
 
     public function closedCustomer(int $id): User;
+
+    public function loadOriginTenant(User $user): void;
+
+    public function saveSecurityChanges(User $user, array $changes): void;
+
+    public function saveProviderIdentity(User $user, string $provider, string $providerId, string $email, ?string $avatar): void;
 }

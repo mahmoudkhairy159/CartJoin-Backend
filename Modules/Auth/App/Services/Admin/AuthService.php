@@ -14,6 +14,7 @@ use Modules\Admin\App\Contracts\AdminRepositoryInterface;
 use Modules\Admin\App\Models\Admin;
 use Modules\AuditLog\App\Contracts\AuditLogServiceInterface;
 use Modules\Auth\App\Contracts\Admin\AuthServiceInterface;
+use Modules\Auth\App\Contracts\LoginStateRepositoryInterface;
 use Modules\Auth\App\Traits\IssuesJwtSessions;
 use Modules\Notification\App\Contracts\NotificationPushEndpointRepositoryInterface;
 
@@ -32,6 +33,7 @@ class AuthService implements AuthServiceInterface
 
     public function __construct(
         private readonly NotificationPushEndpointRepositoryInterface $endpoints,
+        private readonly LoginStateRepositoryInterface $loginState,
         private readonly AdminRepositoryInterface $adminRepository,
         private readonly string $guard = 'admin-api'
     ) {}
@@ -62,10 +64,13 @@ class AuthService implements AuthServiceInterface
 
         $this->validateAdminIsActive($admin);
 
-        $admin->last_login_at = now();
-        $admin->login_attempts = 0;
-        $admin->last_failed_login_at = null;
-        $admin->save();
+        try {
+            $this->loginState->recordSuccess($admin);
+        } catch (\Throwable $error) {
+            Auth::guard($this->guard)->logout();
+
+            throw $error;
+        }
 
         app(AuditLogServiceInterface::class)->record('platform-admin.signed-in', $admin, actor: $admin);
 
@@ -178,9 +183,7 @@ class AuthService implements AuthServiceInterface
         }
 
         // Cool-down expired — clear the temporary lockout counter.
-        $admin->login_attempts = 0;
-        $admin->last_failed_login_at = null;
-        $admin->save();
+        $this->loginState->clearFailures($admin);
     }
 
     private function handleFailedLogin(?Admin $admin): void
@@ -191,9 +194,7 @@ class AuthService implements AuthServiceInterface
 
         // Temporary lockout only — never flip `blocked` here. Permanent blocks
         // are an admin/security action, not a password-guess side effect.
-        $admin->increment('login_attempts');
-        $admin->last_failed_login_at = now();
-        $admin->save();
+        $this->loginState->recordFailure($admin);
     }
 
     /** @throws Exception */

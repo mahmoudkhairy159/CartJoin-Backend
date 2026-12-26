@@ -70,10 +70,7 @@ class PasswordResetService implements PasswordResetServiceInterface
             if (! $locked || $locked->token_version !== $user->token_version || ! Hash::check($oldPassword, $locked->password)) {
                 throw new Exception(__('auth::app.user.password.invalid_old_password'), 422);
             }
-            if (! $this->userRepository->updatePassword($locked, $newPassword)) {
-                throw new \RuntimeException('Customer password update failed.');
-            }
-            $locked->fcmTokens()->delete();
+            $this->userRepository->saveSecurityChanges($locked, ['password' => $newPassword, 'must_change_password' => 0]);
             app(AuditLogServiceInterface::class)->recordTransactional(null, 'customer.password_changed', $locked, [], $locked);
 
             return true;
