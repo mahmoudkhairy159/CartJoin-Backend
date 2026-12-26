@@ -56,7 +56,7 @@ class CouponController extends Controller
                     : (string) $result->reason?->label(),
             );
         } catch (\Exception $e) {
-            return $this->errorResponse([$e->getMessage()], __('basemodule::app.something-went-wrong'), 500);
+            return $this->operationFailure($e);
         }
     }
 }

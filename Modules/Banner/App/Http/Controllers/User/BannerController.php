@@ -69,11 +69,7 @@ class BannerController extends Controller
             return $this->successResponse(new BannerCollection($banners))
                 ->header('Cache-Control', 'no-store, private');
         } catch (\Exception $e) {
-            return $this->errorResponse(
-                [$e->getMessage()],
-                __('basemodule::app.something-went-wrong'),
-                500,
-            );
+            return $this->operationFailure($e);
         }
     }
 }
