@@ -164,6 +164,10 @@ compensating adjustments.
 
 ## API endpoints
 
+The [ledger service](App/Services/CommissionLedgerService.php) receives a [scope](App/DTOs/CommissionLedgerScope.php) derived from the authenticated guard. A filter can narrow the result within that scope. A cross-store or cross-vendor record lookup returns 404. Lists accept `page`, `per_page`, `search`, linked IDs and two-element `dateRange` and `amountRange` arrays. The default page holds 15 entries. The Admin picker defaults to 20. Both cap at 100.
+
+Vendor pages load translated currency names together and group fee evidence by store, seller and currency. An unverified reversal yields `fee_summary_complete: false` and a null net fee. Manual amounts retain their sign separately. Manual writes require a reason, a nonzero signed amount with up to two decimal places, and an idempotency key. Older Admin clients can still send the key in metadata. A contradictory top-level key is rejected. Tenant clients must use the top-level key.
+
 ### Tenant API (`auth:tenant-api`)
 
 | Method | Path | Permission |

@@ -118,6 +118,13 @@ An administrator with `loyalty.reconcile` can preview the eligible stores with `
 
 Use one positive integer selector, `tenant_id` or `tenantId`, for a store. Omit both for all stores with a program. Supplying both values or an invalid ID returns 422 without dispatching jobs. The same selector rules apply to overview and risk reports. Tenant operators continue to use their own authenticated workspace.
 
+## Dashboard operations
+
+- Reference data lists downloadable workbooks from [ImportTemplateService](Modules/Core/App/Services/ImportTemplateService.php). Platform staff have four templates. Tenant staff have the team workbook only. The `users.import` grant on old store accounts cannot authorize central identity imports. Both preview and submission reject them before queueing.
+- Stock adjustments validate positive, distinct variant IDs. A store receives indexed field errors after a single membership lookup. A vendor receives the same 404 for missing and inaccessible variants. The [adjustment service](Modules/Inventory/App/Services/InventoryAdjustmentService.php) checks ownership again under lock and posts all movements in one transaction. Successful adjustment and location creation responses use HTTP 200 and a localized message.
+- Generic report periods default to the current UTC day. Supply `from` and `to` as calendar dates and select `daily`, `weekly` or `monthly`. An omitted end date repeats the start. For Admin reports, omit the store selector for the platform view or use one positive `tenantId` or `tenant_id`. Conflicting, empty, fractional or unknown values return 422 before enqueue. Tenant and Vendor reports use authenticated workspace scope.
+- [Commission records](Modules/Commission/README.md#api-endpoints) share validated filters across the three guards. Vendor fee summaries and manual credits remain separate.
+
 ## Storefront SEO
 
 Publish the SEO and Product module migrations before releasing the matching
