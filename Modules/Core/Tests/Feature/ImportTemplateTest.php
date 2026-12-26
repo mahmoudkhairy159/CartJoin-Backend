@@ -5,12 +5,12 @@ declare(strict_types=1);
 namespace Modules\Core\Tests\Feature;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Queue;
 use Modules\Admin\App\Models\Admin;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\TenantAdmin\App\Models\TenantAdmin;
 use Modules\TenantAdmin\App\Models\TenantRole;
-use Modules\User\App\Imports\UsersImportPreview;
-use PhpOffice\PhpSpreadsheet\IOFactory;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
@@ -28,7 +28,6 @@ final class ImportTemplateTest extends TestCase
                 'tenant-admins' => 'import-tenant-admins.xlsx',
             ]],
             'tenant' => ['tenant', [
-                'users' => 'tenant/import-users.xlsx',
                 'tenant-admins' => 'tenant/import-tenant-admins.xlsx',
             ]],
         ];
@@ -71,34 +70,30 @@ final class ImportTemplateTest extends TestCase
     {
         $this->signIn('tenant', ['import-templates.show']);
         $index = '/api/tenant/v1/import-templates';
-        foreach (['admins', 'tenants', 'unknown', 'import-users.xlsx'] as $key) {
+        foreach (['admins', 'tenants', 'users', 'unknown', 'import-users.xlsx'] as $key) {
             $this->getJson("$index/$key")->assertNotFound()
                 ->assertJsonPath('message', __('core::app.import-templates.not-found'))
                 ->assertJsonPath('statusCode', 404);
         }
 
         $this->app->usePublicPath(__DIR__);
-        $this->getJson("$index/users")->assertNotFound()
+        $this->getJson("$index/tenant-admins")->assertNotFound()
             ->assertJsonPath('message', __('core::app.import-templates.file-missing'));
     }
 
-    public function test_the_tenant_user_sheet_has_only_headings_accepted_by_the_scoped_importer(): void
+    public function test_customer_identity_import_is_restricted_even_with_a_legacy_tenant_grant(): void
     {
-        $this->signIn('tenant', ['import-templates.show']);
-        $file = $this->get('/api/tenant/v1/import-templates/users')->assertOk()->getFile();
-        $workbook = IOFactory::load($file->getPathname());
-        $this->assertSame(1, $workbook->getSheetCount());
-        $sheet = $workbook->getActiveSheet();
-        $this->assertSame(1, $sheet->getHighestDataRow());
-        $headings = $sheet->toArray()[0];
-        $this->assertSame(['name', 'username', 'email', 'phone', 'status', 'blocked', 'preferable_language'], $headings);
+        $this->signIn('tenant', ['users.import', 'import-templates.show']);
+        Queue::fake();
 
-        $preview = new UsersImportPreview(tenantId: auth('tenant-api')->user()->tenant_id);
-        $preview->collection(collect([collect(array_combine($headings, [
-            'Sample Customer', 'sampleuser', 'sample@example.test', '+12025550123', 1, 0, 'en',
-        ]))]));
-        $this->assertSame([], $preview->getStats()['errors']);
-        $this->assertSame(1, $preview->getStats()['created']);
+        foreach (['/import/validate', '/import'] as $endpoint) {
+            $file = UploadedFile::fake()->create('customers.xlsx', 1, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+            $this->postJson('/api/tenant/v1/users'.$endpoint, ['file' => $file])
+                ->assertStatus(400)->assertJsonPath('message', __('user::app.users.central-import-restricted'));
+        }
+
+        Queue::assertNothingPushed();
+        $this->getJson('/api/tenant/v1/import-templates/users')->assertNotFound();
     }
 
     private function signIn(string $scope, array $permissions): void

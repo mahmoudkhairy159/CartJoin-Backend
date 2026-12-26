@@ -42,7 +42,6 @@ final class ImportTemplateService implements ImportTemplateServiceInterface
                 'tenant-admins' => 'import-tenant-admins.xlsx',
             ],
             ImportTemplateScope::Tenant => [
-                'users' => 'tenant/import-users.xlsx',
                 'tenant-admins' => 'tenant/import-tenant-admins.xlsx',
             ],
         };
