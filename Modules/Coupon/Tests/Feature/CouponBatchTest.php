@@ -14,6 +14,16 @@ class CouponBatchTest extends CouponTestCase
 {
     private const URL = '/api/tenant/v1/coupons/batches';
 
+    public function test_tenant_list_pagination_is_validated_after_authentication(): void
+    {
+        $url = self::URL;
+        $bad = $url.'?page[]=1&per_page=0';
+        $this->getJson($bad)->assertUnauthorized();
+        $this->actingAs($this->tenantAdminA, 'tenant-api')->getJson($bad)
+            ->assertUnprocessable()->assertJsonValidationErrors(['page', 'per_page']);
+        $this->getJson($url.'?page=1&perPage=20')->assertOk()->assertJsonPath('data.pagination.per_page', 20);
+    }
+
     public function test_batch_creation_retries_and_exports_the_same_codes(): void
     {
         $this->actingAs($this->tenantAdminA, 'tenant-api');

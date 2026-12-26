@@ -101,6 +101,16 @@ class TenantAdminControllerTest extends TestCase
         config(['tenancy.enabled' => true]);
     }
 
+    public function test_tenant_list_pagination_is_validated_after_authentication(): void
+    {
+        $url = '/api/tenant/v1/tenant-admins/invitations';
+        $bad = $url.'?page[]=1&per_page=0';
+        $this->getJson($bad)->assertUnauthorized();
+        $this->actingAs($this->adminA, 'tenant-api')->getJson($bad)
+            ->assertUnprocessable()->assertJsonValidationErrors(['page', 'per_page']);
+        $this->getJson($url.'?page=1&perPage=20')->assertOk()->assertJsonPath('data.meta.per_page', 20);
+    }
+
     /**
      * REQ-028-005 / Scenario 4.1 — two different tenants may each create an
      * admin with the same email (per-tenant uniqueness allows it).

@@ -8,6 +8,7 @@ use App\Contracts\Tenancy\TenantContextInterface;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Modules\BaseModule\App\Http\Requests\Tenant\TenantPageRequest;
 use Modules\BaseModule\App\Http\Controllers\BaseController;
 use Modules\BaseModule\App\Http\Requests\Tenant\TenantResourceIndexRequest;
 use Modules\Coupon\App\Contracts\CouponServiceInterface;
@@ -172,9 +173,9 @@ class CouponController extends BaseController
         }
     }
 
-    public function batches(Request $request): JsonResponse
+    public function batches(TenantPageRequest $request): JsonResponse
     {
-        $batches = $this->couponService->listBatches(max(1, min(100, $request->integer('per_page', 15))));
+        $batches = $this->couponService->listBatches($request->pageSize());
 
         return $this->successResponse(new CouponBatchCollection($batches));
     }

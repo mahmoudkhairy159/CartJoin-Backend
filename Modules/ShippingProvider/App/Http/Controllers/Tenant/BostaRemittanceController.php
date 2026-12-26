@@ -6,9 +6,9 @@ namespace Modules\ShippingProvider\App\Http\Controllers\Tenant;
 
 use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 use Modules\ShippingProvider\App\Contracts\BostaRemittanceServiceInterface;
 use Modules\ShippingProvider\App\Http\Requests\Tenant\BostaRemittanceImportRequest;
+use Modules\ShippingProvider\App\Http\Requests\Tenant\ListBostaRemittancesRequest;
 use Modules\ShippingProvider\App\Http\Resources\BostaRemittanceLineResource;
 
 final readonly class BostaRemittanceController
@@ -17,11 +17,10 @@ final readonly class BostaRemittanceController
 
     public function __construct(private BostaRemittanceServiceInterface $remittances) {}
 
-    public function index(Request $request): JsonResponse
+    public function index(ListBostaRemittancesRequest $request): JsonResponse
     {
         $actor = auth('tenant-api')->user();
-        $lineId = $request->integer('id');
-        $page = $this->remittances->list($actor, $request->integer('per_page', 15), $lineId > 0 ? $lineId : null);
+        $page = $this->remittances->list($actor, $request->pageSize(), $request->lineId());
 
         return $this->successResponse([
             'items' => BostaRemittanceLineResource::collection($page->items()),

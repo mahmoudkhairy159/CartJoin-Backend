@@ -114,6 +114,10 @@ final class BostaAccountRetentionTest extends TestCase
 
             return function () use ($url, $command, $id): void {
                 $this->getJson($url)->assertOk()->assertJsonPath('data.items.0.id', $id);
+                $this->getJson($url.'?id[]=1&page=0&per_page[]=20')
+                    ->assertUnprocessable()->assertJsonValidationErrors(['id', 'page', 'per_page']);
+                $this->getJson($url.'?id='.$id.'&perPage=20')->assertOk()
+                    ->assertJsonPath('data.items.0.id', $id)->assertJsonPath('data.pagination.per_page', 20);
                 $this->postJson($url, $command)->assertOk()->assertJsonPath('data.0.replayed', true)->assertJsonPath('data.0.id', $id);
                 $this->assertDatabaseCount('bosta_remittance_lines', 1);
             };

@@ -6,9 +6,9 @@ namespace Modules\TenantAdmin\App\Http\Controllers\Tenant;
 
 use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\Auth;
+use Modules\BaseModule\App\Http\Requests\Tenant\TenantPageRequest;
 use Modules\Auth\App\Traits\ResolvesTenantAuthContext;
 use Modules\TenantAdmin\App\Contracts\TenantAdminInvitationServiceInterface;
 use Modules\TenantAdmin\App\Http\Requests\Tenant\TenantAdmin\AcceptTenantAdminInvitationRequest;
@@ -27,9 +27,9 @@ final class TenantAdminInvitationController extends Controller
         $this->middleware('tenantPermission:tenant-admins.destroy')->only('destroy');
     }
 
-    public function index(Request $request): JsonResponse
+    public function index(TenantPageRequest $request): JsonResponse
     {
-        $page = $this->invitations->list(Auth::guard('tenant-api')->user(), $request->integer('per_page', 15));
+        $page = $this->invitations->list(Auth::guard('tenant-api')->user(), $request->pageSize());
 
         return $this->successResponse(TenantAdminInvitationResource::collection($page)->response()->getData(true));
     }
