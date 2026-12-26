@@ -12,7 +12,6 @@ use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Modules\AuditLog\App\Contracts\AuditLogServiceInterface;
-use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\BaseModule\App\Services\BaseService;
 use Modules\Settings\App\Contracts\PlatformSettingServiceInterface;
 use Modules\Subscription\App\Contracts\BillingNoticeServiceInterface;
@@ -21,24 +20,24 @@ use Modules\Subscription\App\Exceptions\SubscriptionRuleViolation;
 use Modules\Tenant\App\Contracts\CommercePolicyInterface;
 use Modules\Tenant\App\Enums\CommerceMode;
 use Modules\Vendor\App\Contracts\MerchantWorkspaceLifecycleRepositoryInterface;
+use Modules\Vendor\App\Contracts\TenantVendorRepositoryInterface;
 use Modules\Vendor\App\Contracts\TenantVendorServiceInterface;
+use Modules\Vendor\App\Contracts\VendorRepositoryInterface;
 use Modules\Vendor\App\Enums\TenantVendorActorType;
 use Modules\Vendor\App\Enums\TenantVendorStatus;
 use Modules\Vendor\App\Events\TenantVendorStatusChanged;
 use Modules\Vendor\App\Exceptions\InvalidTenantVendorTransitionException;
 use Modules\Vendor\App\Models\TenantVendor;
-use Modules\Vendor\App\Repositories\TenantVendorRepository;
-use Modules\Vendor\App\Repositories\VendorRepository;
 use Modules\VendorAdmin\App\Services\VendorAdminPrivilegePolicy;
 
 class TenantVendorService extends BaseService implements TenantVendorServiceInterface
 {
-    public function __construct(
-        protected TenantVendorRepository $tenantVendorRepository,
+    public function __construct(private readonly VendorRepositoryInterface $vendors,
+        protected TenantVendorRepositoryInterface $tenantVendorRepository,
         protected PlatformSettingServiceInterface $settings,
     ) {}
 
-    protected function getRepository(): CustomBaseRepository
+    protected function getRepository(): TenantVendorRepositoryInterface
     {
         return $this->tenantVendorRepository;
     }
@@ -61,7 +60,7 @@ class TenantVendorService extends BaseService implements TenantVendorServiceInte
         try {
             return DB::transaction(function () use ($data) {
                 $this->tenantVendorRepository->lockTenant((int) $data['tenant_id']);
-                $vendor = app(VendorRepository::class)->lockById((int) $data['vendor_id']);
+                $vendor = $this->vendors->lockById((int) $data['vendor_id']);
                 if (in_array($data['status'], [TenantVendorStatus::APPROVED, TenantVendorStatus::APPROVED->value, (string) TenantVendorStatus::APPROVED->value], true)) {
                     if (! $vendor->is_active) {
                         throw new InvalidTenantVendorTransitionException(__('vendor::app.admin.tenant_vendors.vendor-inactive'));
@@ -142,7 +141,7 @@ class TenantVendorService extends BaseService implements TenantVendorServiceInte
             $tenantId = (int) $association->tenant_id;
             $this->tenantVendorRepository->lockTenant($tenantId);
             if ($status === TenantVendorStatus::APPROVED) {
-                if (! app(VendorRepository::class)->lockById((int) $association->vendor_id)->is_active) {
+                if (! $this->vendors->lockById((int) $association->vendor_id)->is_active) {
                     throw new InvalidTenantVendorTransitionException(__('vendor::app.admin.tenant_vendors.vendor-inactive'));
                 }
                 $this->checkApprovalCapacity($tenantId);

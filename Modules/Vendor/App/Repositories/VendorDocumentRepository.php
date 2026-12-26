@@ -6,9 +6,10 @@ namespace Modules\Vendor\App\Repositories;
 
 use Illuminate\Database\Eloquent\Builder;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
+use Modules\Vendor\App\Contracts\VendorDocumentRepositoryInterface;
 use Modules\Vendor\App\Models\VendorDocument;
 
-class VendorDocumentRepository extends CustomBaseRepository
+class VendorDocumentRepository extends CustomBaseRepository implements VendorDocumentRepositoryInterface
 {
     public function model(): string
     {

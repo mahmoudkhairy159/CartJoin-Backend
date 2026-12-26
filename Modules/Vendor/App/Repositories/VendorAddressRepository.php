@@ -7,11 +7,12 @@ namespace Modules\Vendor\App\Repositories;
 use App\Support\CatalogSearchText;
 use Illuminate\Database\Eloquent\Builder;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
+use Modules\Vendor\App\Contracts\VendorAddressRepositoryInterface;
 use Modules\Vendor\App\Enums\TenantVendorStatus;
 use Modules\Vendor\App\Enums\VendorAddressType;
 use Modules\Vendor\App\Models\VendorAddress;
 
-class VendorAddressRepository extends CustomBaseRepository
+class VendorAddressRepository extends CustomBaseRepository implements VendorAddressRepositoryInterface
 {
     public function model(): string
     {

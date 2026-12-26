@@ -14,8 +14,8 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
-use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\BaseModule\App\Services\BaseService;
+use Modules\Vendor\App\Contracts\VendorRepositoryInterface;
 use Modules\Vendor\App\Contracts\VendorServiceInterface;
 use Modules\Vendor\App\Enums\VendorExportJobStatus;
 use Modules\Vendor\App\Enums\VendorExportJobType;
@@ -24,7 +24,6 @@ use Modules\Vendor\App\Jobs\GenerateVendorsImportPreviewJob;
 use Modules\Vendor\App\Jobs\ImportVendorsJob;
 use Modules\Vendor\App\Models\Vendor;
 use Modules\Vendor\App\Models\VendorExportJob;
-use Modules\Vendor\App\Repositories\VendorRepository;
 
 class VendorService extends BaseService implements VendorServiceInterface
 {
@@ -32,12 +31,12 @@ class VendorService extends BaseService implements VendorServiceInterface
     use UploadFileTrait;
 
     public function __construct(
-        protected VendorRepository $vendorRepository
+        protected VendorRepositoryInterface $vendorRepository
     ) {
         $this->model = new Vendor;
     }
 
-    protected function getRepository(): CustomBaseRepository
+    protected function getRepository(): VendorRepositoryInterface
     {
         return $this->vendorRepository;
     }

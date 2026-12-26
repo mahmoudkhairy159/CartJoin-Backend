@@ -10,11 +10,12 @@ use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
+use Modules\Vendor\App\Contracts\VendorPayoutAccountRepositoryInterface;
 use Modules\Vendor\App\Enums\TenantVendorStatus;
 use Modules\Vendor\App\Models\VendorPayoutAccount;
 use RuntimeException;
 
-class VendorPayoutAccountRepository extends CustomBaseRepository
+class VendorPayoutAccountRepository extends CustomBaseRepository implements VendorPayoutAccountRepositoryInterface
 {
     public function model(): string
     {

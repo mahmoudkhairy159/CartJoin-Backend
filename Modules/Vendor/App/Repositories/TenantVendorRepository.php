@@ -8,12 +8,13 @@ use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
+use Modules\Vendor\App\Contracts\TenantVendorRepositoryInterface;
 use Modules\Vendor\App\Enums\TenantVendorActorType;
 use Modules\Vendor\App\Enums\TenantVendorStatus;
 use Modules\Vendor\App\Models\TenantVendor;
 use Modules\Vendor\App\Models\TenantVendorTransition;
 
-class TenantVendorRepository extends CustomBaseRepository
+class TenantVendorRepository extends CustomBaseRepository implements TenantVendorRepositoryInterface
 {
     public function model(): string
     {

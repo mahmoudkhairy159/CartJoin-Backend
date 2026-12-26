@@ -12,10 +12,11 @@ use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\Subscription\App\Contracts\EntitlementServiceInterface;
 use Modules\Tenant\App\Contracts\CommercePolicyInterface;
 use Modules\Tenant\App\Enums\CommerceMode;
+use Modules\Vendor\App\Contracts\VendorRepositoryInterface;
 use Modules\Vendor\App\Enums\TenantVendorStatus;
 use Modules\Vendor\App\Models\Vendor;
 
-class VendorRepository extends CustomBaseRepository
+class VendorRepository extends CustomBaseRepository implements VendorRepositoryInterface
 {
     public function model(): string
     {

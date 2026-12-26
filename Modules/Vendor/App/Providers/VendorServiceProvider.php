@@ -17,12 +17,17 @@ use Modules\Vendor\App\Contracts\SellerApplicationRepositoryInterface;
 use Modules\Vendor\App\Contracts\SellerApplicationsInterface;
 use Modules\Vendor\App\Contracts\SellerPlacementRepositoryInterface;
 use Modules\Vendor\App\Contracts\SellerPlacementsInterface;
+use Modules\Vendor\App\Contracts\TenantVendorRepositoryInterface;
 use Modules\Vendor\App\Contracts\TenantVendorServiceInterface;
+use Modules\Vendor\App\Contracts\VendorAddressRepositoryInterface;
 use Modules\Vendor\App\Contracts\VendorAddressServiceInterface;
+use Modules\Vendor\App\Contracts\VendorDocumentRepositoryInterface;
 use Modules\Vendor\App\Contracts\VendorDocumentServiceInterface;
 use Modules\Vendor\App\Contracts\VendorFulfillmentInterface;
 use Modules\Vendor\App\Contracts\VendorFulfillmentRepositoryInterface;
+use Modules\Vendor\App\Contracts\VendorPayoutAccountRepositoryInterface;
 use Modules\Vendor\App\Contracts\VendorPayoutAccountServiceInterface;
+use Modules\Vendor\App\Contracts\VendorRepositoryInterface;
 use Modules\Vendor\App\Contracts\VendorServiceInterface;
 use Modules\Vendor\App\Contracts\VendorWorkspaceReadInterface;
 use Modules\Vendor\App\Models\TenantVendor;
@@ -32,7 +37,12 @@ use Modules\Vendor\App\Observers\VendorLifecycleObserver;
 use Modules\Vendor\App\Repositories\MerchantWorkspaceLifecycleRepository;
 use Modules\Vendor\App\Repositories\SellerApplicationRepository;
 use Modules\Vendor\App\Repositories\SellerPlacementRepository;
+use Modules\Vendor\App\Repositories\TenantVendorRepository;
+use Modules\Vendor\App\Repositories\VendorAddressRepository;
+use Modules\Vendor\App\Repositories\VendorDocumentRepository;
 use Modules\Vendor\App\Repositories\VendorFulfillmentRepository;
+use Modules\Vendor\App\Repositories\VendorPayoutAccountRepository;
+use Modules\Vendor\App\Repositories\VendorRepository;
 use Modules\Vendor\App\Services\MerchantWorkspaceLifecycleService;
 use Modules\Vendor\App\Services\SellerApplications;
 use Modules\Vendor\App\Services\SellerPlacements;
@@ -82,6 +92,11 @@ class VendorServiceProvider extends ServiceProvider
 
     protected function registerServices(): void
     {
+        $this->app->bind(TenantVendorRepositoryInterface::class, TenantVendorRepository::class);
+        $this->app->bind(VendorAddressRepositoryInterface::class, VendorAddressRepository::class);
+        $this->app->bind(VendorDocumentRepositoryInterface::class, VendorDocumentRepository::class);
+        $this->app->bind(VendorPayoutAccountRepositoryInterface::class, VendorPayoutAccountRepository::class);
+        $this->app->bind(VendorRepositoryInterface::class, VendorRepository::class);
         $this->app->scoped(MerchantWorkspaceDeletionBuffer::class);
         $this->app->bind(MerchantWorkspaceLifecycleRepositoryInterface::class, MerchantWorkspaceLifecycleRepository::class);
         $this->app->bind(MerchantWorkspaceLifecycleReadInterface::class, MerchantWorkspaceLifecycleService::class);

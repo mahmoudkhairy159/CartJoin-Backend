@@ -14,24 +14,23 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Modules\AuditLog\App\Contracts\AuditLogServiceInterface;
-use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\BaseModule\App\Services\BaseService;
+use Modules\Vendor\App\Contracts\VendorDocumentRepositoryInterface;
 use Modules\Vendor\App\Contracts\VendorDocumentServiceInterface;
 use Modules\Vendor\App\Enums\VendorDocumentStatus;
 use Modules\Vendor\App\Models\VendorDocument;
-use Modules\Vendor\App\Repositories\VendorDocumentRepository;
 
 class VendorDocumentService extends BaseService implements VendorDocumentServiceInterface
 {
     use UploadFileTrait;
 
     public function __construct(
-        protected VendorDocumentRepository $vendorDocumentRepository
+        protected VendorDocumentRepositoryInterface $vendorDocumentRepository
     ) {
         $this->model = new VendorDocument;
     }
 
-    protected function getRepository(): CustomBaseRepository
+    protected function getRepository(): VendorDocumentRepositoryInterface
     {
         return $this->vendorDocumentRepository;
     }

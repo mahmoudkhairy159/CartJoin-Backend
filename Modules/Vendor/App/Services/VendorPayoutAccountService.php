@@ -12,23 +12,22 @@ use Illuminate\Database\QueryException;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
-use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\BaseModule\App\Services\BaseService;
+use Modules\Vendor\App\Contracts\VendorPayoutAccountRepositoryInterface;
 use Modules\Vendor\App\Contracts\VendorPayoutAccountServiceInterface;
 use Modules\Vendor\App\Exceptions\DuplicatePayoutAccountException;
 use Modules\Vendor\App\Exceptions\PayoutAccountDestinationChangedException;
 use Modules\Vendor\App\Models\VendorPayoutAccount;
-use Modules\Vendor\App\Repositories\VendorPayoutAccountRepository;
 
 class VendorPayoutAccountService extends BaseService implements VendorPayoutAccountServiceInterface
 {
     private const DESTINATION_FIELDS = ['vendor_id', 'tenant_id', 'provider', 'external_account_reference'];
 
     public function __construct(
-        protected VendorPayoutAccountRepository $vendorPayoutAccountRepository
+        protected VendorPayoutAccountRepositoryInterface $vendorPayoutAccountRepository
     ) {}
 
-    protected function getRepository(): CustomBaseRepository
+    protected function getRepository(): VendorPayoutAccountRepositoryInterface
     {
         return $this->vendorPayoutAccountRepository;
     }

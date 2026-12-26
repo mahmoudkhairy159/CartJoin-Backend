@@ -8,21 +8,20 @@ use App\Support\ApiPagination;
 use Exception;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
-use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\BaseModule\App\Services\BaseService;
+use Modules\Vendor\App\Contracts\VendorAddressRepositoryInterface;
 use Modules\Vendor\App\Contracts\VendorAddressServiceInterface;
 use Modules\Vendor\App\Models\VendorAddress;
-use Modules\Vendor\App\Repositories\VendorAddressRepository;
 
 class VendorAddressService extends BaseService implements VendorAddressServiceInterface
 {
     public function __construct(
-        protected VendorAddressRepository $vendorAddressRepository
+        protected VendorAddressRepositoryInterface $vendorAddressRepository
     ) {
         $this->model = new VendorAddress;
     }
 
-    protected function getRepository(): CustomBaseRepository
+    protected function getRepository(): VendorAddressRepositoryInterface
     {
         return $this->vendorAddressRepository;
     }
