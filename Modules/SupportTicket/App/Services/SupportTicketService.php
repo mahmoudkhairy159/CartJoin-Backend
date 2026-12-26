@@ -16,7 +16,6 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Maatwebsite\Excel\Facades\Excel;
 use Modules\Admin\App\Models\Admin;
-use Modules\Order\App\Models\Order;
 use Modules\SupportTicket\App\Contracts\SupportTicketRepositoryInterface;
 use Modules\SupportTicket\App\Contracts\SupportTicketServiceInterface;
 use Modules\SupportTicket\App\Enums\SupportTicketActivityType as Activity;
@@ -27,10 +26,8 @@ use Modules\SupportTicket\App\Enums\SupportTicketVisibility as Visibility;
 use Modules\SupportTicket\App\Exports\SupportTicketReportExport;
 use Modules\SupportTicket\App\Models\SupportTicket;
 use Modules\SupportTicket\App\Models\SupportTicketActivity;
-use Modules\SupportTicket\App\Models\SupportTicketAttachment;
 use Modules\SupportTicket\App\Support\SupportTicketActors;
 use Modules\TenantAdmin\App\Models\TenantAdmin;
-use Modules\User\App\Models\TenantCustomer;
 use Modules\User\App\Models\User;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -62,10 +59,6 @@ final class SupportTicketService implements SupportTicketServiceInterface
     public function get(Model $actor, int $id): SupportTicket
     {
         $ticket = $this->tickets->withUnread($this->scope($actor), $actor)->findOrFail($id);
-
-        if (! $actor instanceof User) {
-            $ticket->load('creator');
-        }
 
         return $this->tickets->detail($ticket, $actor instanceof User);
     }
@@ -129,16 +122,13 @@ final class SupportTicketService implements SupportTicketServiceInterface
             $ticket = DB::transaction(function () use ($customer, $data, $tenantId, $priority, $topic, $key, $fingerprint, $files, $parent, &$written): SupportTicket {
                 $orderId = isset($data['order_id']) ? (int) $data['order_id'] : null;
                 if ($orderId !== null) {
-                    Order::query()->where('tenant_id', $tenantId)->where('user_id', $customer->id)->findOrFail($orderId);
+                    $this->tickets->assertOrderOwned($tenantId, (int) $customer->id, $orderId);
                 }
                 $assigned = $this->initialAssignee($tenantId, $topic);
 
-                $ticket = SupportTicket::query()->create([
-                    'tenant_id' => $tenantId,
+                $ticket = $this->tickets->createTicket($tenantId, $customer, [
                     'order_id' => $orderId,
                     'parent_ticket_id' => $parent?->id,
-                    'creator_type' => User::class,
-                    'creator_id' => $customer->id,
                     'subject' => $data['subject'],
                     'description' => $data['description'],
                     'status' => Status::SUBMITTED,
@@ -189,7 +179,7 @@ final class SupportTicketService implements SupportTicketServiceInterface
     {
         $configured = config("supportticket.topic_assignees.{$tenantId}.".strtolower($topic->name));
         $id = filter_var($configured, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
-        $staff = $id === false ? null : SupportTicketActors::assignee('tenant_admin', $id, $tenantId);
+        $staff = $id === false ? null : $this->tickets->assignee('tenant_admin', $id, $tenantId);
 
         return $staff instanceof TenantAdmin && $staff->hasPermission('support-tickets.show')
             && ($staff->hasPermission('support-tickets.reply') || $staff->hasPermission('support-tickets.update')) ? $staff : null;
@@ -216,7 +206,7 @@ final class SupportTicketService implements SupportTicketServiceInterface
                     'update' => $this->update($ticket, $actor, $data, $written),
                 };
                 $ticket->version++;
-                $ticket->save();
+                $this->tickets->saveTicket($ticket);
             });
         } catch (\Throwable $exception) {
             $this->cleanUpAbortedFiles($written);
@@ -267,8 +257,7 @@ final class SupportTicketService implements SupportTicketServiceInterface
     {
         $visibility = $actor instanceof User ? Visibility::PUBLIC : Visibility::from((int) ($data['visibility'] ?? Visibility::PUBLIC->value));
         abort_unless($ticket->status->isOpen() || $visibility === Visibility::INTERNAL, 409, __('supportticket::app.errors.reply-state'));
-        $message = $ticket->messages()->create([
-            'tenant_id' => $ticket->tenant_id,
+        $message = $this->tickets->addMessage($ticket, [
             'author_type' => $actor::class,
             'author_id' => $actor->getKey(),
             'body' => $data['body'],
@@ -341,7 +330,7 @@ final class SupportTicketService implements SupportTicketServiceInterface
         abort_unless($ticket->status->isOpen(), 409, __('supportticket::app.errors.assignment-state'));
         $id = array_key_exists('assigned_id', $data) ? $data['assigned_id'] : $ticket->assigned_id;
         $type = SupportTicketActors::type($data['assigned_type'] ?? ($actor instanceof TenantAdmin ? 'tenant_admin' : ($ticket->assigned_type ?: 'admin')));
-        $assigned = $id === null ? null : SupportTicketActors::assignee($type, (int) $id, $ticket->tenant_id);
+        $assigned = $id === null ? null : $this->tickets->assignee($type, (int) $id, $ticket->tenant_id);
         if ($id !== null && ($assigned === null || ! $assigned->hasPermission('support-tickets.show')
             || ($actor instanceof TenantAdmin && ! ($assigned instanceof TenantAdmin)))) {
             throw ValidationException::withMessages(['assigned_id' => __('supportticket::app.errors.assignee')]);
@@ -381,9 +370,8 @@ final class SupportTicketService implements SupportTicketServiceInterface
     {
         abort_if($files !== [] && $ticket->tenant_id === null, 409, __('supportticket::app.errors.route-first'));
         foreach ($files as $file) {
-            $ticket->attachments()->create([
+            $this->tickets->addAttachment($ticket, [
                 ...$this->attachments->store($file, $ticket->tenant_id, $ticket->id, $written),
-                'tenant_id' => $ticket->tenant_id,
                 'support_ticket_message_id' => $messageId,
                 'visibility' => $visibility,
             ]);
@@ -393,8 +381,7 @@ final class SupportTicketService implements SupportTicketServiceInterface
     private function cleanUpAbortedFiles(array $written): void
     {
         try {
-            $orphaned = array_filter($written, fn (array $file): bool => ! SupportTicketAttachment::query()
-                ->where('disk', $file['disk'])->where('path', $file['path'])->exists());
+            $orphaned = array_filter($written, fn (array $file): bool => ! $this->tickets->hasStoredAttachment($file['disk'], $file['path']));
             $this->attachments->cleanUp($orphaned);
         } catch (\Throwable $exception) {
             report($exception);
@@ -410,14 +397,7 @@ final class SupportTicketService implements SupportTicketServiceInterface
             return $this->attachments->download('s3', $ticket->image, basename($ticket->image));
         }
 
-        $file = $ticket->attachments()->where('tenant_id', $ticket->tenant_id)->findOrFail($attachmentId);
-        if ($actor instanceof User) {
-            abort_unless($file->visibility === Visibility::PUBLIC, 404);
-        }
-        if ($file->support_ticket_message_id !== null) {
-            $parent = $ticket->messages()->where('tenant_id', $ticket->tenant_id)->findOrFail($file->support_ticket_message_id);
-            abort_if($actor instanceof User && $parent->visibility !== Visibility::PUBLIC, 404);
-        }
+        $file = $this->tickets->attachment($ticket, $attachmentId, $actor instanceof User);
 
         return $this->attachments->download($file->disk, $file->path, $file->file_name ?: 'attachment');
     }
@@ -431,8 +411,7 @@ final class SupportTicketService implements SupportTicketServiceInterface
             $this->requireVersion($ticket, $data);
             $evidence = $this->routing->orderEvidence($ticket);
             abort_if($evidence !== null && $evidence['tenant_id'] !== $tenantId, 409, __('supportticket::app.errors.routing-conflict'));
-            if ($evidence === null && ($ticket->creator_type !== User::class || ! TenantCustomer::withoutGlobalScopes()
-                ->where('tenant_id', $tenantId)->where('user_id', $ticket->creator_id)->exists())) {
+            if ($evidence === null && ($ticket->creator_type !== User::class || ! $this->tickets->legacyCustomer($tenantId, (int) $ticket->creator_id))) {
                 throw ValidationException::withMessages(['tenant_id' => __('supportticket::app.errors.routing-membership')]);
             }
             $this->routing->route($ticket, $tenantId, $actor, $data['reason'], $evidence['order_id'] ?? null);

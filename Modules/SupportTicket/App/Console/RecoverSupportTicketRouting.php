@@ -9,6 +9,7 @@ use App\Enums\Tenancy\Surface;
 use App\Exceptions\Tenancy\TenantNotResolvable;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
+use Modules\SupportTicket\App\Contracts\SupportTicketRepositoryInterface;
 use Modules\SupportTicket\App\Models\SupportTicket;
 use Modules\SupportTicket\App\Services\SupportTicketRouting;
 use Symfony\Component\HttpKernel\Exception\HttpException;
@@ -19,15 +20,15 @@ final class RecoverSupportTicketRouting extends Command
 
     protected $description = 'Identify unrouted support tickets with authoritative order evidence';
 
-    public function handle(SupportTicketRouting $routing, TenantContextInterface $context): int
+    public function handle(SupportTicketRouting $routing, TenantContextInterface $context, SupportTicketRepositoryInterface $repository): int
     {
         $apply = (bool) $this->option('apply');
         $eligible = $pending = $routed = 0;
-        SupportTicket::query()->whereNull('tenant_id')->chunkById(200, function ($tickets) use ($apply, $routing, $context, &$eligible, &$pending, &$routed): void {
+        $repository->unrouted()->chunkById(200, function ($tickets) use ($apply, $routing, $repository, $context, &$eligible, &$pending, &$routed): void {
             foreach ($tickets as $ticket) {
                 try {
-                    $result = DB::transaction(function () use ($ticket, $apply, $routing, $context): string {
-                        $current = SupportTicket::query()->whereNull('tenant_id')->lockForUpdate()->find($ticket->id);
+                    $result = DB::transaction(function () use ($ticket, $apply, $routing, $repository, $context): string {
+                        $current = $repository->unrouted()->lockForUpdate()->find($ticket->id);
                         if ($current === null) {
                             return 'handled';
                         }

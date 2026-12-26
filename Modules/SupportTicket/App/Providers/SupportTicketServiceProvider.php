@@ -9,9 +9,11 @@ use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\ServiceProvider;
 use Modules\SupportTicket\App\Console\BackfillSupportTicketSla;
 use Modules\SupportTicket\App\Console\RecoverSupportTicketRouting;
+use Modules\SupportTicket\App\Contracts\SupportTicketOutboxRepositoryInterface;
 use Modules\SupportTicket\App\Contracts\SupportTicketRepositoryInterface;
 use Modules\SupportTicket\App\Contracts\SupportTicketServiceInterface;
 use Modules\SupportTicket\App\Jobs\ProcessSupportTicketQueue;
+use Modules\SupportTicket\App\Repositories\SupportTicketOutboxRepository;
 use Modules\SupportTicket\App\Repositories\SupportTicketRepository;
 use Modules\SupportTicket\App\Services\SupportTicketService;
 use Nwidart\Modules\Traits\PathNamespace;
@@ -57,6 +59,7 @@ class SupportTicketServiceProvider extends ServiceProvider
 
     protected function registerServices(): void
     {
+        $this->app->bind(SupportTicketOutboxRepositoryInterface::class, SupportTicketOutboxRepository::class);
         $this->app->bind(SupportTicketRepositoryInterface::class, SupportTicketRepository::class);
         $this->app->bind(SupportTicketServiceInterface::class, SupportTicketService::class);
     }

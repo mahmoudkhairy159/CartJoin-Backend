@@ -6,7 +6,7 @@ namespace Modules\SupportTicket\App\Console;
 
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
-use Modules\SupportTicket\App\Enums\SupportTicketStatus;
+use Modules\SupportTicket\App\Contracts\SupportTicketRepositoryInterface;
 use Modules\SupportTicket\App\Models\SupportTicket;
 
 final class BackfillSupportTicketSla extends Command
@@ -15,10 +15,9 @@ final class BackfillSupportTicketSla extends Command
 
     protected $description = 'Preview or initialize the SLA clocks of open tickets that already have a store';
 
-    public function handle(): int
+    public function handle(SupportTicketRepositoryInterface $repository): int
     {
-        $missing = SupportTicket::query()->whereNotNull('tenant_id')->whereIn('status', SupportTicketStatus::openValues())
-            ->where(fn ($query) => $query->whereNull('first_response_due_at')->orWhereNull('resolution_due_at'));
+        $missing = $repository->missingClocks();
 
         if (! $this->option('apply')) {
             $this->info('Tickets with missing SLA clocks: '.$missing->count());
@@ -27,10 +26,10 @@ final class BackfillSupportTicketSla extends Command
         }
 
         $updated = 0;
-        (clone $missing)->select('id')->chunkById(200, function ($tickets) use ($missing, &$updated): void {
+        (clone $missing)->select('id', 'tenant_id')->chunkById(200, function ($tickets) use ($missing, $repository, &$updated): void {
             foreach ($tickets as $ticket) {
-                $updated += DB::transaction(function () use ($ticket, $missing): int {
-                    $current = (clone $missing)->lockForUpdate()->find($ticket->id);
+                $updated += DB::transaction(function () use ($ticket, $missing, $repository): int {
+                    $current = (clone $missing)->where('tenant_id', $ticket->tenant_id)->lockForUpdate()->find($ticket->id);
                     if ($current === null) {
                         return 0;
                     }
@@ -42,7 +41,7 @@ final class BackfillSupportTicketSla extends Command
                         $current->first_responded_at ??= $current->reviewed_at ?? $current->updated_at ?? $start;
                     }
                     $current->version++;
-                    $current->save();
+                    $repository->saveTicket($current);
 
                     return 1;
                 });

@@ -20,6 +20,13 @@ a new ticket linked to the previous case. Staff can add internal notes,
 reassign an eligible operator, or escalate to platform support. Public replies
 and status changes keep their own timestamp and actor in the history.
 
+Replies, attachments, activity history, ticket versions and notification rows
+commit together. A rejected write rolls them back. The maintenance worker
+locks each pending outbox entry and rechecks recipient permissions before
+delivery. It processes up to 200 due entries and 200 overdue tickets per run.
+Each overdue ticket is rechecked under its store and ticket ID before its
+version changes.
+
 The scheduler enqueues support work each minute. Run the scheduler and a worker
 for the `maintenance` queue. The worker delivers bilingual inbox notifications
 from the transactional outbox, checks first-response and resolution deadlines,

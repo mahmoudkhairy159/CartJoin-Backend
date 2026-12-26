@@ -9,7 +9,7 @@ use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Facades\DB;
-use Modules\SupportTicket\App\Enums\SupportTicketStatus;
+use Modules\SupportTicket\App\Contracts\SupportTicketRepositoryInterface;
 use Modules\SupportTicket\App\Models\SupportTicket;
 use Modules\SupportTicket\App\Services\SupportTicketNotifications;
 
@@ -19,25 +19,18 @@ final class ProcessSupportTicketQueue implements RunsWithoutTenancy, ShouldBeUni
 
     public int $uniqueFor = 90;
 
-    public function handle(SupportTicketNotifications $notifications): void
+    public function handle(SupportTicketNotifications $notifications, SupportTicketRepositoryInterface $tickets): void
     {
         $notifications->deliverPending();
 
-        $ids = SupportTicket::query()->whereNotNull('tenant_id')->whereIn('status', SupportTicketStatus::openValues())
-            ->where(function ($query): void {
-                $query->where(fn ($q) => $q->whereNull('first_responded_at')->whereNull('first_response_breached_at')
-                    ->where('first_response_due_at', '<=', now()))
-                    ->orWhere(fn ($q) => $q->whereNull('resolution_breached_at')->where('resolution_due_at', '<=', now()));
-            })->orderBy('id')->limit(200)->pluck('id');
-
-        foreach ($ids as $id) {
-            DB::transaction(function () use ($id, $notifications): void {
-                $ticket = SupportTicket::query()->lockForUpdate()->find($id);
+        foreach ($tickets->overdueTickets() as $candidate) {
+            DB::transaction(function () use ($candidate, $notifications, $tickets): void {
+                $ticket = $tickets->lockOpenTicket((int) $candidate->tenant_id, (int) $candidate->id);
                 if ($ticket === null || ! $notifications->recordSlaBreaches($ticket)) {
                     return;
                 }
                 $ticket->version++;
-                $ticket->save();
+                $tickets->saveTicket($ticket);
             });
         }
     }

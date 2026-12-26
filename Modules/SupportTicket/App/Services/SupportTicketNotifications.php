@@ -8,6 +8,8 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
 use Modules\Admin\App\Models\Admin;
 use Modules\Notification\App\Contracts\NotificationServiceInterface;
+use Modules\SupportTicket\App\Contracts\SupportTicketOutboxRepositoryInterface;
+use Modules\SupportTicket\App\Contracts\SupportTicketRepositoryInterface;
 use Modules\SupportTicket\App\Enums\SupportTicketActivityType as Activity;
 use Modules\SupportTicket\App\Models\SupportTicket;
 use Modules\SupportTicket\App\Models\SupportTicketActivity;
@@ -21,11 +23,13 @@ final class SupportTicketNotifications
     public function __construct(
         private readonly TenantAdminServiceInterface $tenantAdmins,
         private readonly NotificationServiceInterface $notifications,
+        private readonly SupportTicketRepositoryInterface $tickets,
+        private readonly SupportTicketOutboxRepositoryInterface $outbox,
     ) {}
 
     public function record(SupportTicket $ticket, ?Model $actor, Activity $type, array $details = []): SupportTicketActivity
     {
-        return $ticket->activities()->create([
+        return $this->outbox->recordActivity($ticket, [
             'type' => $type,
             'actor_type' => $actor === null ? null : $actor::class,
             'actor_id' => $actor?->getKey(),
@@ -46,13 +50,13 @@ final class SupportTicketNotifications
     ): void {
         $recipients = collect();
         if ($customer && $ticket->tenant_id !== null && $ticket->creator_type === User::class && $ticket->creator_id !== null) {
-            $owner = User::query()->find($ticket->creator_id);
+            $owner = $this->outbox->owner((int) $ticket->creator_id);
             if ($owner !== null) {
                 $recipients->push($owner);
             }
         }
         if ($staff) {
-            $assignee = $ticket->assigned_id === null ? null : SupportTicketActors::assignee(
+            $assignee = $ticket->assigned_id === null ? null : $this->tickets->assignee(
                 SupportTicketActors::type($ticket->assigned_type), $ticket->assigned_id, $ticket->tenant_id);
             if ($assignee !== null && $assignee->hasPermission('support-tickets.show')) {
                 $recipients->push($assignee);
@@ -66,7 +70,7 @@ final class SupportTicketNotifications
             }
         }
         if ($platform) {
-            $recipients = $recipients->concat(Admin::query()->with('role')->where('is_active', 1)->where('blocked', 0)->get()
+            $recipients = $recipients->concat($this->outbox->activeAdmins()
                 ->filter(fn (Admin $admin) => $admin->hasPermission('support-tickets.show')));
         }
 
@@ -81,23 +85,21 @@ final class SupportTicketNotifications
                 'created_at' => now(),
             ])->all();
         if ($rows !== []) {
-            DB::table('support_ticket_outbox')->insert($rows);
+            $this->outbox->enqueue($rows);
         }
     }
 
     public function deliverPending(): void
     {
-        $ids = DB::table('support_ticket_outbox')->whereNull('delivered_at')->where('available_at', '<=', now())->orderBy('id')->limit(200)->pluck('id');
+        $ids = $this->outbox->pendingIds();
         foreach ($ids as $id) {
             try {
                 DB::transaction(function () use ($id): void {
-                    $entry = DB::table('support_ticket_outbox')->where('id', $id)->whereNull('delivered_at')
-                        ->where('available_at', '<=', now())->lockForUpdate()->first();
+                    $entry = $this->outbox->lockPending((int) $id);
                     if ($entry === null) {
                         return;
                     }
-                    $activity = SupportTicketActivity::query()->find($entry->activity_id);
-                    $ticket = $activity === null ? null : SupportTicket::query()->find($activity->ticket_id);
+                    $ticket = $this->outbox->ticketForActivity((int) $entry->activity_id);
                     if ($ticket !== null && $this->canReceive($ticket, $entry->recipient_type, (int) $entry->recipient_id)) {
                         $translations = [];
                         foreach (['en', 'ar'] as $locale) {
@@ -109,12 +111,11 @@ final class SupportTicketNotifications
                         $this->notifications->storeSupportTicketInbox($ticket->tenant_id, $entry->recipient_type,
                             $entry->recipient_id, $ticket->id, $entry->event, $translations);
                     }
-                    DB::table('support_ticket_outbox')->where('id', $entry->id)->update(['delivered_at' => now()]);
+                    $this->outbox->markDelivered((int) $entry->id);
                 });
             } catch (\Throwable $exception) {
                 report($exception);
-                DB::table('support_ticket_outbox')->where('id', $id)->whereNull('delivered_at')->where('available_at', '<=', now())
-                    ->increment('attempts', 1, ['available_at' => now()->addMinutes(10)]);
+                $this->outbox->retryLater((int) $id);
             }
         }
     }
@@ -150,9 +151,9 @@ final class SupportTicketNotifications
     {
         if ($type === User::class) {
             return $ticket->tenant_id !== null && $ticket->creator_type === User::class && (int) $ticket->creator_id === $id
-                && User::query()->where('is_active', 1)->where('blocked', 0)->whereKey($id)->exists();
+                && $this->outbox->canNotifyCustomer($id);
         }
 
-        return SupportTicketActors::assignee(SupportTicketActors::type($type), $id, $ticket->tenant_id)?->hasPermission('support-tickets.show') ?? false;
+        return $this->tickets->assignee(SupportTicketActors::type($type), $id, $ticket->tenant_id)?->hasPermission('support-tickets.show') ?? false;
     }
 }

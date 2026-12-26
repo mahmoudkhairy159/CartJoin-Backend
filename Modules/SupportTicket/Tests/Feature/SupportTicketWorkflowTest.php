@@ -5,16 +5,22 @@ declare(strict_types=1);
 namespace Modules\SupportTicket\Tests\Feature;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Maatwebsite\Excel\Facades\Excel;
 use Modules\Admin\App\Models\Admin;
+use Modules\Notification\App\Contracts\NotificationServiceInterface;
+use Modules\Order\App\Models\Order;
 use Modules\SupportTicket\App\Enums\SupportTicketStatus;
 use Modules\SupportTicket\App\Exports\SupportTicketReportExport;
+use Modules\SupportTicket\App\Jobs\ProcessSupportTicketQueue;
 use Modules\SupportTicket\App\Models\SupportTicket;
+use Modules\SupportTicket\App\Models\SupportTicketMessage;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\TenantAdmin\App\Models\TenantAdmin;
 use Modules\TenantAdmin\App\Models\TenantRole;
 use Modules\User\App\Models\User;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 final class SupportTicketWorkflowTest extends TestCase
@@ -24,6 +30,97 @@ final class SupportTicketWorkflowTest extends TestCase
     private const CUSTOMER = '/api/user/v1/support-tickets';
 
     private const STAFF = '/api/tenant/v1/support-tickets';
+
+    public function test_recovery_requires_consistent_order_evidence_and_backfills_only_open_routed_tickets(): void
+    {
+        $store = Tenant::factory()->create();
+        $other = Tenant::factory()->create();
+        $customer = User::factory()->create(['tenant_id' => $store->id]);
+        $order = Order::factory()->create(['tenant_id' => $store->id, 'user_id' => $customer->id]);
+        $legacy = ['subject' => 'Legacy delivery', 'creator_type' => User::class, 'creator_id' => $customer->id];
+        $ticket = SupportTicket::create($legacy);
+        $conflict = SupportTicket::create($legacy);
+        $routed = SupportTicket::create(['tenant_id' => $store->id] + $legacy);
+        $closed = SupportTicket::create(['tenant_id' => $store->id, 'status' => SupportTicketStatus::CLOSED] + $legacy);
+        $link = ['linkable_type' => Order::class, 'linkable_id' => $order->id];
+        $ticket->links()->create($link);
+        $conflict->links()->create(['tenant_id' => $other->id] + $link);
+        $this->artisan('support-tickets:recover-routing')->assertSuccessful();
+        self::assertNull($ticket->fresh()->tenant_id);
+        $this->artisan('support-tickets:recover-routing', ['--apply' => true])->assertSuccessful();
+        self::assertSame($store->id, $ticket->fresh()->tenant_id);
+        self::assertSame($store->id, $ticket->links()->firstOrFail()->tenant_id);
+        self::assertSame($order->id, $ticket->fresh()->order_id);
+        self::assertNull($conflict->fresh()->tenant_id);
+
+        $this->artisan('support-tickets:backfill-sla')->assertSuccessful();
+        self::assertNull($routed->fresh()->first_response_due_at);
+        $this->artisan('support-tickets:backfill-sla', ['--apply' => true])->assertSuccessful();
+        self::assertNotNull($routed->fresh()->first_response_due_at);
+        self::assertNull($closed->fresh()->first_response_due_at);
+        self::assertNull($conflict->fresh()->first_response_due_at);
+    }
+
+    public static function rejectedWrites(): array
+    {
+        return [
+            'reply' => [SupportTicketMessage::class],
+            'ticket' => [SupportTicket::class],
+        ];
+    }
+
+    #[DataProvider('rejectedWrites')]
+    public function test_a_rejected_reply_write_rolls_back_the_ticket_activity_and_outbox(string $model): void
+    {
+        $store = Tenant::factory()->create();
+        $customer = User::factory()->create(['tenant_id' => $store->id]);
+        $headers = $this->storeHeader($store);
+        $id = $this->actingAs($customer, 'user-api')->postJson(self::CUSTOMER, [
+            'subject' => 'Shipping', 'description' => 'Can you confirm delivery?',
+        ], $headers)->assertCreated()->json('data.id');
+        $ticket = SupportTicket::findOrFail($id);
+        $activities = $ticket->activities()->count();
+        $outbox = DB::table('support_ticket_outbox')->count();
+        $events = $model::getEventDispatcher();
+        $model::setEventDispatcher(clone $events);
+        try {
+            $model::saving(static fn () => false);
+            $this->actingAs($this->staff($store), 'tenant-api')
+                ->postJson(self::STAFF.'/'.$id.'/messages', ['body' => 'Delivery confirmed.'], $headers)
+                ->assertServerError();
+        } finally {
+            $model::setEventDispatcher($events);
+        }
+        self::assertSame($ticket->version, $ticket->fresh()->version);
+        self::assertNull($ticket->fresh()->response);
+        self::assertSame(0, $ticket->messages()->count());
+        self::assertSame($activities, $ticket->activities()->count());
+        $this->assertDatabaseCount('support_ticket_outbox', $outbox);
+    }
+
+    public function test_maintenance_rechecks_recipient_access_and_records_each_overdue_ticket_once(): void
+    {
+        $store = Tenant::factory()->create();
+        $staff = $this->staff($store);
+        $customer = User::factory()->create(['tenant_id' => $store->id]);
+        $id = $this->actingAs($customer, 'user-api')->postJson(self::CUSTOMER, [
+            'subject' => 'Late shipment', 'description' => 'I am still waiting.',
+        ], $this->storeHeader($store))->assertCreated()->json('data.id');
+        $this->assertDatabaseHas('support_ticket_outbox', ['recipient_id' => $staff->id, 'recipient_type' => TenantAdmin::class]);
+        $staff->forceFill(['branch_access_restricted' => 1])->saveOrFail();
+        $ticket = SupportTicket::findOrFail($id);
+        $ticket->update(['first_response_due_at' => now()->subHour()]);
+        $inbox = $this->mock(NotificationServiceInterface::class);
+        $inbox->shouldReceive('storeSupportTicketInbox')->once()->with(
+            $store->id, User::class, $customer->id, $id, 'created', \Mockery::type('array'),
+        );
+        app()->call([new ProcessSupportTicketQueue, 'handle']);
+        app()->call([new ProcessSupportTicketQueue, 'handle']);
+
+        self::assertNotNull($ticket->fresh()->first_response_breached_at);
+        self::assertSame($ticket->version + 1, $ticket->fresh()->version);
+        self::assertSame(0, DB::table('support_ticket_outbox')->whereNull('delivered_at')->count());
+    }
 
     public function test_customer_submission_reaches_only_its_store_and_replays_safely(): void
     {
