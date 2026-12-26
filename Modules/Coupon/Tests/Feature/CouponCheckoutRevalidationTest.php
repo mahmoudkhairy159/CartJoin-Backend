@@ -4,10 +4,18 @@ declare(strict_types=1);
 
 namespace Modules\Coupon\Tests\Feature;
 
+use Modules\Coupon\App\Contracts\CouponRedemptionRepositoryInterface;
 use Modules\Coupon\App\Contracts\CouponRedemptionServiceInterface;
 use Modules\Coupon\App\DTOs\CouponCartContext;
+use Modules\Coupon\App\DTOs\CouponDiscountResult;
 use Modules\Coupon\App\Enums\CouponRedemptionStatus;
 use Modules\Coupon\App\Enums\CouponRejectionReason;
+use Modules\Coupon\App\Enums\CouponType;
+use Modules\Invoice\App\Enums\InvoiceStatus;
+use Modules\Invoice\App\Models\Invoice;
+use Modules\Order\App\Models\Order;
+use Modules\Payment\App\Enums\PaymentStatus;
+use Modules\Payment\App\Models\Payment;
 
 /**
  * documentation/modules/coupon.md's central invariant: "Coupon eligibility is
@@ -45,6 +53,63 @@ class CouponCheckoutRevalidationTest extends CouponTestCase
         $this->assertSame('10.00', $result->discountAmount);
         $this->assertSame(CouponRedemptionStatus::PENDING->value, $result->redemption->status);
         $this->assertSame(1, (int) $coupon->refresh()->used_count);
+    }
+
+    private function invoice(string $number): Invoice
+    {
+        return Invoice::create([
+            'tenant_id' => $this->tenantA->id, 'user_id' => $this->customerA->id, 'currency_id' => 1,
+            'invoice_number' => $number, 'series' => 'standard', 'idempotency_key' => $number,
+            'subtotal' => '100.00', 'discount_total' => '10.00', 'grand_total' => '90.00',
+            'tax_total' => '0.00', 'shipping_total' => '0.00', 'tax_rate' => '0.00',
+            'status' => InvoiceStatus::ISSUED, 'issued_at' => now(),
+        ]);
+    }
+
+    public function test_invoice_replay_refuses_a_conflicting_receipt_currency_and_accepts_legacy_null(): void
+    {
+        $invoice = $this->invoice('INV-CURRENCY');
+        $coupon = $this->makeCoupon($this->tenantA->id, ['code' => 'REPLAY']);
+        $quote = CouponDiscountResult::eligible($coupon->id, $coupon->code, CouponType::FIXED, '10.00');
+        $reserve = fn () => $this->service()->reserveForInvoice($this->tenantA->id, $this->customerA->id, $invoice->id, $quote, 1);
+        $receipt = $reserve()->redemption;
+        $receipt->forceFill(['currency_id' => 2])->save();
+        self::assertFalse($reserve()->redeemed);
+        $receipt->forceFill(['currency_id' => null])->save();
+        self::assertSame($receipt->id, $reserve()->redemption->id);
+        self::assertSame(1, (int) $coupon->fresh()->used_count);
+    }
+
+    public function test_payment_attempts_fall_back_to_the_order_only_when_the_invoice_id_is_absent(): void
+    {
+        $invoice = $this->invoice('INV-ORDER');
+        $other = $this->invoice('INV-ATTEMPT');
+        $tenantId = $this->tenantA->id;
+        $order = Order::factory()->create(['tenant_id' => $tenantId, 'user_id' => $this->customerA->id, 'invoice_id' => $invoice->id]);
+        $payment = Payment::factory()->create(['tenant_id' => $tenantId, 'order_id' => $order->id, 'invoice_id' => $other->id]);
+        $repository = app(CouponRedemptionRepositoryInterface::class);
+        self::assertFalse($repository->hasOpenAttempt($tenantId, $invoice->id));
+        $payment->forceFill(['status' => PaymentStatus::PAID])->save();
+        self::assertFalse($repository->hasCapture($tenantId, $invoice->id));
+        $payment->forceFill(['invoice_id' => null])->save();
+        self::assertTrue($repository->hasCapture($tenantId, $invoice->id));
+        self::assertFalse($repository->hasCapture($tenantId, $other->id));
+    }
+
+    public function test_order_replay_cannot_return_another_buyers_receipt(): void
+    {
+        $coupon = $this->makeCoupon($this->tenantA->id, ['code' => 'ONLYMINE']);
+        $original = $this->service()->redeem('ONLYMINE', $this->context(), orderId: 1001);
+        self::assertTrue($original->redeemed);
+        $anonymous = new CouponCartContext(
+            tenantId: $this->tenantA->id, userId: null, subtotal: '100.00', evaluatedAt: now(),
+        );
+        $replay = $this->service()->redeem('ONLYMINE', $anonymous, orderId: 1001);
+        self::assertFalse($replay->redeemed);
+        self::assertNull($replay->redemption);
+        self::assertNull($this->service()->recordPending($coupon->id, $this->tenantA->id, null, 1001, '10.00'));
+        self::assertSame(1, (int) $coupon->fresh()->used_count);
+        $this->assertDatabaseCount('coupon_redemptions', 1);
     }
 
     public function test_a_coupon_that_expired_while_in_the_cart_is_refused_at_placement(): void

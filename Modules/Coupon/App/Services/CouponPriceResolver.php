@@ -4,14 +4,14 @@ declare(strict_types=1);
 
 namespace Modules\Coupon\App\Services;
 
-use Illuminate\Support\Facades\DB;
 use Modules\Coupon\App\Contracts\CouponPriceResolverInterface;
+use Modules\Coupon\App\Contracts\CouponRedemptionRepositoryInterface;
+use Modules\Coupon\App\Contracts\CouponRepositoryInterface;
 use Modules\Coupon\App\DTOs\CouponCartContext;
 use Modules\Coupon\App\DTOs\CouponDiscountResult;
 use Modules\Coupon\App\Enums\CouponRejectionReason;
 use Modules\Coupon\App\Enums\CouponType;
 use Modules\Coupon\App\Models\Coupon;
-use Modules\Coupon\App\Repositories\CouponRedemptionRepository;
 
 /**
  * REQ-042-002 / REQ-042-003 — the whole coupon rulebook, in one call.
@@ -27,7 +27,8 @@ use Modules\Coupon\App\Repositories\CouponRedemptionRepository;
 class CouponPriceResolver implements CouponPriceResolverInterface
 {
     public function __construct(
-        private readonly CouponRedemptionRepository $redemptionRepository,
+        private readonly CouponRedemptionRepositoryInterface $redemptionRepository,
+        private readonly CouponRepositoryInterface $coupons,
     ) {}
 
     public function resolveForCart(string $code, CouponCartContext $context): CouponDiscountResult
@@ -38,10 +39,7 @@ class CouponPriceResolver implements CouponPriceResolverInterface
         //    in tenant B (constitution Principle I). The active-flag and
         //    window predicates are deliberately NOT folded into this query,
         //    so each can produce its own reason code.
-        $coupon = Coupon::withoutActiveScope()
-            ->where('tenant_id', $context->tenantId)
-            ->where('code', strtoupper(trim($code)))
-            ->first();
+        $coupon = $this->coupons->findByTenantAndCode($context->tenantId, strtoupper(trim($code)));
 
         if (! $coupon) {
             return CouponDiscountResult::rejected(CouponRejectionReason::NOT_FOUND);
@@ -209,21 +207,8 @@ class CouponPriceResolver implements CouponPriceResolverInterface
      */
     private function eligibleLines(Coupon $coupon, CouponCartContext $context): ?array
     {
-        $restrictedProductIds = DB::table('coupon_products as cp')
-            ->join('coupons as c', 'c.id', '=', 'cp.coupon_id')
-            ->where('c.tenant_id', $context->tenantId)
-            ->where('cp.coupon_id', $coupon->id)
-            ->pluck('cp.product_id')
-            ->map(fn ($id) => (int) $id)
-            ->all();
-
-        $restrictedCategoryIds = DB::table('coupon_categories as cc')
-            ->join('coupons as c', 'c.id', '=', 'cc.coupon_id')
-            ->where('c.tenant_id', $context->tenantId)
-            ->where('cc.coupon_id', $coupon->id)
-            ->pluck('cc.category_id')
-            ->map(fn ($id) => (int) $id)
-            ->all();
+        $restrictedProductIds = $this->coupons->restrictedProducts($context->tenantId, (int) $coupon->id);
+        $restrictedCategoryIds = $this->coupons->restrictedCategories($context->tenantId, (int) $coupon->id);
 
         if ($context->lines !== null) {
             return array_filter($context->lines, static fn (array $line): bool =>

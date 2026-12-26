@@ -23,6 +23,36 @@ class CouponRedemptionLifecycleTest extends CouponTestCase
         return $this->app->make(CouponRedemptionServiceInterface::class);
     }
 
+    public function test_checkout_persistence_contracts_are_bound(): void
+    {
+        self::assertInstanceOf(\Modules\Coupon\App\Repositories\CouponRepository::class, app(\Modules\Coupon\App\Contracts\CouponRepositoryInterface::class));
+        self::assertInstanceOf(\Modules\Coupon\App\Repositories\CouponBatchRepository::class, app(\Modules\Coupon\App\Contracts\CouponBatchRepositoryInterface::class));
+        self::assertInstanceOf(\Modules\Coupon\App\Repositories\CouponRedemptionRepository::class, app(\Modules\Coupon\App\Contracts\CouponRedemptionRepositoryInterface::class));
+    }
+
+    public function test_stale_redemption_identity_cannot_release_a_different_coupons_usage_slot(): void
+    {
+        $tenantId = (int) $this->tenantA->id;
+        $first = $this->makeCoupon($tenantId, ['code' => 'FIRST']);
+        $other = $this->makeCoupon($tenantId, ['code' => 'OTHER']);
+        $receipt = $this->service()->recordPending($first->id, $tenantId, $this->customerA->id, null, '2.00');
+        $this->service()->recordPending($other->id, $tenantId, $this->customerA->id, null, '2.00');
+        foreach (['confirm', 'release'] as $action) {
+            foreach (['tenant_id' => $this->tenantB->id, 'coupon_id' => $other->id] as $field => $value) {
+                $stale = clone $receipt;
+                $stale->{$field} = $value;
+                try {
+                    $this->service()->{$action}($stale);
+                    self::fail("Mismatched {$field} accepted while attempting {$action}.");
+                } catch (\Illuminate\Database\Eloquent\ModelNotFoundException) {
+                    self::assertSame(CouponRedemptionStatus::PENDING->value, $receipt->fresh()->status);
+                    self::assertSame(1, (int) $first->fresh()->used_count);
+                    self::assertSame(1, (int) $other->fresh()->used_count);
+                }
+            }
+        }
+    }
+
     public function test_placing_an_order_records_a_pending_redemption_and_increments_the_count(): void
     {
         $coupon = $this->makeCoupon($this->tenantA->id, ['code' => 'LIFE1', 'usage_limit_global' => 3]);

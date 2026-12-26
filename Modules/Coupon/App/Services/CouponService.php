@@ -15,16 +15,15 @@ use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Maatwebsite\Excel\Facades\Excel;
-use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\BaseModule\App\Services\BaseService;
+use Modules\Coupon\App\Contracts\CouponBatchRepositoryInterface;
 use Modules\Coupon\App\Contracts\CouponRedemptionHistoryRepositoryInterface;
+use Modules\Coupon\App\Contracts\CouponRepositoryInterface;
 use Modules\Coupon\App\Contracts\CouponServiceInterface;
 use Modules\Coupon\App\Enums\CouponType;
 use Modules\Coupon\App\Exports\CouponsExport;
 use Modules\Coupon\App\Models\Coupon;
 use Modules\Coupon\App\Models\CouponBatch;
-use Modules\Coupon\App\Repositories\CouponBatchRepository;
-use Modules\Coupon\App\Repositories\CouponRepository;
 use Modules\Settings\App\Contracts\FeaturePolicyServiceInterface;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
@@ -39,12 +38,12 @@ use Symfony\Component\HttpFoundation\BinaryFileResponse;
 class CouponService extends BaseService implements CouponServiceInterface
 {
     public function __construct(
-        private readonly CouponRepository $couponRepository,
+        private readonly CouponRepositoryInterface $couponRepository,
         private readonly CouponRedemptionHistoryRepositoryInterface $redemptionRepository,
-        private readonly CouponBatchRepository $batchRepository,
+        private readonly CouponBatchRepositoryInterface $batchRepository,
     ) {}
 
-    protected function getRepository(): CustomBaseRepository
+    protected function getRepository(): CouponRepositoryInterface
     {
         return $this->couponRepository;
     }
@@ -70,7 +69,7 @@ class CouponService extends BaseService implements CouponServiceInterface
         [$data, $productIds, $categoryIds] = $this->extractRestrictions($data);
 
         return DB::transaction(function () use ($data, $productIds, $categoryIds, $tenantId) {
-            DB::table('tenants')->where('id', $tenantId)->lockForUpdate()->first();
+            $this->couponRepository->lockTenant($tenantId);
             $this->assertCodeIsAvailable($tenantId, (string) $data['code']);
             $this->validateTerms($data);
             app(FeaturePolicyServiceInterface::class)->assertAvailable($tenantId, 'tenant.coupons.create');
@@ -96,9 +95,9 @@ class CouponService extends BaseService implements CouponServiceInterface
         $terms['usage_limit_per_user'] = 1;
 
         return DB::transaction(function () use ($tenantId, $requestId, $requestHash, $data, $quantity, $terms, $prefix, $productIds, $categoryIds): CouponBatch {
-            DB::table('tenants')->where('id', $tenantId)->lockForUpdate()->first();
+            $this->couponRepository->lockTenant($tenantId);
 
-            $batch = $this->batchRepository->tenantQuery($tenantId)->where('request_id', $requestId)->first();
+            $batch = $this->batchRepository->byRequest($tenantId, $requestId);
             if ($batch !== null) {
                 if ($batch->request_hash !== $requestHash) {
                     throw new HttpResponseException(response()->json([
@@ -141,14 +140,13 @@ class CouponService extends BaseService implements CouponServiceInterface
 
     public function listBatches(int $perPage): LengthAwarePaginator
     {
-        return $this->batchRepository->tenantQuery($this->requireBatchTenant())
-            ->orderByDesc('id')->paginate(ApiPagination::limit($perPage));
+        return $this->batchRepository->batches($this->requireBatchTenant(), ApiPagination::limit($perPage));
     }
 
     public function batchCodes(int $batchId): array
     {
         $tenantId = $this->requireBatchTenant();
-        $this->batchRepository->tenantQuery($tenantId)->whereKey($batchId)->firstOrFail();
+        $this->batchRepository->requireBatch($tenantId, $batchId);
 
         return $this->couponRepository->codesForBatch($tenantId, $batchId);
     }
@@ -183,8 +181,8 @@ class CouponService extends BaseService implements CouponServiceInterface
         [$data, $productIds, $categoryIds] = $this->extractRestrictions($data);
 
         return DB::transaction(function () use ($data, $id, $productIds, $categoryIds, $tenantId) {
-            DB::table('tenants')->where('id', $tenantId)->lockForUpdate()->first();
-            $locked = $this->couponRepository->tenantQuery($tenantId)->whereKey($id)->lockForUpdate()->firstOrFail();
+            $this->couponRepository->lockTenant($tenantId);
+            $locked = $this->couponRepository->lockCouponOrFail($tenantId, $id);
             if ($locked->coupon_batch_id !== null
                 && (array_diff_key($data, ['is_active' => true]) !== [] || $productIds !== null || $categoryIds !== null)) {
                 $this->invalid(['coupon' => __('coupon::app.coupons.batch-terms-immutable')]);
@@ -282,8 +280,8 @@ class CouponService extends BaseService implements CouponServiceInterface
             }
         }
 
-        return ($productIds !== null && $this->expandsEligibility($productIds, $coupon->products()->allRelatedIds()->all()))
-            || ($categoryIds !== null && $this->expandsEligibility($categoryIds, $coupon->categories()->allRelatedIds()->all()));
+        return ($productIds !== null && $this->expandsEligibility($productIds, $this->couponRepository->restrictedProducts((int) $coupon->tenant_id, (int) $coupon->id)))
+            || ($categoryIds !== null && $this->expandsEligibility($categoryIds, $this->couponRepository->restrictedCategories((int) $coupon->tenant_id, (int) $coupon->id)));
     }
 
     private function expandsEligibility(array $selected, array $current): bool
@@ -303,12 +301,12 @@ class CouponService extends BaseService implements CouponServiceInterface
         $tenantId = (int) $coupon->tenant_id;
 
         return DB::transaction(function () use ($id, $tenantId): bool {
-            DB::table('tenants')->where('id', $tenantId)->lockForUpdate()->first();
-            $locked = $this->couponRepository->tenantQuery($tenantId)->whereKey($id)->lockForUpdate()->firstOrFail();
+            $this->couponRepository->lockTenant($tenantId);
+            $locked = $this->couponRepository->lockCouponOrFail($tenantId, $id);
             if ($locked->coupon_batch_id !== null) {
                 $this->invalid(['coupon' => __('coupon::app.coupons.batch-code-retained')]);
             }
-            if ($locked->redemptions()->exists()) {
+            if ($this->couponRepository->hasRedemptions($locked)) {
                 $this->invalid(['coupon' => __('coupon::app.coupons.has-redemptions')]);
             }
 

@@ -4,22 +4,18 @@ declare(strict_types=1);
 
 namespace Modules\Coupon\App\Services;
 
-use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 use Modules\Coupon\App\Contracts\CouponPriceResolverInterface;
+use Modules\Coupon\App\Contracts\CouponRedemptionRepositoryInterface;
 use Modules\Coupon\App\Contracts\CouponRedemptionServiceInterface;
+use Modules\Coupon\App\Contracts\CouponRepositoryInterface;
 use Modules\Coupon\App\DTOs\CouponCartContext;
 use Modules\Coupon\App\DTOs\CouponDiscountResult;
 use Modules\Coupon\App\DTOs\CouponRedemptionResult;
 use Modules\Coupon\App\Enums\CouponRedemptionStatus;
 use Modules\Coupon\App\Enums\CouponRejectionReason;
 use Modules\Coupon\App\Models\CouponRedemption;
-use Modules\Coupon\App\Repositories\CouponRedemptionRepository;
-use Modules\Coupon\App\Repositories\CouponRepository;
 use Modules\Invoice\App\Enums\InvoiceStatus;
-use Modules\Order\App\Enums\OrderStatusCode;
-use Modules\Order\App\Enums\PaymentStatusCode;
-use Modules\Payment\App\Enums\PaymentIntentStatusCode;
 
 /**
  * REQ-042-004 — pending → confirmed → released.
@@ -31,8 +27,8 @@ use Modules\Payment\App\Enums\PaymentIntentStatusCode;
 class CouponRedemptionService implements CouponRedemptionServiceInterface
 {
     public function __construct(
-        private readonly CouponRepository $couponRepository,
-        private readonly CouponRedemptionRepository $redemptionRepository,
+        private readonly CouponRepositoryInterface $couponRepository,
+        private readonly CouponRedemptionRepositoryInterface $redemptionRepository,
         private readonly CouponPriceResolverInterface $resolver,
     ) {}
 
@@ -50,18 +46,17 @@ class CouponRedemptionService implements CouponRedemptionServiceInterface
         return DB::transaction(function () use ($tenantId, $userId, $invoiceId, $quote, $currencyId): CouponRedemptionResult {
             // Checkout takes this same lock before pricing, as does coupon
             // management before changing the terms an invoice can redeem.
-            DB::table('tenants')->where('id', $tenantId)->lockForUpdate()->first();
-            $invoice = DB::table('invoices')->where('tenant_id', $tenantId)
-                ->where('id', $invoiceId)->where('user_id', $userId)
-                ->where('currency_id', $currencyId)->lockForUpdate()->first();
+            $this->couponRepository->lockTenant($tenantId);
+            $invoice = $this->redemptionRepository->lockedInvoice($tenantId, $invoiceId, $userId, $currencyId);
 
             if ($invoice === null) {
                 return CouponRedemptionResult::refused(CouponRejectionReason::NOT_FOUND);
             }
 
-            $existing = $this->redemptionRepository->forInvoice($tenantId, $invoiceId)->first();
+            $existing = $this->redemptionRepository->invoiceReservation($tenantId, $invoiceId);
             if ($existing !== null) {
-                if ((int) $existing->coupon_id !== $quote->couponId || (int) $existing->user_id !== $userId) {
+                if ((int) $existing->coupon_id !== $quote->couponId || (int) $existing->user_id !== $userId
+                    || ($existing->currency_id !== null && (int) $existing->currency_id !== $currencyId)) {
                     return CouponRedemptionResult::refused(CouponRejectionReason::NOT_FOUND);
                 }
 
@@ -72,7 +67,7 @@ class CouponRedemptionService implements CouponRedemptionServiceInterface
                 return CouponRedemptionResult::refused(CouponRejectionReason::NOT_FOUND);
             }
 
-            $coupon = $this->couponRepository->tenantQuery($tenantId)->whereKey($quote->couponId)->lockForUpdate()->first();
+            $coupon = $this->couponRepository->lockCoupon($tenantId, $quote->couponId);
             if ($coupon === null || $coupon->code !== $quote->code) {
                 return CouponRedemptionResult::refused(CouponRejectionReason::NOT_FOUND);
             }
@@ -103,9 +98,7 @@ class CouponRedemptionService implements CouponRedemptionServiceInterface
                 return CouponRedemptionResult::refused(CouponRejectionReason::USAGE_LIMIT_REACHED);
             }
 
-            $redemption = CouponRedemption::create([
-                'coupon_id' => $quote->couponId,
-                'tenant_id' => $tenantId,
+            $redemption = $this->redemptionRepository->recordPending($tenantId, $quote->couponId, [
                 'user_id' => $userId,
                 'invoice_id' => $invoiceId,
                 'currency_id' => $currencyId,
@@ -113,7 +106,6 @@ class CouponRedemptionService implements CouponRedemptionServiceInterface
                 'discount_amount' => $quote->totalDiscountAmount(),
                 'shipping_discount_amount' => $quote->shippingDiscountAmount,
                 'first_order_only' => $coupon->first_order_only,
-                'status' => CouponRedemptionStatus::PENDING->value,
             ]);
 
             return $this->storedResult($redemption);
@@ -123,28 +115,22 @@ class CouponRedemptionService implements CouponRedemptionServiceInterface
     public function reconcileForInvoice(int $tenantId, int $invoiceId): void
     {
         DB::transaction(function () use ($tenantId, $invoiceId): void {
-            DB::table('tenants')->where('id', $tenantId)->lockForUpdate()->first();
-            $invoice = DB::table('invoices')->where('tenant_id', $tenantId)->where('id', $invoiceId)->lockForUpdate()->first();
+            $this->couponRepository->lockTenant($tenantId);
+            $invoice = $this->redemptionRepository->lockedInvoice($tenantId, $invoiceId);
             if ($invoice === null) {
                 return;
             }
 
-            $redemptions = $this->redemptionRepository->forInvoice($tenantId, $invoiceId)
-                ->where('status', CouponRedemptionStatus::PENDING->value)->orderBy('coupon_id')->orderBy('id')->get();
+            $redemptions = $this->redemptionRepository->pendingForInvoice($tenantId, $invoiceId);
             if ($redemptions->isEmpty()) {
                 return;
             }
 
-            $orders = DB::table('orders')->where('tenant_id', $tenantId)->where('invoice_id', $invoiceId)->select('id');
-            $payments = DB::table('payments')->where('tenant_id', $tenantId)
-                ->where(fn (Builder $query) => $query->where('invoice_id', $invoiceId)->orWhereIn('order_id', $orders));
             $status = (int) $invoice->status;
             $settled = $invoice->paid_at !== null || in_array($status, [
                 InvoiceStatus::PAID->value, InvoiceStatus::CREDITED->value, InvoiceStatus::PARTIALLY_CREDITED->value,
             ], true);
-            if ($settled || (clone $payments)->whereIn('status', [
-                PaymentStatusCode::PAID->value, PaymentStatusCode::PARTIAL_REFUND->value, PaymentStatusCode::REFUNDED->value,
-            ])->exists()) {
+            if ($settled || $this->redemptionRepository->hasCapture($tenantId, $invoiceId)) {
                 foreach ($redemptions as $redemption) {
                     $this->reconcileCapturedInvoiceRedemption($redemption, $settled || $status === InvoiceStatus::CANCELLED->value);
                 }
@@ -158,13 +144,7 @@ class CouponRedemptionService implements CouponRedemptionServiceInterface
 
             // A provider callback or manual payment decision can still
             // settle an open attempt. Keep the reservation until it resolves.
-            if ($payments->whereIn('status', [
-                PaymentStatusCode::PENDING->value, PaymentStatusCode::AWAITING_CONFIRMATION->value, PaymentStatusCode::PENDING_APPROVAL->value,
-            ])->exists() || DB::table('payment_intents')->where('tenant_id', $tenantId)
-                ->where(fn (Builder $query) => $query->where('invoice_id', $invoiceId)->orWhereIn('order_id', $orders))
-                ->whereIn('status', [
-                    PaymentIntentStatusCode::PENDING->value, PaymentIntentStatusCode::REQUIRES_ACTION->value, PaymentIntentStatusCode::PROCESSING->value,
-                ])->exists()) {
+            if ($this->redemptionRepository->hasOpenAttempt($tenantId, $invoiceId)) {
                 return;
             }
 
@@ -182,12 +162,7 @@ class CouponRedemptionService implements CouponRedemptionServiceInterface
             return;
         }
 
-        $benefiting = $this->redemptionRepository->benefitingOrders(
-            (int) $redemption->tenant_id, (int) $redemption->invoice_id, (int) $redemption->coupon_id, (int) $redemption->currency_id,
-        );
-        if ((clone $benefiting)->where(fn (Builder $query) => $query->whereNotNull('paid_at')->orWhereIn('payment_status', [
-            PaymentStatusCode::PAID->value, PaymentStatusCode::PARTIAL_REFUND->value, PaymentStatusCode::REFUNDED->value,
-        ]))->exists()) {
+        if ($this->redemptionRepository->hasPaidBeneficiary($redemption)) {
             $this->confirm($redemption);
 
             return;
@@ -195,8 +170,7 @@ class CouponRedemptionService implements CouponRedemptionServiceInterface
 
         // An unrelated seller's payment spends no use. Wait for a known
         // terminal invoice and a complete set of cancelled beneficiaries.
-        if ($terminal && (clone $benefiting)->exists()
-            && ! $benefiting->where('status', '!=', OrderStatusCode::CANCELLED->value)->exists()) {
+        if ($terminal && $this->redemptionRepository->allBeneficiariesCancelled($redemption)) {
             $this->release($redemption);
         }
     }
@@ -209,13 +183,14 @@ class CouponRedemptionService implements CouponRedemptionServiceInterface
         $code = strtoupper(trim($code));
 
         return DB::transaction(function () use ($code, $context, $orderId): CouponRedemptionResult {
-            $coupon = $this->couponRepository->tenantQuery($context->tenantId)
-                ->where('code', $code)->lockForUpdate()->first();
+            $coupon = $this->couponRepository->findByTenantAndCode($context->tenantId, $code, lock: true);
 
             if ($coupon !== null && $orderId !== null) {
                 $existing = $this->redemptionRepository->findForOrder($context->tenantId, (int) $coupon->id, $orderId);
                 if ($existing !== null) {
-                    return $this->storedResult($existing);
+                    return (int) $existing->user_id === (int) $context->userId
+                        ? $this->storedResult($existing)
+                        : CouponRedemptionResult::refused(CouponRejectionReason::NOT_FOUND);
                 }
             }
 
@@ -251,7 +226,7 @@ class CouponRedemptionService implements CouponRedemptionServiceInterface
         string $discountAmount,
     ): ?CouponRedemption {
         return DB::transaction(function () use ($couponId, $tenantId, $userId, $orderId, $discountAmount): ?CouponRedemption {
-            $coupon = $this->couponRepository->tenantQuery($tenantId)->whereKey($couponId)->lockForUpdate()->first();
+            $coupon = $this->couponRepository->lockCoupon($tenantId, $couponId);
             if ($coupon === null) {
                 return null;
             }
@@ -259,7 +234,11 @@ class CouponRedemptionService implements CouponRedemptionServiceInterface
             if ($orderId !== null) {
                 $existing = $this->redemptionRepository->findForOrder($tenantId, $couponId, $orderId);
                 if ($existing !== null) {
-                    return $existing->status === CouponRedemptionStatus::RELEASED->value ? null : $existing;
+                    if ((int) $existing->user_id !== (int) $userId || $existing->status === CouponRedemptionStatus::RELEASED->value) {
+                        return null;
+                    }
+
+                    return $existing;
                 }
             }
 
@@ -267,26 +246,21 @@ class CouponRedemptionService implements CouponRedemptionServiceInterface
                 return null;
             }
 
-            return CouponRedemption::create([
-                'coupon_id' => $couponId,
-                'tenant_id' => $tenantId,
+            return $this->redemptionRepository->recordPending($tenantId, $couponId, [
                 'user_id' => $userId,
                 'order_id' => $orderId,
                 'coupon_code' => $coupon->code,
                 'discount_amount' => $discountAmount,
                 'first_order_only' => $orderId !== null && $coupon->first_order_only,
-                'status' => CouponRedemptionStatus::PENDING->value,
             ]);
         });
     }
 
     public function confirm(CouponRedemption $redemption): CouponRedemption
     {
-        CouponRedemption::query()->where('tenant_id', $redemption->tenant_id)->whereKey($redemption->id)
-            ->where('status', CouponRedemptionStatus::PENDING->value)
-            ->update(['status' => CouponRedemptionStatus::CONFIRMED->value, 'confirmed_at' => now()]);
+        $this->redemptionRepository->confirmPending($redemption);
 
-        return $redemption->refresh();
+        return $this->redemptionRepository->refreshed($redemption);
     }
 
     public function release(CouponRedemption $redemption): CouponRedemption
@@ -294,16 +268,13 @@ class CouponRedemptionService implements CouponRedemptionServiceInterface
         return DB::transaction(function () use ($redemption): CouponRedemption {
             $tenantId = (int) $redemption->tenant_id;
             $couponId = (int) $redemption->coupon_id;
-            $this->couponRepository->tenantQuery($tenantId)->whereKey($couponId)->lockForUpdate()->first();
+            $this->couponRepository->lockCoupon($tenantId, $couponId);
 
-            $changed = CouponRedemption::query()->where('tenant_id', $tenantId)->whereKey($redemption->id)
-                ->where('status', CouponRedemptionStatus::PENDING->value)
-                ->update(['status' => CouponRedemptionStatus::RELEASED->value, 'released_at' => now()]);
-            if ($changed > 0) {
+            if ($this->redemptionRepository->releasePending($redemption)) {
                 $this->couponRepository->releaseUsageSlot($tenantId, $couponId);
             }
 
-            return $redemption->refresh();
+            return $this->redemptionRepository->refreshed($redemption);
         });
     }
 

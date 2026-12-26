@@ -7,6 +7,7 @@ namespace Modules\Coupon\App\Repositories;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
+use Modules\Coupon\App\Contracts\CouponRepositoryInterface;
 use Modules\Coupon\App\Models\Coupon;
 
 /**
@@ -14,7 +15,7 @@ use Modules\Coupon\App\Models\Coupon;
  * module can adopt a global tenant scope later without a rewrite (CLAUDE.md
  * "no global tenant scope yet").
  */
-class CouponRepository extends CustomBaseRepository
+class CouponRepository extends CustomBaseRepository implements CouponRepositoryInterface
 {
     public function model(): string
     {
@@ -56,9 +57,46 @@ class CouponRepository extends CustomBaseRepository
             ->exists();
     }
 
-    public function findByTenantAndCode(int $tenantId, string $code): ?Coupon
+    public function lockTenant(int $tenantId): void
     {
-        return $this->tenantQuery($tenantId)->where('code', $code)->first();
+        DB::table('tenants')->where('id', $tenantId)->lockForUpdate()->firstOrFail();
+    }
+
+    public function lockCoupon(int $tenantId, int $couponId): ?Coupon
+    {
+        return $this->tenantQuery($tenantId)->whereKey($couponId)->lockForUpdate()->first();
+    }
+
+    public function lockCouponOrFail(int $tenantId, int $couponId): Coupon
+    {
+        return $this->tenantQuery($tenantId)->whereKey($couponId)->lockForUpdate()->firstOrFail();
+    }
+
+    public function hasRedemptions(Coupon $coupon): bool
+    {
+        return $coupon->redemptions()->where('tenant_id', $coupon->tenant_id)->exists();
+    }
+
+    public function restrictedProducts(int $tenantId, int $couponId): array
+    {
+        return DB::table('coupon_products as cp')
+            ->join('coupons as c', 'c.id', '=', 'cp.coupon_id')
+            ->where('c.tenant_id', $tenantId)->where('cp.coupon_id', $couponId)
+            ->pluck('cp.product_id')->map(fn ($id) => (int) $id)->all();
+    }
+
+    public function restrictedCategories(int $tenantId, int $couponId): array
+    {
+        return DB::table('coupon_categories as cc')
+            ->join('coupons as c', 'c.id', '=', 'cc.coupon_id')
+            ->where('c.tenant_id', $tenantId)->where('cc.coupon_id', $couponId)
+            ->pluck('cc.category_id')->map(fn ($id) => (int) $id)->all();
+    }
+
+    public function findByTenantAndCode(int $tenantId, string $code, bool $lock = false): ?Coupon
+    {
+        return $this->tenantQuery($tenantId)->where('code', $code)
+            ->when($lock, fn (Builder $query) => $query->lockForUpdate())->first();
     }
 
     /**

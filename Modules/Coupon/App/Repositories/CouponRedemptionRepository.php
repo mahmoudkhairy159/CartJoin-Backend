@@ -7,14 +7,19 @@ namespace Modules\Coupon\App\Repositories;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Query\Builder as QueryBuilder;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\Coupon\App\Contracts\CouponRedemptionHistoryRepositoryInterface;
+use Modules\Coupon\App\Contracts\CouponRedemptionRepositoryInterface;
 use Modules\Coupon\App\Enums\CouponRedemptionStatus;
 use Modules\Coupon\App\Models\CouponRedemption;
+use Modules\Order\App\Enums\OrderStatusCode;
 use Modules\Order\App\Enums\PaymentStatusCode;
+use Modules\Payment\App\Enums\PaymentIntentStatusCode;
+use stdClass;
 
-class CouponRedemptionRepository extends CustomBaseRepository implements CouponRedemptionHistoryRepositoryInterface
+class CouponRedemptionRepository extends CustomBaseRepository implements CouponRedemptionRepositoryInterface, CouponRedemptionHistoryRepositoryInterface
 {
     public function model(): string
     {
@@ -36,12 +41,12 @@ class CouponRedemptionRepository extends CustomBaseRepository implements CouponR
      * slot back (REQ-042-004), which is exactly what makes a failed payment
      * not burn the customer's per-user allowance.
      */
-    public function countConsumingForUser(int $couponId, int $userId, ?int $tenantId = null, bool $lock = false): int
+    public function countConsumingForUser(int $couponId, int $userId, int $tenantId, bool $lock = false): int
     {
         $query = CouponRedemption::query()
             ->where('coupon_id', $couponId)
             ->where('user_id', $userId)
-            ->when($tenantId !== null, fn (Builder $query) => $query->where('tenant_id', $tenantId))
+            ->where('tenant_id', $tenantId)
             ->whereIn('status', CouponRedemptionStatus::consumingValues());
 
         return $lock ? $query->lockForUpdate()->pluck('id')->count() : $query->count();
@@ -76,15 +81,107 @@ class CouponRedemptionRepository extends CustomBaseRepository implements CouponR
             ]))->exists();
     }
 
-    public function benefitingOrders(int $tenantId, int $invoiceId, int $couponId, int $currencyId): QueryBuilder
+    public function lockedInvoice(int $tenantId, int $invoiceId, ?int $userId = null, ?int $currencyId = null): ?stdClass
     {
-        return DB::table('orders')->where('tenant_id', $tenantId)->where('invoice_id', $invoiceId)
-            ->where('coupon_id', $couponId)->where('currency_id', $currencyId)
+        return DB::table('invoices')->where('tenant_id', $tenantId)->where('id', $invoiceId)
+            ->when($userId !== null, fn (QueryBuilder $query) => $query->where('user_id', $userId))
+            ->when($currencyId !== null, fn (QueryBuilder $query) => $query->where('currency_id', $currencyId))
+            ->lockForUpdate()->first();
+    }
+
+    public function invoiceReservation(int $tenantId, int $invoiceId): ?CouponRedemption
+    {
+        return $this->forInvoice($tenantId, $invoiceId)->first();
+    }
+
+    public function pendingForInvoice(int $tenantId, int $invoiceId): Collection
+    {
+        return $this->forInvoice($tenantId, $invoiceId)->where('status', CouponRedemptionStatus::PENDING->value)
+            ->orderBy('coupon_id')->orderBy('id')->get();
+    }
+
+    private function invoiceAttempts(QueryBuilder $attempts, int $tenantId, int $invoiceId): QueryBuilder
+    {
+        $orders = DB::table('orders')->where('tenant_id', $tenantId)->where('invoice_id', $invoiceId)->select('id');
+
+        return $attempts->where('tenant_id', $tenantId)
+            ->where(fn (QueryBuilder $query) => $query->where('invoice_id', $invoiceId)
+                ->orWhere(fn (QueryBuilder $legacy) => $legacy->whereNull('invoice_id')->whereIn('order_id', $orders)));
+    }
+
+    public function hasCapture(int $tenantId, int $invoiceId): bool
+    {
+        return $this->invoiceAttempts(DB::table('payments'), $tenantId, $invoiceId)->whereIn('status', [
+            PaymentStatusCode::PAID->value, PaymentStatusCode::PARTIAL_REFUND->value, PaymentStatusCode::REFUNDED->value,
+        ])->exists();
+    }
+
+    public function hasOpenAttempt(int $tenantId, int $invoiceId): bool
+    {
+        return $this->invoiceAttempts(DB::table('payments'), $tenantId, $invoiceId)->whereIn('status', [
+            PaymentStatusCode::PENDING->value, PaymentStatusCode::AWAITING_CONFIRMATION->value, PaymentStatusCode::PENDING_APPROVAL->value,
+        ])->exists() || $this->invoiceAttempts(DB::table('payment_intents'), $tenantId, $invoiceId)->whereIn('status', [
+            PaymentIntentStatusCode::PENDING->value, PaymentIntentStatusCode::REQUIRES_ACTION->value, PaymentIntentStatusCode::PROCESSING->value,
+        ])->exists();
+    }
+
+    public function hasPaidBeneficiary(CouponRedemption $receipt): bool
+    {
+        return $this->benefitingOrders($receipt)->where(fn (QueryBuilder $query) => $query
+            ->whereNotNull('paid_at')->orWhereIn('payment_status', [
+                PaymentStatusCode::PAID->value, PaymentStatusCode::PARTIAL_REFUND->value, PaymentStatusCode::REFUNDED->value,
+            ]))->exists();
+    }
+
+    public function allBeneficiariesCancelled(CouponRedemption $receipt): bool
+    {
+        $benefiting = $this->benefitingOrders($receipt);
+
+        return (clone $benefiting)->exists() && ! $benefiting->where('status', '!=', OrderStatusCode::CANCELLED->value)->exists();
+    }
+
+    public function recordPending(int $tenantId, int $couponId, array $attributes): CouponRedemption
+    {
+        return CouponRedemption::create([
+            'tenant_id' => $tenantId, 'coupon_id' => $couponId, 'status' => CouponRedemptionStatus::PENDING->value,
+        ] + $attributes);
+    }
+
+    private function identity(CouponRedemption $receipt): Builder
+    {
+        return CouponRedemption::query()->where('tenant_id', $receipt->tenant_id)
+            ->where('coupon_id', $receipt->coupon_id)->whereKey($receipt->id);
+    }
+
+    public function confirmPending(CouponRedemption $receipt): void
+    {
+        $this->identity($receipt)->where('status', CouponRedemptionStatus::PENDING->value)
+            ->update(['status' => CouponRedemptionStatus::CONFIRMED->value, 'confirmed_at' => now()]);
+    }
+
+    public function releasePending(CouponRedemption $receipt): bool
+    {
+        return $this->identity($receipt)->where('status', CouponRedemptionStatus::PENDING->value)
+            ->update(['status' => CouponRedemptionStatus::RELEASED->value, 'released_at' => now()]) === 1;
+    }
+
+    public function refreshed(CouponRedemption $receipt): CouponRedemption
+    {
+        $current = $this->identity($receipt)->firstOrFail();
+        $receipt->setRawAttributes($current->getAttributes(), true);
+
+        return $receipt;
+    }
+
+    private function benefitingOrders(CouponRedemption $receipt): QueryBuilder
+    {
+        return DB::table('orders')->where('tenant_id', $receipt->tenant_id)->where('invoice_id', $receipt->invoice_id)
+            ->where('coupon_id', $receipt->coupon_id)->where('currency_id', $receipt->currency_id)
             ->where(fn (QueryBuilder $query) => $query->where('coupon_discount', '>', '0.00')
                 ->orWhere('coupon_shipping_discount', '>', '0.00'));
     }
 
-    public function forInvoice(int $tenantId, int $invoiceId): Builder
+    private function forInvoice(int $tenantId, int $invoiceId): Builder
     {
         return CouponRedemption::query()
             ->where('tenant_id', $tenantId)

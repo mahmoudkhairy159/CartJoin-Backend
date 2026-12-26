@@ -6,12 +6,17 @@ namespace Modules\Coupon\App\Providers;
 
 use App\Jobs\Tenancy\FanOutTenantsJob;
 use Illuminate\Console\Scheduling\Schedule;
+use Modules\Coupon\App\Contracts\CouponBatchRepositoryInterface;
 use Modules\Coupon\App\Contracts\CouponPriceResolverInterface;
 use Modules\Coupon\App\Contracts\CouponRedemptionHistoryRepositoryInterface;
+use Modules\Coupon\App\Contracts\CouponRedemptionRepositoryInterface;
 use Modules\Coupon\App\Contracts\CouponRedemptionServiceInterface;
+use Modules\Coupon\App\Contracts\CouponRepositoryInterface;
 use Modules\Coupon\App\Contracts\CouponServiceInterface;
 use Modules\Coupon\App\Jobs\ReconcileInvoiceCouponRedemptions;
+use Modules\Coupon\App\Repositories\CouponBatchRepository;
 use Modules\Coupon\App\Repositories\CouponRedemptionRepository;
+use Modules\Coupon\App\Repositories\CouponRepository;
 use Modules\Coupon\App\Services\CouponPriceResolver;
 use Modules\Coupon\App\Services\CouponRedemptionService;
 use Modules\Coupon\App\Services\CouponService;
@@ -65,6 +70,9 @@ class CouponServiceProvider extends ModuleServiceProvider
      */
     protected function registerServices(): void
     {
+        $this->app->bind(CouponRepositoryInterface::class, CouponRepository::class);
+        $this->app->bind(CouponBatchRepositoryInterface::class, CouponBatchRepository::class);
+        $this->app->bind(CouponRedemptionRepositoryInterface::class, CouponRedemptionRepository::class);
         $this->app->bind(CouponServiceInterface::class, CouponService::class);
         $this->app->bind(CouponRedemptionHistoryRepositoryInterface::class, CouponRedemptionRepository::class);
         $this->app->bind(CouponRedemptionServiceInterface::class, CouponRedemptionService::class);
