@@ -9,14 +9,81 @@ use Illuminate\Support\Facades\DB;
 use LogicException;
 use Modules\GiftCard\App\Contracts\GiftCardOperationsInterface;
 use Modules\GiftCard\App\Contracts\GiftCardOperationsRepositoryInterface;
+use Modules\GiftCard\App\Enums\GiftCardReservationStatus;
+use Modules\GiftCard\App\Enums\GiftCardTransactionType;
+use Modules\GiftCard\App\Models\GiftCard;
 use Modules\GiftCard\App\Services\GiftCardReconciliationRunService;
+use Modules\GiftCard\App\Services\GiftCardReconciliationService;
 use Modules\GiftCard\App\Services\GiftCardSecurityService;
 use Modules\GiftCard\Tests\CreatesGiftCardFixtures;
+use Modules\Order\App\Enums\PaymentStatus;
+use Modules\Order\App\Models\Order;
 use Tests\TestCase;
 
 final class GiftCardOperationsTest extends TestCase
 {
     use CreatesGiftCardFixtures, RefreshDatabase;
+
+    public function test_reconciliation_reads_one_batch_of_orders_without_queries_per_debit_or_hold(): void
+    {
+        $card = $this->giftCardFixture();
+        DB::table('gift_card_transactions')->insert([
+            'tenant_id' => $card->tenant_id, 'gift_card_id' => $card->id, 'currency_id' => $card->currency_id,
+            'entry_type' => GiftCardTransactionType::COMPENSATORY_CREDIT->value, 'amount' => '100.00',
+            'balance_before' => '0.00', 'balance_after' => '100.00',
+        ]);
+        $service = app(GiftCardReconciliationService::class);
+        $counts = [];
+        foreach (range(1, 12) as $index) {
+            $this->redeemOneUnit($card, $index);
+            if ($index !== 1 && $index !== 12) {
+                continue;
+            }
+
+            DB::flushQueryLog();
+            DB::enableQueryLog();
+            try {
+                $findings = iterator_to_array($service->observations((int) $card->tenant_id), false);
+                $counts[$index] = count(DB::getQueryLog());
+            } finally {
+                DB::disableQueryLog();
+                DB::flushQueryLog();
+            }
+            self::assertSame([], $findings);
+        }
+        self::assertSame($counts[1], $counts[12], 'One order vs twelve in the same reconciliation batch');
+
+        $other = $this->giftCardFixture();
+        $last = DB::table('order_gift_card_redemptions')->where('gift_card_id', $card->id)->latest('id')->first();
+        DB::table('orders')->where('id', $last->order_id)->update(['tenant_id' => $other->tenant_id]);
+        DB::table('order_gift_card_redemptions')->where('id', $last->id)->update(['gift_card_transaction_id' => null]);
+        $rules = array_column(iterator_to_array($service->observations((int) $card->tenant_id), false), 'rule');
+        self::assertSame([
+            'redemption_transaction_link_mismatch', 'redemption_without_matching_debit',
+            'redemption_order_scope_mismatch', 'consumed_reservation_redemption_mismatch',
+        ], $rules);
+    }
+
+    private function redeemOneUnit(GiftCard $card, int $index): void
+    {
+        $order = Order::factory()->create([
+            'tenant_id' => $card->tenant_id, 'currency_id' => $card->currency_id,
+            'gift_card_total' => '1.00', 'payment_status' => PaymentStatus::PAID->value,
+        ]);
+        $keys = ['tenant_id' => $card->tenant_id, 'currency_id' => $card->currency_id, 'gift_card_id' => $card->id];
+        $debit = DB::table('gift_card_transactions')->insertGetId($keys + [
+            'type' => 2, 'entry_type' => GiftCardTransactionType::REDEMPTION_DEBIT->value, 'amount' => '-1.00',
+            'balance_before' => 101 - $index, 'balance_after' => 100 - $index,
+        ]);
+        DB::table('order_gift_card_redemptions')->insert($keys + [
+            'order_id' => $order->id, 'gift_card_transaction_id' => $debit, 'amount_used' => '1.00',
+        ]);
+        DB::table('gift_card_reservations')->insert($keys + [
+            'order_id' => $order->id, 'consumption_transaction_id' => $debit, 'amount' => '1.00',
+            'status' => GiftCardReservationStatus::CONSUMED->value, 'idempotency_key' => 'hold-'.$index, 'expires_at' => now(),
+        ]);
+        $card->update(['current_balance' => 100 - $index]);
+    }
 
     public function test_run_persists_scoped_card_findings_for_later_review(): void
     {

@@ -20,6 +20,12 @@ sequence, recipient type and recipient ID. The security service defers proof
 telemetry until commit or rollback. The security repository records those events
 and prunes expired rows for the selected store only.
 
+Reconciliation reads journal entries, redemptions and holds in batches of
+300 per card. Tenant-scoped left joins preserve missing links as findings.
+Expired active holds share a physical handoff lookup per batch. Order totals
+and missing payment evidence are read with each page of 200 orders, with one
+additional allocation query for that page.
+
 ## Purchase and approval pagination
 
 Customer cards, customer offers, the tenant approval queue and the platform

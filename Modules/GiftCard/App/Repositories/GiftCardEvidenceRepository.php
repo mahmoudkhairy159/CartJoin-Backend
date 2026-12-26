@@ -6,7 +6,9 @@ namespace Modules\GiftCard\App\Repositories;
 
 use Illuminate\Database\Eloquent\Builder as EloquentBuilder;
 use Illuminate\Database\Query\Builder;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\LazyCollection;
 use Modules\GiftCard\App\Contracts\GiftCardEvidenceRepositoryInterface;
 use Modules\GiftCard\App\Contracts\GiftCardOperationsRepositoryInterface;
 use Modules\GiftCard\App\Contracts\GiftCardRepositoryInterface;
@@ -53,6 +55,46 @@ final readonly class GiftCardEvidenceRepository implements GiftCardEvidenceRepos
             );
     }
 
+    public function journal(int $tenantId, int $cardId): iterable
+    {
+        // A debit links to at most one redemption. Keep mismatched card IDs visible to reconciliation.
+        return DB::table('gift_card_transactions as t')
+            ->leftJoin('order_gift_card_redemptions as r', fn ($join) => $join
+                ->on('r.gift_card_transaction_id', '=', 't.id')->on('r.tenant_id', '=', 't.tenant_id'))
+            ->where('t.tenant_id', $tenantId)->where('t.gift_card_id', $cardId)
+            ->select('t.id', 't.currency_id', 't.amount', 't.balance_before', 't.balance_after', 't.entry_type', 't.actor_id',
+                'r.gift_card_id as redeemed_card_id', 'r.currency_id as redeemed_currency_id', 'r.amount_used')
+            ->lazyById(300, 't.id', 'id');
+    }
+
+    public function redemptions(int $tenantId, int $cardId): iterable
+    {
+        return DB::table('order_gift_card_redemptions as r')
+            ->leftJoin('gift_card_transactions as t', fn ($join) => $join
+                ->on('t.id', '=', 'r.gift_card_transaction_id')->on('t.tenant_id', '=', 'r.tenant_id')
+                ->on('t.gift_card_id', '=', 'r.gift_card_id')->where('t.entry_type', GiftCardTransactionType::REDEMPTION_DEBIT->value))
+            ->leftJoin('orders as o', fn ($join) => $join->on('o.id', '=', 'r.order_id')->on('o.tenant_id', '=', 'r.tenant_id'))
+            ->where('r.tenant_id', $tenantId)->where('r.gift_card_id', $cardId)
+            ->select('r.id', 'r.order_id', 'r.currency_id', 'r.amount_used', 'r.restored_amount',
+                't.id as debit_id', 't.currency_id as debit_currency_id', 'o.id as matched_order_id', 'o.currency_id as order_currency_id')
+            ->lazyById(300, 'r.id', 'id');
+    }
+
+    public function reservations(int $tenantId, int $cardId): LazyCollection
+    {
+        // Unique (order_id, gift_card_id) keeps one row per hold, including broken links.
+        return DB::table('gift_card_reservations as h')
+            ->leftJoin('order_gift_card_redemptions as r', fn ($join) => $join
+                ->on('r.order_id', '=', 'h.order_id')->on('r.tenant_id', '=', 'h.tenant_id')
+                ->on('r.gift_card_id', '=', 'h.gift_card_id')->on('r.currency_id', '=', 'h.currency_id')
+                ->on('r.amount_used', '=', 'h.amount'))
+            ->where('h.tenant_id', $tenantId)->where('h.gift_card_id', $cardId)
+            ->whereIn('h.status', [GiftCardReservationStatus::ACTIVE->value, GiftCardReservationStatus::CONSUMED->value])
+            ->select('h.id', 'h.order_id', 'h.currency_id', 'h.amount', 'h.status', 'h.expires_at', 'h.consumption_transaction_id',
+                'r.id as redemption_id', 'r.gift_card_transaction_id as debit_id')
+            ->lazyById(300, 'h.id', 'id');
+    }
+
     public function observations(int $tenantId): iterable
     {
         yield from $this->orderObservations($tenantId);
@@ -63,11 +105,41 @@ final readonly class GiftCardEvidenceRepository implements GiftCardEvidenceRepos
 
     private function orderObservations(int $tenantId): iterable
     {
-        foreach ($this->source('orders', $tenantId)->where('gift_card_total', '>', 0)->lazyById() as $order) {
+        $captured = $this->source('order_gift_card_redemptions', $tenantId)
+            ->whereColumn('order_id', 'orders.id')->whereColumn('currency_id', 'orders.currency_id')
+            ->selectRaw('SUM(amount_used)');
+        $retained = $this->source('gift_card_reservations', $tenantId)
+            ->whereColumn('order_id', 'orders.id')->whereColumn('currency_id', 'orders.currency_id')
+            ->where('status', GiftCardReservationStatus::ACTIVE->value)->selectRaw('SUM(amount)');
+        $missing = DB::table('payments as p')->where('p.tenant_id', $tenantId)
+            ->whereColumn('p.invoice_id', 'orders.invoice_id')->where('p.metadata->has_order_allocations', true)
+            ->whereIn('p.status', [PaymentStatusCode::PAID->value, PaymentStatusCode::PARTIAL_REFUND->value, PaymentStatusCode::REFUNDED->value])
+            ->whereNotExists(fn (Builder $query) => $query->selectRaw('1')->from('payment_intent_order_allocations as a')
+                ->where('a.tenant_id', $tenantId)->whereColumn('a.order_id', 'orders.id')
+                ->whereColumn('a.payment_intent_id', 'p.payment_intent_id'))
+            ->select('p.id')->orderBy('p.id')->limit(1);
+        $orders = $this->source('orders', $tenantId)->where('gift_card_total', '>', 0)
+            ->select('id', 'currency_id', 'invoice_id', 'status', 'payment_status', 'internal_tenders_committed_at',
+                'settlement_completed_at', 'gift_card_total')
+            ->selectSub($captured, 'captured')->selectSub($retained, 'retained')->selectSub($missing, 'missing_payment_id');
+
+        foreach ($orders->lazyById(200)->chunk(200) as $batch) {
+            $allocations = DB::table('payment_intent_order_allocations as a')
+                ->leftJoin('payment_intents as i', fn ($join) => $join->on('i.id', '=', 'a.payment_intent_id')->on('i.tenant_id', '=', 'a.tenant_id'))
+                ->where('a.tenant_id', $tenantId)->whereIn('a.order_id', $batch->pluck('id')->all())
+                ->select('a.id', 'a.order_id', 'a.payment_intent_id', 'a.gift_card_amount', 'a.currency_id',
+                    'i.currency_id as intent_currency', 'i.invoice_id as intent_invoice', 'i.order_id as intent_order')
+                ->orderBy('a.id')->get()->groupBy('order_id');
+            yield from $this->checkOrders($batch, $allocations);
+        }
+    }
+
+    private function checkOrders(iterable $orders, Collection $allocations): iterable
+    {
+        foreach ($orders as $order) {
             $references = ['order_id' => (int) $order->id, 'currency_id' => (int) $order->currency_id];
             $expected = $this->money($order->gift_card_total);
-            $captured = $this->money($this->source('order_gift_card_redemptions', $tenantId)
-                ->where('order_id', $order->id)->where('currency_id', $order->currency_id)->sum('amount_used'));
+            $captured = $this->money($order->captured);
             $captureDue = $order->internal_tenders_committed_at || $order->settlement_completed_at
                 || in_array((int) $order->payment_status, [
                     PaymentStatusCode::PAID->value, PaymentStatusCode::PARTIAL_REFUND->value, PaymentStatusCode::REFUNDED->value,
@@ -76,18 +148,13 @@ final readonly class GiftCardEvidenceRepository implements GiftCardEvidenceRepos
                 yield $this->finding('order_redemption_mismatch', 'order:'.$order->id, $expected, $captured, $references);
             }
 
-            $retained = $this->money($this->source('gift_card_reservations', $tenantId)->where('order_id', $order->id)
-                ->where('currency_id', $order->currency_id)->where('status', GiftCardReservationStatus::ACTIVE->value)->sum('amount'));
+            $retained = $this->money($order->retained);
             $total = bcadd($retained, $captured, 2);
             if (bccomp($total, $expected, 2) > 0) {
                 yield $this->finding('order_tender_overcommitted', 'order:'.$order->id, $expected, $total, $references);
             }
 
-            $allocations = DB::table('payment_intent_order_allocations as a')
-                ->leftJoin('payment_intents as i', fn ($join) => $join->on('i.id', '=', 'a.payment_intent_id')->on('i.tenant_id', '=', 'a.tenant_id'))
-                ->where('a.tenant_id', $tenantId)->where('a.order_id', $order->id)
-                ->select('a.id', 'a.payment_intent_id', 'a.gift_card_amount', 'a.currency_id', 'i.currency_id as intent_currency', 'i.invoice_id as intent_invoice', 'i.order_id as intent_order');
-            foreach ($allocations->lazyById(500, 'a.id', 'id') as $allocation) {
+            foreach ($allocations->get($order->id, []) as $allocation) {
                 if ((int) $allocation->currency_id !== (int) $order->currency_id
                     || (int) $allocation->intent_currency !== (int) $order->currency_id
                     || ($order->invoice_id !== null && (int) $allocation->intent_invoice !== (int) $order->invoice_id)
@@ -98,17 +165,9 @@ final readonly class GiftCardEvidenceRepository implements GiftCardEvidenceRepos
                 }
             }
 
-            if ($order->invoice_id !== null && (int) $order->status !== OrderStatusCode::CANCELLED->value) {
-                $missing = DB::table('payments as p')->where('p.tenant_id', $tenantId)->where('p.invoice_id', $order->invoice_id)
-                    ->where('p.metadata->has_order_allocations', true)
-                    ->whereIn('p.status', [PaymentStatusCode::PAID->value, PaymentStatusCode::PARTIAL_REFUND->value, PaymentStatusCode::REFUNDED->value])
-                    ->whereNotExists(fn (Builder $query) => $query->selectRaw('1')->from('payment_intent_order_allocations as a')
-                        ->where('a.tenant_id', $tenantId)->where('a.order_id', $order->id)
-                        ->whereColumn('a.payment_intent_id', 'p.payment_intent_id'))
-                    ->value('p.id');
-                if ($missing !== null) {
-                    yield $this->finding('payment_allocation_missing', 'order:'.$order->id, $expected, '0.00', $references + ['payment_id' => (int) $missing]);
-                }
+            if ($order->missing_payment_id !== null && (int) $order->status !== OrderStatusCode::CANCELLED->value) {
+                yield $this->finding('payment_allocation_missing', 'order:'.$order->id, $expected, '0.00',
+                    $references + ['payment_id' => (int) $order->missing_payment_id]);
             }
         }
     }

@@ -14,6 +14,7 @@ use Modules\GiftCard\App\Enums\GiftCardReservationStatus;
 use Modules\GiftCard\App\Enums\GiftCardStatus;
 use Modules\GiftCard\App\Exceptions\GiftCardCaptureException;
 use Modules\GiftCard\App\Services\GiftCardExpiryService;
+use Modules\GiftCard\App\Services\GiftCardReconciliationService;
 use Modules\GiftCard\App\Services\GiftCardRedemptionService;
 use Modules\GiftCard\App\Services\GiftCardReservationService;
 use Modules\GiftCard\Tests\CreatesGiftCardFixtures;
@@ -38,7 +39,7 @@ final class PhysicalTenderRetentionTest extends TestCase
         $order = Order::factory()->create(['tenant_id' => $tenant->id, 'currency_id' => $card->currency_id, 'status' => OrderStatus::PROCESSING]);
         $service = app(GiftCardReservationService::class);
         $reservation = $service->reserve($tenant->id, $card->currency_id, '20.00', [new GiftCardApplicationData($card->public_id, '20.00')], 'physical-reserve', orderId: $order->id)->reservations[0];
-        $reservation->update(['expires_at' => now()->subMinute()]);
+        $reservation->update(['expires_at' => now()->subMinutes(15)]);
         $shipment = Shipment::create(['tenant_id' => $tenant->id, 'order_id' => $order->id, 'status' => ShipmentStatus::PACKED]);
         ShipmentFulfillmentEvidence::create(['tenant_id' => $tenant->id, 'order_id' => $order->id, 'shipment_id' => $shipment->id,
             'source' => ShipmentEvidenceSource::STORE_CONFIRMATION, 'source_reference' => 'test-retained', 'source_key' => hash('sha256', 'retained'),
@@ -53,7 +54,10 @@ final class PhysicalTenderRetentionTest extends TestCase
             self::assertSame('reservation_expired', $exception->reason);
         }
         $cartHold = $service->reserve($tenant->id, $card->currency_id, '10.00', [new GiftCardApplicationData($card->public_id, '10.00')], 'independent-cart')->reservations[0];
-        $cartHold->update(['expires_at' => now()->subMinute()]);
+        $cartHold->update(['expires_at' => now()->subMinutes(15)]);
+        $expired = collect(app(GiftCardReconciliationService::class)->observations($tenant->id))
+            ->where('rule', 'reservation_expired_but_active')->pluck('evidence.reservation_id');
+        self::assertSame([(int) $cartHold->id], $expired->all());
         self::assertSame(1, $service->expireStale($tenant->id, 1));
         self::assertSame(GiftCardReservationStatus::EXPIRED, $cartHold->fresh()->status);
         $card->update(['expires_at' => now()->subMinute()]);

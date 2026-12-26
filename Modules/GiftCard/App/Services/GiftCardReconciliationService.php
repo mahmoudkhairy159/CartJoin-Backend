@@ -6,7 +6,6 @@ namespace Modules\GiftCard\App\Services;
 
 use Illuminate\Support\Collection;
 use Modules\GiftCard\App\Contracts\GiftCardEvidenceRepositoryInterface;
-use Modules\GiftCard\App\Contracts\GiftCardOperationsRepositoryInterface;
 use Modules\GiftCard\App\Contracts\GiftCardRepositoryInterface;
 use Modules\GiftCard\App\Enums\GiftCardReservationStatus;
 use Modules\GiftCard\App\Enums\GiftCardStatus;
@@ -18,7 +17,6 @@ final readonly class GiftCardReconciliationService
 {
     public function __construct(
         private GiftCardRepositoryInterface $cards,
-        private GiftCardOperationsRepositoryInterface $repository,
         private GiftCardEvidenceRepositoryInterface $evidence,
         private PhysicalHandoffReadInterface $handoff,
     ) {}
@@ -76,8 +74,7 @@ final readonly class GiftCardReconciliationService
             GiftCardTransactionType::EXPIRY_DEBIT->value,
             GiftCardTransactionType::CANCELLATION_DEBIT->value,
         ];
-        $transactions = $this->repository->source('gift_card_transactions', $tenantId)->where('gift_card_id', $card->id);
-        foreach ($transactions->lazyById(300) as $row) {
+        foreach ($this->evidence->journal($tenantId, (int) $card->id) as $row) {
             $subject = 'transaction:'.$row->id;
             $reference = $references + ['transaction_id' => (int) $row->id];
             $before = $row->balance_before === null ? null : $this->money($row->balance_before);
@@ -102,32 +99,26 @@ final readonly class GiftCardReconciliationService
                 yield $this->finding('ledger_staff_actor_missing', $subject, null, $delta, $reference);
             }
             if ((int) $row->entry_type === GiftCardTransactionType::REDEMPTION_DEBIT->value) {
-                $redemption = $this->repository->source('order_gift_card_redemptions', $tenantId)
-                    ->where('gift_card_transaction_id', $row->id)->first();
                 $target = bcmul($delta, '-1', 2);
-                $actual = $this->money($redemption?->amount_used);
-                if ($redemption === null || (int) $redemption->gift_card_id !== (int) $card->id
-                    || (int) $redemption->currency_id !== (int) $card->currency_id || bccomp($target, $actual, 2) !== 0) {
+                $actual = $this->money($row->amount_used);
+                if ((int) $row->redeemed_card_id !== (int) $card->id
+                    || (int) $row->redeemed_currency_id !== (int) $card->currency_id || bccomp($target, $actual, 2) !== 0) {
                     yield $this->finding('redemption_transaction_link_mismatch', $subject, $target, $actual, $reference);
                 }
             }
             $previous = $after;
         }
 
-        foreach ($this->repository->source('order_gift_card_redemptions', $tenantId)->where('gift_card_id', $card->id)->lazyById() as $redemption) {
+        foreach ($this->evidence->redemptions($tenantId, (int) $card->id) as $redemption) {
             $reference = $references + ['order_id' => (int) $redemption->order_id, 'redemption_id' => (int) $redemption->id];
-            $debit = (clone $transactions)->where('id', $redemption->gift_card_transaction_id)
-                ->where('entry_type', GiftCardTransactionType::REDEMPTION_DEBIT->value)->first(['id', 'currency_id', 'amount']);
-            if ($debit === null || (int) $debit->currency_id !== (int) $redemption->currency_id) {
+            if ($redemption->debit_id === null || (int) $redemption->debit_currency_id !== (int) $redemption->currency_id) {
                 yield $this->finding('redemption_without_matching_debit', 'redemption:'.$redemption->id, $this->money($redemption->amount_used), null, $reference);
             }
             if (bccomp($this->money($redemption->restored_amount), $this->money($redemption->amount_used), 2) > 0) {
                 yield $this->finding('restoration_exceeds_redemption', 'redemption:'.$redemption->id, $this->money($redemption->amount_used),
                     $this->money($redemption->restored_amount), $reference);
             }
-            $orderExists = $this->repository->source('orders', $tenantId)->where('id', $redemption->order_id)
-                ->where('currency_id', $redemption->currency_id)->exists();
-            if (! $orderExists) {
+            if ($redemption->matched_order_id === null || (string) $redemption->order_currency_id !== (string) $redemption->currency_id) {
                 yield $this->finding('redemption_order_scope_mismatch', 'redemption:'.$redemption->id, null, null, $reference);
             }
         }
@@ -135,9 +126,18 @@ final readonly class GiftCardReconciliationService
 
     private function reservationObservations(int $tenantId, GiftCard $card, array $references): iterable
     {
-        $reservations = $this->repository->source('gift_card_reservations', $tenantId)->where('gift_card_id', $card->id)
-            ->whereIn('status', [GiftCardReservationStatus::ACTIVE->value, GiftCardReservationStatus::CONSUMED->value]);
-        foreach ($reservations->lazyById() as $reservation) {
+        foreach ($this->evidence->reservations($tenantId, (int) $card->id)->chunk(300) as $batch) {
+            $cutoff = now()->subMinutes(10)->toDateTimeString();
+            $orders = $batch->filter(fn ($hold) => (int) $hold->status === GiftCardReservationStatus::ACTIVE->value
+                && $hold->order_id !== null && $hold->expires_at <= $cutoff)->pluck('order_id')->unique()->values()->all();
+            $retained = $orders === [] ? [] : array_flip($this->handoff->ordersWithHandoff($tenantId, $orders));
+            yield from $this->checkReservations($batch, $card, $references, $cutoff, $retained);
+        }
+    }
+
+    private function checkReservations(iterable $batch, GiftCard $card, array $references, string $cutoff, array $retained): iterable
+    {
+        foreach ($batch as $reservation) {
             $subject = 'reservation:'.$reservation->id;
             $reference = $references + ['order_id' => $reservation->order_id, 'reservation_id' => (int) $reservation->id];
             if ((int) $reservation->currency_id !== (int) $card->currency_id) {
@@ -147,20 +147,14 @@ final readonly class GiftCardReconciliationService
                 yield $this->finding('reservation_amount_invalid', $subject, null, $this->money($reservation->amount), $reference);
             }
             if ((int) $reservation->status === GiftCardReservationStatus::CONSUMED->value) {
-                $matches = $this->repository->source('order_gift_card_redemptions', $tenantId)->where('gift_card_id', $card->id)
-                    ->where('gift_card_transaction_id', $reservation->consumption_transaction_id)
-                    ->where('order_id', $reservation->order_id)->where('currency_id', $reservation->currency_id)
-                    ->where('amount_used', $reservation->amount)->exists();
-                if (! $matches) {
+                if ($reservation->redemption_id === null
+                    || (string) $reservation->debit_id !== (string) $reservation->consumption_transaction_id) {
                     yield $this->finding('consumed_reservation_redemption_mismatch', $subject, $this->money($reservation->amount), null, $reference);
                 }
 
                 continue;
             }
-            if ($reservation->expires_at > now()->subMinutes(10)->toDateTimeString()) {
-                continue;
-            }
-            if ($reservation->order_id !== null && $this->handoff->hasForOrder($tenantId, (int) $reservation->order_id)) {
+            if ($reservation->expires_at > $cutoff || isset($retained[$reservation->order_id])) {
                 continue;
             }
             yield $this->finding('reservation_expired_but_active', $subject, '0.00', $this->money($reservation->amount), $reference);
