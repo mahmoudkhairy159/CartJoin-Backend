@@ -214,6 +214,54 @@ class CouponControllerTest extends CouponTestCase
         }
     }
 
+    public function test_management_routes_reject_malformed_coupon_ids_before_validation(): void
+    {
+        foreach (['tenant' => $this->tenantAdminA, 'admin' => $this->platformAdmin] as $guard => $actor) {
+            $this->actingAs($actor, $guard.'-api');
+            $url = '/api/'.$guard.'/v1/coupons/bad-id';
+            $this->getJson($url)->assertNotFound();
+            $this->putJson($url, [])->assertNotFound();
+            $this->deleteJson($url)->assertNotFound();
+        }
+    }
+
+    public function test_redemption_queries_validate_ranges_and_ids_after_authentication_and_ownership(): void
+    {
+        $this->travelTo(now()->setTime(13, 10));
+        $coupon = $this->makeCoupon($this->tenantA->id);
+        $other = $this->makeCoupon($this->tenantB->id);
+        foreach (['confirmed', 'released'] as $status) {
+            CouponRedemption::create([
+                'coupon_id' => $coupon->id, 'tenant_id' => $this->tenantA->id,
+                'user_id' => $this->customerA->id, 'discount_amount' => '5.00', 'status' => $status,
+            ]);
+        }
+        $invalid = '?page=0&per_page[]=1&search[]=all&user_id=0&orderId[]=1&invoiceId=bad&status=other&dateRange=no&amount_range[]=x';
+        $base = '/api/tenant/v1/coupons/';
+        $this->getJson($base.$coupon->id.'/redemptions'.$invalid)->assertUnauthorized();
+        $this->actingAs($this->tenantAdminA, 'tenant-api');
+        $this->getJson($base.$other->id.'/redemptions'.$invalid, ['Accept-Language' => 'ar'])->assertNotFound();
+        $this->getJson($base.'not-a-number/redemptions'.$invalid)->assertNotFound();
+        foreach (['tenant' => $this->tenantAdminA, 'admin' => $this->platformAdmin] as $guard => $actor) {
+            $this->actingAs($actor, $guard.'-api');
+            $url = '/api/'.$guard.'/v1/coupons/'.$coupon->id.'/redemptions';
+            $this->getJson('/api/'.$guard.'/v1/coupons/9999/redemptions'.$invalid)->assertNotFound();
+            $this->getJson($url.$invalid)->assertUnprocessable()->assertJsonValidationErrors([
+                'page', 'per_page', 'search', 'userId', 'orderId', 'invoiceId', 'status', 'dateRange', 'amountRange',
+            ]);
+            $this->getJson($url.'?amountRange[]=8&amountRange[]=2')->assertUnprocessable()->assertJsonValidationErrors('amountRange.1');
+            $this->getJson($url.'?dateRange[]=2026-03-19&dateRange[]=2026-01-10')->assertUnprocessable()->assertJsonValidationErrors('dateRange.1');
+            $this->getJson($url.'?user_id='.$this->customerA->id.'&status=confirmed')->assertOk()->assertJsonCount(1, 'data.data');
+            $this->getJson($url.'?amount_range[]=4.99&amount_range[]=5.00')->assertOk()->assertJsonCount(2, 'data.data');
+            $query = http_build_query([
+                'perPage' => 101, 'user_id' => $this->customerA->id, 'amount_range' => ['4.99', '5.00'],
+                'date_range' => [today()->toDateString(), today()->toDateString()], 'status' => 'confirmed',
+            ]);
+            $this->getJson($url.'?'.$query)->assertOk()->assertJsonPath('data.pagination.per_page', 100)
+                ->assertJsonCount(1, 'data.data')->assertJsonPath('data.data.0.status', 'confirmed');
+        }
+    }
+
     public function test_tenant_can_read_its_coupon_redemption_history(): void
     {
         $coupon = $this->makeCoupon($this->tenantA->id);

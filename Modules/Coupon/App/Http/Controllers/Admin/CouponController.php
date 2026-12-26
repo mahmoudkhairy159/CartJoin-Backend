@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Modules\Coupon\App\Http\Controllers\Admin;
 
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Modules\BaseModule\App\Http\Controllers\BaseController;
 use Modules\BaseModule\App\Http\Requests\Admin\AdminResourceIndexRequest;
@@ -13,6 +12,7 @@ use Modules\Coupon\App\Contracts\CouponServiceInterface;
 use Modules\Coupon\App\Http\Requests\Admin\ExportCouponsRequest;
 use Modules\Coupon\App\Http\Requests\Admin\Coupon\StoreCouponRequest;
 use Modules\Coupon\App\Http\Requests\Admin\Coupon\UpdateCouponRequest;
+use Modules\Coupon\App\Http\Requests\ListRedemptionsRequest;
 use Modules\Coupon\App\resources\Admin\Coupon\CouponCollection;
 use Modules\Coupon\App\resources\Admin\Coupon\CouponResource;
 use Modules\Coupon\App\resources\Admin\CouponRedemption\CouponRedemptionCollection;
@@ -146,15 +146,13 @@ class CouponController extends BaseController
     /**
      * Redemption history for one coupon.
      */
-    public function redemptions(Request $request, int $id): JsonResponse
+    public function redemptions(ListRedemptionsRequest $request, int $id): JsonResponse
     {
         try {
-            $this->couponService->findOneById($id);
-
             $redemptions = $this->couponService->getRedemptions(
                 $id,
-                $request->only(['search', 'userId', 'orderId', 'invoiceId', 'status', 'amountRange', 'dateRange']),
-                (int) $request->get('per_page', 10),
+                $request->filters(),
+                (int) $request->validated('per_page', 10),
             );
 
             return $this->successResponse(new CouponRedemptionCollection($redemptions));

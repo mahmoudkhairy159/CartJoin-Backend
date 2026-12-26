@@ -16,6 +16,7 @@ use Modules\Coupon\App\Http\Requests\Tenant\ExportCouponsRequest;
 use Modules\Coupon\App\Http\Requests\Tenant\Coupon\CreateCouponBatchRequest;
 use Modules\Coupon\App\Http\Requests\Tenant\Coupon\StoreCouponRequest;
 use Modules\Coupon\App\Http\Requests\Tenant\Coupon\UpdateCouponRequest;
+use Modules\Coupon\App\Http\Requests\ListRedemptionsRequest;
 use Modules\Coupon\App\Models\Coupon;
 use Modules\Coupon\App\resources\Tenant\Coupon\CouponBatchCollection;
 use Modules\Coupon\App\resources\Tenant\Coupon\CouponBatchResource;
@@ -249,16 +250,14 @@ class CouponController extends BaseController
         return $this->handleExport([...$request->validated(), 'tenantId' => $this->resolvedTenantId()]);
     }
 
-    public function redemptions(Request $request, int $id): JsonResponse
+    public function redemptions(ListRedemptionsRequest $request, int $id): JsonResponse
     {
         try {
-            $coupon = $this->requireTenantOwnership($id);
-
             $redemptions = $this->couponService->getTenantRedemptions(
-                (int) $coupon->tenant_id,
+                (int) $this->resolvedTenantId(),
                 $id,
-                $request->only(['search', 'userId', 'orderId', 'invoiceId', 'status', 'amountRange', 'dateRange']),
-                (int) $request->get('per_page', 10),
+                $request->filters(),
+                (int) $request->validated('per_page', 10),
             );
 
             return $this->successResponse(new CouponRedemptionCollection($redemptions));

@@ -18,7 +18,7 @@ use Modules\Coupon\App\Http\Controllers\Admin\CouponController;
 
 Route::prefix('v1')->name('admin-api.')->group(function () {
 
-    Route::controller(CouponController::class)->prefix('coupons')->name('coupons.')->group(function () {
+    Route::controller(CouponController::class)->prefix('coupons')->name('coupons.')->where(['id' => '[0-9]+'])->group(function () {
         Route::get('/', 'index')->name('index');
         Route::post('/', 'store')->name('store');
         // Must precede /{id}, or 'export' is captured as an id. Throttled
