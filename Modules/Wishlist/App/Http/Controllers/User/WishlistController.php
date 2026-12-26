@@ -11,6 +11,7 @@ use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Modules\Cart\App\Exceptions\CartItemLimitReachedException;
 use Modules\Cart\App\Exceptions\CartItemNotFoundException;
 use Modules\Settings\App\Exceptions\FeatureUnavailableException;
 use Modules\Storefront\App\Exceptions\StorefrontMaintenanceException;
@@ -160,7 +161,7 @@ class WishlistController extends Controller
             throw $e;
         } catch (CartItemNotFoundException) {
             return $this->errorResponse([], __('wishlist::app.wishlist.items.unavailable'), 422);
-        } catch (WishlistActionRejected $e) {
+        } catch (CartItemLimitReachedException|WishlistActionRejected $e) {
             return $this->errorResponse([$e->getMessage()], $e->getMessage(), 422);
         } catch (Throwable $e) {
             return $this->unexpectedFailure($e);

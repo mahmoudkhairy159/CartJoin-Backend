@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Wishlist\Tests\Feature;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Modules\Currency\App\Models\Currency;
 use Modules\Product\App\Enums\ProductStatus;
 use Modules\Product\App\Models\Product;
 use Modules\Product\App\Models\ProductVariant;
@@ -152,6 +153,30 @@ class WishlistControllerTest extends TestCase
                 ->assertJsonPath('message', __('basemodule::app.something-went-wrong'))
                 ->assertDontSee('Synthetic private persistence detail');
         }
+    }
+
+    public function test_moving_a_saved_item_into_a_full_cart_keeps_both_lists_intact(): void
+    {
+        config(['cart.max_items' => 1]);
+        Currency::create([
+            'code' => 'USD', 'name' => 'US Dollar', 'symbol' => '$', 'exchange_rate' => '1.00', 'is_active' => 1,
+        ]);
+        $inCart = $this->createActiveVariant($this->tenant->id);
+        $saved = $this->createActiveVariant($this->tenant->id);
+        $this->actingAs($this->user, 'user-api')->withHeader('X-Tenant-Id', (string) $this->tenant->id);
+        $this->postJson('/api/user/v1/cart/items', ['variant_id' => $inCart->id, 'quantity' => 1])->assertCreated();
+        $this->postJson('/api/user/v1/wishlist/items', ['variant_id' => $saved->id])->assertOk();
+
+        $this->postJson("/api/user/v1/wishlist/items/{$saved->id}/move-to-cart")
+            ->assertUnprocessable()
+            ->assertJsonPath('success', false)
+            ->assertJsonPath('statusCode', 422)
+            ->assertJsonPath('message', __('cart::app.cart-item.limit-reached'));
+
+        $this->assertDatabaseCount('cart_items', 1);
+        $this->assertDatabaseHas('cart_items', ['variant_id' => $inCart->id, 'quantity' => 1]);
+        $this->assertDatabaseCount('wishlist_items', 1);
+        $this->assertDatabaseHas('wishlist_items', ['variant_id' => $saved->id]);
     }
 
     public function test_full_wishlist_keeps_existing_items_idempotent_and_rejects_new_items(): void

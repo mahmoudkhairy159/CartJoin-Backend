@@ -23,6 +23,7 @@ use Modules\Cart\App\DTOs\AddItemResult;
 use Modules\Cart\App\DTOs\CartQuote;
 use Modules\Cart\App\DTOs\CartValidationResult;
 use Modules\Cart\App\DTOs\UpdateItemResult;
+use Modules\Cart\App\Exceptions\CartItemLimitReachedException;
 use Modules\Cart\App\Exceptions\CartItemNotFoundException;
 use Modules\Cart\App\Exceptions\CouponRejectedException;
 use Modules\Cart\App\Exceptions\FeatureUnavailableException;
@@ -619,7 +620,7 @@ class CartService extends BaseService implements CartContextInterface, CartServi
             $maxItems = (int) config('cart.max_items', 50);
             $currentCount = $cart->items()->count();
             if ($currentCount >= $maxItems) {
-                throw new \RuntimeException(__('cart::app.cart-item.limit-reached'));
+                throw new CartItemLimitReachedException;
             }
 
             try {
