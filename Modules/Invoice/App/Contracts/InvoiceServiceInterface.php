@@ -64,6 +64,8 @@ interface InvoiceServiceInterface
 
     public function findForTenant(int $tenantId, int $invoiceId): ?Invoice;
 
+    public function detailForTenant(int $tenantId, int $invoiceId): ?Invoice;
+
     /**
      * Platform-admin surface only — deliberately unscoped by tenant.
      */
@@ -77,6 +79,8 @@ interface InvoiceServiceInterface
     public function findOrderForBuyer(Invoice $invoice, int $orderId): ?Order;
 
     public function findForUser(int $userId, int $tenantId, int $invoiceId): ?Invoice;
+
+    public function detailForUser(int $userId, int $tenantId, int $invoiceId): ?Invoice;
 
     /**
      * @param  array<string, mixed>  $filters

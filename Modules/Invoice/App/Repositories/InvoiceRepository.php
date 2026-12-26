@@ -8,10 +8,11 @@ use App\Support\ApiPagination;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
+use Modules\Invoice\App\Contracts\InvoiceRepositoryInterface;
 use Modules\Invoice\App\Models\Invoice;
 use Modules\Order\App\Models\Order;
 
-class InvoiceRepository extends CustomBaseRepository
+class InvoiceRepository extends CustomBaseRepository implements InvoiceRepositoryInterface
 {
     public function model(): string
     {
@@ -41,12 +42,22 @@ class InvoiceRepository extends CustomBaseRepository
             ->first();
     }
 
+    public function detailForTenant(int $tenantId, int $invoiceId): ?Invoice
+    {
+        return Invoice::withDocumentStatus()->where('tenant_id', $tenantId)
+            ->with([
+                'items.translations',
+                'orders' => fn ($orders) => $orders->where('orders.tenant_id', $tenantId),
+                'user:id,name',
+            ])->find($invoiceId);
+    }
+
     /**
      * Platform-admin surface only — deliberately unscoped by tenant.
      */
     public function findGlobal(int $id): ?Invoice
     {
-        return Invoice::withDocumentStatus()->where('id', $id)->first();
+        return Invoice::withDocumentStatus()->with(['items.translations', 'orders'])->find($id);
     }
 
     /**
@@ -84,9 +95,6 @@ class InvoiceRepository extends CustomBaseRepository
     }
 
     /**
-     * @param  array<string, mixed>  $filters
-     */
-    /**
      * The buyer's purchase history.
      *
      * `orders` is eager-loaded because since 079-multi-vendor-checkout the
@@ -104,6 +112,7 @@ class InvoiceRepository extends CustomBaseRepository
             ->with([
                 'currency:id,code',
                 'orders' => fn ($orders) => $orders->where('orders.tenant_id', $tenantId)
+                    ->where('orders.user_id', $userId)
                     ->with(['items', 'vendor.translations']),
             ])
             ->filter($filters)
@@ -128,6 +137,20 @@ class InvoiceRepository extends CustomBaseRepository
             ->where('tenant_id', $tenantId)
             ->where('user_id', $userId)
             ->first();
+    }
+
+    public function detailForUser(int $userId, int $tenantId, int $invoiceId): ?Invoice
+    {
+        return Invoice::withDocumentStatus()->where('tenant_id', $tenantId)
+            ->where('user_id', $userId)
+            ->with([
+                'items.translations',
+                'orders' => fn ($orders) => $orders->where('orders.tenant_id', $tenantId)
+                    ->where('orders.user_id', $userId)
+                    ->with(['items', 'vendor.translations', 'addresses']),
+                'currency',
+                'payments' => fn ($payments) => $payments->where('payments.tenant_id', $tenantId)->with('currency'),
+            ])->find($invoiceId);
     }
 
     /**

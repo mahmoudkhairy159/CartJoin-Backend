@@ -62,14 +62,14 @@ class CreditNoteController extends Controller
 
     public function show(int $creditNote): JsonResponse
     {
-        $found = $this->creditNoteService->findForTenant($this->resolvedTenantId(), $creditNote);
+        $found = $this->creditNoteService->detailForTenant($this->resolvedTenantId(), $creditNote);
 
         if (! $found) {
             abort(404, __('invoice::app.errors.credit-note-not-found'));
         }
 
         return $this->successResponse(
-            new CreditNoteResource($found->load('items')),
+            new CreditNoteResource($found),
             __('invoice::app.credit-notes.retrieved'),
         );
     }

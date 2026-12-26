@@ -37,6 +37,9 @@ final class TenantCreditNoteTraceTest extends TestCase
         $service = app(CreditNoteServiceInterface::class);
         $firstNote = $service->issueForRefund($firstRefund);
         $secondNote = $service->issueForRefund($secondRefund);
+        $this->assertTrue($service->detailForTenant($this->tenantId, $firstNote->id)->relationLoaded('items'));
+        $this->assertNull($service->detailForTenant($this->tenantId + 1, $firstNote->id));
+        $this->assertFalse($service->findForTenant($this->tenantId, $firstNote->id)->relationLoaded('items'));
         $url = '/api/tenant/v1/credit-notes';
         config(['tenancy.enabled' => true]);
 

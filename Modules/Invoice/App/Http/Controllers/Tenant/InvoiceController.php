@@ -67,14 +67,14 @@ class InvoiceController extends Controller
 
     public function show(int $invoice): JsonResponse
     {
-        $found = $this->invoiceService->findForTenant($this->resolvedTenantId(), $invoice);
+        $found = $this->invoiceService->detailForTenant($this->resolvedTenantId(), $invoice);
 
         if (! $found) {
             abort(404, __('invoice::app.errors.not-found'));
         }
 
         return $this->successResponse(
-            new InvoiceResource($found->load(['items.translations', 'orders', 'user:id,name'])),
+            new InvoiceResource($found),
             __('invoice::app.invoices.retrieved'),
         );
     }

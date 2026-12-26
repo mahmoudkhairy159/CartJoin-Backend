@@ -8,10 +8,11 @@ use App\Support\ApiPagination;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
+use Modules\Invoice\App\Contracts\CreditNoteRepositoryInterface;
 use Modules\Invoice\App\Enums\CreditNoteSource;
 use Modules\Invoice\App\Models\CreditNote;
 
-class CreditNoteRepository extends CustomBaseRepository
+class CreditNoteRepository extends CustomBaseRepository implements CreditNoteRepositoryInterface
 {
     public function model(): string
     {
@@ -40,6 +41,11 @@ class CreditNoteRepository extends CustomBaseRepository
         return CreditNote::where('id', $id)
             ->where('tenant_id', $tenantId)
             ->first();
+    }
+
+    public function detailForTenant(int $tenantId, int $creditNoteId): ?CreditNote
+    {
+        return CreditNote::where('tenant_id', $tenantId)->with('items')->find($creditNoteId);
     }
 
     public function create(array $data): CreditNote
