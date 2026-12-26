@@ -245,6 +245,12 @@ When an application needs changes, the applicant requests a verification code an
 
 Resubmission locks the application, checks for outstanding uploads and validates acceptance of any proposed plan. Missing uploads return HTTP 422 with `errors.documents`. The applicant can upload the requested files and retry with the same unexpired code. A successful revision consumes the challenge. See the [correction tests](Modules/Subscription/Tests/Feature/ApplicationCorrectionTest.php) for isolation and replay coverage.
 
+## Audit history
+
+The Admin audit list and synchronous export accept either `tenantId` or `tenant_id`. If both are present they must agree. Tenant requests always read the authenticated workspace. Send `dateRange[0]` and `dateRange[1]` as ordered dates or timestamps. A date-only end includes the entire day. Explicit timestamps retain their time, including fractional seconds.
+
+Lists use up to 100 records per page. Synchronous exports stop at 10,000 records. Queued exports require both audit and report export permissions. The [audit read tests](Modules/AuditLog/Tests/Feature/AuditReadTest.php) cover scope, pagination and date boundaries.
+
 ## Merchant subscription rollout
 
 Apply the Subscription migrations before deploying updated dashboard and Platform bundles. Restart the queue workers before enabling new collection. The critical queue processes payment evidence. The maintenance queue advances service terms independently of billing notices. Monitor subscriptions:cycles:last-seen and the Admin Finance queue for delayed renewal work and unapplied captures.

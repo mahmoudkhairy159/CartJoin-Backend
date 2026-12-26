@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\AuditLog\App\Filters;
 
+use Carbon\CarbonImmutable;
 use EloquentFilter\ModelFilter;
 
 final class AuditLogFilter extends ModelFilter
@@ -50,8 +51,17 @@ final class AuditLogFilter extends ModelFilter
 
     public function dateRange(array $dates): static
     {
-        return count($dates) === 2
-            ? $this->whereBetween('created_at', $dates)
-            : $this;
+        if (count($dates) !== 2) {
+            return $this;
+        }
+
+        [$from, $to] = array_values($dates);
+        if (is_string($to) && strlen($to) === 10) {
+            $until = CarbonImmutable::parse($to, 'UTC')->addDay()->toDateString();
+
+            return $this->where('created_at', '>=', $from)->where('created_at', '<', $until);
+        }
+
+        return $this->whereBetween('created_at', [$from, $to]);
     }
 }

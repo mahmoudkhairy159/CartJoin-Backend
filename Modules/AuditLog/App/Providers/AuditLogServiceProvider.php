@@ -6,9 +6,11 @@ namespace Modules\AuditLog\App\Providers;
 
 use App\Jobs\Tenancy\FanOutTenantsJob;
 use Illuminate\Console\Scheduling\Schedule;
+use Modules\AuditLog\App\Contracts\AuditLogRepositoryInterface;
 use Modules\AuditLog\App\Contracts\AuditLogServiceInterface;
 use Modules\AuditLog\App\Jobs\PurgeAuditLogsJob;
 use Modules\AuditLog\App\Models\AuditLog;
+use Modules\AuditLog\App\Repositories\AuditLogRepository;
 use Modules\AuditLog\App\Services\AuditLogService;
 use Modules\AuditLog\App\Support\QueuedActivityLogger;
 use Nwidart\Modules\Support\ModuleServiceProvider;
@@ -29,6 +31,7 @@ final class AuditLogServiceProvider extends ModuleServiceProvider
     {
         parent::register();
 
+        $this->app->bind(AuditLogRepositoryInterface::class, AuditLogRepository::class);
         $this->app->bind(AuditLogServiceInterface::class, AuditLogService::class);
         $this->app->bind(ActivityLogger::class, QueuedActivityLogger::class);
     }
