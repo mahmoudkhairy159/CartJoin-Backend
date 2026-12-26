@@ -18,11 +18,6 @@ final class BillingActionRequest extends BaseFormRequest
             'cancel' => ['cancel_at_period_end' => ['required', 'boolean']],
             'voidInvoice' => ['reason' => ['required', 'string', 'min:10', 'max:1000']],
             'publishDraft' => ['draft_revision' => ['required', 'integer', 'min:1']],
-            'requestCorrections', 'linkDuplicate' => ['revision' => ['required', 'integer', 'min:1'], 'review_notes' => ['required', 'string', 'min:10', 'max:2000']],
-            'claimApplication' => ['revision' => ['required', 'integer', 'min:1']],
-            'approveApplication' => ['plan_id' => ['required', 'integer'], 'review_notes' => ['required', 'string', 'min:10', 'max:1400'],
-                'revision' => ['sometimes', 'integer', 'min:1'], 'duplicate_override' => ['sometimes', 'string', 'min:10', 'max:500']],
-            'rejectApplication' => ['review_notes' => ['required', 'string', 'min:10', 'max:2000']],
             default => [],
         };
 

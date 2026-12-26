@@ -12,6 +12,7 @@ use Modules\Admin\App\Models\Role;
 use Modules\Product\App\Models\Product;
 use Modules\Subscription\App\Contracts\MerchantOnboardingServiceInterface;
 use Modules\Subscription\App\Contracts\SubscriptionServiceInterface;
+use Modules\Subscription\App\Enums\ApplicationStatus;
 use Modules\Subscription\App\Models\SubscriptionPlan;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\TenantAdmin\App\Models\TenantAdmin;
@@ -217,6 +218,42 @@ final class SubscriptionApiAndOnboardingTest extends TestCase
             ->assertJsonPath('data.data.0.feature_details.0.label', 'Catalog import');
         $this->postJson('/api/platform/v1/merchant-applications', [...$this->application(), 'plan_id' => $test->id])
             ->assertUnprocessable()->assertJsonValidationErrors('plan_id')->assertJsonPath('errors.code', 'offer_unavailable');
+    }
+
+    public function test_rejection_requires_a_current_review_and_accepts_an_idempotent_replay(): void
+    {
+        $service = app(MerchantOnboardingServiceInterface::class);
+        $application = $service->submit($this->application());
+        $this->actingAs($this->platformAdmin(), 'admin-api');
+        $path = '/api/admin/v1/merchant-applications/'.$application->id;
+        $notes = ['review_notes' => 'Does not meet the review criteria.'];
+        $this->postJson($path.'/claim', ['revision' => 1])->assertOk();
+        $this->postJson($path.'/reject', $notes + ['revision' => 1])->assertUnprocessable()->assertJsonValidationErrors('revision');
+        $this->postJson($path.'/reject', $notes + ['revision' => 0])->assertUnprocessable();
+        $this->assertDatabaseCount('merchant_application_reviews', 1);
+        $this->assertDatabaseCount('merchant_application_lifecycle_events', 1);
+
+        $this->postJson($path.'/reject', $notes + ['revision' => '2'])->assertOk()->assertJsonPath('data.revision', 3);
+        $this->postJson($path.'/reject', $notes + ['revision' => 2])->assertOk()->assertJsonPath('data.revision', 3);
+        $this->assertDatabaseCount('merchant_application_reviews', 2);
+        $this->assertDatabaseCount('merchant_application_lifecycle_events', 2);
+    }
+
+    public function test_rejection_cannot_replace_a_closed_duplicate_or_pending_corrections(): void
+    {
+        $service = app(MerchantOnboardingServiceInterface::class);
+        $admin = $this->platformAdmin();
+        $this->actingAs($admin, 'admin-api');
+        $application = $service->submit($this->application());
+        $service->requestCorrections($application->id, $admin->id, 1, 'Please update your store details.');
+        $path = '/api/admin/v1/merchant-applications/'.$application->id.'/reject';
+        $notes = ['review_notes' => 'Stale application rejection.'];
+        $this->postJson($path, $notes + ['revision' => 2])->assertUnprocessable()->assertJsonValidationErrors('application');
+        DB::table('merchant_applications')->where('id', $application->id)->update(['status' => ApplicationStatus::CLOSED->value]);
+        $this->postJson($path, $notes)->assertUnprocessable()->assertJsonValidationErrors('application');
+        $this->assertDatabaseHas('merchant_applications', ['id' => $application->id, 'status' => ApplicationStatus::CLOSED->value, 'revision' => 2]);
+        $this->assertDatabaseCount('merchant_application_reviews', 1);
+        $this->assertDatabaseCount('merchant_application_lifecycle_events', 1);
     }
 
     public function test_public_application_is_idempotent_and_returns_no_contact_or_credentials(): void

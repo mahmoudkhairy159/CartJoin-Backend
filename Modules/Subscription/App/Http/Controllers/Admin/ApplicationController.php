@@ -8,13 +8,17 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Auth;
 use Modules\Subscription\App\Contracts\MerchantOnboardingServiceInterface;
 use Modules\Subscription\App\Contracts\SubscriptionServiceInterface;
-use Modules\Subscription\App\Http\Resources\PlanResource;
 use Modules\Subscription\App\Http\Controllers\BillingController;
+use Modules\Subscription\App\Http\Requests\Admin\ApproveApplicationRequest;
+use Modules\Subscription\App\Http\Requests\Admin\ClaimApplicationRequest;
+use Modules\Subscription\App\Http\Requests\Admin\LinkDuplicateRequest;
 use Modules\Subscription\App\Http\Requests\Admin\ListApplicationOffersRequest;
 use Modules\Subscription\App\Http\Requests\Admin\ListApplicationsRequest;
-use Modules\Subscription\App\Http\Requests\BillingActionRequest;
+use Modules\Subscription\App\Http\Requests\Admin\RejectApplicationRequest;
+use Modules\Subscription\App\Http\Requests\Admin\RequestCorrectionsRequest;
 use Modules\Subscription\App\Http\Resources\ApplicationCollection;
 use Modules\Subscription\App\Http\Resources\ApplicationResource;
+use Modules\Subscription\App\Http\Resources\PlanResource;
 
 final class ApplicationController extends BillingController
 {
@@ -35,31 +39,37 @@ final class ApplicationController extends BillingController
         )));
     }
 
-    public function approveApplication(BillingActionRequest $request, int $id): JsonResponse
+    public function approveApplication(ApproveApplicationRequest $request, int $id): JsonResponse
     {
-        return $this->execute(fn () => new ApplicationResource($this->service->approve($id, (int) $request->validated('plan_id'), (int) Auth::guard('admin-api')->id(), $request->validated('review_notes'), $request->validated('revision'), $request->validated('duplicate_override'))));
+        return $this->execute(fn () => new ApplicationResource($this->service->approve(
+            $id, (int) $request->validated('plan_id'), (int) Auth::guard('admin-api')->id(),
+            $request->validated('review_notes'), $request->revision(), $request->validated('duplicate_override'),
+        )));
     }
 
-    public function rejectApplication(BillingActionRequest $request, int $id): JsonResponse
+    public function rejectApplication(RejectApplicationRequest $request, int $id): JsonResponse
     {
-        return $this->execute(fn () => new ApplicationResource($this->service->reject($id, (int) Auth::guard('admin-api')->id(), $request->validated('review_notes'))));
+        return $this->execute(fn () => new ApplicationResource($this->service->reject(
+            $id, (int) Auth::guard('admin-api')->id(),
+            $request->validated('review_notes'), $request->revision(),
+        )));
     }
 
-    public function requestCorrections(BillingActionRequest $request, int $id): JsonResponse
+    public function requestCorrections(RequestCorrectionsRequest $request, int $id): JsonResponse
     {
         return $this->execute(fn () => new ApplicationResource($this->service->requestCorrections(
             $id, (int) Auth::guard('admin-api')->id(), (int) $request->validated('revision'), $request->validated('review_notes'),
         )));
     }
 
-    public function linkDuplicate(BillingActionRequest $request, int $id): JsonResponse
+    public function linkDuplicate(LinkDuplicateRequest $request, int $id): JsonResponse
     {
         return $this->execute(fn () => new ApplicationResource($this->service->linkDuplicate(
             $id, (int) Auth::guard('admin-api')->id(), (int) $request->validated('revision'), $request->validated('review_notes'),
         )));
     }
 
-    public function claimApplication(BillingActionRequest $request, int $id): JsonResponse
+    public function claimApplication(ClaimApplicationRequest $request, int $id): JsonResponse
     {
         return $this->execute(fn () => new ApplicationResource($this->service->claim(
             $id, (int) Auth::guard('admin-api')->id(), (int) $request->validated('revision'),

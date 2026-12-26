@@ -21,7 +21,7 @@ interface MerchantOnboardingServiceInterface
     /** @return array{tenant: Tenant, onboarding: array, owner_setup_reference: string} */
     public function provisionFromPlatform(array $data, int $reviewerId, string $idempotencyKey): array;
 
-    public function reject(int $id, int $reviewerId, string $notes): MerchantApplication;
+    public function reject(int $id, int $reviewerId, string $notes, ?int $revision = null): MerchantApplication;
 
     public function requestCorrections(int $id, int $reviewerId, int $revision, string $notes): MerchantApplication;
 

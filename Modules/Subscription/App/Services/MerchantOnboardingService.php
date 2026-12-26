@@ -294,9 +294,9 @@ final readonly class MerchantOnboardingService implements MerchantOnboardingServ
         ]);
     }
 
-    public function reject(int $id, int $reviewerId, string $notes): MerchantApplication
+    public function reject(int $id, int $reviewerId, string $notes, ?int $revision = null): MerchantApplication
     {
-        return DB::transaction(function () use ($id, $reviewerId, $notes): MerchantApplication {
+        return DB::transaction(function () use ($id, $reviewerId, $notes, $revision): MerchantApplication {
             $application = $this->repository->lock($id);
             if ($application->status === ApplicationStatus::PROVISIONED) {
                 throw ValidationException::withMessages(['application' => 'A provisioned store must use the servicing lifecycle.']);
@@ -304,7 +304,10 @@ final readonly class MerchantOnboardingService implements MerchantOnboardingServ
             if ($application->status === ApplicationStatus::REJECTED) {
                 return $application;
             }
-            $this->checkReviewRevision($application, $reviewerId, null);
+            $this->checkReviewRevision($application, $reviewerId, $revision);
+            if (! in_array($application->status, [ApplicationStatus::SUBMITTED, ApplicationStatus::UNDER_REVIEW, ApplicationStatus::APPROVED], true)) {
+                throw ValidationException::withMessages(['application' => __('subscription::app.application-review-changed')]);
+            }
             app(MerchantApplicationDocuments::class)->finish($id, approved: false);
             $application->revision++;
             $this->repository->saveDecision($application, ['status' => ApplicationStatus::REJECTED->value, 'reviewer_id' => $reviewerId, 'review_notes' => $notes, 'reviewed_at' => now()]);

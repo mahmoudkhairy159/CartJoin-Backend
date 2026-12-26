@@ -267,6 +267,10 @@ configuration and restarts its workers.
 
 ## Merchant application corrections
 
+Admin reviewers should send the displayed positive integer `revision` when approving or rejecting a merchant application. Older clients may omit it. If the application changes or another reviewer claims it, the API returns 422 and the reviewer must refresh. Rejection is available for submitted, under-review or approved applications. A repeated rejection preserves the first decision, its notes and history. A closed duplicate or an application awaiting corrections cannot be rejected.
+
+Approval notes require 10–1,400 characters. Rejection and correction notes require 10–2,000. If a duplicate override is supplied, explain it in 10–500 characters. Only the assigned reviewer can request documents during review or while waiting for changes.
+
 When an application needs changes, the applicant requests a verification code and reviews the requested documents and proposed plan. The document and resubmission endpoints share the [same identity check](Modules/Subscription/App/Services/ApplicationCorrectionService.php). Each incorrect code counts toward the five-attempt limit.
 
 Resubmission locks the application, checks for outstanding uploads and validates acceptance of any proposed plan. Missing uploads return HTTP 422 with `errors.documents`. The applicant can upload the requested files and retry with the same unexpired code. A successful revision consumes the challenge. See the [correction tests](Modules/Subscription/Tests/Feature/ApplicationCorrectionTest.php) for isolation and replay coverage.
