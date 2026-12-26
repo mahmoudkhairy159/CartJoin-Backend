@@ -39,3 +39,29 @@ before declaring success. The workers recheck permissions before generating
 files and clean up private workbooks on failure. A cancelled preview insert
 leaves no staged file. See the [admin receipt tests](../Admin/Tests/Feature/AdminSpreadsheetOwnershipTest.php)
 and [customer export tests](../User/Tests/Feature/UserSpreadsheetOwnershipTest.php).
+
+## Module documentation
+
+Start with the [application overview](../../README.md). For a domain change, check its service interface, provider, scoped repository and feature tests together. The domain notes below link directly to the relevant contracts and examples.
+
+[Admin](../Admin/README.md) · [Area](../Area/README.md) · [AuditLog](../AuditLog/README.md) · [Auth](../Auth/README.md) · [Banner](../Banner/README.md)
+
+[BaseModule](../BaseModule/README.md) · [Brand](../Brand/README.md) · [Cart](../Cart/README.md) · [Category](../Category/README.md) · [Cms](../Cms/README.md)
+
+[Commission](../Commission/README.md) · [Core](../Core/README.md) · [Coupon](../Coupon/README.md) · [Currency](../Currency/README.md) · [Dashboard](../Dashboard/README.md)
+
+[Faqs](../Faqs/README.md) · [FlashSale](../FlashSale/README.md) · [GiftCard](../GiftCard/README.md) · [Inventory](../Inventory/README.md) · [Invoice](../Invoice/README.md)
+
+[Loyalty](../Loyalty/README.md) · [MarketplaceOps](../MarketplaceOps/README.md) · [Notification](../Notification/README.md) · [Order](../Order/README.md) · [OrderReturn](../OrderReturn/README.md)
+
+[Payment](../Payment/README.md) · [PriceList](../PriceList/README.md) · [Pricing](../Pricing/README.md) · [Product](../Product/README.md) · [Promotion](../Promotion/README.md)
+
+[RecommendationEngine](../RecommendationEngine/README.md) · [Refund](../Refund/README.md) · [Reports](../Reports/README.md) · [Review](../Review/README.md) · [Search](../Search/README.md)
+
+[Seo](../Seo/README.md) · [Settings](../Settings/README.md) · [SettlementPayout](../SettlementPayout/README.md) · [Shipping](../Shipping/README.md) · [ShippingProvider](../ShippingProvider/README.md)
+
+[Storefront](../Storefront/README.md) · [Subscription](../Subscription/README.md) · [SupportTicket](../SupportTicket/README.md) · [Tax](../Tax/README.md) · [Tenant](../Tenant/README.md)
+
+[TenantAdmin](../TenantAdmin/README.md) · [User](../User/README.md) · [Vendor](../Vendor/README.md) · [VendorAdmin](../VendorAdmin/README.md) · [Wallet](../Wallet/README.md)
+
+[Webhook](../Webhook/README.md) · [Wishlist](../Wishlist/README.md)

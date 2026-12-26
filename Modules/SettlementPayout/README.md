@@ -17,3 +17,9 @@ Both endpoints accept positive integers for `page` and `per_page` (alias `perPag
 A successful refund with a positive shipping amount creates one shipping debit per refund on the vendor's statement. Item refunds and shipping refunds have separate source keys. A later close checks earlier closed periods for missing effects and leaves open gaps untouched. Replaying a close cannot duplicate the debit. A pending shipping debit reduces the available payout on an existing balance until the debit posts.
 
 Cash-on-delivery refunds require payer evidence. A verified seller-paid refund offsets the merchandise and shipping that the seller returned. A currency conflict between the refund and order or incompatible posted shipping evidence blocks the calculation with a balance conflict. Review the original payment, refund and statement before retrying. Do not edit settled lines.
+
+## Private finance statement downloads
+
+[Statement requests](App/Http/Requests/StatementExportRequest.php) require a currency ID, a start date or timestamp and a later end date or timestamp. Platform staff provide the store and vendor IDs. Tenant staff supply the vendor ID. The seller uses the authenticated workspace. The service converts the period to UTC.
+
+An export moves from queued to processing and then to ready or failed. [Status and download](App/Services/StatementExportService.php) verify the requesting actor, guard, statement type and current access. A file is available only when ready, within its one-day lifetime and at its expected private location. Missing or inaccessible files return 404. See [finance export tests](Tests/Feature/FinanceStatementExportTest.php).

@@ -229,7 +229,7 @@ Vendor pages load translated currency names together and group fee evidence by s
 | GET | `/api/admin/v1/commission-adjustments` | `commission.show` |
 | POST | `/api/admin/v1/commission-adjustments` | `commission.adjust` |
 
-The [finance statement contract](../../documentation/modules/settlement-payout.md#private-finance-statement-downloads)
+The [finance statement contract](../SettlementPayout/README.md#private-finance-statement-downloads)
 defines the dates, filters, status and authenticated download.
 
 ---
