@@ -12,9 +12,11 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Modules\Cart\App\Contracts\CartServiceInterface;
+use Modules\Cart\App\Exceptions\CartItemLimitReachedException;
 use Modules\Cart\App\Exceptions\CartItemNotFoundException;
 use Modules\Cart\App\Exceptions\CouponRejectedException;
 use Modules\Cart\App\Exceptions\FeatureUnavailableException;
+use Modules\Cart\App\Exceptions\InactiveCartVariant;
 use Modules\Cart\App\Http\Requests\User\Cart\ApplyCouponRequest;
 use Modules\Cart\App\Http\Requests\User\Cart\ApplyGiftCardRequest;
 use Modules\Cart\App\Http\Requests\User\Cart\ApplyLoyaltyRedemptionRequest;
@@ -25,6 +27,7 @@ use Modules\Cart\App\Http\Requests\User\Cart\UpdateCartItemRequest;
 use Modules\Cart\App\Models\Cart;
 use Modules\Cart\App\resources\User\Cart\CartItemResource;
 use Modules\Cart\App\resources\User\Cart\CartResource;
+use Modules\Loyalty\App\Exceptions\LoyaltyException;
 use Modules\Storefront\App\Exceptions\StorefrontMaintenanceException;
 use Modules\Subscription\App\Exceptions\NewPurchasesUnavailableException;
 
@@ -148,7 +151,7 @@ class CartController extends Controller
         } catch (NewPurchasesUnavailableException|StorefrontMaintenanceException $e) {
             return $this->newPurchasesUnavailable($e);
         } catch (Exception $e) {
-            return $this->errorResponse([$e->getMessage()], __('basemodule::app.something-went-wrong'), 422);
+            return $this->cartFailure($e);
         }
     }
 
@@ -192,7 +195,7 @@ class CartController extends Controller
         } catch (NewPurchasesUnavailableException|StorefrontMaintenanceException $e) {
             return $this->newPurchasesUnavailable($e);
         } catch (Exception $e) {
-            return $this->errorResponse([$e->getMessage()], __('basemodule::app.something-went-wrong'), 422);
+            return $this->cartFailure($e);
         }
     }
 
@@ -251,7 +254,7 @@ class CartController extends Controller
         } catch (FeatureUnavailableException $e) {
             return $this->errorResponse([], __('cart::app.cart.coupon-unavailable'), 422);
         } catch (Exception $e) {
-            return $this->errorResponse([$e->getMessage()], __('basemodule::app.something-went-wrong'), 422);
+            return $this->cartFailure($e);
         }
     }
 
@@ -273,7 +276,7 @@ class CartController extends Controller
         } catch (FeatureUnavailableException $e) {
             return $this->errorResponse([], __('cart::app.cart.coupon-unavailable'), 422);
         } catch (Exception $e) {
-            return $this->errorResponse([$e->getMessage()], __('basemodule::app.something-went-wrong'), 422);
+            return $this->cartFailure($e);
         }
     }
 
@@ -299,7 +302,7 @@ class CartController extends Controller
         } catch (FeatureUnavailableException $e) {
             return $this->errorResponse([], __('cart::app.cart.shipping-unavailable'), 422);
         } catch (Exception $e) {
-            return $this->errorResponse([$e->getMessage()], __('basemodule::app.something-went-wrong'), 422);
+            return $this->cartFailure($e);
         }
     }
 
@@ -340,7 +343,7 @@ class CartController extends Controller
         try {
             return $this->successResponse($this->cartService->previewLoyalty($this->resolveCart($request), (int) $request->integer('points_requested')));
         } catch (\Throwable $e) {
-            return $this->errorResponse([$e->getMessage()], __('basemodule::app.something-went-wrong'), 422);
+            return $this->cartFailure($e);
         }
     }
 
@@ -358,7 +361,7 @@ class CartController extends Controller
                 $request->string('policy_checksum')->toString()
             ), '', 201);
         } catch (\Throwable $e) {
-            return $this->errorResponse([$e->getMessage()], __('basemodule::app.something-went-wrong'), 422);
+            return $this->cartFailure($e);
         }
     }
 
@@ -373,7 +376,16 @@ class CartController extends Controller
 
             return $this->messageResponse(__('loyalty::app.reservation_not_active'));
         } catch (\Throwable $e) {
-            return $this->errorResponse([$e->getMessage()], __('basemodule::app.something-went-wrong'), 422);
+            return $this->cartFailure($e);
         }
+    }
+
+    private function cartFailure(\Throwable $error): JsonResponse
+    {
+        if ($error instanceof CartItemLimitReachedException || $error instanceof InactiveCartVariant || $error instanceof LoyaltyException) {
+            return $this->errorResponse([$error->getMessage()], __('basemodule::app.something-went-wrong'), 422);
+        }
+
+        return $this->operationFailure($error, 422);
     }
 }

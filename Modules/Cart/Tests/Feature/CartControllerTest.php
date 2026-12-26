@@ -547,4 +547,18 @@ class CartControllerTest extends TestCase
             ->getJson('/api/user/v1/cart?tenant_id=999999')
             ->assertNotFound();
     }
+
+    public function test_cart_failure_retains_the_public_error_envelope_without_internal_details(): void
+    {
+        $cart = $this->mock(CartServiceInterface::class);
+        $cart->shouldReceive('getOrCreateForUser')->once()->andThrow(new \RuntimeException('internal test detail'));
+        $this->actingAs($this->user, 'user-api')
+            ->withHeader('X-Tenant-ID', (string) $this->tenant->id)
+            ->deleteJson('/api/user/v1/cart/coupon')
+            ->assertStatus(422)
+            ->assertJsonPath('success', false)
+            ->assertJsonPath('statusCode', 422)
+            ->assertHeader('X-Error-Reference')
+            ->assertDontSee('internal test detail');
+    }
 }

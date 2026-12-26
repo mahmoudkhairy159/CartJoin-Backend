@@ -6,6 +6,9 @@ namespace App\Traits;
 
 use App\Support\ApiPagination;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
+use Throwable;
 
 trait ApiResponseTrait
 {
@@ -70,5 +73,19 @@ trait ApiResponseTrait
         $response['success'] = (bool) $success;
 
         return response()->json($response, $statusCode);
+    }
+
+    /** Keep unexpected details out of the envelope and link it to a safe diagnostic. */
+    protected function operationFailure(Throwable $error, int $statusCode = 500, ?string $message = null): JsonResponse
+    {
+        $reference = (string) Str::uuid();
+        Log::error('API operation failed.', [
+            'reference' => $reference,
+            'route' => request()->route()?->getName(),
+            'exception_type' => $error::class,
+        ]);
+
+        return $this->errorResponse([], $message ?? __('basemodule::app.something-went-wrong'), $statusCode)
+            ->header('X-Error-Reference', $reference);
     }
 }

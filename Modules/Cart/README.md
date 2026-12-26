@@ -9,3 +9,7 @@ Buyer cart updates and deletions use `PUT` and `DELETE` on `/api/user/v1/cart/it
 ## Checkout persistence
 
 Cart services manage transaction order, pricing and recovery decisions. The basket and item repositories scope line reads and resets by both tenant and cart. Catalog reads also check variant and product ownership, so a legacy line stays visible as unavailable without exposing another store's catalog. Guest merges use the same scoped line operations. See [tenant isolation tests](Tests/Feature/CartTenantIsolationTest.php).
+
+## API error details
+
+Known stock, coupon, item limit and loyalty failures keep their public messages and established statuses. Unexpected failures return the localized error message with an opaque `X-Error-Reference` for support. Do not display database or provider details. See [the cart HTTP tests](Tests/Feature/CartControllerTest.php).

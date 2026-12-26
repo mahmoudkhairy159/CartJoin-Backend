@@ -27,6 +27,7 @@ use Modules\Cart\App\Exceptions\CartItemLimitReachedException;
 use Modules\Cart\App\Exceptions\CartItemNotFoundException;
 use Modules\Cart\App\Exceptions\CouponRejectedException;
 use Modules\Cart\App\Exceptions\FeatureUnavailableException;
+use Modules\Cart\App\Exceptions\InactiveCartVariant;
 use Modules\Cart\App\Models\Cart;
 use Modules\Cart\App\Models\CartItem;
 use Modules\Coupon\App\Enums\CouponRejectionReason;
@@ -554,7 +555,7 @@ class CartService extends BaseService implements CartContextInterface, CartServi
             throw new CartItemNotFoundException;
         }
         if (! (bool) $variant->is_active || ($variant->product->vendor_id !== null && bccomp((string) $variant->price, '0', 2) <= 0)) {
-            throw new \RuntimeException(__('cart::app.cart-item.variant-inactive'));
+            throw new InactiveCartVariant;
         }
         if (($variant->product->vendor_id !== null || $variant->product->published_at !== null)
             && ! $variant->product->isCurrentlyPublished()) {
