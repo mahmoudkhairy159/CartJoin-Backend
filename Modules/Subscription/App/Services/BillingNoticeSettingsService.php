@@ -13,17 +13,17 @@ use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use Modules\Subscription\App\Contracts\BillingNoticeRepositoryInterface;
 use Modules\Subscription\App\Contracts\BillingNoticeSettingsServiceInterface;
+use Modules\Subscription\App\Contracts\SubscriptionRepositoryInterface;
 use Modules\Subscription\App\Enums\BillingNoticeMode;
 use Modules\Subscription\App\Jobs\SendBillingEmailChallengeJob;
 use Modules\Subscription\App\Mail\BillingMessage;
-use Modules\Subscription\App\Repositories\BillingNoticeRepository;
-use Modules\Subscription\App\Repositories\SubscriptionRepository;
 use Modules\TenantAdmin\App\Models\TenantAdmin;
 
 final readonly class BillingNoticeSettingsService implements BillingNoticeSettingsServiceInterface
 {
-    public function __construct(private BillingNoticeRepository $repository, private SubscriptionRepository $subscriptions) {}
+    public function __construct(private BillingNoticeRepositoryInterface $repository, private SubscriptionRepositoryInterface $subscriptions) {}
 
     public function settings(int $tenantId, int $adminId): array
     {

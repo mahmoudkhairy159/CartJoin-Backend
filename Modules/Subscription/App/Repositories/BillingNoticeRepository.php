@@ -10,6 +10,7 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\LazyCollection;
+use Modules\Subscription\App\Contracts\BillingNoticeRepositoryInterface;
 use Modules\Subscription\App\Enums\BillingNoticeChannel;
 use Modules\Subscription\App\Enums\BillingNoticeDeliveryStatus as DeliveryStatus;
 use Modules\Subscription\App\Enums\BillingNoticeMode;
@@ -20,7 +21,7 @@ use Modules\Subscription\App\Models\TenantSubscription;
 use Modules\TenantAdmin\App\Models\TenantAdmin;
 use Prettus\Repository\Eloquent\BaseRepository;
 
-final class BillingNoticeRepository extends BaseRepository
+final class BillingNoticeRepository extends BaseRepository implements BillingNoticeRepositoryInterface
 {
     private const RECOVERY_BATCH_SIZE = 100;
 

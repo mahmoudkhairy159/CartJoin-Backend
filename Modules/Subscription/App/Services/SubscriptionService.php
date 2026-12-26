@@ -6,8 +6,9 @@ namespace Modules\Subscription\App\Services;
 
 use Carbon\CarbonInterface;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
-use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -19,6 +20,7 @@ use Modules\Settings\App\Contracts\TenantSettingServiceInterface;
 use Modules\Subscription\App\Contracts\BillingPaymentAdapterInterface;
 use Modules\Subscription\App\Contracts\MerchantBillingLifecycleWriteInterface;
 use Modules\Subscription\App\Contracts\SubscriptionPaymentSessionRepositoryInterface;
+use Modules\Subscription\App\Contracts\SubscriptionRepositoryInterface;
 use Modules\Subscription\App\Contracts\SubscriptionServiceInterface;
 use Modules\Subscription\App\Enums\BillingCycle;
 use Modules\Subscription\App\Enums\BillingInvoiceStatus;
@@ -27,7 +29,6 @@ use Modules\Subscription\App\Exceptions\SubscriptionRuleViolation;
 use Modules\Subscription\App\Models\SubscriptionInvoice;
 use Modules\Subscription\App\Models\SubscriptionPlan;
 use Modules\Subscription\App\Models\TenantSubscription;
-use Modules\Subscription\App\Repositories\SubscriptionRepository;
 use Modules\Subscription\App\Support\BillingEnvironment;
 use Modules\Subscription\App\Support\PackageFeatureCatalog;
 use Modules\Subscription\App\Support\SubscriptionAccess;
@@ -42,7 +43,7 @@ final readonly class SubscriptionService implements SubscriptionServiceInterface
 
     public function __construct(
         private SubscriptionPaymentSessionRepositoryInterface $sessions,
-        private SubscriptionRepository $repository,
+        private SubscriptionRepositoryInterface $repository,
         private CommercePolicyInterface $commerce,
         private BillingPaymentAdapterInterface $payment,
         private MerchantBillingLifecycleWriteInterface $lifecycle,
@@ -601,7 +602,7 @@ final readonly class SubscriptionService implements SubscriptionServiceInterface
                 return;
             }
             $previousPlanId = (int) $subscription->plan_id;
-            $anchor = \Illuminate\Support\Carbon::parse($start);
+            $anchor = Carbon::parse($start);
             $resetAnchor = ($invoice->request_snapshot['kind'] ?? null) === 'activation'
                 || $plan->billing_cycle !== $subscription->plan->billing_cycle;
             $anchorDay = $resetAnchor ? $anchor->day : ($subscription->billing_anchor_day ?? $subscription->period_starts_at->day);

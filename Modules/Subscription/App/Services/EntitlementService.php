@@ -7,15 +7,15 @@ namespace Modules\Subscription\App\Services;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Modules\Subscription\App\Contracts\EntitlementServiceInterface;
+use Modules\Subscription\App\Contracts\SubscriptionRepositoryInterface;
 use Modules\Subscription\App\Exceptions\SubscriptionRuleViolation;
 use Modules\Subscription\App\Models\TenantSubscription;
-use Modules\Subscription\App\Repositories\SubscriptionRepository;
 use Modules\Subscription\App\Support\PackageFeatureCatalog;
 use Modules\Subscription\App\Support\SubscriptionAccess;
 
 final readonly class EntitlementService implements EntitlementServiceInterface
 {
-    public function __construct(private SubscriptionRepository $repository) {}
+    public function __construct(private SubscriptionRepositoryInterface $repository) {}
 
     public function scopeVendorOffers(Builder $query): Builder
     {

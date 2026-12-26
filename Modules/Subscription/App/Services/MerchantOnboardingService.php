@@ -13,17 +13,19 @@ use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
-use Modules\Settings\App\Contracts\TenantSettingServiceInterface;
 use Modules\AuditLog\App\Contracts\AuditLogServiceInterface;
+use Modules\Settings\App\Contracts\TenantSettingServiceInterface;
 use Modules\Subscription\App\Contracts\MerchantApplicationLifecycleRepositoryInterface;
+use Modules\Subscription\App\Contracts\MerchantApplicationRepositoryInterface;
 use Modules\Subscription\App\Contracts\MerchantOnboardingServiceInterface;
+use Modules\Subscription\App\Contracts\SubscriptionRepositoryInterface;
 use Modules\Subscription\App\Contracts\SubscriptionServiceInterface;
 use Modules\Subscription\App\Enums\ApplicationStatus;
 use Modules\Subscription\App\Exceptions\OfferUnavailableException;
-use Modules\Subscription\App\Support\ApplicationDuplicateKey;
+use Modules\Subscription\App\Jobs\SendApplicationDecisionNotice;
 use Modules\Subscription\App\Models\MerchantApplication;
-use Modules\Subscription\App\Repositories\MerchantApplicationRepository;
-use Modules\Subscription\App\Repositories\SubscriptionRepository;
+use Modules\Subscription\App\Support\ApplicationDuplicateKey;
+use Modules\Subscription\App\Support\BillingEnvironment;
 use Modules\Tenant\App\Contracts\MerchantLifecycleWriteInterface;
 use Modules\Tenant\App\Contracts\TenantServiceInterface;
 use Modules\Tenant\App\Enums\CommerceMode;
@@ -36,7 +38,7 @@ use Modules\TenantAdmin\App\Models\TenantAdmin;
 
 final readonly class MerchantOnboardingService implements MerchantOnboardingServiceInterface
 {
-    public function __construct(private MerchantApplicationRepository $repository, private SubscriptionRepository $subscriptions,
+    public function __construct(private MerchantApplicationRepositoryInterface $repository, private SubscriptionRepositoryInterface $subscriptions,
         private SubscriptionServiceInterface $billing, private TenantServiceInterface $tenants, private TenantAdminServiceInterface $admins, private TenantRoleServiceInterface $roles) {}
 
     public function submit(array $data): MerchantApplication
@@ -135,7 +137,7 @@ final readonly class MerchantOnboardingService implements MerchantOnboardingServ
                 throw ValidationException::withMessages(['duplicate_override' => __('subscription::app.duplicate-application')]);
             }
             if ($duplicateOverride !== null) {
-                $notes .= "\n".__('subscription::app.duplicate-override')." ".$duplicateOverride;
+                $notes .= "\n".__('subscription::app.duplicate-override').' '.$duplicateOverride;
             }
             $requestedId = $application->requestedOffer()['plan_id'] ?? null;
             if ($requestedId !== null && (int) $requestedId !== $planId && (int) $application->accepted_offer_plan_id !== $planId
@@ -370,7 +372,7 @@ final readonly class MerchantOnboardingService implements MerchantOnboardingServ
     private function notifyApplicationDecision(MerchantApplication $application): void
     {
         if (filled($application->email) && config('subscription.application_email_enabled')) {
-            \Modules\Subscription\App\Jobs\SendApplicationDecisionNotice::dispatch((int) $application->id, (int) $application->revision)->afterCommit();
+            SendApplicationDecisionNotice::dispatch((int) $application->id, (int) $application->revision)->afterCommit();
         }
     }
 
@@ -407,7 +409,7 @@ final readonly class MerchantOnboardingService implements MerchantOnboardingServ
         return ['tenant_id' => $tenantId, 'steps' => $steps, 'ready' => $ready,
             'launch_required' => (bool) $tenant->launch_required, 'launched_at' => $tenant->launched_at?->toIso8601String(),
             'can_launch' => $tenant->awaitsLaunch() && $tenant->lifecycleState() === 'active' && $ready,
-            'provider_mode' => \Modules\Subscription\App\Support\BillingEnvironment::livePaymentsAvailable($currency) ? 'live_paymob' : 'test_or_manual_until_live_access',
+            'provider_mode' => BillingEnvironment::livePaymentsAvailable($currency) ? 'live_paymob' : 'test_or_manual_until_live_access',
             'owner_setup' => __('subscription::lifecycle.owner_setup_instructions')];
     }
 

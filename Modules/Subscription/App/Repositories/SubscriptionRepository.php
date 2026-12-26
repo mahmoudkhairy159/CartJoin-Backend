@@ -12,6 +12,7 @@ use Illuminate\Support\Collection as SupportCollection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Modules\Subscription\App\Contracts\SubscriptionBillingRepositoryInterface;
+use Modules\Subscription\App\Contracts\SubscriptionRepositoryInterface;
 use Modules\Subscription\App\Enums\BillingInvoiceStatus;
 use Modules\Subscription\App\Enums\SubscriptionStatus;
 use Modules\Subscription\App\Exceptions\OfferUnavailableException;
@@ -23,17 +24,18 @@ use Modules\Subscription\App\Models\SubscriptionPlan;
 use Modules\Subscription\App\Models\SubscriptionQuote;
 use Modules\Subscription\App\Models\TenantSubscription;
 use Modules\Subscription\App\Support\PackageFeatureCatalog;
+use Modules\Tenant\App\Enums\TenantBranchStatus;
 use Modules\TenantAdmin\App\Models\TenantAdmin;
 use Prettus\Repository\Eloquent\BaseRepository;
 
-final class SubscriptionRepository extends BaseRepository implements SubscriptionBillingRepositoryInterface
+final class SubscriptionRepository extends BaseRepository implements SubscriptionBillingRepositoryInterface, SubscriptionRepositoryInterface
 {
     public function model(): string
     {
         return TenantSubscription::class;
     }
 
-    public function plans(bool $public = false, array $filters = [])
+    public function plans(bool $public = false, array $filters = []): Collection
     {
         return $this->orderedPlans()->with('translations')->filter($filters)
             ->when($public, fn (Builder $offers) => $offers->acquirable())
@@ -218,7 +220,7 @@ final class SubscriptionRepository extends BaseRepository implements Subscriptio
         return TenantSubscription::create($data);
     }
 
-    public function invoices(int $tenantId, int $perPage = 20)
+    public function invoices(int $tenantId, int $perPage = 20): LengthAwarePaginator
     {
         return SubscriptionInvoice::query()->with('hostedSession')->where('tenant_id', $tenantId)->latest('id')->paginate($perPage);
     }
@@ -268,7 +270,7 @@ final class SubscriptionRepository extends BaseRepository implements Subscriptio
         $query = match ($resource) {
             'products' => DB::table('products'),
             'vendors' => DB::table('tenant_vendors')->where('status', 2),
-            'branches' => DB::table('tenant_branches')->where('status', \Modules\Tenant\App\Enums\TenantBranchStatus::ACTIVE->value),
+            'branches' => DB::table('tenant_branches')->where('status', TenantBranchStatus::ACTIVE->value),
             'staff' => DB::table('tenant_admins')->whereNull('deleted_by_user_at')->where('is_active', 1),
             default => throw new \InvalidArgumentException('Unknown quota.'),
         };

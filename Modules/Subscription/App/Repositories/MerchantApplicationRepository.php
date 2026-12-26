@@ -5,12 +5,14 @@ declare(strict_types=1);
 namespace Modules\Subscription\App\Repositories;
 
 use DateTimeInterface;
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 use Modules\Product\App\Models\Product;
 use Modules\Subscription\App\Contracts\ApplicationCorrectionRepositoryInterface;
 use Modules\Subscription\App\Contracts\MerchantApplicationDocumentRepositoryInterface;
+use Modules\Subscription\App\Contracts\MerchantApplicationRepositoryInterface;
 use Modules\Subscription\App\Enums\ApplicationStatus;
 use Modules\Subscription\App\Models\MerchantApplication;
 use Modules\Subscription\App\Models\MerchantOwnerSetup;
@@ -18,7 +20,7 @@ use Modules\Tenant\App\Models\Tenant;
 use Prettus\Repository\Eloquent\BaseRepository;
 use stdClass;
 
-final class MerchantApplicationRepository extends BaseRepository implements ApplicationCorrectionRepositoryInterface, MerchantApplicationDocumentRepositoryInterface
+final class MerchantApplicationRepository extends BaseRepository implements ApplicationCorrectionRepositoryInterface, MerchantApplicationDocumentRepositoryInterface, MerchantApplicationRepositoryInterface
 {
     public function model(): string
     {
@@ -153,7 +155,7 @@ final class MerchantApplicationRepository extends BaseRepository implements Appl
         ]);
     }
 
-    public function applications(?int $status = null, int $perPage = 20)
+    public function applications(?int $status = null, int $perPage = 20): LengthAwarePaginator
     {
         return $this->model->newQuery()->where('source', MerchantApplication::SOURCE_PUBLIC_APPLICATION)
             ->when($status, fn ($q) => $q->where('status', $status))->latest('id')->paginate($perPage);

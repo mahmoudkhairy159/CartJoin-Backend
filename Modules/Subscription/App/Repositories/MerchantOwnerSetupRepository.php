@@ -5,13 +5,14 @@ declare(strict_types=1);
 namespace Modules\Subscription\App\Repositories;
 
 use Illuminate\Database\Eloquent\Builder;
+use Modules\Subscription\App\Contracts\MerchantOwnerSetupRepositoryInterface;
 use Modules\Subscription\App\Models\MerchantApplication;
 use Modules\Subscription\App\Models\MerchantOwnerSetup;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\TenantAdmin\App\Models\TenantAdmin;
 use Prettus\Repository\Eloquent\BaseRepository;
 
-final class MerchantOwnerSetupRepository extends BaseRepository
+final class MerchantOwnerSetupRepository extends BaseRepository implements MerchantOwnerSetupRepositoryInterface
 {
     public function model(): string
     {

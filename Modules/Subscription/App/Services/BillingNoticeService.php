@@ -12,8 +12,10 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Validation\ValidationException;
 use Modules\Notification\App\Contracts\NotificationServiceInterface;
+use Modules\Subscription\App\Contracts\BillingNoticeRepositoryInterface;
 use Modules\Subscription\App\Contracts\BillingNoticeServiceInterface;
 use Modules\Subscription\App\Contracts\EntitlementServiceInterface;
+use Modules\Subscription\App\Contracts\SubscriptionRepositoryInterface;
 use Modules\Subscription\App\Contracts\SubscriptionServiceInterface;
 use Modules\Subscription\App\Enums\BillingNoticeChannel;
 use Modules\Subscription\App\Enums\BillingNoticeDeliveryStatus as DeliveryStatus;
@@ -23,8 +25,6 @@ use Modules\Subscription\App\Mail\BillingMessage;
 use Modules\Subscription\App\Models\SubscriptionNotice;
 use Modules\Subscription\App\Models\SubscriptionNoticeDelivery;
 use Modules\Subscription\App\Models\TenantSubscription;
-use Modules\Subscription\App\Repositories\BillingNoticeRepository;
-use Modules\Subscription\App\Repositories\SubscriptionRepository;
 use Modules\Subscription\App\Support\SubscriptionAccess;
 use Modules\TenantAdmin\App\Models\TenantAdmin;
 
@@ -49,8 +49,8 @@ final readonly class BillingNoticeService implements BillingNoticeServiceInterfa
     ];
 
     public function __construct(
-        private BillingNoticeRepository $repository,
-        private SubscriptionRepository $subscriptions,
+        private BillingNoticeRepositoryInterface $repository,
+        private SubscriptionRepositoryInterface $subscriptions,
         private BillingNoticeSettingsService $settings,
         private NotificationServiceInterface $notifications,
         private EntitlementServiceInterface $entitlements,

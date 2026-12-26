@@ -9,23 +9,28 @@ use Illuminate\Support\Facades\Event;
 use Illuminate\Support\ServiceProvider;
 use Modules\Core\App\Services\ReferenceDataCache;
 use Modules\Subscription\App\Console\ProcessSubscriptionCyclesCommand;
+use Modules\Subscription\App\Contracts\ApplicationCorrectionInterface;
+use Modules\Subscription\App\Contracts\ApplicationCorrectionRepositoryInterface;
+use Modules\Subscription\App\Contracts\BillingNoticeRepositoryInterface;
 use Modules\Subscription\App\Contracts\BillingNoticeServiceInterface;
 use Modules\Subscription\App\Contracts\BillingNoticeSettingsServiceInterface;
 use Modules\Subscription\App\Contracts\BillingPaymentAdapterInterface;
 use Modules\Subscription\App\Contracts\EntitlementServiceInterface;
-use Modules\Subscription\App\Contracts\ApplicationCorrectionInterface;
-use Modules\Subscription\App\Contracts\ApplicationCorrectionRepositoryInterface;
+use Modules\Subscription\App\Contracts\LiveSubscriptionPaymentInterface;
+use Modules\Subscription\App\Contracts\MerchantApplicationDocumentRepositoryInterface;
 use Modules\Subscription\App\Contracts\MerchantApplicationLifecycleReadInterface;
 use Modules\Subscription\App\Contracts\MerchantApplicationLifecycleRepositoryInterface;
+use Modules\Subscription\App\Contracts\MerchantApplicationRepositoryInterface;
 use Modules\Subscription\App\Contracts\MerchantBillingLifecycleReadInterface;
 use Modules\Subscription\App\Contracts\MerchantBillingLifecycleRepositoryInterface;
 use Modules\Subscription\App\Contracts\MerchantBillingLifecycleWriteInterface;
 use Modules\Subscription\App\Contracts\MerchantOnboardingServiceInterface;
+use Modules\Subscription\App\Contracts\MerchantOwnerSetupRepositoryInterface;
 use Modules\Subscription\App\Contracts\MerchantOwnerSetupServiceInterface;
-use Modules\Subscription\App\Contracts\MerchantApplicationDocumentRepositoryInterface;
 use Modules\Subscription\App\Contracts\SubscriptionBillingRepositoryInterface;
-use Modules\Subscription\App\Contracts\SubscriptionPaymentSessionRepositoryInterface;
 use Modules\Subscription\App\Contracts\SubscriptionFinanceRepositoryInterface;
+use Modules\Subscription\App\Contracts\SubscriptionPaymentSessionRepositoryInterface;
+use Modules\Subscription\App\Contracts\SubscriptionRepositoryInterface;
 use Modules\Subscription\App\Contracts\SubscriptionServiceInterface;
 use Modules\Subscription\App\Listeners\MerchantBillingLifecycleDeletionListener;
 use Modules\Subscription\App\Models\SubscriptionAuditEntry;
@@ -33,20 +38,25 @@ use Modules\Subscription\App\Models\SubscriptionPlan;
 use Modules\Subscription\App\Models\SubscriptionPlanTranslation;
 use Modules\Subscription\App\Observers\BillingNoticeRecipientObserver;
 use Modules\Subscription\App\Observers\SubscriptionAuditObserver;
+use Modules\Subscription\App\Repositories\BillingNoticeRepository;
 use Modules\Subscription\App\Repositories\MerchantApplicationLifecycleRepository;
 use Modules\Subscription\App\Repositories\MerchantApplicationRepository;
+use Modules\Subscription\App\Repositories\MerchantBillingLifecycleRepository;
+use Modules\Subscription\App\Repositories\MerchantOwnerSetupRepository;
 use Modules\Subscription\App\Repositories\SubscriptionFinanceRepository;
 use Modules\Subscription\App\Repositories\SubscriptionPaymentSessionRepository;
 use Modules\Subscription\App\Repositories\SubscriptionRepository;
-use Modules\Subscription\App\Repositories\MerchantBillingLifecycleRepository;
+use Modules\Subscription\App\Services\ApplicationCorrectionService;
+use Modules\Subscription\App\Services\AutomaticSubscriptionRenewal;
 use Modules\Subscription\App\Services\BillingNoticeService;
 use Modules\Subscription\App\Services\BillingNoticeSettingsService;
 use Modules\Subscription\App\Services\EntitlementService;
-use Modules\Subscription\App\Services\ApplicationCorrectionService;
+use Modules\Subscription\App\Services\MerchantApplicationDocuments;
 use Modules\Subscription\App\Services\MerchantApplicationLifecycleService;
 use Modules\Subscription\App\Services\MerchantBillingLifecycleService;
 use Modules\Subscription\App\Services\MerchantOnboardingService;
 use Modules\Subscription\App\Services\MerchantOwnerSetupService;
+use Modules\Subscription\App\Services\PaymobSubscriptionPayment;
 use Modules\Subscription\App\Services\SubscriptionService;
 use Modules\Subscription\App\Services\TestBillingPaymentAdapter;
 use Modules\Tenant\App\Events\MerchantScopeDeleted;
@@ -57,6 +67,10 @@ final class SubscriptionServiceProvider extends ServiceProvider
 {
     public function register(): void
     {
+        $this->app->bind(BillingNoticeRepositoryInterface::class, BillingNoticeRepository::class);
+        $this->app->bind(SubscriptionRepositoryInterface::class, SubscriptionRepository::class);
+        $this->app->bind(MerchantApplicationRepositoryInterface::class, MerchantApplicationRepository::class);
+        $this->app->bind(MerchantOwnerSetupRepositoryInterface::class, MerchantOwnerSetupRepository::class);
         $this->app->bind(MerchantApplicationLifecycleRepositoryInterface::class, MerchantApplicationLifecycleRepository::class);
         $this->app->bind(MerchantApplicationLifecycleReadInterface::class, MerchantApplicationLifecycleService::class);
         $this->app->bind(MerchantBillingLifecycleRepositoryInterface::class, MerchantBillingLifecycleRepository::class);
@@ -72,7 +86,7 @@ final class SubscriptionServiceProvider extends ServiceProvider
         $this->app->bind(BillingNoticeSettingsServiceInterface::class, BillingNoticeSettingsService::class);
         $this->app->bind(EntitlementServiceInterface::class, EntitlementService::class);
         $this->app->bind(BillingPaymentAdapterInterface::class, TestBillingPaymentAdapter::class);
-        $this->app->bind(\Modules\Subscription\App\Contracts\LiveSubscriptionPaymentInterface::class, \Modules\Subscription\App\Services\PaymobSubscriptionPayment::class);
+        $this->app->bind(LiveSubscriptionPaymentInterface::class, PaymobSubscriptionPayment::class);
         $this->app->bind(MerchantOnboardingServiceInterface::class, MerchantOnboardingService::class);
         $this->app->bind(ApplicationCorrectionInterface::class, ApplicationCorrectionService::class);
         $this->app->bind(ApplicationCorrectionRepositoryInterface::class, MerchantApplicationRepository::class);
@@ -99,12 +113,12 @@ final class SubscriptionServiceProvider extends ServiceProvider
         $this->commands([ProcessSubscriptionCyclesCommand::class]);
         $this->app->booted(function (): void {
             $schedule = $this->app->make(Schedule::class);
-            $schedule->call(fn () => $this->app->make(\Modules\Subscription\App\Services\MerchantApplicationDocuments::class)->purgeExpired())
+            $schedule->call(fn () => $this->app->make(MerchantApplicationDocuments::class)->purgeExpired())
                 ->name('subscriptions:purge-application-documents')->hourly()->onOneServer()->withoutOverlapping();
-            $schedule->call(fn () => $this->app->make(\Modules\Subscription\App\Services\AutomaticSubscriptionRenewal::class)->dispatchDue())
+            $schedule->call(fn () => $this->app->make(AutomaticSubscriptionRenewal::class)->dispatchDue())
                 ->name('subscriptions:automatic-renewal')->everyFifteenMinutes()->onOneServer()->withoutOverlapping();
             $schedule->command('subscriptions:process-cycles')->everyFiveMinutes()->onOneServer()->withoutOverlapping();
-            $schedule->call(fn () => $this->app->make(\Modules\Subscription\App\Contracts\LiveSubscriptionPaymentInterface::class)->retryObservations())
+            $schedule->call(fn () => $this->app->make(LiveSubscriptionPaymentInterface::class)->retryObservations())
                 ->name('subscriptions:retry-provider-observations')->everyFiveMinutes()->onOneServer()->withoutOverlapping();
             $schedule->call(fn () => $this->app->make(BillingNoticeServiceInterface::class)->retryPending())
                 ->name('subscriptions:retry-notices')->hourly()->onOneServer()->withoutOverlapping();

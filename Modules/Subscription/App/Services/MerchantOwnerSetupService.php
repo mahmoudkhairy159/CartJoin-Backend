@@ -12,18 +12,18 @@ use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Modules\AuditLog\App\Contracts\AuditLogServiceInterface;
 use Modules\Auth\App\Support\OtpHash;
+use Modules\Subscription\App\Contracts\MerchantApplicationRepositoryInterface;
+use Modules\Subscription\App\Contracts\MerchantOwnerSetupRepositoryInterface;
 use Modules\Subscription\App\Contracts\MerchantOwnerSetupServiceInterface;
 use Modules\Subscription\App\Enums\ApplicationStatus;
 use Modules\Subscription\App\Jobs\DeliverMerchantOwnerSetupCode;
 use Modules\Subscription\App\Models\MerchantOwnerSetup;
-use Modules\Subscription\App\Repositories\MerchantApplicationRepository;
-use Modules\Subscription\App\Repositories\MerchantOwnerSetupRepository;
 
 final readonly class MerchantOwnerSetupService implements MerchantOwnerSetupServiceInterface
 {
     public function __construct(
-        private MerchantApplicationRepository $applications,
-        private MerchantOwnerSetupRepository $setups,
+        private MerchantApplicationRepositoryInterface $applications,
+        private MerchantOwnerSetupRepositoryInterface $setups,
         private SmsMisrOtpSender $sms,
         private AuditLogServiceInterface $audit,
     ) {}
