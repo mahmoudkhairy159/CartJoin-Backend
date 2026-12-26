@@ -403,4 +403,13 @@ abstract class CustomBaseRepository extends BaseRepository implements CrudReposi
         // every tenant when a console path or missed middleware reaches here.
         return $query->whereRaw('1 = 0');
     }
+
+    /** Keep the selected model and its transaction lock. Never reselect it by ID alone. */
+    protected function updateStoredModel(Model $record, array $changes): void
+    {
+        $type = $this->model();
+        if (! $record instanceof $type || ! $record->exists || ! $record->update($changes)) {
+            throw new \RuntimeException('Required record update was rejected.');
+        }
+    }
 }
