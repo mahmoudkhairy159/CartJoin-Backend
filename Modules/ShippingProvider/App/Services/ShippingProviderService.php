@@ -131,7 +131,9 @@ class ShippingProviderService extends BaseService implements ShippingProviderSer
         $existing = $this->tenantProviderRepository->findBinding($tenantId, $providerId);
 
         if ($existing) {
-            throw new \Exception(__('shippingprovider::app.tenant.shipping_providers.already-enabled'));
+            throw ValidationException::withMessages([
+                'provider' => __('shippingprovider::app.tenant.shipping_providers.already-enabled'),
+            ]);
         }
 
         return DB::transaction(fn () => $this->tenantProviderRepository->createBinding($tenantId, $provider, $isActive));
@@ -188,7 +190,7 @@ class ShippingProviderService extends BaseService implements ShippingProviderSer
      * every cross-tenant-touching method so a missing/wrong-tenant row maps
      * uniformly to a 404 in the controller layer (Principle I).
      *
-     * @throws \Exception when the binding does not exist.
+     * @throws ModelNotFoundException when the binding does not exist.
      */
     protected function resolveTenantBinding(int $tenantId, int $providerId, bool $lock = false): TenantShippingProvider
     {

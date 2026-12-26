@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\ShippingProvider\App\Http\Controllers\Tenant;
 
 use App\Traits\ResolvesTenantContext;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\ValidationException;
@@ -108,12 +109,14 @@ class TenantShippingProviderController extends BaseController
                 __('shippingprovider::app.tenant.shipping_providers.created-successfully'),
                 201,
             );
+        } catch (ValidationException $e) {
+            return $this->errorResponse([$e->getMessage()], $e->getMessage(), 422);
+        } catch (ModelNotFoundException) {
+            $message = __('basemodule::app.not-found');
+
+            return $this->errorResponse([$message], $message, 404);
         } catch (\Exception $e) {
-            return $this->errorResponse(
-                [$e->getMessage()],
-                $e->getMessage(),
-                str_contains($e->getMessage(), 'already-enabled') ? 422 : 404,
-            );
+            return $this->internalServerErrorResponse($e);
         }
     }
 
@@ -132,7 +135,7 @@ class TenantShippingProviderController extends BaseController
                 200,
             );
         } catch (\Exception $e) {
-            return $this->errorResponse([$e->getMessage()], $e->getMessage(), 404);
+            return $this->bindingFailure($e);
         }
     }
 
@@ -145,7 +148,7 @@ class TenantShippingProviderController extends BaseController
 
             return $this->messageResponse(__('shippingprovider::app.vendor-label-policy-updated'), true, 200);
         } catch (\Exception $e) {
-            return $this->handleNotFoundException($e);
+            return $this->bindingFailure($e);
         }
     }
 
@@ -160,7 +163,7 @@ class TenantShippingProviderController extends BaseController
                 200,
             );
         } catch (\Exception $e) {
-            return $this->errorResponse([$e->getMessage()], $e->getMessage(), 404);
+            return $this->bindingFailure($e);
         }
     }
 
@@ -175,7 +178,7 @@ class TenantShippingProviderController extends BaseController
                 200,
             );
         } catch (\Exception $e) {
-            return $this->errorResponse([$e->getMessage()], $e->getMessage(), 404);
+            return $this->bindingFailure($e);
         }
     }
 
@@ -192,7 +195,18 @@ class TenantShippingProviderController extends BaseController
         } catch (ValidationException $e) {
             return $this->errorResponse($e->errors(), $e->getMessage(), 422);
         } catch (\Exception $e) {
-            return $this->errorResponse([$e->getMessage()], $e->getMessage(), 404);
+            return $this->bindingFailure($e);
         }
+    }
+
+    private function bindingFailure(\Exception $e): JsonResponse
+    {
+        if ($e instanceof ModelNotFoundException) {
+            $message = __('shippingprovider::app.tenant.shipping_providers.not-enabled');
+
+            return $this->errorResponse([$message], $message, 404);
+        }
+
+        return $this->internalServerErrorResponse($e);
     }
 }

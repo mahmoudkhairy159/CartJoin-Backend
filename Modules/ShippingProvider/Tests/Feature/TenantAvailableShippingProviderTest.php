@@ -6,6 +6,7 @@ namespace Modules\ShippingProvider\Tests\Feature;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Modules\Currency\App\Models\Currency;
+use Modules\ShippingProvider\App\Contracts\ShippingProviderServiceInterface;
 use Modules\ShippingProvider\App\Models\ProviderRateQuote;
 use Modules\ShippingProvider\App\Models\ShippingProvider;
 use Modules\ShippingProvider\App\Models\TenantShippingProvider;
@@ -17,6 +18,38 @@ use Tests\TestCase;
 final class TenantAvailableShippingProviderTest extends TestCase
 {
     use RefreshDatabase;
+
+    public function test_shipping_provider_errors_distinguish_duplicate_from_missing_in_arabic(): void
+    {
+        $tenant = TenantFactory::new()->create();
+        $role = TenantRole::create(['tenant_id' => $tenant->id, 'permission_type' => TenantRole::PERMISSION_TYPE_ALL]);
+        $admin = TenantAdminFactory::new()->forTenant($tenant->id)->create(['role_id' => $role->id]);
+        $provider = $this->provider('bound', 1);
+        TenantShippingProvider::create(['tenant_id' => $tenant->id, 'provider_id' => $provider->id, 'is_active' => 1]);
+        $url = '/api/tenant/v1/shipping-providers/';
+        $this->actingAs($admin, 'tenant-api')->withHeader('Accept-Language', 'ar');
+        $this->postJson($url.$provider->id.'/enable')->assertUnprocessable()
+            ->assertJsonPath('success', false)->assertJsonPath('statusCode', 422)
+            ->assertJsonPath('message', __('shippingprovider::app.tenant.shipping_providers.already-enabled', [], 'ar'));
+        $this->postJson($url.'999999/enable')->assertNotFound()
+            ->assertJsonPath('message', __('basemodule::app.not-found', [], 'ar'));
+        $this->postJson($url.'999999/activate')->assertNotFound()
+            ->assertJsonPath('message', __('shippingprovider::app.tenant.shipping_providers.not-enabled', [], 'ar'));
+    }
+
+    public function test_shipping_provider_errors_hide_unexpected_credential_failures(): void
+    {
+        $tenant = TenantFactory::new()->create();
+        $role = TenantRole::create(['tenant_id' => $tenant->id, 'permission_type' => TenantRole::PERMISSION_TYPE_ALL]);
+        $admin = TenantAdminFactory::new()->forTenant($tenant->id)->create(['role_id' => $role->id]);
+        $this->mock(ShippingProviderServiceInterface::class)->shouldReceive('updateCredentials')->once()
+            ->andThrow(new \RuntimeException('Credential not found: private-fixture'));
+
+        $this->actingAs($admin, 'tenant-api')->putJson('/api/tenant/v1/shipping-providers/1/credentials', [
+            'credentials' => ['token' => 'fixture-only'],
+        ])->assertStatus(500)->assertJsonPath('statusCode', 500)->assertJsonPath('success', false)
+            ->assertJsonPath('message', __('basemodule::app.something-went-wrong'))->assertDontSee('private-fixture');
+    }
 
     public function test_provider_reads_validate_query_fields_without_overriding_store_or_page_limits(): void
     {
