@@ -330,6 +330,19 @@ class VendorOrderScopingTest extends TestCase
         $this->assertNotContains($vendorBSku, $skus, 'A sibling vendor SKU leaked through the vendor order resource.');
     }
 
+    public function test_status_response_uses_the_same_vendor_scoped_items_as_order_detail(): void
+    {
+        $this->multiVendorOrder->forceFill(['status' => OrderStatus::CONFIRMED])->save();
+        $this->actingAs($this->vendorAdminA, 'vendor-api');
+        $this->putJson("/api/vendor/v1/orders/{$this->multiVendorOrder->id}/status", [
+            'status' => OrderStatus::PROCESSING->value,
+        ], ['X-Tenant-ID' => $this->tenant->id])
+            ->assertOk()
+            ->assertJsonPath('data.status', 'processing')
+            ->assertJsonCount(1, 'data.items')
+            ->assertJsonPath('data.vendor_total', '100.00');
+    }
+
     public function test_vendor_index_aggregates_only_the_calling_vendors_line_items(): void
     {
         $this->actingAs($this->vendorAdminA, 'vendor-api');

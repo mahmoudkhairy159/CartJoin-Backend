@@ -121,6 +121,28 @@ class OrderRepository extends CustomBaseRepository
             ->findOrFail($orderId);
     }
 
+    public function findForVendor(int $tenantId, int $vendorId, int $id): ?Order
+    {
+        return Order::where('tenant_id', $tenantId)
+            ->where('id', $id)
+            ->where('vendor_id', $vendorId)
+            ->with([
+                'user',
+                // Resolves OrderResource's `currency` embed.
+                'currency',
+                'items' => fn ($query) => $query->where('vendor_id', $vendorId),
+                'addresses',
+                'statusHistory',
+                // Money trail + umbrella invoice, mirroring the admin show
+                // (`OrderController::show`) so the vendor resource can embed
+                // `payments` / `invoice_id` — the order already belongs to
+                // this vendor, so no extra scoping is required here.
+                'payments',
+                'invoice',
+            ])
+            ->first();
+    }
+
     public function model(): string
     {
         return Order::class;

@@ -118,6 +118,9 @@ class OrderService extends BaseService implements OrderServiceInterface
                 $actor = $this->authorizeTenantOrderWrite($order, $actor, request()->routeIs('tenant-api.orders.cancel') ? 'orders.cancel' : 'orders.update_status');
                 abort_if($to === OrderStatus::CANCELLED && ! $actor->hasPermission('orders.cancel'), 403);
             }
+            if ($actor instanceof VendorAdmin && (int) $order->vendor_id !== (int) $actor->vendor_id) {
+                throw new ModelNotFoundException(__('order::app.errors.not-found'));
+            }
             $from = $order->status;
             $this->guardTransition($from, $to);
             $this->guardCancellation($from, $to, $actor);
@@ -187,6 +190,10 @@ class OrderService extends BaseService implements OrderServiceInterface
                 OrderStatus::DELIVERED => OrderDelivered::dispatch($order),
                 default => null,
             };
+
+            if ($actor instanceof VendorAdmin) {
+                return $this->findOneForVendor((int) $order->tenant_id, (int) $actor->vendor_id, (int) $order->id);
+            }
 
             return $order->fresh(['items', 'addresses', 'statusHistory']);
         });
@@ -458,24 +465,7 @@ class OrderService extends BaseService implements OrderServiceInterface
      */
     public function findOneForVendor(int $tenantId, int $vendorId, int $id): Order
     {
-        $order = Order::where('tenant_id', $tenantId)
-            ->where('id', $id)
-            ->where('vendor_id', $vendorId)
-            ->with([
-                'user',
-                // Resolves OrderResource's `currency` embed.
-                'currency',
-                'items' => fn ($query) => $query->where('vendor_id', $vendorId),
-                'addresses',
-                'statusHistory',
-                // Money trail + umbrella invoice, mirroring the admin show
-                // (`OrderController::show`) so the vendor resource can embed
-                // `payments` / `invoice_id` — the order already belongs to
-                // this vendor, so no extra scoping is required here.
-                'payments',
-                'invoice',
-            ])
-            ->first();
+        $order = $this->orderRepository->findForVendor($tenantId, $vendorId, $id);
 
         if (! $order) {
             throw new ModelNotFoundException(__('order::app.errors.not-found'));
