@@ -82,6 +82,8 @@ class PresignedUploadAuthorizationTest extends TestCase
 
         $response->assertOk();
         $response->assertJsonStructure(['data' => ['upload_url', 's3_key', 'expires_at', 'file_name', 'file_type']]);
+        self::assertStringStartsWith('http://127.0.0.1:1/cartjoin-test/', $response->json('data.upload_url'));
+        self::assertStringContainsString('X-Amz-Signature=', $response->json('data.upload_url'));
     }
 
     public function test_user_api_presigned_upload_requires_authentication(): void
