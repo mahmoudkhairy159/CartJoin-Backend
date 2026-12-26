@@ -9,12 +9,14 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\LazyCollection;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
+use Modules\PriceList\App\Contracts\PriceListRepositoryInterface;
 use Modules\PriceList\App\DTOs\PriceListItemPage;
 use Modules\PriceList\App\Models\PriceList;
 use Modules\PriceList\App\Models\PriceListVersion;
 
-class PriceListRepository extends CustomBaseRepository
+class PriceListRepository extends CustomBaseRepository implements PriceListRepositoryInterface
 {
     public function model(): string
     {
@@ -48,9 +50,10 @@ class PriceListRepository extends CustomBaseRepository
         return $query->exists();
     }
 
-    public function legacyLists(int $tenantId): Builder
+    public function legacyLists(int $tenantId): LazyCollection
     {
-        return PriceList::withoutActiveScope()->where('price_lists.tenant_id', $tenantId)->doesntHave('versions');
+        return PriceList::withoutActiveScope()->where('price_lists.tenant_id', $tenantId)->doesntHave('versions')
+            ->withCount('items')->lazyById(100);
     }
 
     protected function applySorting(Builder $query, ?string $sortBy, string $sortDirection): void
@@ -87,7 +90,7 @@ class PriceListRepository extends CustomBaseRepository
         });
     }
 
-    public function versionItemsForLegacyRead(PriceListVersion $version): HasMany
+    private function versionItemsForLegacyRead(PriceListVersion $version): HasMany
     {
         return $version->items()->select('id', 'variant_id', 'price', 'min_quantity')
             ->selectRaw('? as price_list_id', [$version->price_list_id]);
@@ -178,5 +181,50 @@ class PriceListRepository extends CustomBaseRepository
             $item->setAttribute('product_id', $variant?->product_id);
             $item->setAttribute('product_name', $namesByProduct[$variant?->product_id] ?? null);
         }
+    }
+
+    public function tenantTimezone(int $tenantId): ?string
+    {
+        return DB::table('tenant_settings')->where('tenant_id', $tenantId)->value('timezone');
+    }
+
+    public function hasVersions(PriceList $list): bool
+    {
+        // A mismatched version still references the header and would cascade on deletion.
+        return DB::table('price_list_versions')->where('price_list_id', $list->id)->exists();
+    }
+
+    public function persist(PriceList $list): void
+    {
+        if (! $list->save()) {
+            throw new \RuntimeException(__('basemodule::app.update-failed'));
+        }
+    }
+
+    public function remove(PriceList $list): bool
+    {
+        if (! $list->delete()) {
+            throw new \RuntimeException(__('basemodule::app.delete-failed'));
+        }
+
+        return true;
+    }
+
+    public function legacyVersionItems(PriceListVersion $version): Collection
+    {
+        return $this->versionItemsForLegacyRead($version)->get();
+    }
+
+    public function newDraftList(int $tenantId, array $header): PriceList
+    {
+        $list = new PriceList(['tenant_id' => $tenantId, 'is_active' => false] + $header);
+        $this->persist($list);
+
+        return $this->reload($list);
+    }
+
+    public function reload(PriceList $list): PriceList
+    {
+        return PriceList::withoutActiveScope()->where('tenant_id', $list->tenant_id)->findOrFail($list->id);
     }
 }

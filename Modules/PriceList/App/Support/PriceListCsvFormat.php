@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Modules\PriceList\App\Support;
 
 use Illuminate\Support\Collection;
-use Modules\PriceList\App\Repositories\PriceListCsvRepository;
+use Modules\PriceList\App\Contracts\PriceListCsvRepositoryInterface;
 use Modules\Tenant\App\Contracts\CommercePolicyInterface;
 use RuntimeException;
 
@@ -22,7 +22,7 @@ final readonly class PriceListCsvFormat
     private const UNSAFE_SKU_PREFIX = '/\A(?:[ \t\r\n]*[=+\-@\'＝＋－＠]|[\t\r\n])/u';
 
     public function __construct(
-        private PriceListCsvRepository $repository,
+        private PriceListCsvRepositoryInterface $repository,
         private CommercePolicyInterface $commercePolicy,
     ) {}
 
@@ -135,22 +135,26 @@ final readonly class PriceListCsvFormat
             $variant = $variants->get($row['sku']);
             if ($variant === null) {
                 $recordError($line, 'unknown-sku');
+
                 continue;
             }
 
             $vendorId = $variant->vendor_id;
             if ($row['price'] === null && (! $allowsPercentage || $row['min_quantity'] !== 1 || $vendorId !== null)) {
                 $recordError($line, 'percentage-row');
+
                 continue;
             }
             if ($vendorId !== null && ! ($vendors[$vendorId] ??= $this->commercePolicy->canSellVendor($tenantId, (int) $vendorId))) {
                 $recordError($line, 'unavailable-sku');
+
                 continue;
             }
 
             $key = $variant->id.':'.$row['min_quantity'];
             if (isset($keys[$key])) {
                 $recordError($line, 'duplicate-break');
+
                 continue;
             }
             $keys[$key] = true;

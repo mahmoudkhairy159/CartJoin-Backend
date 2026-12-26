@@ -7,6 +7,7 @@ namespace Modules\PriceList\App\Contracts;
 use DateTimeInterface;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Modules\PriceList\App\DTOs\PriceListItemPage;
+use Modules\PriceList\App\Models\PriceList;
 use Modules\PriceList\App\Models\PriceListVersion;
 
 interface PriceListVersionServiceInterface
@@ -44,4 +45,6 @@ interface PriceListVersionServiceInterface
     public function versionForPreview(int $listId, ?int $versionId, DateTimeInterface $evaluatedAt): ?PriceListVersion;
 
     public function unpublishedStateForPreview(int $listId, DateTimeInterface $evaluatedAt): ?string;
+
+    public function minimumQuantityForPreview(PriceList|PriceListVersion $header, int $variantId, ?int $vendorId): ?int;
 }

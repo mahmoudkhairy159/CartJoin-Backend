@@ -22,28 +22,28 @@ Route::prefix('v1')->name('tenant-api.')->group(function () {
     Route::controller(UserGroupController::class)->name('user-groups.')->prefix('/user-groups')->group(function () {
         Route::get('/', 'index')->name('index');
         Route::post('/', 'store')->name('store');
-        Route::get('/{id}', 'show')->name('show');
-        Route::put('/{id}', 'update')->name('update');
-        Route::delete('/{id}', 'destroy')->name('destroy');
+        Route::get('/{id}', 'show')->whereNumber('id')->name('show');
+        Route::put('/{id}', 'update')->whereNumber('id')->name('update');
+        Route::delete('/{id}', 'destroy')->whereNumber('id')->name('destroy');
         Route::post('/{id}/archive', 'archive')->whereNumber('id')->name('archive');
         Route::get('/{id}/history', 'history')->whereNumber('id')->name('history');
 
-        Route::get('/{id}/members', 'members')->name('members');
-        Route::post('/{id}/members', 'addMembers')->name('members.store');
-        Route::delete('/{id}/members/{user}', 'removeMember')->name('members.destroy');
+        Route::get('/{id}/members', 'members')->whereNumber('id')->name('members');
+        Route::post('/{id}/members', 'addMembers')->whereNumber('id')->name('members.store');
+        Route::delete('/{id}/members/{user}', 'removeMember')->whereNumber(['id', 'user'])->name('members.destroy');
     });
 
     // Price lists + nested items
     Route::controller(PriceListController::class)->name('price-lists.')->prefix('/price-lists')->group(function () {
         Route::get('/', 'index')->name('index');
         Route::post('/', 'store')->name('store');
-        Route::get('/{id}', 'show')->name('show');
-        Route::put('/{id}', 'update')->name('update');
-        Route::delete('/{id}', 'destroy')->name('destroy');
+        Route::get('/{id}', 'show')->whereNumber('id')->name('show');
+        Route::put('/{id}', 'update')->whereNumber('id')->name('update');
+        Route::delete('/{id}', 'destroy')->whereNumber('id')->name('destroy');
 
-        Route::get('/{id}/items', 'items')->name('items.index');
-        Route::post('/{id}/items', 'syncItems')->name('items.sync');
-        Route::delete('/{id}/items/{item}', 'deleteItem')->name('items.destroy');
+        Route::get('/{id}/items', 'items')->whereNumber('id')->name('items.index');
+        Route::post('/{id}/items', 'syncItems')->whereNumber('id')->name('items.sync');
+        Route::delete('/{id}/items/{item}', 'deleteItem')->whereNumber(['id', 'item'])->name('items.destroy');
     });
 
     Route::controller(PriceListVersionController::class)->name('price-lists.')->prefix('/price-lists')->group(function () {

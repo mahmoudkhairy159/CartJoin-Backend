@@ -53,8 +53,8 @@ class PriceListController extends BaseController
     protected function indexWith(): array
     {
         return [
-            'tenant.translations', 'currency', 'userGroup:id,tenant_id,name', 'tenantSettings:id,tenant_id,timezone',
-            'effectiveVersion' => fn ($query) => $query->with(['currency:id,code', 'userGroup:id,tenant_id,name', 'tenantSettings:id,tenant_id,timezone'])->withCount('items'),
+            'tenant.translations', 'currency', 'userGroup:id,tenant_id,name,archived_at', 'tenantSettings:id,tenant_id,timezone',
+            'effectiveVersion' => fn ($query) => $query->with(['currency:id,code', 'userGroup:id,tenant_id,name,archived_at', 'tenantSettings:id,tenant_id,timezone'])->withCount('items'),
         ];
     }
 

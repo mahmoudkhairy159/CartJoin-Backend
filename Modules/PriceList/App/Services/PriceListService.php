@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Modules\PriceList\App\Services;
 
-use Modules\PriceList\App\Contracts\ContractCatalogInterface;
 use App\Contracts\Tenancy\TenantContextInterface;
 use Illuminate\Auth\AuthenticationException;
 use Illuminate\Database\Eloquent\Model;
@@ -12,13 +11,15 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
-use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\BaseModule\App\Services\BaseService;
+use Modules\PriceList\App\Contracts\ContractCatalogInterface;
+use Modules\PriceList\App\Contracts\PriceListItemRepositoryInterface;
+use Modules\PriceList\App\Contracts\PriceListPolicyInterface;
+use Modules\PriceList\App\Contracts\PriceListRepositoryInterface;
 use Modules\PriceList\App\Contracts\PriceListServiceInterface;
 use Modules\PriceList\App\DTOs\PriceListItemPage;
 use Modules\PriceList\App\Exceptions\PriceListRevisionConflict;
 use Modules\PriceList\App\Models\PriceList;
-use Modules\PriceList\App\Repositories\PriceListRepository;
 use Modules\PriceList\App\Support\PriceListItemWriteRules;
 use Modules\Tenant\App\Contracts\CommercePolicyInterface;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
@@ -28,14 +29,15 @@ class PriceListService extends BaseService implements PriceListServiceInterface
     private const MAX_ITEMS_PER_PAGE = 100;
 
     public function __construct(
-        private readonly PriceListRepository $priceListRepository,
-        private readonly PriceListPolicy $priceListPolicy,
+        private readonly PriceListRepositoryInterface $priceListRepository,
+        private readonly PriceListItemRepositoryInterface $legacyItems,
+        private readonly PriceListPolicyInterface $priceListPolicy,
         private readonly TenantContextInterface $tenantContext,
         private readonly CommercePolicyInterface $commercePolicy,
         private readonly ContractCatalogInterface $contracts,
     ) {}
 
-    protected function getRepository(): CustomBaseRepository
+    protected function getRepository(): PriceListRepositoryInterface
     {
         return $this->priceListRepository;
     }
@@ -59,7 +61,7 @@ class PriceListService extends BaseService implements PriceListServiceInterface
 
             $list = parent::createOne($data);
 
-            return $list->refresh();
+            return $this->priceListRepository->reload($list);
         }, 3);
     }
 
@@ -80,7 +82,7 @@ class PriceListService extends BaseService implements PriceListServiceInterface
             $this->assertRevision($list, $expectedRevision);
 
             if (isset($data['currency_id']) && (int) $data['currency_id'] !== (int) $list->currency_id
-                && $list->items()->exists()) {
+                && $this->legacyItems->hasItems($list)) {
                 throw ValidationException::withMessages([
                     'currency_id' => __('pricelist::app.price-lists.currency-locked'),
                 ]);
@@ -99,7 +101,7 @@ class PriceListService extends BaseService implements PriceListServiceInterface
             $this->assertLegacyWritable($list);
             $this->assertRevision($list, $expectedRevision);
 
-            return $list->deleteOrFail() === true;
+            return $this->priceListRepository->remove($list);
         }, 3);
     }
 
@@ -115,7 +117,7 @@ class PriceListService extends BaseService implements PriceListServiceInterface
 
             Validator::make(['items' => $items], PriceListItemWriteRules::rules())->validate();
             $variantIds = array_map('intval', array_column($items, 'variant_id'));
-            $existingThresholds = $list->items()->whereIn('variant_id', $variantIds)->pluck('min_quantity', 'variant_id');
+            $existingThresholds = $this->legacyItems->thresholds($list, $variantIds);
             $this->assertValidVariants($list, $items, $existingThresholds->all());
             $timestamp = now();
             $rows = [];
@@ -148,7 +150,7 @@ class PriceListService extends BaseService implements PriceListServiceInterface
         $list = $this->findOneById($id, $with, $selected, $withCount);
         if ($list->relationLoaded('items')) {
             if ($list->effectiveVersion !== null) {
-                $list->setRelation('items', $this->priceListRepository->versionItemsForLegacyRead($list->effectiveVersion)->get());
+                $list->setRelation('items', $this->priceListRepository->legacyVersionItems($list->effectiveVersion));
             }
             $this->priceListRepository->attachVariantLabels($list->items, (int) $list->tenant_id);
         }
@@ -167,8 +169,7 @@ class PriceListService extends BaseService implements PriceListServiceInterface
             $list = $this->priceListRepository->lockForWrite($priceListId);
             $this->assertLegacyWritable($list);
             $this->assertRevision($list, $expectedRevision);
-            $item = $list->items()->findOrFail($itemId);
-            $item->deleteOrFail();
+            $this->legacyItems->remove($list, $itemId);
 
             return $this->saveNextRevision($list);
         }, 3);
@@ -183,7 +184,7 @@ class PriceListService extends BaseService implements PriceListServiceInterface
 
     private function assertLegacyWritable(PriceList $list): void
     {
-        if ($list->versions()->exists() || $this->contracts->enabled((int) $list->tenant_id)) {
+        if ($this->priceListRepository->hasVersions($list) || $this->contracts->enabled((int) $list->tenant_id)) {
             throw new ConflictHttpException(__('pricelist::app.versions.legacy-writer'));
         }
     }
@@ -192,7 +193,7 @@ class PriceListService extends BaseService implements PriceListServiceInterface
     {
         $revision = (int) $list->revision + 1;
         $list->revision = $revision;
-        $list->saveOrFail();
+        $this->priceListRepository->persist($list);
 
         return $revision;
     }

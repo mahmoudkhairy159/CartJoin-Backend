@@ -9,16 +9,16 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
 use Modules\AuditLog\App\Contracts\AuditLogServiceInterface;
 use Modules\PriceList\App\Contracts\CustomerSegmentPreviewInterface;
+use Modules\PriceList\App\Contracts\CustomerSegmentPreviewRepositoryInterface;
+use Modules\PriceList\App\Contracts\UserGroupSegmentVersionRepositoryInterface;
 use Modules\PriceList\App\Jobs\EvaluateGroupSegments;
 use Modules\PriceList\App\Models\UserGroupSegmentVersion;
-use Modules\PriceList\App\Repositories\CustomerSegmentPreviewRepository;
-use Modules\PriceList\App\Repositories\UserGroupSegmentVersionRepository;
 
 final readonly class CustomerSegmentPreviewService implements CustomerSegmentPreviewInterface
 {
     public function __construct(
-        private CustomerSegmentPreviewRepository $segments,
-        private UserGroupSegmentVersionRepository $versions,
+        private CustomerSegmentPreviewRepositoryInterface $segments,
+        private UserGroupSegmentVersionRepositoryInterface $versions,
         private AuditLogServiceInterface $audit,
     ) {}
 
@@ -60,9 +60,7 @@ final readonly class CustomerSegmentPreviewService implements CustomerSegmentPre
             $currency = $threshold === null ? null : $this->segments->storeCurrency($tenantId);
             abort_if($threshold !== null && $currency === null, 409);
 
-            $version = UserGroupSegmentVersion::query()->create([
-                'tenant_id' => $tenantId,
-                'user_group_id' => $groupId,
+            $version = $this->versions->publish($group, [
                 'revision' => $previous + 1,
                 'days' => $criteria['days'],
                 'minimum_orders' => $criteria['minimum_orders'],

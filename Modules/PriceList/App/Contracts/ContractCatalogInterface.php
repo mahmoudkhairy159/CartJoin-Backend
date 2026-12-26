@@ -18,4 +18,6 @@ interface ContractCatalogInterface
     public function canSee(int $tenantId, int $productId, ContractBuyer $buyer): bool;
 
     public function hasRestrictedProducts(int $tenantId): bool;
+
+    public function customerExists(int $tenantId, int $buyerId): bool;
 }

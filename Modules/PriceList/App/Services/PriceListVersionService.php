@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Modules\PriceList\App\Services;
 
 use App\Contracts\Tenancy\TenantContextInterface;
-use App\Support\ApiPagination;
 use Carbon\CarbonImmutable;
 use DateTimeInterface;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
@@ -17,25 +16,24 @@ use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
 use Modules\AuditLog\App\Contracts\AuditLogServiceInterface;
 use Modules\PriceList\App\Contracts\ManageContractCatalogInterface;
+use Modules\PriceList\App\Contracts\PriceListPolicyInterface;
+use Modules\PriceList\App\Contracts\PriceListRepositoryInterface;
+use Modules\PriceList\App\Contracts\PriceListVersionRepositoryInterface;
 use Modules\PriceList\App\Contracts\PriceListVersionServiceInterface;
 use Modules\PriceList\App\Contracts\VendorPriceListAgreementInterface;
 use Modules\PriceList\App\DTOs\PriceListItemPage;
 use Modules\PriceList\App\Exceptions\PriceListRevisionConflict;
 use Modules\PriceList\App\Models\PriceList;
 use Modules\PriceList\App\Models\PriceListVersion;
-use Modules\PriceList\App\Repositories\PriceListRepository;
-use Modules\PriceList\App\Repositories\PriceListVersionRepository;
 use Modules\PriceList\App\Support\PriceListTierWriteRules;
 use Modules\Tenant\App\Contracts\CommercePolicyInterface;
 
 final class PriceListVersionService implements PriceListVersionServiceInterface
 {
-    private const VERSION_RELATIONS = ['currency:id,code', 'userGroup:id,tenant_id,name'];
-
     public function __construct(
-        private readonly PriceListRepository $lists,
-        private readonly PriceListVersionRepository $versions,
-        private readonly PriceListPolicy $policy,
+        private readonly PriceListRepositoryInterface $lists,
+        private readonly PriceListVersionRepositoryInterface $versions,
+        private readonly PriceListPolicyInterface $policy,
         private readonly TenantContextInterface $tenantContext,
         private readonly AuditLogServiceInterface $audit,
         private readonly CommercePolicyInterface $commercePolicy,
@@ -47,29 +45,21 @@ final class PriceListVersionService implements PriceListVersionServiceInterface
     {
         $list = $this->lists->findScoped($listId);
         $now = CarbonImmutable::now('UTC');
-        $versions = $list->versions()->with(self::VERSION_RELATIONS)->withCount('items');
 
         return [
             'list_revision' => (int) $list->revision,
             'tenant_timezone' => $this->policy->timezoneName((int) $list->tenant_id),
             'active_version_id' => $this->versions->effectiveAt($list, $now)?->id,
-            'draft' => (clone $versions)->whereNull('published_at')->first(),
-            'versions' => $versions->whereNotNull('published_at')
-                ->orderByDesc('activates_at')->orderByDesc('id')->paginate(ApiPagination::limit($perPage)),
+            ...$this->versions->history($list, $perPage),
         ];
     }
 
     public function options(int $listId, int $perPage, string $search): LengthAwarePaginator
     {
         $list = $this->lists->findScoped($listId);
-        $id = filter_var(ltrim($search, '#'), FILTER_VALIDATE_INT);
+        $id = $search === '' ? null : (int) filter_var(ltrim($search, '#'), FILTER_VALIDATE_INT);
 
-        return $list->versions()
-            ->when($search !== '', fn ($query) => $query->where('id', $id === false ? 0 : $id))
-            ->orderByRaw('published_at IS NOT NULL')
-            ->orderByDesc('activates_at')
-            ->orderByDesc('id')
-            ->paginate(ApiPagination::limit($perPage), ['id'])
+        return $this->versions->options($list, $id, $perPage)
             ->through(fn (PriceListVersion $version): array => ['id' => $version->id, 'name' => '#'.$version->id]);
     }
 
@@ -81,14 +71,16 @@ final class PriceListVersionService implements PriceListVersionServiceInterface
         return DB::transaction(function () use ($data, $tenantId): PriceListVersion {
             $assignments = $this->contractCatalog->assignments($tenantId, $data);
             $header = $this->policy->normalizeHeader(Arr::only($data, PriceListVersion::HEADER_FIELDS), $tenantId);
-            $list = PriceList::query()->create([...Arr::except($header, array_keys($assignments)), 'tenant_id' => $tenantId, 'is_active' => false])->refresh();
+            $list = $this->lists->newDraftList($tenantId, Arr::except($header, array_keys($assignments)));
 
-            return $this->createVersion($list, [
+            $draft = $this->versions->createVersion($list, [
                 ...$header,
                 'is_active' => $header['is_active'] ?? true,
                 'percentage_adjustment' => $data['percentage_adjustment'] ?? null,
                 'revision' => $this->nextRevision($list),
-            ])->load(self::VERSION_RELATIONS);
+            ]);
+
+            return $this->versions->withHeader($draft);
         }, 3);
     }
 
@@ -96,21 +88,20 @@ final class PriceListVersionService implements PriceListVersionServiceInterface
     {
         return DB::transaction(function () use ($listId, $expectedRevision): PriceListVersion {
             $list = $this->lists->lockForWrite($listId);
-            if ($draft = $this->draft($list)) {
-                return $draft->load(self::VERSION_RELATIONS);
+            if ($draft = $this->versions->lockDraft($list)) {
+                return $this->versions->withHeader($draft);
             }
             $this->assertRevision((int) $list->revision, $expectedRevision);
             $now = CarbonImmutable::now('UTC');
-            $source = $this->versions->effectiveAt($list, $now) ?? $list->versions()
-                ->whereNotNull('published_at')->orderByDesc('activates_at')->first();
+            $source = $this->versions->effectiveAt($list, $now) ?? $this->versions->lastPublished($list);
             if ($source === null) {
-                $source = $list->versions()->exists() ? $list : $this->snapshotLegacy($list, $now);
+                $source = $this->lists->hasVersions($list) ? $list : $this->snapshotLegacy($list, $now);
             }
 
-            $draft = $this->createVersion($list, [...$this->versionFields($source), 'revision' => $this->nextRevision($list)]);
+            $draft = $this->versions->createVersion($list, [...$this->versionFields($source), 'revision' => $this->nextRevision($list)]);
             $this->versions->copyItems($draft, $source);
 
-            return $draft->load(self::VERSION_RELATIONS);
+            return $this->versions->withHeader($draft);
         }, 3);
     }
 
@@ -120,7 +111,7 @@ final class PriceListVersionService implements PriceListVersionServiceInterface
         abort_if($tenantId === null, 404);
         $lists = 0;
         $tiers = 0;
-        foreach ($this->lists->legacyLists($tenantId)->withCount('items')->lazyById(100) as $candidate) {
+        foreach ($this->lists->legacyLists($tenantId) as $candidate) {
             $tierCount = $apply
                 ? DB::transaction(function () use ($candidate): ?int {
                     try {
@@ -128,11 +119,11 @@ final class PriceListVersionService implements PriceListVersionServiceInterface
                     } catch (ModelNotFoundException) {
                         return null;
                     }
-                    if ($list->versions()->exists()) {
+                    if ($this->lists->hasVersions($list)) {
                         return null;
                     }
 
-                    return $this->snapshotLegacy($list, CarbonImmutable::now('UTC'))->items()->count();
+                    return $this->versions->tierCount($this->snapshotLegacy($list, CarbonImmutable::now('UTC')));
                 }, 3)
                 : (int) $candidate->items_count;
 
@@ -151,10 +142,10 @@ final class PriceListVersionService implements PriceListVersionServiceInterface
             $list = $this->lists->lockForWrite($listId);
             $draft = $this->requireDraft($list, $expectedRevision);
             $this->contractCatalog->assignments((int) $list->tenant_id, $data, $draft->getAttributes());
-            if (isset($data['currency_id']) && (int) $data['currency_id'] !== (int) $draft->currency_id && $draft->items()->exists()) {
+            if (isset($data['currency_id']) && (int) $data['currency_id'] !== (int) $draft->currency_id && $this->versions->hasTiers($draft)) {
                 throw ValidationException::withMessages(['currency_id' => __('pricelist::app.price-lists.currency-locked')]);
             }
-            if (array_key_exists('percentage_adjustment', $data) && $data['percentage_adjustment'] === null && $draft->items()->whereNull('price')->exists()) {
+            if (array_key_exists('percentage_adjustment', $data) && $data['percentage_adjustment'] === null && $this->versions->hasTiers($draft, percentageOnly: true)) {
                 throw ValidationException::withMessages(['percentage_adjustment' => __('pricelist::app.versions.included-items')]);
             }
 
@@ -171,7 +162,7 @@ final class PriceListVersionService implements PriceListVersionServiceInterface
     {
         return DB::transaction(function () use ($listId, $perPage): PriceListItemPage {
             $draft = $this->lockDraft($listId);
-            $page = $draft->items()->orderBy('variant_id')->orderBy('min_quantity')->paginate(min(100, max(1, $perPage)));
+            $page = $this->versions->tiers($draft, $perPage);
             $this->lists->attachVariantLabels($page->getCollection(), (int) $draft->tenant_id);
 
             return new PriceListItemPage($page, (int) $draft->revision);
@@ -198,7 +189,7 @@ final class PriceListVersionService implements PriceListVersionServiceInterface
         return DB::transaction(function () use ($listId, $itemId, $expectedRevision): int {
             $list = $this->lists->lockForWrite($listId);
             $draft = $this->requireDraft($list, $expectedRevision);
-            $draft->items()->findOrFail($itemId)->deleteOrFail();
+            $this->versions->removeTier($draft, $itemId);
 
             return $this->saveDraft($list, $draft);
         }, 3);
@@ -219,10 +210,9 @@ final class PriceListVersionService implements PriceListVersionServiceInterface
         return DB::transaction(function () use ($listId, $sourceVersionId, $expectedRevision): PriceListVersion {
             $list = $this->lists->lockForWrite($listId);
             $this->assertRevision((int) $list->revision, $expectedRevision);
-            $source = $list->versions()->whereNotNull('published_at')
-                ->whereNull('cancelled_at')->where('activates_at', '<=', PriceListVersion::utcTimestamp(now()))->findOrFail($sourceVersionId);
+            $source = $this->versions->rollbackSource($list, $sourceVersionId);
 
-            $copy = $this->createVersion($list, [...$this->versionFields($source), 'revision' => (int) $list->revision]);
+            $copy = $this->versions->createVersion($list, [...$this->versionFields($source), 'revision' => (int) $list->revision]);
             $this->versions->copyItems($copy, $source, copyAgreement: true);
 
             return $this->publishVersion($list, $copy, null, (int) $source->id);
@@ -234,12 +224,13 @@ final class PriceListVersionService implements PriceListVersionServiceInterface
         return DB::transaction(function () use ($listId, $versionId, $expectedRevision): PriceListVersion {
             $list = $this->lists->lockForWrite($listId);
             $this->assertRevision((int) $list->revision, $expectedRevision);
-            $version = $list->versions()->whereNotNull('published_at')->lockForUpdate()->findOrFail($versionId);
+            $version = $this->versions->lockPublished($list, $versionId);
             $now = CarbonImmutable::now('UTC');
             if ($version->cancelled_at !== null || $version->activates_at === null || $version->activates_at->lessThanOrEqualTo($now)) {
                 throw ValidationException::withMessages(['version' => __('pricelist::app.versions.cannot-cancel')]);
             }
-            $version->forceFill(['cancelled_at' => $now])->saveOrFail();
+            $version->forceFill(['cancelled_at' => $now]);
+            $this->versions->persist($version);
             $this->nextRevision($list);
             $this->audit->record('price-list.version-cancelled', $list, [
                 'tenant_id' => (int) $list->tenant_id,
@@ -248,7 +239,7 @@ final class PriceListVersionService implements PriceListVersionServiceInterface
                 'cancelled_at' => $now->toISOString(),
             ], Auth::guard('tenant-api')->user());
 
-            return $version->load(self::VERSION_RELATIONS);
+            return $this->versions->withHeader($version);
         }, 3);
     }
 
@@ -256,23 +247,20 @@ final class PriceListVersionService implements PriceListVersionServiceInterface
     {
         $list = $this->lists->findScoped($listId);
 
-        return $versionId === null ? $this->versions->effectiveAt($list, $evaluatedAt) : $list->versions()->findOrFail($versionId);
+        return $versionId === null ? $this->versions->effectiveAt($list, $evaluatedAt) : $this->versions->previewVersion($list, $versionId);
     }
 
     public function unpublishedStateForPreview(int $listId, DateTimeInterface $evaluatedAt): ?string
     {
         $list = $this->lists->findScoped($listId);
-        $versions = $list->versions();
-        $published = (clone $versions)->whereNotNull('published_at');
-
-        if ((clone $published)->whereNull('cancelled_at')->where('activates_at', '>', PriceListVersion::utcTimestamp($evaluatedAt))->exists()) {
+        if ($this->versions->hasSchedule($list, $evaluatedAt)) {
             return 'scheduled';
         }
-        if ($published->exists()) {
+        if ($this->versions->lastPublished($list) !== null) {
             return 'no_live_version';
         }
 
-        return $versions->whereNull('published_at')->exists() ? 'draft' : null;
+        return $this->versions->hasDraft($list) ? 'draft' : null;
     }
 
     private function writeItems(int $listId, ?int $draftId, int $expectedRevision, array $items, int $limit): int
@@ -294,8 +282,7 @@ final class PriceListVersionService implements PriceListVersionServiceInterface
     {
         $variantIds = array_values(array_unique(array_map('intval', array_column($items, 'variant_id'))));
         $owners = $this->lists->variantOwners((int) $draft->tenant_id, $variantIds);
-        $existing = $draft->items()->whereIntegerInRaw('variant_id', $variantIds)->get(['variant_id', 'min_quantity'])
-            ->groupBy('variant_id');
+        $existing = $this->versions->thresholds($draft, $variantIds);
         $vendorEligibility = [];
         $errors = [];
         $seen = [];
@@ -326,20 +313,20 @@ final class PriceListVersionService implements PriceListVersionServiceInterface
         if ($activation->lessThan($now)) {
             throw ValidationException::withMessages(['activates_at' => __('pricelist::app.versions.activation-past')]);
         }
-        if ($list->versions()->whereNull('cancelled_at')->where('activates_at', PriceListVersion::utcTimestamp($activation))->exists()) {
+        if ($this->versions->conflicts($list, $activation)) {
             throw ValidationException::withMessages(['activates_at' => __('pricelist::app.versions.activation-conflict')]);
         }
         if ($version->audience_type === null) {
             throw ValidationException::withMessages(['audience_type' => __('pricelist::app.price-lists.audience-required')]);
         }
-        if (! DB::table('currencies')->where('id', $version->currency_id)->where('is_active', 1)->exists()) {
+        if (! $this->versions->activeCurrency((int) $version->currency_id)) {
             throw ValidationException::withMessages(['currency_id' => __('pricelist::app.versions.inactive-currency')]);
         }
         $version->forceFill($this->policy->normalizeHeader(Arr::only($this->versionFields($version), PriceListVersion::HEADER_FIELDS), (int) $list->tenant_id, $version));
         if ($version->is_active && $version->valid_to !== null && $version->valid_to->toDateString() < $this->policy->localDate((int) $list->tenant_id, $activation)) {
             throw ValidationException::withMessages(['valid_to' => __('pricelist::app.versions.activation-after-end')]);
         }
-        if ($rollbackOf === null && $version->is_active && ! $version->items()->exists()) {
+        if ($rollbackOf === null && $version->is_active && ! $this->versions->hasTiers($version)) {
             throw ValidationException::withMessages(['items' => __('pricelist::app.versions.empty-publication')]);
         }
         $this->contractCatalog->assignments((int) $list->tenant_id, [], $version->getAttributes());
@@ -350,7 +337,8 @@ final class PriceListVersionService implements PriceListVersionServiceInterface
             'activates_at' => $activation,
             'published_at' => $now,
             'vendor_terms_required' => (int) $requiresVendorTerms,
-        ])->saveOrFail();
+        ]);
+        $this->versions->persist($version);
 
         $this->audit->record($rollbackOf === null ? 'price-list.version-published' : 'price-list.version-rolled-back', $list, [
             'tenant_id' => (int) $list->tenant_id,
@@ -363,13 +351,13 @@ final class PriceListVersionService implements PriceListVersionServiceInterface
             ...$this->versions->tierChanges($previous, $version),
         ], Auth::guard('tenant-api')->user());
 
-        return $version->load(self::VERSION_RELATIONS);
+        return $this->versions->withHeader($version);
     }
 
     private function snapshotLegacy(PriceList $list, CarbonImmutable $now): PriceListVersion
     {
         $createdAt = $list->created_at === null ? $now : CarbonImmutable::instance($list->created_at);
-        $snapshot = $this->createVersion($list, [
+        $snapshot = $this->versions->createVersion($list, [
             ...$this->versionFields($list),
             'revision' => (int) $list->revision,
             'activates_at' => $createdAt->min($now->subMicrosecond()),
@@ -380,23 +368,9 @@ final class PriceListVersionService implements PriceListVersionServiceInterface
         return $snapshot;
     }
 
-    private function createVersion(PriceList $list, array $fields): PriceListVersion
-    {
-        $version = new PriceListVersion;
-        $version->forceFill([...$fields, 'tenant_id' => $list->tenant_id, 'price_list_id' => $list->id]);
-        $version->saveOrFail();
-
-        return $version;
-    }
-
-    private function draft(PriceList $list): ?PriceListVersion
-    {
-        return $list->versions()->whereNull('published_at')->lockForUpdate()->first();
-    }
-
     private function requireDraft(PriceList $list, ?int $expectedRevision): PriceListVersion
     {
-        $draft = $this->draft($list);
+        $draft = $this->versions->lockDraft($list);
         abort_if($draft === null, 404);
         $this->assertRevision((int) $draft->revision, $expectedRevision);
 
@@ -413,7 +387,7 @@ final class PriceListVersionService implements PriceListVersionServiceInterface
     private function nextRevision(PriceList $list): int
     {
         $list->revision = (int) $list->revision + 1;
-        $list->saveOrFail();
+        $this->lists->persist($list);
 
         return $list->revision;
     }
@@ -421,7 +395,7 @@ final class PriceListVersionService implements PriceListVersionServiceInterface
     private function saveDraft(PriceList $list, PriceListVersion $draft): int
     {
         $draft->revision = $this->nextRevision($list);
-        $draft->saveOrFail();
+        $this->versions->persist($draft);
 
         return $draft->revision;
     }
@@ -447,5 +421,12 @@ final class PriceListVersionService implements PriceListVersionServiceInterface
         }
 
         return $changes;
+    }
+
+    public function minimumQuantityForPreview(PriceList|PriceListVersion $header, int $variantId, ?int $vendorId): ?int
+    {
+        $requirePrice = $header instanceof PriceList || $vendorId !== null || $header->percentage_adjustment === null;
+
+        return $this->versions->minimumQuantity($header, $variantId, $requirePrice);
     }
 }

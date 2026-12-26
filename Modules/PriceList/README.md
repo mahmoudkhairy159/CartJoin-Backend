@@ -19,3 +19,11 @@ The routes below accept GET query parameters. The guard selects the workspace. A
 Boolean flags accept `1`/`0`, `true`/`false`, `yes`/`no` and `on`/`off`, ignoring case. Tenant item reads normally return the page directly. With `include_revision=true`, `data` contains `revision` and `page`. To look up version 42, use `search=42` or `search=%2342`.
 
 Authentication and permission middleware runs first. Missing or inaccessible lists, groups and drafts yield 404 even if query values are invalid. Member contact details require `users.show`, independently of `user_groups.show`. Malformed supported fields on accessible resources yield 422 with `success`, `statusCode`, `message` and `errors`. See `Tests/Feature/PriceListManagementTest.php` and `Tests/Feature/PriceListVersionTest.php` for coverage.
+
+## Pricing and audience boundaries
+
+The tenant and admin routes accept decimal IDs. Price list services own transaction boundaries, revision checks, publication rules and audit decisions. Repositories own the scoped reads, row locks and writes. Draft mutations lock the list before its version. Vendor decisions lock the same list, version and proposal in that order. A cancelled model save rolls back the transaction, including any staged item changes.
+
+A version must match both the list and its tenant, including during admin oversight. Lists linked to archived or mismatched groups return `review_required`. A mismatched group name is hidden. Automatic segment membership remains separate from manual eligibility for group prices. CSV runs are scoped by tenant, actor, list, kind and expiry for interactive requests. Workers lock the tenant’s run before moving it between states.
+
+The Pricing module uses the catalog and version service contracts for active customer checks and preview thresholds. Price selection limits both variants and products to the header’s tenant. The selection rule, quantity breaks, precedence and checkout snapshots remain in the resolver and pricing stages.

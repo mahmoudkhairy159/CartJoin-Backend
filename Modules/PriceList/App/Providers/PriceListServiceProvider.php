@@ -6,29 +6,50 @@ namespace Modules\PriceList\App\Providers;
 
 use App\Jobs\Tenancy\FanOutTenantsJob;
 use Illuminate\Console\Scheduling\Schedule;
+use Modules\PriceList\App\Console\BackfillPriceListVersions;
+use Modules\PriceList\App\Console\ReconcilePriceListAudiences;
 use Modules\PriceList\App\Contracts\ContractCatalogInterface;
+use Modules\PriceList\App\Contracts\ContractCatalogRepositoryInterface;
 use Modules\PriceList\App\Contracts\CustomerSegmentPreviewInterface;
+use Modules\PriceList\App\Contracts\CustomerSegmentPreviewRepositoryInterface;
 use Modules\PriceList\App\Contracts\ManageContractCatalogInterface;
+use Modules\PriceList\App\Contracts\PriceListCsvRepositoryInterface;
+use Modules\PriceList\App\Contracts\PriceListCsvServiceInterface;
+use Modules\PriceList\App\Contracts\PriceListItemRepositoryInterface;
+use Modules\PriceList\App\Contracts\PriceListPolicyInterface;
+use Modules\PriceList\App\Contracts\PriceListRepositoryInterface;
+use Modules\PriceList\App\Contracts\PriceListResolverInterface;
+use Modules\PriceList\App\Contracts\PriceListSelectionRepositoryInterface;
+use Modules\PriceList\App\Contracts\PriceListServiceInterface;
+use Modules\PriceList\App\Contracts\PriceListVersionRepositoryInterface;
+use Modules\PriceList\App\Contracts\PriceListVersionServiceInterface;
+use Modules\PriceList\App\Contracts\UserGroupRepositoryInterface;
+use Modules\PriceList\App\Contracts\UserGroupSegmentVersionRepositoryInterface;
+use Modules\PriceList\App\Contracts\UserGroupServiceInterface;
 use Modules\PriceList\App\Contracts\VendorPriceListAgreementInterface;
+use Modules\PriceList\App\Contracts\VendorPriceListAgreementRepositoryInterface;
+use Modules\PriceList\App\Jobs\EvaluateGroupSegments;
+use Modules\PriceList\App\Models\PriceListCsvRun;
+use Modules\PriceList\App\Repositories\ContractCatalogRepository;
+use Modules\PriceList\App\Repositories\CustomerSegmentPreviewRepository;
+use Modules\PriceList\App\Repositories\PriceListCsvRepository;
+use Modules\PriceList\App\Repositories\PriceListItemRepository;
+use Modules\PriceList\App\Repositories\PriceListRepository;
+use Modules\PriceList\App\Repositories\PriceListSelectionRepository;
+use Modules\PriceList\App\Repositories\PriceListVersionRepository;
+use Modules\PriceList\App\Repositories\UserGroupRepository;
+use Modules\PriceList\App\Repositories\UserGroupSegmentVersionRepository;
+use Modules\PriceList\App\Repositories\VendorPriceListAgreementRepository;
 use Modules\PriceList\App\Services\ContractCatalog;
 use Modules\PriceList\App\Services\CustomerSegmentPreviewService;
 use Modules\PriceList\App\Services\ManageContractCatalog;
-use Modules\PriceList\App\Services\VendorPriceListAgreementService;
-use Modules\PriceList\App\Console\BackfillPriceListVersions;
-use Modules\PriceList\App\Console\ReconcilePriceListAudiences;
-use Modules\PriceList\App\Contracts\PriceListCsvServiceInterface;
-use Modules\PriceList\App\Contracts\PriceListResolverInterface;
-use Modules\PriceList\App\Contracts\PriceListServiceInterface;
-use Modules\PriceList\App\Contracts\PriceListVersionServiceInterface;
-use Modules\PriceList\App\Contracts\UserGroupServiceInterface;
-use Modules\PriceList\App\Models\PriceListCsvRun;
-use Modules\PriceList\App\Jobs\EvaluateGroupSegments;
 use Modules\PriceList\App\Services\PriceListCsvService;
 use Modules\PriceList\App\Services\PriceListPolicy;
 use Modules\PriceList\App\Services\PriceListResolver;
 use Modules\PriceList\App\Services\PriceListService;
 use Modules\PriceList\App\Services\PriceListVersionService;
 use Modules\PriceList\App\Services\UserGroupService;
+use Modules\PriceList\App\Services\VendorPriceListAgreementService;
 use Nwidart\Modules\Support\ModuleServiceProvider;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
@@ -80,18 +101,20 @@ class PriceListServiceProvider extends ModuleServiceProvider
         $this->registerServices();
     }
 
-    /**
-     * Bind service contracts to their concrete implementations.
-     *
-     * Three-contract split mirroring FlashSale (040): a CRUD service per
-     * entity (UserGroup, PriceList) plus the read-only resolver interface
-     * that price-computing consumers (Modules\Pricing's BasePriceStage)
-     * depend on instead of importing PriceList's Eloquent models — see
-     * 036-pricing-audit (constitution Principle II).
-     */
     protected function registerServices(): void
     {
         $this->app->scoped(PriceListPolicy::class);
+        $this->app->bind(ContractCatalogRepositoryInterface::class, ContractCatalogRepository::class);
+        $this->app->bind(CustomerSegmentPreviewRepositoryInterface::class, CustomerSegmentPreviewRepository::class);
+        $this->app->bind(PriceListCsvRepositoryInterface::class, PriceListCsvRepository::class);
+        $this->app->bind(PriceListItemRepositoryInterface::class, PriceListItemRepository::class);
+        $this->app->bind(PriceListRepositoryInterface::class, PriceListRepository::class);
+        $this->app->bind(PriceListSelectionRepositoryInterface::class, PriceListSelectionRepository::class);
+        $this->app->bind(PriceListVersionRepositoryInterface::class, PriceListVersionRepository::class);
+        $this->app->bind(UserGroupRepositoryInterface::class, UserGroupRepository::class);
+        $this->app->bind(UserGroupSegmentVersionRepositoryInterface::class, UserGroupSegmentVersionRepository::class);
+        $this->app->bind(VendorPriceListAgreementRepositoryInterface::class, VendorPriceListAgreementRepository::class);
+        $this->app->alias(PriceListPolicy::class, PriceListPolicyInterface::class);
         $this->app->bind(ContractCatalogInterface::class, ContractCatalog::class);
         $this->app->bind(CustomerSegmentPreviewInterface::class, CustomerSegmentPreviewService::class);
         $this->app->bind(ManageContractCatalogInterface::class, ManageContractCatalog::class);

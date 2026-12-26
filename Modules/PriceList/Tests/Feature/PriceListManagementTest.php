@@ -13,6 +13,7 @@ use Modules\Currency\App\Models\Currency;
 use Modules\PriceList\App\Enums\PriceListAudience;
 use Modules\PriceList\App\Models\PriceList;
 use Modules\PriceList\App\Models\UserGroup;
+use Modules\PriceList\App\Services\PriceListPolicy;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\TenantAdmin\App\Models\TenantAdmin;
 use Modules\TenantAdmin\App\Models\TenantRole;
@@ -212,5 +213,122 @@ final class PriceListManagementTest extends TestCase
             'currency_id' => $currency->id,
             'audience_type' => PriceListAudience::TENANT_WIDE,
         ]);
+    }
+
+    public function test_archived_group_never_grants_a_live_audience_with_full_or_partial_relations(): void
+    {
+        $tenant = Tenant::factory()->create();
+        $group = UserGroup::create(['tenant_id' => $tenant->id, 'name' => 'Retired group']);
+        $list = $this->list($tenant, [
+            'user_group_id' => $group->id,
+            'audience_type' => PriceListAudience::CUSTOMER_GROUP,
+            'is_active' => true,
+        ]);
+        $this->asTenantStaff($tenant);
+        $policy = app(PriceListPolicy::class);
+        $this->assertSame('live', $policy->effectiveState($list));
+        $group->forceFill(['archived_at' => now()])->saveOrFail();
+        $this->assertSame('review_required', $policy->effectiveState($list));
+        $this->assertSame('review_required', $policy->effectiveState($list->load('userGroup:id,tenant_id,name')));
+        $this->assertSame('review_required', $policy->effectiveState($list->load('userGroup')));
+    }
+
+    public function test_a_mislinked_group_does_not_disclose_another_tenants_name_on_a_list_or_version(): void
+    {
+        $tenant = Tenant::factory()->create();
+        $foreign = UserGroup::create(['tenant_id' => Tenant::factory()->create()->id, 'name' => 'Private wholesale']);
+        $list = $this->list($tenant, ['user_group_id' => $foreign->id, 'audience_type' => PriceListAudience::CUSTOMER_GROUP]);
+        $this->asTenantStaff($tenant);
+        $path = self::TENANT_ROUTE.'/'.$list->id;
+        $this->getJson($path)->assertOk()->assertJsonPath('data.user_group_name', null)
+            ->assertJsonPath('data.effective_state', 'review_required');
+
+        DB::table('price_list_versions')->insert([
+            'tenant_id' => $tenant->id, 'price_list_id' => $list->id, 'revision' => 1, 'name' => $list->name,
+            'currency_id' => $list->currency_id, 'user_group_id' => $foreign->id,
+            'audience_type' => PriceListAudience::CUSTOMER_GROUP->value,
+        ]);
+        $this->getJson($path.'/versions')->assertOk()->assertJsonPath('data.draft.user_group_name', null)
+            ->assertJsonMissing(['user_group_name' => 'Private wholesale']);
+    }
+
+    public function test_foreign_versions_cannot_become_an_owned_lists_header_or_supply_its_items(): void
+    {
+        $tenant = Tenant::factory()->create();
+        $list = $this->list($tenant);
+        $foreign = DB::table('price_list_versions')->insertGetId([
+            'tenant_id' => Tenant::factory()->create()->id, 'price_list_id' => $list->id,
+            'revision' => 1, 'name' => 'Private version', 'currency_id' => $list->currency_id,
+            'audience_type' => PriceListAudience::TENANT_WIDE->value,
+            'published_at' => now()->subDay(), 'activates_at' => now()->subDay(),
+        ]);
+        DB::table('price_list_version_items')->insert([
+            'price_list_version_id' => $foreign, 'variant_id' => 4567, 'min_quantity' => 1, 'price' => '19.00',
+        ]);
+        $this->asTenantStaff($tenant);
+        $path = self::TENANT_ROUTE.'/'.$list->id;
+        $this->getJson($path)->assertOk()->assertJsonPath('data.name', $list->name)
+            ->assertJsonPath('data.active_version_id', null)->assertJsonCount(0, 'data.items');
+        $this->getJson($path.'/items')->assertOk()->assertJsonCount(0, 'data.data');
+        $this->getJson($path.'/versions/options')->assertOk()->assertJsonCount(0, 'data.data');
+    }
+
+    public function test_cancelled_price_list_save_rolls_back_new_tiers_and_the_revision(): void
+    {
+        $tenant = Tenant::factory()->create();
+        $list = $this->list($tenant);
+        $variant = $this->createActiveVariant($tenant->id);
+        $this->asTenantStaff($tenant);
+        $events = PriceList::getEventDispatcher();
+        PriceList::setEventDispatcher(clone $events);
+        PriceList::updating(static fn () => false);
+        try {
+            $this->postJson(self::TENANT_ROUTE.'/'.$list->id.'/items', [
+                'items' => [['variant_id' => $variant->id, 'price' => '12.00']],
+                'expected_revision' => 1,
+            ])->assertServerError();
+            $this->assertDatabaseMissing('price_list_items', ['price_list_id' => $list->id]);
+            $this->assertDatabaseHas('price_lists', ['id' => $list->id, 'revision' => 1]);
+        } finally {
+            PriceList::setEventDispatcher($events);
+        }
+    }
+
+    public function test_legacy_routes_reject_malformed_identifiers_before_casting(): void
+    {
+        $tenant = Tenant::factory()->create();
+        $group = UserGroup::create(['tenant_id' => $tenant->id, 'name' => 'Trade']);
+        $list = $this->list($tenant);
+        $this->asTenantStaff($tenant);
+        $this->getJson(self::TENANT_ROUTE.'/'.$list->id.'e0')->assertNotFound();
+        $this->getJson('/api/tenant/v1/user-groups/'.$group->id.'e0/members')->assertNotFound();
+        $this->deleteJson(self::TENANT_ROUTE.'/'.$list->id.'/items/not-a-number')->assertNotFound();
+        $this->deleteJson('/api/tenant/v1/user-groups/'.$group->id.'/members/not-a-number')->assertNotFound();
+    }
+
+    public function test_admin_oversight_does_not_combine_headers_groups_or_items_from_different_stores(): void
+    {
+        $tenant = Tenant::factory()->create();
+        $other = Tenant::factory()->create();
+        $foreignGroup = UserGroup::create(['tenant_id' => $other->id, 'name' => 'Private group']);
+        $list = $this->list($tenant, ['user_group_id' => $foreignGroup->id, 'audience_type' => PriceListAudience::CUSTOMER_GROUP]);
+        $foreign = DB::table('price_list_versions')->insertGetId([
+            'tenant_id' => $other->id, 'price_list_id' => $list->id,
+            'revision' => 1, 'name' => 'Private version', 'currency_id' => $list->currency_id,
+            'audience_type' => PriceListAudience::TENANT_WIDE->value,
+            'published_at' => now()->subDay(), 'activates_at' => now()->subDay(),
+        ]);
+        DB::table('price_list_version_items')->insert([
+            'price_list_version_id' => $foreign, 'variant_id' => 4567, 'min_quantity' => 1, 'price' => '19.00',
+        ]);
+
+        $role = Role::create(['permission_type' => Role::PERMISSION_TYPE_CUSTOM, 'permissions' => ['price_lists.show', 'tenants.cross-tenant']]);
+        $this->actingAs(Admin::factory()->create(['role_id' => $role->id]), 'admin-api');
+        $path = self::ADMIN_ROUTE.'/'.$list->id;
+        $this->getJson($path)->assertOk()->assertJsonPath('data.name', $list->name)
+            ->assertJsonPath('data.user_group_name', null)->assertJsonPath('data.active_version_id', null)
+            ->assertJsonPath('data.versioned', false)
+            ->assertJsonPath('data.effective_state', 'review_required')->assertJsonCount(0, 'data.items');
+        $this->getJson($path.'/items')->assertOk()->assertJsonCount(0, 'data.data');
     }
 }

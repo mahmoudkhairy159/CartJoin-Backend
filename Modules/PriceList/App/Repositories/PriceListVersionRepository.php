@@ -4,14 +4,22 @@ declare(strict_types=1);
 
 namespace Modules\PriceList\App\Repositories;
 
+use App\Support\ApiPagination;
 use DateTimeInterface;
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Query\Builder;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
+use Modules\PriceList\App\Contracts\PriceListVersionRepositoryInterface;
 use Modules\PriceList\App\Models\PriceList;
 use Modules\PriceList\App\Models\PriceListVersion;
 
-class PriceListVersionRepository extends CustomBaseRepository
+class PriceListVersionRepository extends CustomBaseRepository implements PriceListVersionRepositoryInterface
 {
+    private const VERSION_RELATIONS = ['currency:id,code', 'userGroup:id,tenant_id,name,archived_at'];
+
     public function model(): string
     {
         return PriceListVersion::class;
@@ -19,7 +27,7 @@ class PriceListVersionRepository extends CustomBaseRepository
 
     public function effectiveAt(PriceList $list, DateTimeInterface $evaluatedAt): ?PriceListVersion
     {
-        return $list->versions()->where('tenant_id', $list->tenant_id)
+        return $this->forList($list)
             ->whereNotNull('published_at')->whereNull('cancelled_at')->where('activates_at', '<=', PriceListVersion::utcTimestamp($evaluatedAt))
             ->orderByDesc('activates_at')->orderByDesc('id')->first();
     }
@@ -71,7 +79,7 @@ class PriceListVersionRepository extends CustomBaseRepository
         ];
     }
 
-    private function tierComparison(int $version, int $comparedVersion): \Illuminate\Database\Query\Builder
+    private function tierComparison(int $version, int $comparedVersion): Builder
     {
         return DB::table('price_list_version_items as tiers')
             ->leftJoin('price_list_version_items as compared_tiers', fn ($join) => $join
@@ -79,5 +87,138 @@ class PriceListVersionRepository extends CustomBaseRepository
                 ->on('compared_tiers.min_quantity', '=', 'tiers.min_quantity')
                 ->where('compared_tiers.price_list_version_id', $comparedVersion))
             ->where('tiers.price_list_version_id', $version);
+    }
+
+    private function forList(PriceList $list): HasMany
+    {
+        return $list->versions()->where('tenant_id', $list->tenant_id);
+    }
+
+    public function withHeader(PriceListVersion $version): PriceListVersion
+    {
+        return $version->load(self::VERSION_RELATIONS);
+    }
+
+    public function history(PriceList $list, int $perPage): array
+    {
+        $versions = $this->forList($list)->with(self::VERSION_RELATIONS)->withCount('items');
+
+        return [
+            'draft' => (clone $versions)->whereNull('published_at')->first(),
+            'versions' => $versions->whereNotNull('published_at')
+                ->orderByDesc('activates_at')->orderByDesc('id')->paginate(ApiPagination::limit($perPage)),
+        ];
+    }
+
+    public function options(PriceList $list, ?int $versionId, int $perPage): LengthAwarePaginator
+    {
+        return $this->forList($list)
+            ->when($versionId !== null, fn ($query) => $query->whereKey($versionId))
+            ->orderByRaw('published_at IS NOT NULL')
+            ->orderByDesc('activates_at')
+            ->orderByDesc('id')
+            ->paginate(ApiPagination::limit($perPage), ['id']);
+    }
+
+    public function lastPublished(PriceList $list): ?PriceListVersion
+    {
+        return $this->forList($list)->whereNotNull('published_at')
+            ->orderByDesc('activates_at')->orderByDesc('id')->first();
+    }
+
+    public function lockDraft(PriceList $list): ?PriceListVersion
+    {
+        return $this->forList($list)->whereNull('published_at')->lockForUpdate()->first();
+    }
+
+    public function tierCount(PriceListVersion $version): int
+    {
+        return $version->items()->count();
+    }
+
+    public function hasTiers(PriceListVersion $version, bool $percentageOnly = false): bool
+    {
+        return $version->items()->when($percentageOnly, fn ($query) => $query->whereNull('price'))->exists();
+    }
+
+    public function tiers(PriceListVersion $version, int $perPage): LengthAwarePaginator
+    {
+        return $version->items()->orderBy('variant_id')->orderBy('min_quantity')->paginate(min(100, max(1, $perPage)));
+    }
+
+    public function removeTier(PriceListVersion $version, int $itemId): void
+    {
+        if (! $version->items()->findOrFail($itemId)->delete()) {
+            throw new \RuntimeException(__('basemodule::app.delete-failed'));
+        }
+    }
+
+    public function rollbackSource(PriceList $list, int $sourceVersionId): PriceListVersion
+    {
+        return $this->forList($list)->whereNotNull('published_at')
+            ->whereNull('cancelled_at')->where('activates_at', '<=', PriceListVersion::utcTimestamp(now()))->findOrFail($sourceVersionId);
+    }
+
+    public function lockPublished(PriceList $list, int $versionId): PriceListVersion
+    {
+        return $this->forList($list)->whereNotNull('published_at')->lockForUpdate()->findOrFail($versionId);
+    }
+
+    public function previewVersion(PriceList $list, int $versionId): PriceListVersion
+    {
+        return $this->forList($list)->findOrFail($versionId);
+    }
+
+    public function hasSchedule(PriceList $list, DateTimeInterface $evaluatedAt): bool
+    {
+        return $this->forList($list)->whereNotNull('published_at')
+            ->whereNull('cancelled_at')->where('activates_at', '>', PriceListVersion::utcTimestamp($evaluatedAt))->exists();
+    }
+
+    public function hasDraft(PriceList $list): bool
+    {
+        return $this->forList($list)->whereNull('published_at')->exists();
+    }
+
+    public function thresholds(PriceListVersion $draft, array $variantIds): Collection
+    {
+        return $draft->items()->whereIntegerInRaw('variant_id', $variantIds)->get(['variant_id', 'min_quantity'])
+            ->groupBy('variant_id');
+    }
+
+    public function conflicts(PriceList $list, DateTimeInterface $activation): bool
+    {
+        return $this->forList($list)->whereNull('cancelled_at')
+            ->where('activates_at', PriceListVersion::utcTimestamp($activation))->exists();
+    }
+
+    public function activeCurrency(int $currencyId): bool
+    {
+        return DB::table('currencies')->where('id', $currencyId)->where('is_active', 1)->exists();
+    }
+
+    public function persist(PriceListVersion $version): void
+    {
+        if (! $version->save()) {
+            throw new \RuntimeException(__('basemodule::app.update-failed'));
+        }
+    }
+
+    public function createVersion(PriceList $list, array $fields): PriceListVersion
+    {
+        $version = new PriceListVersion;
+        $version->forceFill([...$fields, 'tenant_id' => $list->tenant_id, 'price_list_id' => $list->id]);
+        $this->persist($version);
+
+        return $version;
+    }
+
+    public function minimumQuantity(PriceList|PriceListVersion $header, int $variantId, bool $requirePrice): ?int
+    {
+        $minimum = $header->items()->where('variant_id', $variantId)
+            ->when($requirePrice, fn ($query) => $query->whereNotNull('price'))
+            ->selectRaw('MIN(COALESCE(min_quantity, 1)) as threshold')->first()?->threshold;
+
+        return $minimum === null ? null : (int) $minimum;
     }
 }

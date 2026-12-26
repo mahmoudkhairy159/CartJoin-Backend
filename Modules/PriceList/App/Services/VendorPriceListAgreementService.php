@@ -5,27 +5,28 @@ declare(strict_types=1);
 namespace Modules\PriceList\App\Services;
 
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Modules\AuditLog\App\Contracts\AuditLogServiceInterface;
 use Modules\PriceList\App\Contracts\ContractCatalogInterface;
+use Modules\PriceList\App\Contracts\PriceListRepositoryInterface;
+use Modules\PriceList\App\Contracts\PriceListVersionRepositoryInterface;
 use Modules\PriceList\App\Contracts\VendorPriceListAgreementInterface;
+use Modules\PriceList\App\Contracts\VendorPriceListAgreementRepositoryInterface;
 use Modules\PriceList\App\Enums\PriceListFundingOwner;
 use Modules\PriceList\App\Enums\VendorAgreementState;
 use Modules\PriceList\App\Exceptions\PriceListRevisionConflict;
 use Modules\PriceList\App\Models\PriceList;
 use Modules\PriceList\App\Models\PriceListVendorProposal;
 use Modules\PriceList\App\Models\PriceListVersion;
-use Modules\PriceList\App\Repositories\PriceListRepository;
-use Modules\PriceList\App\Repositories\VendorPriceListAgreementRepository;
 use Modules\Tenant\App\Contracts\CommercePolicyInterface;
 
 final readonly class VendorPriceListAgreementService implements VendorPriceListAgreementInterface
 {
     public function __construct(
-        private PriceListRepository $lists,
-        private VendorPriceListAgreementRepository $agreements,
+        private PriceListRepositoryInterface $lists,
+        private VendorPriceListAgreementRepositoryInterface $agreements,
+        private PriceListVersionRepositoryInterface $versions,
         private ContractCatalogInterface $catalog,
         private CommercePolicyInterface $commerce,
         private AuditLogServiceInterface $audit,
@@ -38,7 +39,7 @@ final readonly class VendorPriceListAgreementService implements VendorPriceListA
         return DB::transaction(function () use ($tenantId, $listId, $actorId, $data): PriceListVendorProposal {
             $list = $this->lists->lockForWrite($listId);
             abort_unless((int) $list->tenant_id === $tenantId, 404);
-            $draft = $list->versions()->whereNull('published_at')->lockForUpdate()->firstOrFail();
+            $draft = $this->versions->lockDraft($list) ?? abort(404);
             if ((int) $draft->revision !== (int) $data['expected_revision']) {
                 throw new PriceListRevisionConflict((int) $draft->revision);
             }
@@ -56,16 +57,17 @@ final readonly class VendorPriceListAgreementService implements VendorPriceListA
             $stacking = (bool) $data['allow_stacking'];
             $hash = $this->hash((int) $vendor, $terms, $floor, $owner, $funding, $stacking);
             $base = ['tenant_id' => $tenantId, 'price_list_version_id' => $draft->id, 'variant_id' => $variant, 'terms_hash' => $hash];
-            $proposal = $this->agreements->proposals($tenantId)->where($base)->first();
+            $proposal = $this->agreements->matchingTerms($tenantId, (int) $draft->id, $variant, $hash);
             if ($proposal !== null) {
-                abort_unless($this->isLatest($proposal), 409, __('pricelist::contracts.changed_terms'));
+                abort_unless($this->agreements->isLatest($proposal), 409, __('pricelist::contracts.changed_terms'));
 
                 return $proposal;
             }
             $proposal = new PriceListVendorProposal;
             $proposal->forceFill([...$base, 'vendor_id' => (int) $vendor, 'terms' => $terms,
                 'state' => VendorAgreementState::PENDING, 'unit_floor' => $floor, 'funding_owner' => $owner,
-                'tenant_funding_per_unit' => $funding, 'allow_stacking' => $stacking, 'requested_by' => $actorId])->saveOrFail();
+                'tenant_funding_per_unit' => $funding, 'allow_stacking' => $stacking, 'requested_by' => $actorId]);
+            $this->agreements->persist($proposal);
             $this->audit->record('price-list.vendor-agreement-requested', $proposal, $this->frozen($proposal), auth('tenant-api')->user());
 
             return $proposal;
@@ -77,26 +79,26 @@ final readonly class VendorPriceListAgreementService implements VendorPriceListA
         $list = $this->lists->findScoped($listId);
         abort_unless((int) $list->tenant_id === $tenantId, 404);
 
-        return $this->page($this->agreements->proposals($tenantId)->whereIn('price_list_version_id', $list->versions()->select('price_list_versions.id')), $perPage);
+        return $this->agreements->forList($list, $perPage);
     }
 
     public function forVendor(int $tenantId, int $vendorId, int $perPage): LengthAwarePaginator
     {
-        return $this->page($this->agreements->proposals($tenantId)->where('vendor_id', $vendorId), $perPage);
+        return $this->agreements->forVendor($tenantId, $vendorId, $perPage);
     }
 
     public function decide(int $tenantId, int $vendorId, int $proposalId, int $actorId, bool $approve): PriceListVendorProposal
     {
         abort_unless($this->catalog->enabled($tenantId), 404);
-        $scoped = $this->agreements->proposals($tenantId)->where('vendor_id', $vendorId);
-        $proposal = (clone $scoped)->findOrFail($proposalId);
-        $version = PriceListVersion::query()->where('tenant_id', $tenantId)->findOrFail($proposal->price_list_version_id);
+        $proposal = $this->agreements->proposal($tenantId, $vendorId, $proposalId);
+        $version = $this->agreements->version($tenantId, (int) $proposal->price_list_version_id);
 
-        return DB::transaction(function () use ($scoped, $tenantId, $vendorId, $actorId, $approve, $version, $proposalId): PriceListVendorProposal {
+        return DB::transaction(function () use ($tenantId, $vendorId, $actorId, $approve, $version, $proposalId): PriceListVendorProposal {
             // Lock the list before its draft or proposal, as publication does.
-            $this->lists->lockForWrite((int) $version->price_list_id);
-            $version->refresh();
-            $proposal = $scoped->lockForUpdate()->findOrFail($proposalId);
+            $list = $this->lists->lockForWrite((int) $version->price_list_id);
+            abort_unless((int) $list->tenant_id === $tenantId, 404);
+            $version = $this->agreements->version($tenantId, (int) $version->id, lockList: (int) $list->id);
+            $proposal = $this->agreements->proposal($tenantId, $vendorId, $proposalId, lockVersion: (int) $version->id);
             $next = $approve ? VendorAgreementState::APPROVED : VendorAgreementState::DECLINED;
             if ($proposal->state === $next) {
                 return $proposal;
@@ -104,9 +106,10 @@ final readonly class VendorPriceListAgreementService implements VendorPriceListA
             $owner = $this->lists->variantOwners($tenantId, [(int) $proposal->variant_id])->get((int) $proposal->variant_id)?->vendor_id;
             abort_unless((int) $owner === $vendorId && $this->commerce->canSellVendor($tenantId, $vendorId), 404);
             abort_if($version->published_at !== null || $proposal->state !== VendorAgreementState::PENDING
-                || ! $this->isLatest($proposal) || ! $this->matches($proposal, $version), 409,
+                || ! $this->agreements->isLatest($proposal) || ! $this->matches($proposal, $version), 409,
                 __('pricelist::contracts.changed_terms'));
-            $proposal->forceFill(['state' => $next, 'decided_by' => $actorId, 'decided_at' => now()])->saveOrFail();
+            $proposal->forceFill(['state' => $next, 'decided_by' => $actorId, 'decided_at' => now()]);
+            $this->agreements->persist($proposal);
             $this->audit->record('price-list.vendor-agreement-'.strtolower($next->name), $proposal, $this->frozen($proposal), auth('vendor-api')->user());
 
             return $proposal;
@@ -120,7 +123,7 @@ final readonly class VendorPriceListAgreementService implements VendorPriceListA
             && $version->company_id === null && $version->location_id === null && $version->channel_id === null)) {
             return false;
         }
-        $version->items()->select('variant_id')->distinct()->orderBy('variant_id')->chunk(150, function ($rows) use ($tenantId, $version, $rollback): void {
+        $this->agreements->eachVariantBatch($version, function ($rows) use ($tenantId, $version, $rollback): void {
             $owners = $this->lists->variantOwners($tenantId, $rows->pluck('variant_id')->map(fn ($id): int => (int) $id)->all());
             foreach ($rows as $row) {
                 $id = (int) $row->variant_id;
@@ -128,7 +131,7 @@ final readonly class VendorPriceListAgreementService implements VendorPriceListA
                 if ($vendor === null) {
                     continue;
                 }
-                $agreement = $rollback ? $version->items()->where('variant_id', $id)->first()?->vendor_agreement : $this->preview($version, $id);
+                $agreement = $rollback ? $this->agreements->frozenTerms($version, $id) : $this->preview($version, $id);
                 if (! $this->commerce->canSellVendor($tenantId, (int) $vendor) || (int) ($agreement['vendor_id'] ?? 0) !== (int) $vendor) {
                     throw ValidationException::withMessages(['items' => __('pricelist::contracts.approval_required', ['sku' => $id])]);
                 }
@@ -141,8 +144,7 @@ final readonly class VendorPriceListAgreementService implements VendorPriceListA
 
     public function preview(PriceListVersion $version, int $variantId): ?array
     {
-        $proposal = $this->agreements->proposals((int) $version->tenant_id)
-            ->where('price_list_version_id', $version->id)->where('variant_id', $variantId)->latest('id')->first();
+        $proposal = $this->agreements->latestProposal($version, $variantId);
 
         return $proposal?->state === VendorAgreementState::APPROVED && $this->matches($proposal, $version)
             ? $this->frozen($proposal) : null;
@@ -162,10 +164,10 @@ final readonly class VendorPriceListAgreementService implements VendorPriceListA
             $scope[$field] = $value === null ? null : (int) $value;
         }
 
-        return [...$scope, 'currency_code' => $version->currency()->value('code'), 'priority' => (int) $version->priority,
+        return [...$scope, 'currency_code' => $this->agreements->currencyCode($version), 'priority' => (int) $version->priority,
             'is_active' => (bool) $version->is_active,
             'valid_from' => $version->valid_from?->toDateString(), 'valid_to' => $version->valid_to?->toDateString(),
-            'tiers' => $version->items()->where('variant_id', $variantId)->orderBy('min_quantity')->get()
+            'tiers' => $this->agreements->tiers($version, $variantId)
                 ->map(fn ($row): array => ['min_quantity' => (int) $row->min_quantity, 'price' => $row->price])->all()];
     }
 
@@ -186,17 +188,5 @@ final readonly class VendorPriceListAgreementService implements VendorPriceListA
         return ['proposal_id' => (int) $proposal->id, 'vendor_id' => (int) $proposal->vendor_id, 'unit_floor' => $proposal->unit_floor,
             'funding_owner' => $proposal->funding_owner->value, 'tenant_funding_per_unit' => $proposal->tenant_funding_per_unit,
             'allow_stacking' => $proposal->allow_stacking, 'terms_hash' => $proposal->terms_hash, 'approved_at' => $proposal->decided_at?->toISOString()];
-    }
-
-    private function isLatest(PriceListVendorProposal $proposal): bool
-    {
-        return ! $this->agreements->proposals((int) $proposal->tenant_id)
-            ->where('price_list_version_id', $proposal->price_list_version_id)->where('variant_id', $proposal->variant_id)
-            ->where('id', '>', $proposal->id)->exists();
-    }
-
-    private function page(Builder $query, int $perPage): LengthAwarePaginator
-    {
-        return $query->latest('id')->paginate(min(100, max(1, $perPage)));
     }
 }

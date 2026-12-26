@@ -6,15 +6,15 @@ namespace Modules\PriceList\App\resources\Tenant\PriceList;
 
 use Illuminate\Http\Resources\Json\JsonResource;
 use Modules\PriceList\App\Contracts\ContractCatalogInterface;
+use Modules\PriceList\App\Contracts\PriceListPolicyInterface;
 use Modules\PriceList\App\Enums\PriceListAudience;
-use Modules\PriceList\App\Services\PriceListPolicy;
 use Modules\PriceList\App\resources\Tenant\PriceListItem\PriceListItemResource;
 
 class PriceListResource extends JsonResource
 {
     public function toArray($request): array
     {
-        $policy = app(PriceListPolicy::class);
+        $policy = app(PriceListPolicyInterface::class);
         $effective = $this->relationLoaded('effectiveVersion') ? $this->effectiveVersion : null;
         $header = $effective ?? $this->resource;
         $tenantId = (int) $this->tenant_id;
@@ -24,7 +24,7 @@ class PriceListResource extends JsonResource
             'tenant_id' => $this->tenant_id,
             'tenant_name' => $this->whenLoaded('tenant', fn () => $this->tenant?->name),
             'user_group_id' => $header->user_group_id,
-            'user_group_name' => $this->when($header->relationLoaded('userGroup'), fn () => $header->userGroup?->name),
+            'user_group_name' => $this->when($header->relationLoaded('userGroup'), fn () => $policy->loadedGroupName($header)),
             'name' => $header->name,
             'currency_id' => $header->currency_id,
             'currency_code' => $this->when($header->relationLoaded('currency'), fn () => $header->currency?->code),

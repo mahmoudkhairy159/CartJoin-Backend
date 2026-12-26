@@ -9,10 +9,11 @@ use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\Order\App\Enums\PaymentStatusCode;
+use Modules\PriceList\App\Contracts\CustomerSegmentPreviewRepositoryInterface;
 use Modules\PriceList\App\Models\UserGroup;
 use Modules\Refund\App\Enums\RefundStatus;
 
-final class CustomerSegmentPreviewRepository extends CustomBaseRepository
+final class CustomerSegmentPreviewRepository extends CustomBaseRepository implements CustomerSegmentPreviewRepositoryInterface
 {
     public function model(): string
     {

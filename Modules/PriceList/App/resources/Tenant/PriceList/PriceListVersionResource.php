@@ -5,17 +5,18 @@ declare(strict_types=1);
 namespace Modules\PriceList\App\resources\Tenant\PriceList;
 
 use Illuminate\Http\Resources\Json\JsonResource;
-use Modules\PriceList\App\Services\PriceListPolicy;
+use Modules\PriceList\App\Contracts\PriceListPolicyInterface;
 
 class PriceListVersionResource extends JsonResource
 {
     public function toArray($request): array
     {
+        $policy = app(PriceListPolicyInterface::class);
         $state = match (true) {
             $this->published_at === null => 'draft',
             $this->cancelled_at !== null => 'cancelled',
             $this->activates_at?->isFuture() => 'scheduled',
-            default => app(PriceListPolicy::class)->effectiveState($this->resource),
+            default => $policy->effectiveState($this->resource),
         };
 
         return [
@@ -30,7 +31,7 @@ class PriceListVersionResource extends JsonResource
             'company_id' => $this->company_id,
             'location_id' => $this->location_id,
             'channel_id' => $this->channel_id,
-            'user_group_name' => $this->whenLoaded('userGroup', fn () => $this->userGroup?->name),
+            'user_group_name' => $this->whenLoaded('userGroup', fn () => $policy->loadedGroupName($this->resource)),
             'is_active' => $this->is_active,
             'priority' => $this->priority,
             'percentage_adjustment' => $this->percentage_adjustment,

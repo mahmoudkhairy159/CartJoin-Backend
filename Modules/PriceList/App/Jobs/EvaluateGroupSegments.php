@@ -10,9 +10,8 @@ use Illuminate\Contracts\Queue\ShouldBeUniqueUntilProcessing;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Database\Query\Builder;
-use Modules\PriceList\App\Repositories\CustomerSegmentPreviewRepository;
-use Modules\PriceList\App\Repositories\UserGroupSegmentVersionRepository;
+use Modules\PriceList\App\Contracts\CustomerSegmentPreviewRepositoryInterface;
+use Modules\PriceList\App\Contracts\UserGroupSegmentVersionRepositoryInterface;
 
 final class EvaluateGroupSegments implements ShouldBeUniqueUntilProcessing, ShouldQueue
 {
@@ -30,7 +29,7 @@ final class EvaluateGroupSegments implements ShouldBeUniqueUntilProcessing, Shou
         return (string) $this->tenantId;
     }
 
-    public function handle(UserGroupSegmentVersionRepository $versions, CustomerSegmentPreviewRepository $segments): void
+    public function handle(UserGroupSegmentVersionRepositoryInterface $versions, CustomerSegmentPreviewRepositoryInterface $segments): void
     {
         $evaluatedAt = CarbonImmutable::now('UTC');
         foreach ($versions->activeVersions($this->tenantId) as $version) {
@@ -47,26 +46,10 @@ final class EvaluateGroupSegments implements ShouldBeUniqueUntilProcessing, Shou
                         (int) $version->minimum_orders, $version->minimum_net_spend,
                         $version->currency_id === null ? null : (int) $version->currency_id);
 
-                    DB::table('user_group_members')->where('user_group_id', $groupId)
-                        ->whereNotNull('segment_version_id')->delete();
-                    $eligible = DB::query()->fromSub($matches, 'matches')->whereNotExists(
-                        fn (Builder $excluded) => $excluded->selectRaw('1')->from('user_group_member_exclusions')
-                            ->where('user_group_id', $groupId)->whereColumn('tenant_customer_id', 'matches.tenant_customer_id')
-                    )->whereNotExists(
-                        fn (Builder $existing) => $existing->selectRaw('1')->from('user_group_members')
-                            ->where('user_group_id', $groupId)->whereColumn('user_id', 'matches.user_id')
-                    );
-                    DB::table('user_group_members')->insertUsing(
-                        ['user_group_id', 'user_id', 'tenant_customer_id', 'segment_version_id', 'evaluated_at'],
-                        $eligible->selectRaw('?, matches.user_id, matches.tenant_customer_id, ?, ?', [$groupId, $version->id, $at]),
-                    );
-                    $count = DB::query()->fromSub($matches, 'matches')->count();
-                    $version->update(['match_count' => $count, 'evaluated_at' => $at, 'evaluation_failed_at' => null]);
+                    $versions->replaceAutomatic($version, $matches, $at);
                 }, 3);
             } catch (\Throwable $exception) {
-                $versions->version($this->tenantId, (int) $version->id)
-                    ->where(fn ($query) => $query->whereNull('evaluated_at')->orWhere('evaluated_at', '<=', $evaluatedAt))
-                    ->update(['evaluation_failed_at' => $evaluatedAt]);
+                $versions->recordFailure($this->tenantId, (int) $version->id, $evaluatedAt);
                 report(new \RuntimeException('Customer segment evaluation failed: '.$exception::class));
             }
         }

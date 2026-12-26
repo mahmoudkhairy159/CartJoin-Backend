@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Modules\PriceList\App\Models;
 
 use App\Models\Concerns\BelongsToCurrentTenant;
-use App\Traits\HasActiveScope;
 use EloquentFilter\Filterable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -19,7 +18,6 @@ class UserGroup extends Model
 {
     use BelongsToCurrentTenant;
     use Filterable,
-        HasActiveScope,
         HasFactory;
 
     protected $table = 'user_groups';

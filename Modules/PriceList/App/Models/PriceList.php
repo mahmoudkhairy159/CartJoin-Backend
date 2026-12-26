@@ -12,6 +12,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Database\Query\Builder;
 use Modules\Currency\App\Models\Currency;
 use Modules\PriceList\App\Enums\PriceListAudience;
 use Modules\PriceList\App\Filters\PriceListFilter;
@@ -80,7 +81,7 @@ class PriceList extends Model
 
     public function versions(): HasMany
     {
-        return $this->hasMany(PriceListVersion::class);
+        return $this->hasMany(PriceListVersion::class)->whereExists(self::versionOwner(...));
     }
 
     public function effectiveVersion(): HasOne
@@ -89,7 +90,15 @@ class PriceList extends Model
 
         return $this->hasOne(PriceListVersion::class)->ofMany(
             ['activates_at' => 'max', 'id' => 'max'],
-            fn ($query) => $query->whereNotNull('published_at')->whereNull('cancelled_at')->where('activates_at', '<=', $cutoff),
+            fn ($query) => $query->whereExists(self::versionOwner(...))->whereNotNull('published_at')->whereNull('cancelled_at')->where('activates_at', '<=', $cutoff),
         );
+    }
+
+    /** Admin queries span stores. A legacy version may only describe its own store's header. */
+    private static function versionOwner(Builder $owner): void
+    {
+        $owner->selectRaw('1')->from('price_lists as version_owner')
+            ->whereColumn('version_owner.id', 'price_list_versions.price_list_id')
+            ->whereColumn('version_owner.tenant_id', 'price_list_versions.tenant_id');
     }
 }

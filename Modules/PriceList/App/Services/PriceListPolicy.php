@@ -8,16 +8,23 @@ use DateTimeImmutable;
 use DateTimeInterface;
 use DateTimeZone;
 use Exception;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Modules\PriceList\App\Contracts\PriceListPolicyInterface;
+use Modules\PriceList\App\Contracts\PriceListRepositoryInterface;
+use Modules\PriceList\App\Contracts\UserGroupRepositoryInterface;
 use Modules\PriceList\App\Enums\PriceListAudience;
 use Modules\PriceList\App\Models\PriceList;
 use Modules\PriceList\App\Models\PriceListVersion;
 
-final class PriceListPolicy
+final class PriceListPolicy implements PriceListPolicyInterface
 {
     /** @var array<int, DateTimeZone> */
     private array $timezones = [];
+
+    public function __construct(
+        private readonly PriceListRepositoryInterface $lists,
+        private readonly UserGroupRepositoryInterface $groups,
+    ) {}
 
     /** Run inside the header write transaction so group deletion shares this lock. */
     public function normalizeHeader(array $data, int $tenantId, PriceList|PriceListVersion|null $existing = null): array
@@ -51,11 +58,8 @@ final class PriceListPolicy
 
             $groupId = null;
         } elseif ($audience === PriceListAudience::CUSTOMER_GROUP) {
-            if ($groupId === null || ! DB::table('user_groups')->where('tenant_id', $tenantId)
-                ->where('id', $groupId)
-                ->when($existing === null || $changesGroup || $changesAudience || ($data['is_active'] ?? false),
-                    fn ($group) => $group->whereNull('archived_at'))
-                ->lockForUpdate()->first(['id'])) {
+            $requireActive = $existing === null || $changesGroup || $changesAudience || (bool) ($data['is_active'] ?? false);
+            if ($groupId === null || ! $this->groups->lockAudience($tenantId, (int) $groupId, $requireActive)) {
                 throw ValidationException::withMessages(['user_group_id' => __('pricelist::app.price-lists.invalid-group')]);
             }
         } elseif ($existing === null || $changesAudience || $changesGroup || ($data['is_active'] ?? false)) {
@@ -130,7 +134,7 @@ final class PriceListPolicy
 
     private function tenantTimezone(int $tenantId): DateTimeZone
     {
-        return $this->parseTimezone(DB::table('tenant_settings')->where('tenant_id', $tenantId)->value('timezone'));
+        return $this->parseTimezone($this->lists->tenantTimezone($tenantId));
     }
 
     private function parseTimezone(?string $timezone): DateTimeZone
@@ -144,12 +148,13 @@ final class PriceListPolicy
 
     private function groupMatchesTenant(PriceList|PriceListVersion $list, int $tenantId): bool
     {
-        if ($list->relationLoaded('userGroup') && $list->userGroup?->tenant_id !== null) {
-            return (int) $list->userGroup->tenant_id === $tenantId;
+        if ($list->relationLoaded('userGroup') && $list->userGroup?->tenant_id !== null
+            && array_key_exists('archived_at', $list->userGroup->getAttributes())) {
+            return (int) $list->userGroup->id === (int) $list->user_group_id
+                && (int) $list->userGroup->tenant_id === $tenantId && $list->userGroup->archived_at === null;
         }
 
-        return DB::table('user_groups')->where('tenant_id', $tenantId)->where('id', $list->user_group_id)
-            ->whereNull('archived_at')->exists();
+        return $this->groups->hasActiveAudience($tenantId, (int) $list->user_group_id);
     }
 
     private function parseAudience(mixed $audience): ?PriceListAudience
@@ -166,5 +171,13 @@ final class PriceListPolicy
         $tenants = array_map('trim', explode(',', (string) config('pricelist.'.$setting, '')));
 
         return in_array('*', $tenants, true) || in_array((string) $tenantId, $tenants, true);
+    }
+
+    public function loadedGroupName(PriceList|PriceListVersion $list): ?string
+    {
+        $group = $list->relationLoaded('userGroup') ? $list->userGroup : null;
+
+        return $group !== null && (int) $group->tenant_id === (int) $list->tenant_id
+            && (int) $group->id === (int) $list->user_group_id ? $group->name : null;
     }
 }

@@ -9,10 +9,11 @@ use Illuminate\Database\Query\JoinClause;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
+use Modules\PriceList\App\Contracts\PriceListCsvRepositoryInterface;
 use Modules\PriceList\App\Enums\PriceListCsvKind;
 use Modules\PriceList\App\Models\PriceListCsvRun;
 
-final class PriceListCsvRepository extends CustomBaseRepository
+final class PriceListCsvRepository extends CustomBaseRepository implements PriceListCsvRepositoryInterface
 {
     public function model(): string
     {
@@ -21,21 +22,25 @@ final class PriceListCsvRepository extends CustomBaseRepository
 
     public function createRun(array $data): PriceListCsvRun
     {
-        return PriceListCsvRun::query()->create($data);
+        $run = new PriceListCsvRun($data);
+        $this->persist($run);
+
+        return $run;
     }
 
-    public function forWorker(int $tenantId, string $runId): Builder
+    private function forWorker(int $tenantId, string $runId): Builder
     {
         return PriceListCsvRun::query()->where('tenant_id', $tenantId)->whereKey($runId);
     }
 
-    public function forActor(int $tenantId, int $actorId, int $listId, string $runId, PriceListCsvKind $kind): Builder
+    public function forActor(int $tenantId, int $actorId, int $listId, string $runId, PriceListCsvKind $kind, bool $lock): PriceListCsvRun
     {
         return $this->forWorker($tenantId, $runId)
             ->where('tenant_admin_id', $actorId)
             ->where('price_list_id', $listId)
             ->where('kind', $kind->value)
-            ->where('expires_at', '>', now());
+            ->where('expires_at', '>', now())
+            ->when($lock, fn ($query) => $query->lockForUpdate())->firstOrFail();
     }
 
     /** @return Collection<int, object> */
@@ -65,5 +70,19 @@ final class PriceListCsvRepository extends CustomBaseRepository
             ->orderBy('items.min_quantity')
             ->limit($limit)
             ->get(['variants.sku', 'items.min_quantity', 'items.price']);
+    }
+
+    public function lockRun(int $tenantId, string $runId, bool $requireCurrent = false): ?PriceListCsvRun
+    {
+        return $this->forWorker($tenantId, $runId)
+            ->when($requireCurrent, fn ($query) => $query->where('expires_at', '>', now()))
+            ->lockForUpdate()->first();
+    }
+
+    public function persist(PriceListCsvRun $run, array $changes = []): void
+    {
+        if (! $run->forceFill($changes)->save()) {
+            throw new \RuntimeException(__('basemodule::app.update-failed'));
+        }
     }
 }

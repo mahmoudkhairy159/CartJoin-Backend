@@ -10,6 +10,7 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Modules\PriceList\App\Contracts\PriceListCsvRepositoryInterface;
 use Modules\PriceList\App\Contracts\PriceListCsvServiceInterface;
 use Modules\PriceList\App\Contracts\PriceListVersionServiceInterface;
 use Modules\PriceList\App\Enums\PriceListCsvKind;
@@ -18,7 +19,6 @@ use Modules\PriceList\App\Exceptions\PriceListRevisionConflict;
 use Modules\PriceList\App\Jobs\RunPriceListCsv;
 use Modules\PriceList\App\Models\PriceListCsvRun;
 use Modules\PriceList\App\Models\PriceListVersion;
-use Modules\PriceList\App\Repositories\PriceListCsvRepository;
 use Modules\PriceList\App\Support\PriceListCsvFormat;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 use Throwable;
@@ -28,7 +28,7 @@ final readonly class PriceListCsvService implements PriceListCsvServiceInterface
     public function __construct(
         private TenantContextInterface $tenant,
         private PriceListVersionServiceInterface $versions,
-        private PriceListCsvRepository $runs,
+        private PriceListCsvRepositoryInterface $runs,
         private PriceListCsvFormat $format,
     ) {}
 
@@ -61,11 +61,11 @@ final readonly class PriceListCsvService implements PriceListCsvServiceInterface
             abort_unless($run->status === PriceListCsvStatus::READY, 409, __('pricelist::csv.errors.not-ready'));
 
             $revision = $this->versions->upsertImportedItems($listId, (int) $run->price_list_version_id, $expectedRevision, $run->validated_rows);
-            $run->forceFill([
+            $this->runs->persist($run, [
                 'status' => PriceListCsvStatus::APPLIED,
                 'applied_revision' => $revision,
                 'validated_rows' => null,
-            ])->save();
+            ]);
 
             return $run;
         }, 3);
@@ -154,9 +154,8 @@ final readonly class PriceListCsvService implements PriceListCsvServiceInterface
     private function lookup(int $listId, string $runId, PriceListCsvKind $kind, bool $lock = false): PriceListCsvRun
     {
         [$tenantId, $actorId] = $this->actingStaff();
-        $query = $this->runs->forActor($tenantId, $actorId, $listId, $runId, $kind);
 
-        return ($lock ? $query->lockForUpdate() : $query)->firstOrFail();
+        return $this->runs->forActor($tenantId, $actorId, $listId, $runId, $kind, $lock);
     }
 
     /** @return array{int, int} */
@@ -182,11 +181,11 @@ final readonly class PriceListCsvService implements PriceListCsvServiceInterface
     private function claim(string $runId, int $tenantId): ?PriceListCsvRun
     {
         return DB::transaction(function () use ($runId, $tenantId): ?PriceListCsvRun {
-            $run = $this->runs->forWorker($tenantId, $runId)->where('expires_at', '>', now())->lockForUpdate()->first();
+            $run = $this->runs->lockRun($tenantId, $runId, requireCurrent: true);
             if ($run?->status !== PriceListCsvStatus::QUEUED) {
                 return null;
             }
-            $run->forceFill(['status' => PriceListCsvStatus::PROCESSING])->save();
+            $this->runs->persist($run, ['status' => PriceListCsvStatus::PROCESSING]);
 
             return $run;
         }, 3);
@@ -234,9 +233,9 @@ final readonly class PriceListCsvService implements PriceListCsvServiceInterface
     private function finish(string $runId, int $tenantId, array $result): void
     {
         DB::transaction(function () use ($runId, $tenantId, $result): void {
-            $run = $this->runs->forWorker($tenantId, $runId)->lockForUpdate()->first();
+            $run = $this->runs->lockRun($tenantId, $runId);
             if ($run?->status === PriceListCsvStatus::PROCESSING) {
-                $run->forceFill($result)->save();
+                $this->runs->persist($run, $result);
             }
         }, 3);
     }
@@ -244,9 +243,9 @@ final readonly class PriceListCsvService implements PriceListCsvServiceInterface
     private function failWith(string $runId, int $tenantId, string $code): void
     {
         DB::transaction(function () use ($runId, $tenantId, $code): void {
-            $run = $this->runs->forWorker($tenantId, $runId)->lockForUpdate()->first();
+            $run = $this->runs->lockRun($tenantId, $runId);
             if ($run && in_array($run->status, [PriceListCsvStatus::QUEUED, PriceListCsvStatus::PROCESSING], true)) {
-                $run->forceFill($this->failure($code))->save();
+                $this->runs->persist($run, $this->failure($code));
             }
         }, 3);
     }
