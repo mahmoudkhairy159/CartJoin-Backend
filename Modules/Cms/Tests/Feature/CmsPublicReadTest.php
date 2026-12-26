@@ -400,4 +400,13 @@ class CmsPublicReadTest extends CmsTestCase
         $this->postJson('/api/user/v1/cms/content-blocks/footer_text', [])
             ->assertMethodNotAllowed();
     }
+
+    public function test_unknown_and_non_scalar_placements_use_the_private_not_found_response(): void
+    {
+        foreach (['=unknown', '%5B%5D=journal'] as $suffix) {
+            $this->guest($this->tenantA->id)->getJson('/api/user/v1/cms/content-blocks?placement'.$suffix)
+                ->assertNotFound()->assertJsonPath('success', false)->assertJsonPath('statusCode', 404)
+                ->assertHeader('Cache-Control', 'no-store, private');
+        }
+    }
 }

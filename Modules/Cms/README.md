@@ -25,3 +25,11 @@ Menus resolve hrefs for visible destinations and provide a tree, with mobile use
 ## Rollout
 
 Run the additive CMS migrations before enabling the new endpoints. The page path migration reports collisions and ambiguous translations for cleanup. Review that output before editing affected legacy paths. Configure the preview origin, CMS media disk, queue worker, and storefront renderer routes for each deployment. Verify the English and Arabic public page, private preview, cache refresh after moderation, and the previous public URL after a slug change.
+
+## Storefront block placement
+
+`GET /api/user/v1/cms/content-blocks` returns active blocks for the resolved
+store. Use `?placement=journal` for the journal layout. An unsupported
+placement returns the same private 404 as an unknown block, including when
+the query supplies an array. [Public route tests](Tests/Feature/CmsPublicReadTest.php)
+cover this contract.

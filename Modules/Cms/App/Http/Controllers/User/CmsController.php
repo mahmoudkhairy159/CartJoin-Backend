@@ -11,6 +11,7 @@ use Illuminate\Http\Request;
 use Modules\Cms\App\Contracts\CmsPageServiceInterface;
 use Modules\Cms\App\Contracts\ContentBlockServiceInterface;
 use Modules\Cms\App\Contracts\NavigationMenuServiceInterface;
+use Modules\Cms\App\Http\Requests\User\ContentBlockPlacementRequest;
 use Modules\Cms\App\resources\User\CmsPage\CmsPageResource;
 use Modules\Cms\App\resources\User\ContentBlock\ContentBlockResource;
 use Modules\Cms\App\resources\User\NavigationMenu\NavigationMenuResource;
@@ -100,14 +101,11 @@ class CmsController extends Controller
      * GET /api/user/v1/cms/content-blocks — every active block of the tenant,
      * so a storefront can hydrate its chrome in a single request.
      */
-    public function contentBlocks(Request $request): JsonResponse
+    public function contentBlocks(ContentBlockPlacementRequest $request): JsonResponse
     {
         return $this->withTenant($request, 'cms::app.content-blocks.not-found',
             function (int $tenantId) use ($request): JsonResponse {
-                if ($request->query('placement') !== null) {
-                    if ($request->query('placement') !== 'journal') {
-                        return $this->notFound('cms::app.content-blocks.not-found');
-                    }
+                if ($request->validated('placement') === 'journal') {
                     $placements = $this->contentBlockService->journalPlacements($tenantId);
 
                     return $this->successResponse($this->contentBlockService->resolvePlacements($tenantId, $placements));
