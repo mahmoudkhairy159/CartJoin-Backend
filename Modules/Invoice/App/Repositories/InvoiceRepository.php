@@ -205,7 +205,7 @@ class InvoiceRepository extends CustomBaseRepository implements InvoiceRepositor
     public function findForVendor(int $vendorId, int $tenantId, int $invoiceId): ?Invoice
     {
         return $this->whereOwnedByVendor($vendorId, $tenantId)
-            ->with($this->vendorScopedRelations($vendorId))
+            ->with($this->vendorScopedRelations($vendorId, $tenantId))
             ->where('id', $invoiceId)
             ->first();
     }
@@ -249,15 +249,11 @@ class InvoiceRepository extends CustomBaseRepository implements InvoiceRepositor
      *
      * @return array<array-key, string|\Closure>
      */
-    protected function vendorScopedRelations(int $vendorId): array
+    protected function vendorScopedRelations(int $vendorId, int $tenantId): array
     {
         return array_merge($this->vendorScopedItemsRelation($vendorId), [
-            'orders' => fn ($query) => $query->where('vendor_id', $vendorId),
+            'orders' => fn ($query) => $query->where('vendor_id', $vendorId)->where('tenant_id', $tenantId),
             'currency.translations',
-            // Umbrella invoice money trail (`payments.invoice_id`) —
-            // invoice-level reference data like `currency`, not vendor-scoped
-            // rows; the vendor PaymentResource redacts gateway identifiers.
-            'payments',
         ]);
     }
 }

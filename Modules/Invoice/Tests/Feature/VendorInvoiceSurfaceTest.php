@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Invoice\Tests\Feature;
 
+use App\Contracts\Tenancy\TenantContextInterface;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Modules\Invoice\App\Contracts\InvoiceServiceInterface;
@@ -12,7 +13,10 @@ use Modules\Invoice\App\Http\Resources\Vendor\Invoice\InvoiceResource;
 use Modules\Invoice\App\Models\Invoice;
 use Modules\Invoice\App\Repositories\InvoiceRepository;
 use Modules\Invoice\Tests\Feature\Concerns\BuildsInvoiceFixtures;
+use Modules\Order\App\Models\Order;
 use Modules\Product\App\Models\Product;
+use Modules\Tenant\App\Models\Tenant;
+use Modules\User\App\Models\User;
 use Modules\Vendor\App\Enums\TenantVendorStatus;
 use Modules\Vendor\App\Models\Vendor;
 use Modules\VendorAdmin\App\Models\VendorAdmin;
@@ -171,6 +175,28 @@ class VendorInvoiceSurfaceTest extends TestCase
 
         $this->assertNotNull($found);
         $this->assertSame((int) $invoice->id, (int) $found->id);
+        $this->assertFalse($found->relationLoaded('payments'));
+    }
+
+    public function test_vendor_detail_excludes_an_order_linked_from_another_tenant_for_the_same_seller(): void
+    {
+        $vendor = Vendor::factory()->create();
+        $invoice = $this->issueSingleVendorInvoice($vendor, '60.00', 'vendor-detail-tenant');
+        $ownOrder = $invoice->orders()->sole();
+        $foreignTenant = Tenant::factory()->create();
+        Order::factory()->forVendor($vendor->id)->create([
+            'tenant_id' => $foreignTenant->id,
+            'user_id' => User::factory()->create(['tenant_id' => $foreignTenant->id])->id,
+            'currency_id' => $invoice->currency_id,
+            'invoice_id' => $invoice->id,
+        ]);
+
+        // The explicit tenant argument must constrain eager loads even in
+        // a central read where no implicit tenant scope is available.
+        $found = app(TenantContextInterface::class)->central(
+            fn () => $this->invoices->findForVendor($vendor->id, $this->tenantId, $invoice->id),
+        );
+        self::assertSame([$ownOrder->id], $found->orders->modelKeys());
     }
 
     public function test_find_for_vendor_returns_null_for_an_invoice_with_no_line_of_mine(): void
