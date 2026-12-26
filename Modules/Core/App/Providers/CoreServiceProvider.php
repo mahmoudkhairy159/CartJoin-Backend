@@ -18,15 +18,23 @@ use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\ServiceProvider;
+use Modules\BaseModule\App\Contracts\CrudRepositoryInterface;
 use Modules\Core\App\Contracts\ColorServiceInterface;
+use Modules\Core\App\Contracts\CoreConfigRepositoryInterface;
 use Modules\Core\App\Contracts\CoreConfigServiceInterface;
 use Modules\Core\App\Contracts\ImportTemplateServiceInterface;
 use Modules\Core\App\Contracts\PresignedUploadServiceInterface;
+use Modules\Core\App\Contracts\QueueOperationRepositoryInterface;
 use Modules\Core\App\Contracts\QueueOperationServiceInterface;
 use Modules\Core\App\Contracts\TagServiceInterface;
+use Modules\Core\App\Contracts\WorkingHourRepositoryInterface;
 use Modules\Core\App\Contracts\WorkingHoursServiceInterface;
 use Modules\Core\App\Models\CoreConfig;
+use Modules\Core\App\Repositories\ColorRepository;
+use Modules\Core\App\Repositories\CoreConfigRepository;
 use Modules\Core\App\Repositories\QueueOperationRepository;
+use Modules\Core\App\Repositories\TagRepository;
+use Modules\Core\App\Repositories\WorkingHourRepository;
 use Modules\Core\App\Services\ColorService;
 use Modules\Core\App\Services\CoreConfigService;
 use Modules\Core\App\Services\ImportTemplateService;
@@ -73,6 +81,11 @@ class CoreServiceProvider extends ServiceProvider
      */
     protected function registerServices(): void
     {
+        $this->app->bind(CoreConfigRepositoryInterface::class, CoreConfigRepository::class);
+        $this->app->bind(QueueOperationRepositoryInterface::class, QueueOperationRepository::class);
+        $this->app->bind(WorkingHourRepositoryInterface::class, WorkingHourRepository::class);
+        $this->app->when(TagService::class)->needs(CrudRepositoryInterface::class)->give(TagRepository::class);
+        $this->app->when(ColorService::class)->needs(CrudRepositoryInterface::class)->give(ColorRepository::class);
         $this->app->bind(QueueOperationServiceInterface::class, QueueOperationService::class);
         $this->app->bind(ColorServiceInterface::class, ColorService::class);
         $this->app->bind(TagServiceInterface::class, TagService::class);

@@ -7,10 +7,13 @@ namespace Modules\Core\App\Services;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Modules\Core\App\Contracts\WorkingHourRepositoryInterface;
 use Modules\Core\App\Contracts\WorkingHoursServiceInterface;
 
 class WorkingHoursService implements WorkingHoursServiceInterface
 {
+    public function __construct(private readonly WorkingHourRepositoryInterface $hours) {}
+
     /**
      * @throws ValidationException
      */
@@ -18,31 +21,7 @@ class WorkingHoursService implements WorkingHoursServiceInterface
     {
         $this->validateWorkingDays($workingDays);
 
-        DB::transaction(function () use ($entity, $workingDays) {
-            $submittedDays = array_map(static fn (array $day): int => (int) $day['day'], $workingDays);
-
-            $entity->workingHours()
-                ->whereNotIn('day', $submittedDays)
-                ->delete();
-
-            foreach ($workingDays as $day) {
-                $record = $entity->workingHours()->updateOrCreate(
-                    ['day' => $day['day']],
-                    ['is_open' => $day['is_open']]
-                );
-
-                $record->slots()->delete();
-
-                if (! empty($day['slots'])) {
-                    foreach ($day['slots'] as $slot) {
-                        $record->slots()->create([
-                            'start_time' => $slot['from'],
-                            'end_time' => $slot['to'],
-                        ]);
-                    }
-                }
-            }
-        });
+        DB::transaction(fn () => $this->hours->replace($entity, $workingDays));
     }
 
     /**

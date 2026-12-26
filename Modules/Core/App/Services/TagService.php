@@ -5,18 +5,17 @@ declare(strict_types=1);
 namespace Modules\Core\App\Services;
 
 use Illuminate\Database\Eloquent\Model;
-use Modules\BaseModule\App\Repositories\CustomBaseRepository;
+use Modules\BaseModule\App\Contracts\CrudRepositoryInterface;
 use Modules\BaseModule\App\Services\BaseService;
 use Modules\Core\App\Contracts\TagServiceInterface;
-use Modules\Core\App\Repositories\TagRepository;
 
 class TagService extends BaseService implements TagServiceInterface
 {
     public function __construct(
-        protected TagRepository $tagRepository
+        protected CrudRepositoryInterface $tagRepository
     ) {}
 
-    protected function getRepository(): CustomBaseRepository
+    protected function getRepository(): CrudRepositoryInterface
     {
         return $this->tagRepository;
     }

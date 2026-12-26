@@ -7,6 +7,7 @@ namespace Modules\Core\App\Repositories;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
+use Modules\Core\App\Contracts\CoreConfigRepositoryInterface;
 use Modules\Core\App\Enums\ConfigValueType;
 use Modules\Core\App\Models\CoreConfig;
 use Modules\Core\App\Services\ReferenceDataCache;
@@ -14,7 +15,7 @@ use Modules\Core\App\Support\ConfigRegistry;
 use Modules\Core\App\Support\EffectiveCoreConfigValue;
 use Modules\Settings\App\Services\SettingRevisions;
 
-class CoreConfigRepository extends CustomBaseRepository
+class CoreConfigRepository extends CustomBaseRepository implements CoreConfigRepositoryInterface
 {
     /**
      * Config path of the registry this repository is backed by, read through
@@ -37,7 +38,7 @@ class CoreConfigRepository extends CustomBaseRepository
         return [];
     }
 
-    public function getConfigs()
+    public function getConfigs(): array
     {
         return $this->withEffectiveValues($this->getConfigsArray());
     }
@@ -49,7 +50,7 @@ class CoreConfigRepository extends CustomBaseRepository
         return $definition === null ? null : EffectiveCoreConfigValue::resolve($definition, $this->configRows()->get($key)?->value)['value'];
     }
 
-    public function updateConfigs($requestConfigs, ?int $expectedRevision = null)
+    public function updateConfigs($requestConfigs, ?int $expectedRevision = null): bool
     {
         $configs = $this->getConfigsArray();
         $updates = [];
@@ -166,7 +167,7 @@ class CoreConfigRepository extends CustomBaseRepository
         return $configs;
     }
 
-    public function getAllTenantConfigs()
+    public function getAllTenantConfigs(): array
     {
 
         $allowedSections = [
@@ -178,7 +179,7 @@ class CoreConfigRepository extends CustomBaseRepository
         return $this->getConfigsBySections($allowedSections);
     }
 
-    public function getAllClientConfigs()
+    public function getAllClientConfigs(): array
     {
 
         $allowedSections = [
@@ -189,7 +190,7 @@ class CoreConfigRepository extends CustomBaseRepository
         return $this->getConfigsBySections($allowedSections);
     }
 
-    public function getWebTenantConfigs()
+    public function getWebTenantConfigs(): array
     {
 
         $allowedSections = [
@@ -200,7 +201,7 @@ class CoreConfigRepository extends CustomBaseRepository
         return $this->getConfigsBySections($allowedSections);
     }
 
-    public function getMobileTenantConfigs()
+    public function getMobileTenantConfigs(): array
     {
 
         $allowedSections = [
@@ -212,7 +213,7 @@ class CoreConfigRepository extends CustomBaseRepository
         return $this->getConfigsBySections($allowedSections);
     }
 
-    public function getWebClientConfigs()
+    public function getWebClientConfigs(): array
     {
 
         $allowedSections = [
@@ -223,7 +224,7 @@ class CoreConfigRepository extends CustomBaseRepository
         return $this->getConfigsBySections($allowedSections);
     }
 
-    public function getMobileClientConfigs()
+    public function getMobileClientConfigs(): array
     {
 
         $allowedSections = [
@@ -260,7 +261,7 @@ class CoreConfigRepository extends CustomBaseRepository
         }, $this->withEffectiveValues($configs));
     }
 
-    public function getClientTermsConfigs()
+    public function getClientTermsConfigs(): array
     {
         $allowedSections = [
             CoreConfig::SECTION_TYPE_CLIENT_TERMS,
@@ -281,7 +282,7 @@ class CoreConfigRepository extends CustomBaseRepository
         ];
     }
 
-    public function getTenantTermsConfigs()
+    public function getTenantTermsConfigs(): array
     {
         $allowedSections = [
             CoreConfig::SECTION_TYPE_TERMS,

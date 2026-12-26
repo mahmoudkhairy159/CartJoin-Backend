@@ -6,10 +6,11 @@ namespace Modules\Core\App\Repositories;
 
 use Illuminate\Contracts\Pagination\CursorPaginator;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
+use Modules\Core\App\Contracts\QueueOperationRepositoryInterface;
 use Modules\Core\App\Enums\QueueOperationStatus;
 use Modules\Core\App\Models\QueueOperation;
 
-final class QueueOperationRepository extends CustomBaseRepository
+final class QueueOperationRepository extends CustomBaseRepository implements QueueOperationRepositoryInterface
 {
     public function model(): string
     {

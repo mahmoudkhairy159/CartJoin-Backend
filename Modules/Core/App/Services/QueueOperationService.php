@@ -13,14 +13,14 @@ use Illuminate\Queue\Events\JobQueued;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Modules\Core\App\Contracts\QueueOperationReference;
+use Modules\Core\App\Contracts\QueueOperationRepositoryInterface;
 use Modules\Core\App\Contracts\QueueOperationServiceInterface;
 use Modules\Core\App\Enums\QueueOperationStatus;
-use Modules\Core\App\Repositories\QueueOperationRepository;
 use Throwable;
 
 final readonly class QueueOperationService implements QueueOperationServiceInterface
 {
-    public function __construct(private QueueOperationRepository $repository) {}
+    public function __construct(private QueueOperationRepositoryInterface $repository) {}
 
     public function list(?string $queue, ?QueueOperationStatus $status): CursorPaginator
     {

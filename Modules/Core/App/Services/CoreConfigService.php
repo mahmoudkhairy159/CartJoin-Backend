@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Core\App\Services;
 
+use Modules\Core\App\Contracts\CoreConfigRepositoryInterface;
 use Modules\Core\App\Contracts\CoreConfigServiceInterface;
 use Modules\Core\App\Repositories\CoreConfigRepository;
 
@@ -19,7 +20,7 @@ use Modules\Core\App\Repositories\CoreConfigRepository;
 class CoreConfigService implements CoreConfigServiceInterface
 {
     public function __construct(
-        protected CoreConfigRepository $coreConfigRepository
+        protected CoreConfigRepositoryInterface $coreConfigRepository
     ) {}
 
     public function getConfigs(): array
