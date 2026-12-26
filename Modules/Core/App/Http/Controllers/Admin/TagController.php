@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Core\App\Http\Controllers\Admin;
 
+use App\Support\ApiPagination;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Auth;
@@ -82,11 +83,11 @@ class TagController extends BaseController
         return $this->handleIndex($request);
     }
 
-    public function listDropdown(): JsonResponse
+    public function listDropdown(AdminResourceIndexRequest $request): JsonResponse
     {
         try {
-            $filters = request()->only(['search', 'isActive']);
-            $data = $this->tagService->getAll($filters, perPage: (int) request()->get('per_page', 10));
+            $filters = $request->safe()->only(['search', 'isActive']);
+            $data = $this->tagService->getAll($filters, perPage: ApiPagination::limit($request->validated('per_page'), 10));
 
             if ($data instanceof LengthAwarePaginator) {
                 return $this->successResponse(new TagDropdownCollection($data));

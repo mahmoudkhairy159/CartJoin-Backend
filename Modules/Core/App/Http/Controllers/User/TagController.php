@@ -8,8 +8,8 @@ use App\Http\Controllers\Controller;
 use App\Traits\ApiResponseTrait;
 use Exception;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 use Modules\Core\App\Contracts\TagServiceInterface;
+use Modules\Core\App\Http\Requests\ListTagsRequest;
 use Modules\Core\App\resources\User\Tag\TagCollection;
 
 class TagController extends Controller
@@ -23,12 +23,12 @@ class TagController extends Controller
     /**
      * Display a listing of the resource.
      */
-    public function index(Request $request): JsonResponse
+    public function index(ListTagsRequest $request): JsonResponse
     {
         try {
             $data = $this->tagService->getAll(
-                array_merge($request->only(['search']), ['isActive' => 1]),
-                perPage: (int) $request->get('per_page', 10),
+                $request->filters(),
+                perPage: (int) $request->validated('per_page', 10),
             );
 
             return $this->successResponse(new TagCollection($data));

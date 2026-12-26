@@ -27,7 +27,7 @@ Route::prefix('v1')->name('vendor-api.')->group(function () {
     // colors routes (read-only)
     Route::controller(ColorController::class)->name('colors.')->prefix('/colors')->group(function () {
         Route::get('/', 'index')->name('index');
-        Route::get('/{id}', 'show')->name('show');
+        Route::get('/{id}', 'show')->whereNumber('id')->name('show');
     });
     // colors routes
 

@@ -8,9 +8,9 @@ use App\Http\Controllers\Controller;
 use App\Traits\ApiResponseTrait;
 use Exception;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Modules\Core\App\Contracts\ColorServiceInterface;
+use Modules\Core\App\Http\Requests\ListColorsRequest;
 use Modules\Core\App\resources\Tenant\Color\ColorCollection;
 
 class ColorController extends Controller
@@ -32,13 +32,13 @@ class ColorController extends Controller
     /**
      * Display a listing of the colors.
      */
-    public function index(Request $request): JsonResponse
+    public function index(ListColorsRequest $request): JsonResponse
     {
         try {
             $data = $this->colorService->getAll(
-                $request->only(['search', 'title', 'code']),
+                $request->filters(),
                 with: ['translations'],
-                perPage: (int) $request->get('per_page', 10),
+                perPage: (int) $request->validated('per_page', 10),
             );
 
             return $this->successResponse(new ColorCollection($data));

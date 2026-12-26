@@ -44,10 +44,10 @@ Route::prefix('v1')->name('admin-api.')->group(function () {
     Route::controller(TagController::class)->name('tags.')->prefix('/tags')->group(function () {
         Route::get('/', 'index')->name('index');
         Route::get('/list-dropdown', 'listDropdown')->name('listDropdown');
-        Route::get('/{id}', 'show')->name('show');
+        Route::get('/{id}', 'show')->whereNumber('id')->name('show');
         Route::post('/', 'store')->name('store');
-        Route::put('/{id}', 'update')->name('update');
-        Route::delete('/{id}', 'destroy')->name('destroy');
+        Route::put('/{id}', 'update')->whereNumber('id')->name('update');
+        Route::delete('/{id}', 'destroy')->whereNumber('id')->name('destroy');
     });
     // tags routes
 
@@ -55,10 +55,10 @@ Route::prefix('v1')->name('admin-api.')->group(function () {
     Route::controller(ColorController::class)->name('colors.')->prefix('/colors')->group(function () {
         Route::get('/', 'index')->name('index');
         Route::get('/list-dropdown', 'listDropdown')->name('listDropdown');
-        Route::get('/{id}', 'show')->name('show');
+        Route::get('/{id}', 'show')->whereNumber('id')->name('show');
         Route::post('/', 'store')->name('store');
-        Route::put('/{id}', 'update')->name('update');
-        Route::delete('/{id}', 'destroy')->name('destroy');
+        Route::put('/{id}', 'update')->whereNumber('id')->name('update');
+        Route::delete('/{id}', 'destroy')->whereNumber('id')->name('destroy');
     });
     // Colors routes
 
