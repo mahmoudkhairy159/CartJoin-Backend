@@ -10,8 +10,10 @@ use Modules\Product\App\Models\Product;
 use Modules\Product\App\Models\ProductVariant;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\User\App\Models\User;
+use Modules\Wishlist\App\Contracts\WishlistServiceInterface;
 use Modules\Wishlist\App\Models\Wishlist;
 use Modules\Wishlist\App\Models\WishlistItem;
+use RuntimeException;
 use Tests\TestCase;
 
 class WishlistControllerTest extends TestCase
@@ -111,7 +113,7 @@ class WishlistControllerTest extends TestCase
     }
 
     // ---------------------------------------------------------------
-    // 422 — validation on missing / non-existent variant_id
+    // 422 — validation on missing / malformed variant_id
     // ---------------------------------------------------------------
 
     public function test_store_validates_variant_id_required(): void
@@ -124,16 +126,47 @@ class WishlistControllerTest extends TestCase
             ->assertJsonValidationErrors('variant_id');
     }
 
-    public function test_store_validates_variant_id_exists(): void
+    public function test_store_validates_variant_id_shape_before_resolving_ownership(): void
     {
-        $this
-            ->actingAs($this->user, 'user-api')
-            ->withHeader('X-Tenant-Id', (string) $this->tenant->id)
-            ->postJson('/api/user/v1/wishlist/items', [
-                'variant_id' => 999999,
-            ])
-            ->assertStatus(422)
-            ->assertJsonValidationErrors('variant_id');
+        $this->actingAs($this->user, 'user-api')->withHeader('X-Tenant-Id', (string) $this->tenant->id);
+        foreach ([0, -1, 'oops', null, [1]] as $invalid) {
+            $this->postJson('/api/user/v1/wishlist/items', ['variant_id' => $invalid])
+                ->assertUnprocessable()->assertJsonValidationErrors('variant_id');
+        }
+    }
+
+    public function test_unexpected_wishlist_failures_never_return_internal_messages(): void
+    {
+        $this->mock(WishlistServiceInterface::class)
+            ->shouldReceive('getOrCreateForUser')->times(4)
+            ->andThrow(new RuntimeException('Synthetic private persistence detail'));
+        $this->actingAs($this->user, 'user-api')->withHeader('X-Tenant-Id', (string) $this->tenant->id);
+        $url = '/api/user/v1/wishlist';
+        foreach ([
+            $this->getJson($url),
+            $this->postJson($url.'/items', ['variant_id' => $this->createActiveVariant($this->tenant->id)->id]),
+            $this->deleteJson($url.'/items/1'),
+            $this->postJson($url.'/items/1/move-to-cart'),
+        ] as $response) {
+            $response->assertInternalServerError()->assertJsonPath('success', false)
+                ->assertJsonPath('message', __('basemodule::app.something-went-wrong'))
+                ->assertDontSee('Synthetic private persistence detail');
+        }
+    }
+
+    public function test_full_wishlist_keeps_existing_items_idempotent_and_rejects_new_items(): void
+    {
+        config(['wishlist.max_items' => 1]);
+        $first = $this->createActiveVariant($this->tenant->id);
+        $second = $this->createActiveVariant($this->tenant->id);
+        $this->actingAs($this->user, 'user-api')->withHeader('X-Tenant-Id', (string) $this->tenant->id);
+        $url = '/api/user/v1/wishlist/items';
+        $this->postJson($url, ['variant_id' => $first->id])->assertOk();
+        $this->postJson($url, ['variant_id' => $first->id])->assertOk();
+        $this->postJson($url, ['variant_id' => $second->id])->assertUnprocessable()
+            ->assertJsonPath('message', __('wishlist::app.wishlist.items.limit-reached'));
+        $this->assertDatabaseCount('wishlist_items', 1);
+        $this->assertDatabaseHas('wishlist_items', ['variant_id' => $first->id]);
     }
 
     // ---------------------------------------------------------------

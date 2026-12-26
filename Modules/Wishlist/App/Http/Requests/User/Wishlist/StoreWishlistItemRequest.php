@@ -11,7 +11,7 @@ class StoreWishlistItemRequest extends BaseFormRequest
     public function rules(): array
     {
         return [
-            'variant_id' => ['required', 'integer', 'exists:product_variants,id'],
+            'variant_id' => ['required', 'integer', 'min:1'],
         ];
     }
 }

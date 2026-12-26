@@ -72,6 +72,8 @@ class WishlistTenantIsolationTest extends TestCase
 
         $response->assertStatus(404)
             ->assertJsonStructure(['success', 'statusCode', 'message']);
+        $this->postJson('/api/user/v1/wishlist/items', ['variant_id' => $variantB->id + 1000])
+            ->assertNotFound()->assertExactJson($response->json());
 
         // No wishlist *item* may have been created for tenant A. The
         // wishlist container itself is resolved for the acting customer
