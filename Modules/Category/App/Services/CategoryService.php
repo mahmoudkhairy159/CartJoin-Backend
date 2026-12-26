@@ -10,11 +10,10 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\ValidationException;
 use Maatwebsite\Excel\Facades\Excel;
-use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\BaseModule\App\Services\BaseService;
+use Modules\Category\App\Contracts\CategoryRepositoryInterface;
 use Modules\Category\App\Contracts\CategoryServiceInterface;
 use Modules\Category\App\Exports\CategoriesExport;
-use Modules\Category\App\Repositories\CategoryRepository;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 class CategoryService extends BaseService implements CategoryServiceInterface
@@ -25,10 +24,10 @@ class CategoryService extends BaseService implements CategoryServiceInterface
     protected const MAX_DEPTH = 5;
 
     public function __construct(
-        protected CategoryRepository $categoryRepository
+        protected CategoryRepositoryInterface $categoryRepository
     ) {}
 
-    protected function getRepository(): CustomBaseRepository
+    protected function getRepository(): CategoryRepositoryInterface
     {
         return $this->categoryRepository;
     }

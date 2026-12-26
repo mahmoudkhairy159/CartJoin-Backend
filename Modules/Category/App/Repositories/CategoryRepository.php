@@ -6,12 +6,14 @@ namespace Modules\Category\App\Repositories;
 
 use App\Support\AdminDropdown;
 use App\Support\ApiPagination;
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
+use Modules\Category\App\Contracts\CategoryRepositoryInterface;
 use Modules\Category\App\Models\Category;
 
-class CategoryRepository extends CustomBaseRepository
+class CategoryRepository extends CustomBaseRepository implements CategoryRepositoryInterface
 {
     /**
      * Relations every category payload needs so surface resources can always
@@ -107,7 +109,7 @@ class CategoryRepository extends CustomBaseRepository
      * without N+1. Selects a superset of columns needed by both Admin and
      * Tenant dropdown resources.
      */
-    public function listForDropdown(array $filters = [], ?int $perPage = null)
+    public function listForDropdown(array $filters = [], ?int $perPage = null): LengthAwarePaginator
     {
         return AdminDropdown::resolve(
             $this->model
@@ -123,7 +125,7 @@ class CategoryRepository extends CustomBaseRepository
     /**
      * Read one level of the category hierarchy.
      */
-    public function getTree(int $tenantId, bool $activeOnly = true, ?int $parentId = null, int $perPage = 20)
+    public function getTree(int $tenantId, bool $activeOnly = true, ?int $parentId = null, int $perPage = 20): LengthAwarePaginator
     {
         if ($parentId !== null) {
             $this->model->newQuery()->where('tenant_id', $tenantId)

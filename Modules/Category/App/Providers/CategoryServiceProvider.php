@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace Modules\Category\App\Providers;
 
+use Modules\Category\App\Contracts\CategoryRepositoryInterface;
 use Modules\Category\App\Contracts\CategoryServiceInterface;
+use Modules\Category\App\Repositories\CategoryRepository;
 use Modules\Category\App\Services\CategoryService;
 use Nwidart\Modules\Support\ModuleServiceProvider;
 
@@ -45,6 +47,7 @@ class CategoryServiceProvider extends ModuleServiceProvider
      */
     protected function registerServices(): void
     {
+        $this->app->bind(CategoryRepositoryInterface::class, CategoryRepository::class);
         $this->app->bind(CategoryServiceInterface::class, CategoryService::class);
     }
 
