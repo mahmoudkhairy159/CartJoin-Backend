@@ -20,4 +20,6 @@ interface FaqCategoryRepositoryInterface extends CrudRepositoryInterface
     public function publicQuery(int $tenantId, array $filters = []): Builder;
 
     public function isReferenced(int $categoryId): bool;
+
+    public function setPublication(FaqCategory $record, array $changes): void;
 }

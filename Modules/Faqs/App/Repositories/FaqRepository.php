@@ -188,4 +188,9 @@ class FaqRepository extends CustomBaseRepository implements FaqRepositoryInterfa
             }
         });
     }
+
+    public function setPublication(Faq $record, array $changes): void
+    {
+        $this->updateStoredModel($record, $changes);
+    }
 }

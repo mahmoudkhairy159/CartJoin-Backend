@@ -99,7 +99,7 @@ class FaqService extends BaseService implements FaqServiceInterface
         return DB::transaction(function () use ($id, $tenantId, $active): Faq {
             $faq = $this->faqRepository->lockForWrite($id, $tenantId);
             $active ??= ! (bool) $faq->is_active;
-            $faq->update($active
+            $this->faqRepository->setPublication($faq, $active
                 ? $this->prepareWrite($faq, ['is_active' => 1], $tenantId)
                 : ['is_active' => 0]);
 

@@ -130,4 +130,9 @@ class FaqCategoryRepository extends CustomBaseRepository implements FaqCategoryR
     {
         return DB::table('faqs')->where('faq_category_id', $categoryId)->exists();
     }
+
+    public function setPublication(FaqCategory $record, array $changes): void
+    {
+        $this->updateStoredModel($record, $changes);
+    }
 }

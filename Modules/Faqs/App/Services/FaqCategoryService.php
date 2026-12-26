@@ -105,7 +105,7 @@ class FaqCategoryService extends BaseService implements FaqCategoryServiceInterf
         return DB::transaction(function () use ($id, $tenantId, $active): FaqCategory {
             $category = $this->faqCategoryRepository->lockForWrite($id, $tenantId);
             $active ??= ! (bool) $category->is_active;
-            $category->update($this->prepareWrite($category, ['is_active' => (int) $active]));
+            $this->faqCategoryRepository->setPublication($category, $this->prepareWrite($category, ['is_active' => (int) $active]));
 
             return $category;
         });

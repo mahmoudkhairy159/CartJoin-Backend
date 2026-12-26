@@ -22,4 +22,6 @@ interface FaqRepositoryInterface extends CrudRepositoryInterface
     public function helpfulness(Faq $faq, ?string $viewer): array;
 
     public function reorder(array $orderedIds, int $tenantId): void;
+
+    public function setPublication(Faq $record, array $changes): void;
 }
