@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\VendorAdmin\Tests\Feature;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Auth;
 use Modules\Admin\App\Models\Admin;
 use Modules\Admin\App\Models\Role;
 use Modules\Tenant\App\Models\Tenant;
@@ -166,38 +167,47 @@ class VendorAdminDeleteRestoreTest extends TestCase
 
     public function test_last_usable_owner_cannot_remove_their_own_account(): void
     {
-        $this->staff->update(['is_owner' => 1]);
-        $this->actingAs($this->staff, 'vendor-api')->deleteJson('/api/vendor/v1/me/account')->assertForbidden();
+        $this->withToken($this->ownerToken())->deleteJson('/api/vendor/v1/me/account')->assertForbidden();
         $this->assertNull($this->staff->fresh()->deleted_by_user_at);
     }
 
     public function test_owner_can_transfer_ownership_to_active_same_vendor_staff(): void
     {
-        $this->staff->update(['is_owner' => 1]);
+        $token = $this->ownerToken();
         $replacement = VendorAdmin::factory()->forVendor($this->vendor->id)->create(['role_id' => $this->role->id]);
         $previousTokenVersion = (int) $this->staff->token_version;
 
-        $this->actingAs($this->staff, 'vendor-api')
+        $this->withToken($token)
             ->withHeader('X-Tenant-ID', (string) $this->tenantA->id)
             ->postJson('/api/vendor/v1/vendor-staff/'.$replacement->id.'/transfer-ownership')
             ->assertOk();
 
         $this->assertDatabaseHas('vendor_admins', ['id' => $replacement->id, 'is_owner' => 1]);
         $this->assertDatabaseHas('vendor_admins', ['id' => $this->staff->id, 'is_owner' => 0, 'token_version' => $previousTokenVersion + 1]);
+
+        Auth::forgetGuards();
+        $this->withToken($token)->getJson('/api/vendor/v1/auth/get-info')->assertUnauthorized();
     }
 
     public function test_owner_cannot_transfer_ownership_to_inactive_staff(): void
     {
-        $this->staff->update(['is_owner' => 1]);
         $replacement = VendorAdmin::factory()->forVendor($this->vendor->id)->inactive()->create(['role_id' => $this->role->id]);
 
-        $this->actingAs($this->staff, 'vendor-api')
+        $this->withToken($this->ownerToken())
             ->withHeader('X-Tenant-ID', (string) $this->tenantA->id)
             ->postJson('/api/vendor/v1/vendor-staff/'.$replacement->id.'/transfer-ownership')
             ->assertForbidden();
 
         $this->assertDatabaseHas('vendor_admins', ['id' => $replacement->id, 'is_owner' => 0]);
         $this->assertDatabaseHas('vendor_admins', ['id' => $this->staff->id, 'is_owner' => 1]);
+    }
+
+    private function ownerToken(): string
+    {
+        // Promotion revokes prior sessions. Issue the owner's JWT after the change.
+        $this->staff->update(['is_owner' => 1]);
+
+        return Auth::guard('vendor-api')->tokenById($this->staff->id);
     }
 
     /**

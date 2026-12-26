@@ -7,6 +7,7 @@ namespace Modules\VendorAdmin\Tests\Feature;
 use Illuminate\Database\QueryException;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Modules\Tenant\App\Models\Tenant;
@@ -131,7 +132,8 @@ class VendorRoleControllerTest extends TestCase
             'permissions' => ['my-vendor.show'],
         ]);
         $staff = VendorAdmin::factory()->forVendor($this->vendorA->id)->create(['role_id' => $role->id]);
-        $previousTokenVersion = (int) $staff->token_version;
+        $previousTokenVersion = (int) $staff->refresh()->token_version;
+        $token = Auth::guard('vendor-api')->tokenById($staff->id);
 
         app(VendorRoleService::class)->updateOne([
             'permission_type' => 'custom',
@@ -141,6 +143,7 @@ class VendorRoleControllerTest extends TestCase
         $this->assertSame($previousTokenVersion + 1, (int) $staff->fresh()->token_version);
         $this->assertTrue($staff->fresh()->hasPermission('vendor-staff.show'));
         $this->assertFalse($staff->fresh()->hasPermission('my-vendor.show'));
+        $this->withToken($token)->getJson('/api/vendor/v1/auth/get-info')->assertUnauthorized();
     }
 
     public function test_vendor_staff_invites_are_not_matched_as_a_staff_id(): void
