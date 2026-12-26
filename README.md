@@ -104,6 +104,12 @@ The API shares a database and isolates tenant records at three levels.
 
 Auth runs on four JWT guards (`admin-api`, `tenant-api`, `vendor-api`, `user-api`), each with its own config-driven RBAC catalogue.
 
+## Platform loyalty reconciliation
+
+An administrator with `loyalty.reconcile` can preview the eligible stores with `GET /api/admin/v1/loyalty/reconciliation`. The preview writes nothing. Its mismatch counts are null. To start work, send a POST to the same route. The 202 response includes one job ID per eligible store. Use `GET /api/admin/v1/loyalty/reconciliation/{job_id}` to check the outcome.
+
+Use one positive integer selector, `tenant_id` or `tenantId`, for a store. Omit both for all stores with a program. Supplying both values or an invalid ID returns 422 without dispatching jobs. The same selector rules apply to overview and risk reports. Tenant operators continue to use their own authenticated workspace.
+
 ## Storefront SEO
 
 Publish the SEO and Product module migrations before releasing the matching

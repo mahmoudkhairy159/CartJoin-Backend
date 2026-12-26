@@ -16,6 +16,10 @@ interface LoyaltyReportingServiceInterface
 
     public function queueReconciliation(int $tenantId, string $guard, int $actorId): array;
 
+    public function queuePlatformReconciliation(?int $tenantId, int $actorId): array;
+
+    public function previewPlatformReconciliation(?int $tenantId): array;
+
     public function platformReconciliationRun(string $publicId): array;
 
     public function updateRiskAlert(string $publicId, int $actorId, int $status, string $reason): array;
