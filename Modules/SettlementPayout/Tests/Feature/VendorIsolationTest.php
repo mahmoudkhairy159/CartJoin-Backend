@@ -76,6 +76,37 @@ class VendorIsolationTest extends TestCase
         $this->assertNull($found);
     }
 
+    public function test_vendor_payout_search_cannot_match_private_audit_or_provider_fields(): void
+    {
+        [$tenant, $vendor, $currency] = $this->seedRelationship();
+        [, $other] = $this->seedRelationship(seedTenant: $tenant);
+        $scope = ['tenant_id' => $tenant->id, 'vendor_id' => $vendor->id, 'currency_id' => $currency->id];
+        $statement = Settlement::factory()->closed()->create($scope);
+        $private = [
+            'note' => 'internal-note-only',
+            'failure_reason' => 'internal-failure-only',
+            'hold_reason' => 'internal-hold-only',
+            'provider_reference' => 'internal-provider-only',
+        ];
+        $payout = Payout::factory()->create([
+            ...$scope, ...$private,
+            'settlement_id' => $statement->id,
+            'transfer_reference' => 'public-transfer-id',
+        ]);
+
+        foreach ($private as $field => $term) {
+            $filters = ['search' => $term];
+            self::assertSame(0, $this->service->listPayoutsForVendor($tenant->id, $vendor->id, $filters)->total(), $field);
+            self::assertSame(1, $this->service->listPayouts($tenant->id, $filters)->total(), $field);
+            self::assertSame(1, $this->service->listAllPayouts($filters)->total(), $field);
+        }
+        foreach ([$payout->provider, $payout->payout_number, $payout->transfer_reference, $statement->settlement_number] as $term) {
+            $filters = ['search' => $term, 'settlementId' => $statement->id, 'status' => $payout->status->value];
+            self::assertSame(1, $this->service->listPayoutsForVendor($tenant->id, $vendor->id, $filters)->total(), $term);
+            self::assertSame(0, $this->service->listPayoutsForVendor($tenant->id, $other->id, $filters)->total(), $term);
+        }
+    }
+
     public function test_unapproved_relationship_aborts_404(): void
     {
         [$tenant, $vendor, $currency] = $this->seedRelationship(approved: false);

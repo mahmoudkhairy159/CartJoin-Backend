@@ -7,6 +7,7 @@ namespace Modules\SettlementPayout\App\Repositories;
 use App\Support\ApiPagination;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\SettlementPayout\App\Contracts\PayoutRepositoryInterface;
@@ -173,9 +174,28 @@ class PayoutRepository extends CustomBaseRepository implements PayoutRepositoryI
 
     public function listScopedForVendor(int $tenantId, int $vendorId, array $filters = [], int $perPage = 15, array $with = []): LengthAwarePaginator
     {
+        // The general payout search also matches private reconciliation notes.
+        // Allow only vendor-visible fields, including the linked settlement number.
+        $search = $filters['search'] ?? null;
+
         return Payout::where('tenant_id', $tenantId)
             ->where('vendor_id', $vendorId)
-            ->filter($filters)
+            ->filter(Arr::only($filters, [
+                'status', 'tenantId', 'vendorId', 'settlementId', 'currencyId',
+                'payoutNumber', 'transferReference', 'amountRange', 'dateRange',
+                'payout_number', 'transfer_reference', 'amount_range', 'date_range',
+            ]))
+            ->when(is_scalar($search) && (string) $search !== '', function (Builder $query) use ($search): void {
+                $query->where(function (Builder $match) use ($search): void {
+                    $match->whereLike('provider', "%$search%")
+                        ->orWhereLike('payout_number', "%$search%")
+                        ->orWhereLike('transfer_reference', "%$search%")
+                        ->orWhereHas('settlement', fn (Builder $settlement) => $settlement
+                            ->whereColumn('settlements.tenant_id', 'payouts.tenant_id')
+                            ->whereColumn('settlements.vendor_id', 'payouts.vendor_id')
+                            ->whereLike('settlement_number', "%$search%"));
+                });
+            })
             ->with($with)
             ->orderByDesc('created_at')
             ->paginate(ApiPagination::limit($perPage));
