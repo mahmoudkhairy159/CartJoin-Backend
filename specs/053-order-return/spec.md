@@ -1,7 +1,6 @@
 # OrderReturn Module — Implementation
 
-> **Status**: Ready to implement — **rebuilt 2026-08-04** against the now-real
-> dependency tree (see Revision History)
+> **Status**: Implemented, with optional like-for-like exchanges
 > **Spec Type**: IMPLEMENT
 > **Phase**: Orders & Payments (Tier 7, per `specs/SPEC-KIT-BACKLOG.md`)
 > **Feature ID**: 053
@@ -19,7 +18,7 @@
 
 OrderReturn manages the post-delivery return/RMA lifecycle — eligibility
 check, tenant approval, physical return tracking, inspection-driven
-restocking, and refund triggering. It is the last module in Tier 7 and the
+restocking, refunds and exchanges. It is the last module in Tier 7 and the
 one that closes the loop between `Order` (050), `Inventory` (049),
 `Shipping` (047) and `Refund` (052).
 
@@ -56,15 +55,15 @@ stack across Admin/Tenant/Vendor/User surfaces; backed enums for every value
 set; an eligibility check with specific, distinguishable reasons; an audited
 status state machine; vendor-scoped advisory inspection; inspection-driven
 restocking through Inventory's ledger; and refund triggering that delegates
-every money decision to `Refund`. Refund-only in this MVP, per the doc's own
-recommendation on its exchange open decision.
+every money decision to `Refund`. After the refund-only MVP, a separate
+exchange action added zero-charge replacements for inspected items.
 
 ## Actors & Scopes
 
 | Actor | Guard | Capabilities | Data scope |
 |---|---|---|---|
 | Customer | `user-api` | Check eligibility, preview, request a return within the window, submit return tracking, track status | Own orders |
-| Tenant Admin | `tenant-api` | Approve/reject, mark received + record inspection, restock, trigger refund | Own tenant |
+| Tenant Admin | `tenant-api` | Approve/reject, receive and inspect, restock, trigger a refund or eligible exchange | Own tenant |
 | Vendor Admin | `vendor-api` | Inspect own lines (condition/restock/advisory recommendation) | Own vendor + active approved tenant workspace |
 | Platform Admin | `admin-api` | Cross-tenant read-only oversight | All tenants |
 
@@ -93,8 +92,8 @@ failing line — never a generic rejection.
 ### Status State Machine
 
 **REQ-053-002**: `ReturnService` allows only the transitions
-`pending→{approved,rejected}`, `approved→received`,
-`received→{restocked,exchanged}`, `restocked→refunded`, plus the direct
+`pending→{approved,rejected,cancelled,expired}`, `approved→{received,cancelled,expired}`,
+`received→{restocked,exchanged}`, `restocked→{refunded,exchanged}`, plus the direct
 `received→refunded` path for a return where **nothing qualifies for restock**
 (all lines damaged/unusable or `restock=false`) — otherwise a write-off
 return could never be refunded. Every other transition is rejected with a
@@ -108,12 +107,12 @@ timestamp).
 
 **REQ-053-003**: A Vendor Admin may set `condition`, `restock` and a
 `vendor_recommendation` (`approve`/`reject`, new nullable column) plus
-`inspection_notes` **only** on return lines whose `order_items.product_id →
-products.vendor_id` matches their own vendor within the resolved, approved
+`inspection_notes` **only** on return lines whose retained order and
+line ownership matches their own vendor within the resolved, approved
 tenant workspace. The recommendation is advisory: a Vendor Admin action never
 writes `ReturnRequest.status`.
 - Acceptance: a vendor's action on a line they don't own 404s (never 403);
-  a shared multi-vendor return exposes only the caller's own lines; after any
+  a mixed-seller request is hidden from vendor workspaces. After any
   vendor inspection call the request's `status` is unchanged.
 
 ### Inspection-Driven Restocking
@@ -244,6 +243,26 @@ tables have never shipped — exactly as `Refund`'s create-migration was.
 - Acceptance: no `enum(...)` string column remains in the module; API
   responses expose both the raw value and a translated `*_label`.
 
+### Like-for-like exchanges
+
+**REQ-053-014**: With `RETURN_EXCHANGES_ENABLED=true` (off by default),
+tenant staff with `returns.exchange` can submit a reason of 10–1,000 characters
+to `POST /api/tenant/v1/returns/{return}/exchange`. A received or restocked
+return must be eligible for exchange and free of competing refunds.
+The replacement uses the original buyer, seller, variants and inspected
+quantities. It has its own shipping history, zero charge and no new invoice.
+
+Checkout and replacement placement use `InventoryLocationServiceInterface::forOrder`.
+The selected active location and its branch are saved on the new order.
+A seller with branch restrictions needs an active branch with `can_fulfill`.
+Stock access alone cannot authorize shipment. If no permitted location exists
+or its stock is insufficient, the API returns 422 and the return, order and
+stock remain unchanged. Retrying a completed exchange returns the same
+replacement without consuming more stock.
+
+Regression coverage lives in `Modules/OrderReturn/Tests/Feature/ReturnExchangeTest.php`
+and `Modules/Inventory/Tests/Feature/OrderFulfillmentLocationTest.php`.
+
 ## Success Criteria
 
 - An ineligible return is rejected with a specific reason code before any row is created.
@@ -258,10 +277,9 @@ tables have never shipped — exactly as `Refund`'s create-migration was.
 
 - `return_requests.tenant_id` is always resolved from context (authenticated claim for tenant/user surfaces; validated `X-Tenant-ID` for vendor) — never from the body. `return_items`/`return_shipments`/`return_status_history` scope through the parent.
 - Cross-tenant and cross-vendor access returns **404, not 403**.
-- Vendor scoping is the established `whereIn(subquery)` hop
-  `return_items.order_item_id → order_items.product_id → products.vendor_id`
-  (the `product_id` hop, per Order's 2026-08-03 unification — `variant_id` is
-  nullable), combined with the middleware-resolved tenant.
+- Vendor scoping checks the approved workspace and frozen `orders.vendor_id`
+  and `order_items.vendor_id` for the resolved tenant. Later changes to catalog
+  ownership cannot transfer a return to another seller.
 - `return_number` is unique per tenant: `{TENANT_CODE}-RTN-{YYYYMM}-{SEQ}`,
   generated inside the creating transaction and retried once on the unique
   index collision.
@@ -289,15 +307,15 @@ tables have never shipped — exactly as `Refund`'s create-migration was.
 
 ## Edge Cases
 
-- **Cross-vendor return**: one `ReturnRequest` spans several vendors' lines; each vendor sees and inspects only their own. The request is not split into per-vendor rows (no schema supports it, none is added — the Order/Refund precedent).
+- **Cross-vendor return**: a mixed-seller request is unavailable to vendors and cannot be exchanged as one seller's order.
 - **Nothing restockable**: all lines damaged → `received→refunded` directly (REQ-053-002), with no inventory movement at all.
 - **Received but never inspected**: stays in `received`; a reconciliation sweep is a deliberate follow-up, matching Refund's own deferred stuck-refund job.
-- **Exchange**: `exchanged` status and `exchange_order_id` remain schema-only, forward-compatible, unimplemented.
+- **Exchange**: a rejected order, line, address or transition write rolls back the replacement, reservations and stock movements.
 - **Manual-gateway refund**: `initiate()` may return `manual_pending` legs; the return reaches `refunded` only when every leg is settled, and the pending settlement is visible on the tenant resource, never silent.
 
 ## Assumptions
 
-- Refund-only MVP — no exchange/replacement order creation.
+- Exchanges are opt-in and separate from the refund action.
 - **No restocking or cancellation fee**: the refund is the full inspected line value including tax. Deferred, not rejected — recorded as Open decision #3 in `documentation/modules/return.md` with the Edge platform's tiered working-days `CancellationPolicy` as prior art. Three product questions block it (per tenant / category / reason code; reference date = delivery or request; reduces the refund or becomes a separate charge line needing `Invoice`). A future policy returning a `refundable_ratio` scales the amount handed to `initiate()` without changing any signature defined here.
 - Return-shipping cost liability (Open decision #1) is not encoded; `ReturnShipment` records the carrier/tracking regardless of who paid.
 - The eligibility/preview results are plain typed arrays, not DTO classes — matching `RefundService::preview()`'s established shape rather than introducing a DTO convention this codebase does not use for service results.
@@ -310,7 +328,7 @@ tables have never shipped — exactly as `Refund`'s create-migration was.
 
 ## Out of Scope
 
-- Exchange/replacement order creation.
+- Exchanges for a different variant or seller, and price-difference collection.
 - Per-tenant return window from `Settings` (032, unbuilt).
 - Return-shipping cost liability policy.
 - Restocking / cancellation fee policy.

@@ -11,17 +11,35 @@ use Modules\BaseModule\App\Services\BaseService;
 use Modules\Inventory\App\Contracts\InventoryLocationRepositoryInterface;
 use Modules\Inventory\App\Contracts\InventoryLocationServiceInterface;
 use Modules\Inventory\App\Exceptions\InventoryLocationRetained;
+use Modules\Inventory\App\Models\InventoryLocation;
+use Modules\Vendor\App\Contracts\VendorFulfillmentInterface;
 
 class InventoryLocationService extends BaseService implements InventoryLocationServiceInterface
 {
     public function __construct(
         private readonly InventoryLocationRepositoryInterface $repository,
         private readonly TenantContextInterface $context,
+        private readonly VendorFulfillmentInterface $fulfillment,
     ) {}
 
     protected function getRepository(): InventoryLocationRepositoryInterface
     {
         return $this->repository;
+    }
+
+    public function forOrder(int $tenantId, ?int $vendorId): ?InventoryLocation
+    {
+        $location = $this->repository->forCheckout($tenantId, null, $vendorId);
+        if ($location !== null) {
+            return $location;
+        }
+
+        // Only an unrestricted seller may trigger default warehouse provisioning.
+        if ($vendorId !== null && $this->fulfillment->hasBranchRestrictions($tenantId, $vendorId)) {
+            return null;
+        }
+
+        return $this->repository->createDefaultWarehouse($tenantId);
     }
 
     public function createOne(array $data): Model

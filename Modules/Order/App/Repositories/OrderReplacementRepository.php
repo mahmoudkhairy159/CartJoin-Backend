@@ -6,6 +6,7 @@ namespace Modules\Order\App\Repositories;
 
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\Order\App\Contracts\OrderReplacementRepositoryInterface;
+use Modules\Order\App\Enums\OrderAddressTypeCode;
 use Modules\Order\App\Models\Order;
 
 final class OrderReplacementRepository extends CustomBaseRepository implements OrderReplacementRepositoryInterface
@@ -22,16 +23,21 @@ final class OrderReplacementRepository extends CustomBaseRepository implements O
 
     public function copyAddresses(Order $original, Order $replacement, array $shipping): void
     {
-        $replacement->addresses()->create([...$shipping, 'tenant_id' => $replacement->tenant_id, 'type' => 'shipping']);
-        $addresses = $original->addresses()->where('tenant_id', $replacement->tenant_id)->get();
-        foreach ($addresses->where('type', 'billing') as $address) {
-            $replacement->addresses()->save($address->replicate(['order_id']));
+        $this->requireStored($replacement->addresses()->create([
+            ...$shipping, 'tenant_id' => $replacement->tenant_id, 'type' => 'shipping',
+        ]));
+        $billing = $original->addresses()->where('tenant_id', $replacement->tenant_id)
+            ->where('type', OrderAddressTypeCode::BILLING->value)->get();
+        foreach ($billing as $address) {
+            $copy = $address->replicate(['order_id']);
+            $replacement->addresses()->save($copy);
+            $this->requireStored($copy);
         }
     }
 
     public function recordLine(Order $replacement, array $attributes): void
     {
-        $replacement->items()->create(['tenant_id' => $replacement->tenant_id] + $attributes);
+        $this->requireStored($replacement->items()->create(['tenant_id' => $replacement->tenant_id] + $attributes));
     }
 
     public function createReplacement(array $attributes): Order
@@ -39,6 +45,6 @@ final class OrderReplacementRepository extends CustomBaseRepository implements O
         $order = new Order;
         $order->forceFill($attributes)->save();
 
-        return $order;
+        return $this->requireStored($order);
     }
 }

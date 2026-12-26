@@ -27,6 +27,7 @@ use Modules\FlashSale\App\Contracts\FlashSaleAllocationInterface;
 use Modules\FlashSale\App\Exceptions\FlashSaleCapacityUnavailable;
 use Modules\GiftCard\App\Contracts\GiftCardCheckoutInterface;
 use Modules\GiftCard\App\DTOs\GiftCardApplicationData;
+use Modules\Inventory\App\Contracts\InventoryLocationServiceInterface;
 use Modules\Inventory\App\Contracts\InventoryServiceInterface;
 use Modules\Invoice\App\Contracts\CheckoutOrderRepositoryInterface;
 use Modules\Invoice\App\Contracts\CheckoutServiceInterface;
@@ -62,7 +63,7 @@ use Modules\Subscription\App\Exceptions\NewPurchasesUnavailableException;
 use Modules\Subscription\App\Exceptions\SubscriptionRuleViolation;
 use Modules\Subscription\App\Jobs\EvaluateSubscriptionQuotaWarning;
 use Modules\Tenant\App\Contracts\CommercePolicyInterface;
-use Modules\Vendor\App\Services\VendorFulfillment;
+use Modules\Vendor\App\Contracts\VendorFulfillmentInterface;
 use Modules\Wallet\App\Contracts\WalletCheckoutInterface;
 use Modules\Wallet\App\DTOs\Checkout\WalletAttachOrderData;
 use Modules\Wallet\App\DTOs\Checkout\WalletAttachOrdersData;
@@ -81,6 +82,8 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
         protected readonly CartServiceInterface $cartService,
         protected readonly CartQuoteInterface $quotes,
         protected readonly InventoryServiceInterface $inventoryService,
+        private readonly InventoryLocationServiceInterface $locations,
+        private readonly VendorFulfillmentInterface $fulfillment,
         protected readonly OrderGroupingService $orderGroupingService,
         protected readonly Container $container,
         private readonly OrderDraftRepositoryInterface $drafts,
@@ -601,7 +604,7 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
     private function shippingOptions(Cart $cart, array $checkoutData): array
     {
         foreach ($cart->items->pluck('variant.product.vendor_id')->filter()->unique() as $vendorId) {
-            $reason = app(VendorFulfillment::class)->unavailableReason((int) $cart->tenant_id, (int) $vendorId, $checkoutData['shipping_address']);
+            $reason = $this->fulfillment->unavailableReason((int) $cart->tenant_id, (int) $vendorId, $checkoutData['shipping_address']);
             if ($reason !== null) {
                 throw new CheckoutValidationException(['shipping_address' => $reason], $reason);
             }
@@ -858,15 +861,8 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
         // there.
         $loyaltyAdjustment = (string) ($totals['loyalty_adjustment'] ?? '0.00');
         $payableTotal = $this->clampNegative(bcsub((string) $totals['grand_total'], $loyaltyAdjustment, 2));
-        $fulfillmentLocation = null;
-        $fulfillment = app(VendorFulfillment::class);
-        if ($vendorId !== null && $fulfillment->hasBranchRestrictions($tenantId, $vendorId)) {
-            $fulfillmentLocation = $this->placement->vendorLocation($tenantId, $vendorId, $fulfillment);
-            if ($fulfillmentLocation === null) {
-                throw new CheckoutValidationException(['fulfillment' => __('vendor::fulfillment.no-location')]);
-            }
-        }
-        $fulfillmentLocation ??= $this->inventoryService->getDefaultLocation($tenantId);
+        $fulfillmentLocation = $this->locations->forOrder($tenantId, $vendorId)
+            ?? throw new CheckoutValidationException(['fulfillment' => __('vendor::fulfillment.no-location')]);
 
         $order = $this->placement->placeOrder($tenantId, $userId, [
             'pricing_snapshot_version' => 4,

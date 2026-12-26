@@ -88,19 +88,25 @@ Index: `(return_request_id, created_at)`, `(tenant_id)`.
 - `recordVendorInspection(ReturnRequest, int $vendorId, int $tenantId, array $lines): ReturnRequest`
 - `restock(ReturnRequest, object $actor): ReturnRequest`
 - `issueRefund(ReturnRequest, ReturnRefundMethod $method, object $actor): ReturnRequest`
+- `exchange(ReturnRequest $return, TenantAdmin $actor, string $reason): ReturnRequest`
 - `attachShipment(ReturnRequest, array $data): ReturnShipment`
 - list/find per surface: `listForTenant`, `findForTenant`, `listForUser`, `findForUser`, `listForVendor`, `findForVendor`, `listGlobal`, `findGlobal`
 
 ## State / Lifecycle
 
 ```
-pending ──▶ approved ──▶ received ──▶ restocked ──▶ refunded
-   │                        │
-   └──▶ rejected            ├──▶ refunded      (nothing restockable)
-                            └──▶ exchanged     (schema-only, unused)
+pending   → approved, rejected, cancelled, expired
+approved  → received, cancelled, expired
+received  → restocked, refunded, exchanged
+restocked → refunded, exchanged
 ```
 
-Tenant/Platform Admin actors only. A Vendor Admin writes
+An eligible exchange links `return_requests.exchange_order_id` and
+`orders.replacement_for_return_id` in the same transaction as stock confirmation.
+The replacement records `orders.fulfillment_location_id` and `tenant_branch_id`
+from the active checkout location allowed for the original seller.
+
+Tenant staff place exchanges. A Vendor Admin writes
 `ReturnItem.condition` / `restock` / `vendor_recommendation` /
 `inspection_notes` / `inspected_at` and nothing else. Every status write goes
 through one locked, history-writing method.

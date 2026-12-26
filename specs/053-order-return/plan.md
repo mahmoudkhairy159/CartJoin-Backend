@@ -42,8 +42,8 @@ guard/permission checks, mirroring `Modules/Refund/tests`.
 **Performance Goals**: none beyond reusing Inventory's atomic single-statement
 balance update and Refund's single allocation pass.
 
-**Constraints**: no exchange flow; vendor actions never write
-`ReturnRequest.status`; no bcmath anywhere in the module.
+**Original MVP constraints**: vendor actions never write `ReturnRequest.status`.
+For the later opt-in exchange workflow, see [REQ-053-014](spec.md#like-for-like-exchanges).
 
 **Scale/Scope**: 4 backed enums, 2 services, 2 repositories, 4 controllers,
 ~9 form requests, ~12 resources, 3 ACL configs, 2 lang files, 5 test classes,

@@ -7,6 +7,7 @@ namespace Modules\Order\App\Services;
 use App\Contracts\Tenancy\TenantContextInterface;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
+use Modules\Inventory\App\Contracts\InventoryLocationServiceInterface;
 use Modules\Inventory\App\Contracts\InventoryServiceInterface;
 use Modules\Order\App\Contracts\EffectiveShippingAddressInterface;
 use Modules\Order\App\Contracts\OrderItemRepositoryInterface;
@@ -30,6 +31,7 @@ final readonly class OrderReplacementService implements OrderReplacementInterfac
         private OrderReplacementRepositoryInterface $replacements,
         private SellableVariantReadInterface $catalog,
         private InventoryServiceInterface $inventory,
+        private InventoryLocationServiceInterface $locations,
         private EffectiveShippingAddressInterface $effectiveAddress,
     ) {}
 
@@ -67,8 +69,11 @@ final readonly class OrderReplacementService implements OrderReplacementInterfac
             }
         }
 
+        $location = $this->locations->forOrder($tenantId, $vendorId) ?? throw new ReplacementUnavailable;
         $replacement = $this->replacements->createReplacement([
             'tenant_id' => $tenantId,
+            'tenant_branch_id' => $location->tenant_branch_id,
+            'fulfillment_location_id' => $location->id,
             'order_number' => 'RPL-'.$returnId,
             'user_id' => $original->user_id,
             'vendor_id' => $vendorId,

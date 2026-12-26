@@ -171,7 +171,7 @@ class OrderRepository extends CustomBaseRepository implements OrderRepositoryInt
 
     public function recordTransition(Order $order, array $attributes): OrderStatusHistory
     {
-        return $order->statusHistory()->create(['tenant_id' => $order->tenant_id] + $attributes);
+        return $this->requireStored($order->statusHistory()->create(['tenant_id' => $order->tenant_id] + $attributes));
     }
 
     public function recordNote(Order $order, array $attributes): OrderNote

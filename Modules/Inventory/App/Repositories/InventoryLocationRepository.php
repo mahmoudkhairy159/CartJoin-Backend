@@ -4,17 +4,24 @@ declare(strict_types=1);
 
 namespace Modules\Inventory\App\Repositories;
 
-use Illuminate\Database\QueryException;
+use Illuminate\Container\Container;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\Inventory\App\Contracts\InventoryLocationRepositoryInterface;
 use Modules\Inventory\App\Enums\InventoryLocationType;
 use Modules\Inventory\App\Models\InventoryLocation;
 use Modules\Inventory\App\Repositories\Concerns\LocksInventoryTenant;
+use Modules\Vendor\App\Contracts\VendorFulfillmentRepositoryInterface;
 
 class InventoryLocationRepository extends CustomBaseRepository implements InventoryLocationRepositoryInterface
 {
     use LocksInventoryTenant;
+
+    public function __construct(Container $app, private readonly VendorFulfillmentRepositoryInterface $fulfillment)
+    {
+        parent::__construct($app);
+    }
 
     public function clearArabicName(int $id): void
     {
@@ -48,10 +55,13 @@ class InventoryLocationRepository extends CustomBaseRepository implements Invent
         return InventoryLocation::query()->where('inventory_locations.tenant_id', $tenantId)->findOrFail($id);
     }
 
-    public function forCheckout(int $tenantId, ?int $id): ?InventoryLocation
+    public function forCheckout(int $tenantId, ?int $id, ?int $vendorId = null): ?InventoryLocation
     {
         $eligible = InventoryLocation::query()->where('inventory_locations.tenant_id', $tenantId)
             ->availableForCheckout();
+        if ($vendorId !== null) {
+            $eligible = $this->fulfillment->scopeLocations($eligible, $vendorId);
+        }
 
         return $id !== null
             ? $eligible->findOrFail($id)
@@ -62,26 +72,26 @@ class InventoryLocationRepository extends CustomBaseRepository implements Invent
     {
         $code = 'DEFAULT-'.$tenantId;
         try {
-            $location = InventoryLocation::create([
-                'tenant_id' => $tenantId,
-                'code' => $code,
-                'type' => InventoryLocationType::WAREHOUSE,
-                'is_active' => true,
-            ]);
-            $location->translateOrNew('en')->name = 'Default Warehouse';
-            $location->translateOrNew('ar')->name = 'المستودع الافتراضي';
-            $location->save();
+            return DB::transaction(function () use ($tenantId, $code): InventoryLocation {
+                $location = $this->requireStored(InventoryLocation::create([
+                    'tenant_id' => $tenantId,
+                    'code' => $code,
+                    'type' => InventoryLocationType::WAREHOUSE,
+                    'is_active' => true,
+                    'en' => ['name' => 'Default Warehouse'],
+                    'ar' => ['name' => 'المستودع الافتراضي'],
+                ]));
+                foreach ($location->translations as $translation) {
+                    $this->requireStored($translation);
+                }
 
-            return $location;
-        } catch (QueryException $exception) {
+                return $location;
+            });
+        } catch (UniqueConstraintViolationException) {
             // A concurrent request can create the default first.
-            if ($exception->getCode() !== '23000') {
-                throw $exception;
-            }
-
             return InventoryLocation::query()->where('inventory_locations.tenant_id', $tenantId)
                 ->whereNull('tenant_branch_id')->where('is_active', 1)
-                ->where('code', $code)->firstOrFail();
+                ->where('code', $code)->lockForUpdate()->firstOrFail();
         }
     }
 

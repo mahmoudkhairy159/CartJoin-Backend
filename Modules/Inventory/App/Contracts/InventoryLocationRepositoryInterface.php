@@ -15,7 +15,7 @@ interface InventoryLocationRepositoryInterface extends CrudRepositoryInterface
 
     public function findForTenant(int $tenantId, int $id): InventoryLocation;
 
-    public function forCheckout(int $tenantId, ?int $id): ?InventoryLocation;
+    public function forCheckout(int $tenantId, ?int $id, ?int $vendorId = null): ?InventoryLocation;
 
     public function createDefaultWarehouse(int $tenantId): InventoryLocation;
 

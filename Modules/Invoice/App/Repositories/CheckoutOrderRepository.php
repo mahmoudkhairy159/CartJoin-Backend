@@ -8,7 +8,6 @@ use DateTimeInterface;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Modules\Cart\App\Models\Cart;
-use Modules\Inventory\App\Models\InventoryLocation;
 use Modules\Invoice\App\Contracts\CheckoutOrderRepositoryInterface;
 use Modules\Invoice\App\Models\Invoice;
 use Modules\Invoice\App\Repositories\Concerns\ChecksDocumentWrites;
@@ -17,7 +16,6 @@ use Modules\Order\App\Models\Order;
 use Modules\Order\App\Models\OrderAddress;
 use Modules\Order\App\Models\OrderItem;
 use Modules\Payment\App\Models\Payment;
-use Modules\Vendor\App\Services\VendorFulfillment;
 
 final class CheckoutOrderRepository implements CheckoutOrderRepositoryInterface
 {
@@ -38,14 +36,6 @@ final class CheckoutOrderRepository implements CheckoutOrderRepositoryInterface
     {
         return DB::table('vendors')->whereIn('id', $vendorIds)->where('is_active', 1)->orderBy('id')
             ->lockForUpdate()->pluck('id')->map(fn ($id) => (int) $id);
-    }
-
-    public function vendorLocation(int $tenantId, int $vendorId, VendorFulfillment $fulfillment): ?InventoryLocation
-    {
-        $locations = InventoryLocation::query()->where('inventory_locations.tenant_id', $tenantId)
-            ->availableForCheckout()->inCheckoutOrder()->select('inventory_locations.*');
-
-        return $fulfillment->scopeLocations($locations, $vendorId)->first();
     }
 
     public function orderCount(int $tenantId, DateTimeInterface $start, DateTimeInterface $end): int
