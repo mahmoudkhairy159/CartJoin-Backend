@@ -193,6 +193,7 @@ return [
             // SEC-002 — providers that return no email cannot be matched or
             // created safely, so the flow is rejected rather than guessed.
             'email_required' => 'This social account did not provide an email address, which is required to sign in.',
+            'existing_account' => 'Sign in to your existing account before linking a new provider.',
         ],
         'resetPassword' => [
             'not_found' => 'No account found with the provided identity.',

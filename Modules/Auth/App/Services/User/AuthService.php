@@ -23,6 +23,7 @@ use Laravel\Socialite\Facades\Socialite;
 use Modules\AuditLog\App\Contracts\AuditLogServiceInterface;
 use Modules\Auth\App\Contracts\LoginStateRepositoryInterface;
 use Modules\Auth\App\Contracts\User\AuthServiceInterface;
+use Modules\Auth\App\Exceptions\SocialSignInRejected;
 use Modules\Auth\App\Traits\IssuesJwtSessions;
 use Modules\Notification\App\Contracts\NotificationPushEndpointRepositoryInterface;
 use Modules\User\App\Contracts\CustomerSessionRepositoryInterface;
@@ -232,7 +233,7 @@ class AuthService implements AuthServiceInterface
         try {
             $socialUser = Socialite::driver($provider)->stateless()->userFromToken($providerToken);
         } catch (Exception $e) {
-            throw new Exception(__('auth::app.user.social.invalid_token'), 422, $e);
+            throw SocialSignInRejected::invalidToken($e);
         }
 
         return $this->completeSocialAuth($provider, $socialUser);
@@ -253,7 +254,7 @@ class AuthService implements AuthServiceInterface
         try {
             $socialUser = Socialite::driver($provider)->stateless()->user();
         } catch (Exception $e) {
-            throw new Exception(__('auth::app.user.social.invalid_token'), 422, $e);
+            throw SocialSignInRejected::invalidToken($e);
         }
 
         return $this->completeSocialAuth($provider, $socialUser);
@@ -265,13 +266,9 @@ class AuthService implements AuthServiceInterface
      *
      *   1. Resolve a trusted storefront tenant from the request (header or
      *      subdomain) — never from provider/body input.
-     *   2. Resolve by an already-linked (provider, provider_id) identity
-     *      first, scoped to that tenant.
-     *   3. Otherwise require a non-empty provider email and match an
-     *      existing tenant customer by exact email — never a null/empty
-     *      email, which previously selected an arbitrary row.
-     *   4. Otherwise create a new tenant-owned customer with every required
-     *      ownership field, and link the provider identity, atomically.
+     *   2. Require a non-empty provider email and look up the linked identity.
+     *   3. Require an existing customer to sign in before linking by email.
+     *   4. Otherwise create the customer and link the provider atomically.
      *   5. Apply the same blocked/deleted/active eligibility policy password
      *      login enforces, before issuing a token.
      *
@@ -285,13 +282,13 @@ class AuthService implements AuthServiceInterface
         $email = trim((string) $socialUser->getEmail()) ?: null;
 
         if ($email === null) {
-            throw new Exception(__('auth::app.user.social.email_required'), 422);
+            throw SocialSignInRejected::emailRequired();
         }
 
         $user = DB::transaction(function () use ($provider, $socialUser, $tenantId, $email) {
             $user = $this->userRepository->findByProviderIdentity($provider, (string) $socialUser->getId(), $tenantId);
             if (! $user && $this->userRepository->findByEmailAndTenant($email, $tenantId)) {
-                throw new Exception('Sign in to the existing account before linking a new provider.', 422);
+                throw SocialSignInRejected::existingAccount();
             }
 
             if (! $user) {
