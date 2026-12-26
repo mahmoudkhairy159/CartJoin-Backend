@@ -2,14 +2,10 @@
 
 declare(strict_types=1);
 
-use Modules\Admin\App\Models\Admin;
-use Modules\Notification\App\Services\Drivers\DatabaseDriver;
 use Modules\Notification\App\Services\Drivers\EmailDriver;
 use Modules\Notification\App\Services\Drivers\FcmDriver;
 use Modules\Notification\App\Services\Drivers\SmsDriver;
-use Modules\TenantAdmin\App\Models\TenantAdmin;
 use Modules\User\App\Models\User;
-use Modules\VendorAdmin\App\Models\VendorAdmin;
 
 return [
     'tenant_campaigns_enabled' => env('NOTIFICATION_TENANT_CAMPAIGNS_ENABLED', false),
@@ -30,30 +26,13 @@ return [
 
     /*
     |--------------------------------------------------------------------------
-    | User Type Mappings
-    |--------------------------------------------------------------------------
-    |
-    | Map user type keys to their corresponding model classes.
-    | This is used when sending notifications to specific user types.
-    |
-    */
-    'user_types' => [
-        'user' => User::class,
-        'admin' => Admin::class,
-        'tenant_admin' => TenantAdmin::class,
-        'vendor_admin' => VendorAdmin::class,
-    ],
-
-    /*
-    |--------------------------------------------------------------------------
     | Notification Drivers
     |--------------------------------------------------------------------------
     |
-    | Map notification channels to their driver classes.
+    | Only external channels require a driver. Inbox delivery is transactional.
     |
     */
     'drivers' => [
-        'database' => DatabaseDriver::class,
         'email' => EmailDriver::class,
         'sms' => SmsDriver::class,
         'fcm' => FcmDriver::class,
@@ -89,37 +68,4 @@ return [
         'sms' => env('NOTIFICATION_SMS_RATE_DECAY', 1), // minutes
         'database' => env('NOTIFICATION_DATABASE_RATE_DECAY', 1), // minutes
     ],
-
-    /*
-    |--------------------------------------------------------------------------
-    | Circuit Breaker Configuration
-    |--------------------------------------------------------------------------
-    |
-    | Circuit breaker prevents sending notifications when a service is failing.
-    | Opens after threshold failures, closes after timeout.
-    |
-    */
-    'circuit_breaker_threshold' => [
-        'fcm' => env('NOTIFICATION_FCM_CIRCUIT_BREAKER_THRESHOLD', 10),
-        'email' => env('NOTIFICATION_EMAIL_CIRCUIT_BREAKER_THRESHOLD', 10),
-        'sms' => env('NOTIFICATION_SMS_CIRCUIT_BREAKER_THRESHOLD', 10),
-        'database' => env('NOTIFICATION_DATABASE_CIRCUIT_BREAKER_THRESHOLD', 50),
-    ],
-
-    'circuit_breaker_timeout' => [
-        'fcm' => env('NOTIFICATION_FCM_CIRCUIT_BREAKER_TIMEOUT', 300), // seconds (5 minutes)
-        'email' => env('NOTIFICATION_EMAIL_CIRCUIT_BREAKER_TIMEOUT', 300),
-        'sms' => env('NOTIFICATION_SMS_CIRCUIT_BREAKER_TIMEOUT', 300),
-        'database' => env('NOTIFICATION_DATABASE_CIRCUIT_BREAKER_TIMEOUT', 60),
-    ],
-
-    /*
-    |--------------------------------------------------------------------------
-    | Metrics Tracking
-    |--------------------------------------------------------------------------
-    |
-    | Enable/disable metrics tracking for monitoring and analytics.
-    |
-    */
-    'track_metrics' => env('NOTIFICATION_TRACK_METRICS', true),
 ];

@@ -23,3 +23,7 @@ Webhook auto-disable alerts appear in the shared Tenant inbox for active staff w
 Campaign preview and detail responses expose configured channel availability. The Tenant dashboard keeps drafts and inbox tests available when campaign email is disabled. Scheduling uses the store's operating timezone and sends an explicit UTC instant to the API.
 
 Signed offer email links open an unsubscribe confirmation in the recipient language. Direct SMTP mailbox-not-found rejections record address suppression for that store. Provider-side delivery and asynchronous bounce events require a provider-specific integration.
+
+## Inbox and transport boundaries
+
+The database channel commits acceptance or cancellation in [NotificationDeliveryService](App/Services/NotificationDeliveryService.php) after recipient, preference and campaign checks. It needs no external driver. Register only email, push and SMS transports in [the driver map](config/config.php). Per-channel rate limits and retry handling still apply. [Campaign coverage](Tests/Feature/NotificationEditableDataTest.php) dispatches through the queue and checks the selected inbox and cancellation.

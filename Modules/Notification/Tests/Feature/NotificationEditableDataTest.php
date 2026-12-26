@@ -117,6 +117,7 @@ class NotificationEditableDataTest extends TestCase
 
     public function test_campaign_reaches_only_the_selected_inbox_and_can_be_cancelled_before_dispatch(): void
     {
+        $this->assertArrayNotHasKey('database', config('notification.drivers'));
         config([
             'notification.live_email_enabled' => false,
             'notification.live_push_enabled' => false,
