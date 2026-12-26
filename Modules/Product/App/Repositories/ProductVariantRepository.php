@@ -87,4 +87,9 @@ class ProductVariantRepository extends CustomBaseRepository implements ProductVa
             ->when($ignoreId, fn ($q) => $q->where('id', '!=', $ignoreId))
             ->exists();
     }
+
+    public function updateVariant(ProductVariant $record, array $changes): void
+    {
+        $this->updateStoredModel($record, $changes);
+    }
 }

@@ -20,4 +20,6 @@ interface ProductVariantRepositoryInterface extends CrudRepositoryInterface
     public function cartesianProduct(array $matrix): array;
 
     public function skuExistsInTenant(string $sku, int $tenantId, ?int $ignoreId = null): bool;
+
+    public function updateVariant(ProductVariant $record, array $changes): void;
 }

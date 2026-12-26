@@ -117,7 +117,7 @@ class ProductVariantService extends BaseService implements ProductVariantService
             if ($newIdentity && $product->status === ProductStatus::ACTIVE && Auth::getDefaultDriver() !== 'vendor-api') {
                 app(ProductActivationQuota::class)->ensureCapacity($product, true);
             }
-            $variant->update($data);
+            $this->variantRepository->updateVariant($variant, $data);
 
             if (array_key_exists('attributeValues', $data)) {
                 $variant->attributeValues()->sync((array) $data['attributeValues']);
