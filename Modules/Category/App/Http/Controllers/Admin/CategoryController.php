@@ -11,6 +11,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Modules\BaseModule\App\Http\Controllers\BaseController;
 use Modules\Category\App\Contracts\CategoryServiceInterface;
+use Modules\Category\App\Http\Requests\Admin\ExportCategoriesRequest;
 use Modules\Category\App\Http\Requests\Admin\Category\CategoryTreeRequest;
 use Modules\Category\App\Http\Requests\Admin\Category\StoreCategoryRequest;
 use Modules\Category\App\Http\Requests\Admin\Category\UpdateCategoryRequest;
@@ -172,8 +173,8 @@ class CategoryController extends BaseController
         }
     }
 
-    public function exportCategories(): JsonResponse|BinaryFileResponse
+    public function exportCategories(ExportCategoriesRequest $request): JsonResponse|BinaryFileResponse
     {
-        return $this->handleExport(1000);
+        return $this->handleExport($request->validated());
     }
 }

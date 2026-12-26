@@ -92,6 +92,15 @@ class CountriesExportPermissionTest extends TestCase
         $response->assertJsonPath('success', false);
     }
 
+    public function test_export_rejects_malformed_filters_before_building_the_workbook(): void
+    {
+        $this->actingAs($this->adminWithExportPermission(granted: true), 'admin-api')
+            ->getJson('/api/admin/v1/area/countries/export?search[]=invalid&currency_id[]=1')
+            ->assertUnprocessable()
+            ->assertJsonPath('success', false)
+            ->assertJsonValidationErrors(['search', 'currencyId']);
+    }
+
     public function test_admin_with_countries_export_permission_downloads_file_when_data_exists(): void
     {
         // Seed a country so the export produces a real file download (200) —

@@ -10,6 +10,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Modules\BaseModule\App\Http\Controllers\BaseController;
 use Modules\Faqs\App\Contracts\FaqCategoryServiceInterface;
+use Modules\Faqs\App\Http\Requests\Admin\ExportFaqCategoriesRequest;
 use Modules\Faqs\App\Http\Requests\Admin\FaqCategory\StoreFaqCategoryRequest;
 use Modules\Faqs\App\Http\Requests\SetFaqPublicationRequest;
 use Modules\Faqs\App\Http\Requests\Admin\FaqCategory\UpdateFaqCategoryRequest;
@@ -184,8 +185,8 @@ class FaqCategoryController extends BaseController
         }
     }
 
-    public function exportFaqCategories(): JsonResponse|BinaryFileResponse
+    public function exportFaqCategories(ExportFaqCategoriesRequest $request): JsonResponse|BinaryFileResponse
     {
-        return $this->handleExport(1000);
+        return $this->handleExport($request->validated());
     }
 }

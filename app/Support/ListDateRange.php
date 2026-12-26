@@ -43,7 +43,8 @@ final class ListDateRange
 
     public static function through(Builder|ModelFilter $query, string $to, string $column = 'created_at'): void
     {
-        if (preg_match('/^\d{4}-\d{2}-\d{2}$/D', $to)) {
+        if (preg_match('/^(\d{4})-(\d{2})-(\d{2})$/D', $to, $parts)
+            && checkdate((int) $parts[2], (int) $parts[3], (int) $parts[1])) {
             $query->where($column, '<', CarbonImmutable::parse($to, 'UTC')->addDay()->toDateString());
 
             return;

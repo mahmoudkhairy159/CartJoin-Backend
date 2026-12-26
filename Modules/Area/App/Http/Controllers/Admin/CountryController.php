@@ -9,6 +9,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Modules\Area\App\Contracts\CountryServiceInterface;
+use Modules\Area\App\Http\Requests\Admin\ExportCountriesRequest;
 use Modules\Area\App\Http\Requests\Admin\Country\StoreCountryRequest;
 use Modules\Area\App\Http\Requests\Admin\Country\UpdateCountryRequest;
 use Modules\Area\App\resources\Admin\Country\CountryCollection;
@@ -156,8 +157,8 @@ class CountryController extends BaseController
         }
     }
 
-    public function exportCountries(): JsonResponse|BinaryFileResponse
+    public function exportCountries(ExportCountriesRequest $request): JsonResponse|BinaryFileResponse
     {
-        return $this->handleExport(1000);
+        return $this->handleExport($request->validated());
     }
 }

@@ -10,6 +10,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Modules\BaseModule\App\Http\Controllers\BaseController;
 use Modules\Brand\App\Contracts\BrandServiceInterface;
+use Modules\Brand\App\Http\Requests\Admin\ExportBrandsRequest;
 use Modules\Brand\App\Http\Requests\Admin\Brand\StoreBrandRequest;
 use Modules\Brand\App\Http\Requests\Admin\Brand\UpdateBrandRequest;
 use Modules\Brand\App\resources\Admin\Brand\BrandCollection;
@@ -154,8 +155,8 @@ class BrandController extends BaseController
         }
     }
 
-    public function exportBrands(): JsonResponse|BinaryFileResponse
+    public function exportBrands(ExportBrandsRequest $request): JsonResponse|BinaryFileResponse
     {
-        return $this->handleExport(1000);
+        return $this->handleExport($request->validated());
     }
 }

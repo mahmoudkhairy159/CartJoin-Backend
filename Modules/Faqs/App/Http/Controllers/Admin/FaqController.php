@@ -9,6 +9,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Modules\BaseModule\App\Http\Controllers\BaseController;
 use Modules\Faqs\App\Contracts\FaqServiceInterface;
+use Modules\Faqs\App\Http\Requests\Admin\ExportFaqsRequest;
 use Modules\Faqs\App\Http\Requests\Admin\Faq\ReorderFaqsRequest;
 use Modules\Faqs\App\Http\Requests\Admin\Faq\StoreFaqRequest;
 use Modules\Faqs\App\Http\Requests\SetFaqPublicationRequest;
@@ -185,8 +186,8 @@ class FaqController extends BaseController
         }
     }
 
-    public function exportFaqs(): JsonResponse|BinaryFileResponse
+    public function exportFaqs(ExportFaqsRequest $request): JsonResponse|BinaryFileResponse
     {
-        return $this->handleExport(1000);
+        return $this->handleExport($request->validated());
     }
 }

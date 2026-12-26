@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\Auth;
 use Modules\BaseModule\App\Http\Controllers\BaseController;
 use Modules\VendorAdmin\App\Contracts\VendorAdminServiceInterface;
 use Modules\VendorAdmin\App\Exceptions\VendorAdminPrivilegeDeniedException;
+use Modules\VendorAdmin\App\Http\Requests\Admin\VendorAdmin\ExportVendorAdminsRequest;
 use Modules\VendorAdmin\App\Http\Requests\Admin\VendorAdmin\ImportVendorAdminsRequest;
 use Modules\VendorAdmin\App\Http\Requests\Admin\VendorAdmin\StoreVendorAdminRequest;
 use Modules\VendorAdmin\App\Http\Requests\Admin\VendorAdmin\UpdateVendorAdminRequest;
@@ -211,9 +212,9 @@ class VendorAdminController extends BaseController
         }
     }
 
-    public function exportVendorAdmins(VendorStaffExportService $exports): JsonResponse
+    public function exportVendorAdmins(ExportVendorAdminsRequest $request, VendorStaffExportService $exports): JsonResponse
     {
-        return $this->handleImportResult($exports->start($this->guard, $this->exportFilters(request()), 1000))
+        return $this->handleImportResult($exports->start($this->guard, $request->validated(), 1000))
             ->header('Cache-Control', 'private, no-store');
     }
 

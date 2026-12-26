@@ -9,6 +9,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Modules\Area\App\Contracts\StateServiceInterface;
+use Modules\Area\App\Http\Requests\Admin\ExportStatesRequest;
 use Modules\Area\App\Http\Requests\Admin\State\StoreStateRequest;
 use Modules\Area\App\Http\Requests\Admin\State\UpdateStateRequest;
 use Modules\Area\App\resources\Admin\State\StateCollection;
@@ -188,8 +189,8 @@ class StateController extends BaseController
         }
     }
 
-    public function exportStates(): JsonResponse|BinaryFileResponse
+    public function exportStates(ExportStatesRequest $request): JsonResponse|BinaryFileResponse
     {
-        return $this->handleExport(1000);
+        return $this->handleExport($request->validated());
     }
 }

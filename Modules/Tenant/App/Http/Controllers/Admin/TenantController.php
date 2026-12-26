@@ -20,6 +20,7 @@ use Modules\Tenant\App\Contracts\TenantLifecycleServiceInterface;
 use Modules\Tenant\App\Contracts\TenantServiceInterface;
 use Modules\Tenant\App\Exceptions\TenantFinanceHistoryRetained;
 use Modules\Tenant\App\Exceptions\TenantLifecycleConflict;
+use Modules\Tenant\App\Http\Requests\Admin\ExportTenantsRequest;
 use Modules\Tenant\App\Http\Requests\Admin\Tenant\ChangeTenantLifecycleRequest;
 use Modules\Tenant\App\Http\Requests\Admin\Tenant\ImportTenantsRequest;
 use Modules\Tenant\App\Http\Requests\Admin\Tenant\StoreTenantRequest;
@@ -398,11 +399,11 @@ class TenantController extends BaseController
      * /tenants/export/{job}/status and downloading /tenants/export/{job}/download
      * once complete — the workbook is never generated inside this request.
      */
-    public function exportTenants(): JsonResponse
+    public function exportTenants(ExportTenantsRequest $request): JsonResponse
     {
         try {
             $result = $this->tenantService->export(
-                $this->exportFilters(request()),
+                $request->validated(),
                 1000,
                 $this->authId(),
             );

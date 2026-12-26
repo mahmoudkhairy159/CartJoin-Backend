@@ -10,6 +10,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Modules\BaseModule\App\Http\Controllers\BaseController;
 use Modules\Tax\App\Contracts\TaxServiceInterface;
+use Modules\Tax\App\Http\Requests\Admin\ExportTaxesRequest;
 use Modules\Tax\App\Http\Requests\Admin\Tax\StoreTaxRequest;
 use Modules\Tax\App\Http\Requests\Admin\Tax\UpdateTaxRequest;
 use Modules\Tax\App\resources\Admin\Tax\TaxCollection;
@@ -154,8 +155,8 @@ class TaxController extends BaseController
         }
     }
 
-    public function exportTaxes(): JsonResponse|BinaryFileResponse
+    public function exportTaxes(ExportTaxesRequest $request): JsonResponse|BinaryFileResponse
     {
-        return $this->handleExport(1000);
+        return $this->handleExport($request->validated());
     }
 }

@@ -12,6 +12,7 @@ use Modules\BaseModule\App\Http\Controllers\BaseController;
 use Modules\VendorAdmin\App\Contracts\VendorAdminServiceInterface;
 use Modules\VendorAdmin\App\Exceptions\VendorAdminPrivilegeDeniedException;
 use Modules\VendorAdmin\App\Http\Requests\Admin\VendorAdmin\ImportVendorAdminsRequest;
+use Modules\VendorAdmin\App\Http\Requests\Vendor\VendorAdmin\ExportVendorAdminsRequest;
 use Modules\VendorAdmin\App\Http\Requests\Vendor\VendorAdmin\StoreVendorAdminRequest;
 use Modules\VendorAdmin\App\Http\Requests\Vendor\VendorAdmin\UpdateVendorAdminRequest;
 use Modules\VendorAdmin\App\Models\VendorAdmin;
@@ -236,9 +237,9 @@ class VendorAdminController extends BaseController
         }
     }
 
-    public function exportVendorAdmins(VendorStaffExportService $exports): JsonResponse
+    public function exportVendorAdmins(ExportVendorAdminsRequest $request, VendorStaffExportService $exports): JsonResponse
     {
-        return $this->handleImportResult($exports->start($this->guard, $this->exportFilters(request()), 1000))
+        return $this->handleImportResult($exports->start($this->guard, $request->validated(), 1000))
             ->header('Cache-Control', 'private, no-store');
     }
 
@@ -250,11 +251,6 @@ class VendorAdminController extends BaseController
     public function downloadExport(VendorStaffExportService $exports, string $job): BinaryFileResponse
     {
         return $exports->download($this->guard, $job);
-    }
-
-    protected function exportFilters(Request $request): array
-    {
-        return array_merge($request->all(), ['vendorId' => $this->vendorID]);
     }
 
     public function importVendorAdmins(ImportVendorAdminsRequest $request): JsonResponse

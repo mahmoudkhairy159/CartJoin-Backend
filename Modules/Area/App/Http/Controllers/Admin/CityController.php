@@ -9,6 +9,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Modules\Area\App\Contracts\CityServiceInterface;
+use Modules\Area\App\Http\Requests\Admin\ExportCitiesRequest;
 use Modules\Area\App\Http\Requests\Admin\City\StoreCityRequest;
 use Modules\Area\App\Http\Requests\Admin\City\UpdateCityRequest;
 use Modules\Area\App\resources\Admin\City\CityCollection;
@@ -203,8 +204,8 @@ class CityController extends BaseController
         }
     }
 
-    public function exportCities(): JsonResponse|BinaryFileResponse
+    public function exportCities(ExportCitiesRequest $request): JsonResponse|BinaryFileResponse
     {
-        return $this->handleExport(1000);
+        return $this->handleExport($request->validated());
     }
 }

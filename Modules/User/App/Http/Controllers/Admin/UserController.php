@@ -13,6 +13,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Storage;
 use Modules\BaseModule\App\Http\Controllers\BaseController;
 use Modules\User\App\Contracts\UserServiceInterface;
+use Modules\User\App\Http\Requests\Admin\ExportUsersRequest;
 use Modules\User\App\Http\Requests\Admin\User\ImportUsersRequest;
 use Modules\User\App\Http\Requests\Admin\User\StoreUserRequest;
 use Modules\User\App\Http\Requests\Admin\User\UpdateUserRequest;
@@ -271,11 +272,11 @@ class UserController extends BaseController
      * /users/export/{job}/status and downloading /users/export/{job}/download
      * once complete — the workbook is never generated inside this request.
      */
-    public function exportUsers(): JsonResponse
+    public function exportUsers(ExportUsersRequest $request): JsonResponse
     {
         try {
             $result = $this->userService->export(
-                $this->exportFilters(request()),
+                $request->validated(),
                 1000,
                 $this->guard,
                 $this->authId(),

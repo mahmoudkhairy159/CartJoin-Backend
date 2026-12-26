@@ -13,6 +13,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Storage;
 use Modules\BaseModule\App\Http\Controllers\BaseController;
 use Modules\User\App\Contracts\UserServiceInterface;
+use Modules\User\App\Http\Requests\Tenant\ExportUsersRequest;
 use Modules\User\App\Http\Requests\Tenant\User\ImportUsersRequest;
 use Modules\User\App\Http\Requests\Tenant\User\StoreUserRequest;
 use Modules\User\App\Http\Requests\Tenant\User\UpdateUserRequest;
@@ -293,11 +294,11 @@ class UserController extends BaseController
      * tenant. Returns a job id for polling /users/export/{job}/status and
      * downloading /users/export/{job}/download once complete.
      */
-    public function exportUsers(): JsonResponse
+    public function exportUsers(ExportUsersRequest $request): JsonResponse
     {
         try {
             $result = $this->userService->export(
-                $this->exportFilters(request()),
+                [...$request->validated(), 'customerTenantId' => $this->resolvedTenantId(), 'registeredCustomer' => 1],
                 1000,
                 $this->guard,
                 $this->authId(),
@@ -325,17 +326,6 @@ class UserController extends BaseController
         }
 
         return Storage::disk($result['disk'])->download($result['path'], $result['file_name']);
-    }
-
-    /**
-     * Force-scope exports to the authenticated tenant (Principle I).
-     */
-    protected function exportFilters(Request $request): array
-    {
-        return array_merge(
-            $request->only(['search', 'isActive', 'blocked', 'verified', 'createdBetween']),
-            ['customerTenantId' => $this->resolvedTenantId(), 'registeredCustomer' => 1],
-        );
     }
 
     /**

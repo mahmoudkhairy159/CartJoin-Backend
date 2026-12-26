@@ -17,6 +17,7 @@ use Modules\BaseModule\App\Http\Controllers\BaseController;
 use Modules\Tenant\App\Contracts\TenantBranchServiceInterface;
 use Modules\Tenant\App\Exceptions\BranchLifecycleConflict;
 use Modules\Tenant\App\Http\Controllers\Concerns\HandlesTenantBranchLifecycle;
+use Modules\Tenant\App\Http\Requests\Admin\ExportTenantBranchesRequest;
 use Modules\Tenant\App\Http\Requests\Admin\TenantBranch\ImportTenantBranchesRequest;
 use Modules\Tenant\App\Http\Requests\Admin\TenantBranch\StoreTenantBranchRequest;
 use Modules\Tenant\App\Http\Requests\Admin\TenantBranch\UpdateTenantBranchRequest;
@@ -314,11 +315,11 @@ class TenantBranchController extends BaseController
      * /tenant-branches/export/{job}/download once complete — the workbook is
      * never generated inside this request.
      */
-    public function export(): JsonResponse
+    public function export(ExportTenantBranchesRequest $request): JsonResponse
     {
         try {
             $result = $this->branchService->export(
-                $this->exportFilters(request()),
+                $request->validated(),
                 1000,
                 $this->authId(),
             );

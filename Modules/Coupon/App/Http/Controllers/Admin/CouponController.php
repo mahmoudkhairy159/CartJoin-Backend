@@ -9,6 +9,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Modules\BaseModule\App\Http\Controllers\BaseController;
 use Modules\Coupon\App\Contracts\CouponServiceInterface;
+use Modules\Coupon\App\Http\Requests\Admin\ExportCouponsRequest;
 use Modules\Coupon\App\Http\Requests\Admin\Coupon\StoreCouponRequest;
 use Modules\Coupon\App\Http\Requests\Admin\Coupon\UpdateCouponRequest;
 use Modules\Coupon\App\resources\Admin\Coupon\CouponCollection;
@@ -34,18 +35,6 @@ class CouponController extends BaseController
         $this->middleware('permission:coupons.destroy')->only(['destroy']);
         $this->middleware('permission:coupons.redemptions.show')->only(['redemptions']);
         $this->middleware('permission:coupons.export')->only(['export']);
-    }
-
-    /**
-     * Whitelist the filters an export may use rather than forwarding the
-     * whole request, so an unexpected key cannot reach the filter chain.
-     */
-    protected function exportFilters(Request $request): array
-    {
-        return $request->only([
-            'search', 'tenantId', 'type', 'isActive', 'active',
-            'expired', 'firstOrderOnly', 'valueRange', 'dateRange',
-        ]);
     }
 
     protected function getService(): CouponServiceInterface
@@ -154,9 +143,9 @@ class CouponController extends BaseController
         }
     }
 
-    public function export(): JsonResponse|BinaryFileResponse
+    public function export(ExportCouponsRequest $request): JsonResponse|BinaryFileResponse
     {
-        return $this->handleExport(1000);
+        return $this->handleExport($request->validated());
     }
 
     /**

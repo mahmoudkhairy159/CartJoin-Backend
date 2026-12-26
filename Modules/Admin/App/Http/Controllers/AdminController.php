@@ -12,6 +12,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Storage;
 use Modules\Admin\App\Contracts\AdminServiceInterface;
 use Modules\Admin\App\Exceptions\AdminPrivilegeDeniedException;
+use Modules\Admin\App\Http\Requests\Admin\ExportAdminsRequest;
 use Modules\Admin\App\Http\Requests\Admin\ImportAdminsRequest;
 use Modules\Admin\App\Http\Requests\Admin\StoreAdminRequest;
 use Modules\Admin\App\Http\Requests\Admin\UpdateAdminRequest;
@@ -326,11 +327,11 @@ class AdminController extends BaseController
      * /admins/export/{job}/status and downloading /admins/export/{job}/download
      * once complete — the workbook is never generated inside this request.
      */
-    public function exportAdmins(): JsonResponse
+    public function exportAdmins(ExportAdminsRequest $request): JsonResponse
     {
         try {
             $result = $this->adminService->export(
-                $this->exportFilters(request()),
+                $request->validated(),
                 1000,
                 $this->authId(),
             );

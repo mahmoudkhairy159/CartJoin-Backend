@@ -12,6 +12,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Storage;
 use Modules\BaseModule\App\Http\Controllers\BaseController;
 use Modules\TenantAdmin\App\Contracts\TenantAdminServiceInterface;
+use Modules\TenantAdmin\App\Http\Requests\Admin\ExportTenantAdminsRequest;
 use Modules\TenantAdmin\App\Http\Requests\Admin\TenantAdmin\ImportTenantAdminsRequest;
 use Modules\TenantAdmin\App\Http\Requests\Admin\TenantAdmin\StoreTenantAdminRequest;
 use Modules\TenantAdmin\App\Http\Requests\Admin\TenantAdmin\UpdateTenantAdminRequest;
@@ -264,11 +265,11 @@ class TenantAdminController extends BaseController
         }
     }
 
-    public function exportTenantAdmins(): JsonResponse
+    public function exportTenantAdmins(ExportTenantAdminsRequest $request): JsonResponse
     {
         try {
             $result = $this->tenantAdminService->export(
-                $this->exportFilters(request()),
+                $request->validated(),
                 1000,
                 $this->authId(),
             );

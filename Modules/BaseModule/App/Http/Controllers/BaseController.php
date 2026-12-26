@@ -252,22 +252,13 @@ abstract class BaseController extends Controller
     }
 
     /**
-     * Build the filters array for an export from the current request.
-     * Override to whitelist specific keys.
-     */
-    protected function exportFilters(Request $request): array
-    {
-        return $request->all();
-    }
-
-    /**
      * Export. Returns either a file download or a JSON error/success payload.
      */
-    protected function handleExport(int $chunkSize = 1000): JsonResponse|BinaryFileResponse
+    protected function handleExport(array $filters, int $chunkSize = 1000): JsonResponse|BinaryFileResponse
     {
         try {
             $result = $this->getService()->export(
-                $this->exportFilters(request()),
+                $filters,
                 $chunkSize,
             );
 
