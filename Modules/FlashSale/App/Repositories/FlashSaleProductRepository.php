@@ -120,4 +120,11 @@ class FlashSaleProductRepository extends CustomBaseRepository implements FlashSa
 
         return $affected === 1;
     }
+
+    public function deleteEnrollment(FlashSaleProduct $row): void
+    {
+        if (! $row->delete()) {
+            throw new \DomainException('Flash sale enrollment could not be deleted.');
+        }
+    }
 }

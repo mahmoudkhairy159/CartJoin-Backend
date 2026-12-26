@@ -121,10 +121,13 @@ class FlashSaleProductService implements FlashSaleProductServiceInterface
             }
 
             if ($sale->isDraft() && $sale->published_at === null && $row->vendor_proposal_id === null && $row->sold_count === 0) {
-                return (bool) $row->delete();
+                $this->flashSaleProductRepository->deleteEnrollment($row);
+            } else {
+                $row->fill(['archived_at' => $row->archived_at ?? now(), 'is_active' => false]);
+                $this->flashSaleProductRepository->storeEnrollment($row);
             }
 
-            return $row->update(['archived_at' => $row->archived_at ?? now(), 'is_active' => false]);
+            return true;
         }, 3);
     }
 

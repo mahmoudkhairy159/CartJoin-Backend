@@ -6,6 +6,7 @@ namespace Modules\FlashSale\Tests\Feature;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Modules\FlashSale\App\Contracts\FlashSaleMarketplaceInterface;
 use Modules\FlashSale\App\Contracts\FlashSaleReminderInterface;
 use Modules\FlashSale\App\Contracts\FlashSaleStorefrontInterface;
 use Modules\FlashSale\App\Enums\FlashSaleAllocationStatus;
@@ -84,6 +85,60 @@ final class FlashSaleMarketplaceTest extends TestCase
         $this->actingAs($seller, 'vendor-api')->deleteJson($campaignPath.'/'.$revised, [], $headers)->assertOk()
             ->assertJsonPath('data.status', FlashSaleProposalStatus::WITHDRAWN->value);
         $this->assertDatabaseHas('flash_sale_products', ['id' => $approvedEnrollmentId, 'sold_count' => 3, 'is_active' => 0]);
+    }
+
+    public function test_rejected_enrollment_deletion_does_not_report_draft_removal(): void
+    {
+        $tenant = Tenant::factory()->create(['is_active' => 1]);
+        $sale = $this->campaign($tenant);
+        $role = TenantRole::create(['tenant_id' => $tenant->id, 'permission_type' => 1]);
+        $staff = TenantAdmin::factory()->create(['tenant_id' => $tenant->id, 'role_id' => $role->id]);
+        $offer = FlashSaleProduct::create(['tenant_id' => $tenant->id, 'flash_sale_id' => $sale->id,
+            'variant_id' => 123, 'sale_price' => '80.00', 'stock_limit' => 10, 'sold_count' => 0, 'is_active' => 1]);
+        $path = '/api/tenant/v1/flash-sales/'.$sale->id.'/products/'.$offer->variant_id;
+        $this->actingAs($staff, 'tenant-api');
+
+        $dispatcher = FlashSaleProduct::getEventDispatcher();
+        FlashSaleProduct::setEventDispatcher(clone $dispatcher);
+        FlashSaleProduct::deleting(static fn () => false);
+        try {
+            $this->deleteJson($path)->assertServerError();
+        } finally {
+            FlashSaleProduct::setEventDispatcher($dispatcher);
+        }
+
+        $this->assertModelExists($offer);
+        $this->deleteJson($path)->assertOk();
+        $this->assertModelMissing($offer);
+    }
+
+    public function test_rejected_enrollment_archive_keeps_the_vendor_proposal_approved(): void
+    {
+        $tenant = Tenant::factory()->create(['is_active' => 1]);
+        [$seller, $variant] = $this->seller($tenant);
+        $sale = $this->campaign($tenant);
+        $role = TenantRole::create(['tenant_id' => $tenant->id, 'permission_type' => 1]);
+        $reviewer = TenantAdmin::factory()->create(['tenant_id' => $tenant->id, 'role_id' => $role->id]);
+        $marketplace = app(FlashSaleMarketplaceInterface::class);
+        $proposal = $marketplace->submit($tenant->id, $sale->id, $seller->vendor_id, $seller->id, [
+            'variant_id' => $variant->id, 'sale_price' => '80.00', 'max_markdown_per_unit' => '20.00',
+            'stock_limit' => 20, 'per_buyer_limit' => 2, 'allow_stacking' => false,
+        ]);
+        $approved = $marketplace->decide($tenant->id, $sale->id, $proposal->id, $reviewer->id, 1, true, null);
+        $dispatcher = FlashSaleProduct::getEventDispatcher();
+        FlashSaleProduct::setEventDispatcher(clone $dispatcher);
+        FlashSaleProduct::updating(static fn () => false);
+        try {
+            $response = $this->actingAs($seller, 'vendor-api')->deleteJson('/api/vendor/v1/flash-sales/'.$sale->id.'/proposals/'.$proposal->id, [], [
+                'X-Tenant-ID' => (string) $tenant->id,
+            ]);
+        } finally {
+            FlashSaleProduct::setEventDispatcher($dispatcher);
+        }
+
+        $this->assertSame(FlashSaleProposalStatus::APPROVED, $approved->fresh()->status);
+        $this->assertDatabaseHas('flash_sale_products', ['id' => $approved->approved_enrollment_id, 'is_active' => 1, 'archived_at' => null]);
+        $response->assertServerError();
     }
 
     public function test_opted_in_buyer_gets_one_launch_reminder_in_its_tenant(): void

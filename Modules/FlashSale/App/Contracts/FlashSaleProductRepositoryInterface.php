@@ -35,4 +35,6 @@ interface FlashSaleProductRepositoryInterface extends CrudRepositoryInterface
     public function enrollment(FlashSale $sale, int $variantId): FlashSaleProduct;
 
     public function incrementWithinLimit(int $tenantId, int $flashSaleProductId, int $quantity): bool;
+
+    public function deleteEnrollment(FlashSaleProduct $row): void;
 }
