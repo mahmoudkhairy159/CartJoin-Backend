@@ -9,7 +9,9 @@ use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Modules\Review\App\Enums\ReviewModerationAction;
 use Modules\Review\App\Enums\ReviewStatus;
+use Modules\Review\App\Enums\ReviewVoteType;
 use Modules\Review\App\Models\Review;
+use Modules\Review\App\Models\ReviewImage;
 use Modules\Tenant\App\Models\TenantSetting;
 
 interface ReviewRepositoryInterface
@@ -80,4 +82,24 @@ interface ReviewRepositoryInterface
     public function disposeQuestions(int $customerId, ?int $survivorId = null): void;
 
     public function removeVotesBy(int $customerId, ?int $reviewId = null): void;
+
+    public function lockSettingsTenant(int $tenantId): void;
+
+    public function currentReview(Review $review): Review;
+
+    public function advanceRevision(Review $review, ReviewStatus $status): void;
+
+    public function hasProcessingMedia(Review $review): bool;
+
+    public function approveReadyMedia(Review $review): void;
+
+    public function imagePaths(Review $review): array;
+
+    public function imageCount(Review $review): int;
+
+    public function addProcessingImage(Review $review, string $path): ReviewImage;
+
+    public function removeImage(Review $review, int $imageId): string;
+
+    public function recordVote(Review $review, int $userId, ReviewVoteType $vote): void;
 }

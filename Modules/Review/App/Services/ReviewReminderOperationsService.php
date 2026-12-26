@@ -80,13 +80,14 @@ final class ReviewReminderOperationsService implements ReviewReminderOperationsI
 
                 return;
             }
-            $request->increment('attempts');
-            $work->increment('attempts');
+            $this->repository->startAttempt($request, $work);
             try {
                 $reason = $this->suppression($tenantId, $request, $work, $order, $buyer);
                 if ($reason !== null) {
-                    $this->finish($work, Status::SUPPRESSED, $reason);
-                    $this->repository->record($work, 1, Status::SUPPRESSED->value, $reason->value);
+                    DB::transaction(function () use ($work, $reason): void {
+                        $this->finish($work, Status::SUPPRESSED, $reason);
+                        $this->repository->record($work, 1, Status::SUPPRESSED->value, $reason->value);
+                    });
 
                     return;
                 }
@@ -120,18 +121,20 @@ final class ReviewReminderOperationsService implements ReviewReminderOperationsI
                     if (! $accepted) {
                         throw new \RuntimeException('Guarded acceptance refused.');
                     }
-                    $work->forceFill(['status' => $state->value, 'reason' => null, $time => now()])->save();
+                    $this->repository->updateChannel($work, ['status' => $state->value, 'reason' => null, $time => now()]);
                     $this->repository->record($work, 1, $state->value);
                 });
             } catch (\Throwable $error) {
                 if ($this->causedByConcurrencyError($error)) {
                     throw $error;
                 }
-                $work->refresh();
-                $work->forceFill(['status' => (int) $request->attempts >= 5 ? Status::ATTENTION->value : Status::RETRY->value,
+                $work = $this->repository->work($tenantId, $workId, true);
+                $this->repository->updateChannel($work, [
+                    'status' => (int) $request->attempts >= 5 ? Status::ATTENTION->value : Status::RETRY->value,
                     'reason' => Reason::ATTEMPT_FAILED->value,
-                    'available_at' => now()->addMinutes(min(60, 2 ** (int) $request->attempts))])->save();
-                $request->forceFill(['last_error_class' => substr($error::class, 0, 180)])->save();
+                    'available_at' => now()->addMinutes(min(60, 2 ** (int) $request->attempts)),
+                ]);
+                $this->repository->rememberFailure($request, substr($error::class, 0, 180));
                 $this->repository->record($work, 1, (int) $work->status, (int) $work->reason, error: substr($error::class, 0, 180));
             }
         }, 3);
@@ -200,10 +203,10 @@ final class ReviewReminderOperationsService implements ReviewReminderOperationsI
 
     private function finish(ReviewReminderWork $work, Status $status, Reason $reason): void
     {
-        $work->forceFill(['status' => $status->value, 'reason' => $reason->value])->save();
+        $this->repository->updateChannel($work, ['status' => $status->value, 'reason' => $reason->value]);
         $siblings = $this->repository->channels((int) $work->tenant_id, (int) $work->request_id);
         if ($siblings->isNotEmpty() && $siblings->every(fn ($row) => (int) $row->status === Status::SUPPRESSED->value)) {
-            $this->repository->request((int) $work->tenant_id, (int) $work->request_id)->forceFill(['skipped_at' => now()])->save();
+            $this->repository->markSkipped($work);
         }
     }
 
@@ -283,7 +286,7 @@ final class ReviewReminderOperationsService implements ReviewReminderOperationsI
             abort_if($retryable->isEmpty(), 409);
             foreach ($retryable as $work) {
                 $this->repository->record($work, 2, actor: $actorId, operatorReason: trim($reason));
-                $work->forceFill(['available_at' => now()])->save();
+                $this->repository->updateChannel($work, ['available_at' => now()]);
             }
 
             return $retryable->modelKeys();

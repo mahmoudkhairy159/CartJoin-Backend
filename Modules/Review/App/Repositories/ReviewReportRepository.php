@@ -20,11 +20,14 @@ final class ReviewReportRepository extends CustomBaseRepository implements Revie
 
     public function record(Review $review, int $reporterId, ReviewReportReason $reason): void
     {
-        ReviewReport::query()->firstOrCreate([
+        $report = ReviewReport::query()->firstOrCreate([
             'tenant_id' => $review->tenant_id,
             'review_id' => $review->id,
             'reporter_id' => $reporterId,
         ], ['reason' => $reason]);
+        if (! $report->exists) {
+            throw new \RuntimeException('ReviewReport creation was rejected.');
+        }
     }
 
     public function open(int $tenantId, ?int $reviewId): LengthAwarePaginator
@@ -37,5 +40,12 @@ final class ReviewReportRepository extends CustomBaseRepository implements Revie
     public function lock(int $tenantId, int $id): ReviewReport
     {
         return ReviewReport::query()->where('tenant_id', $tenantId)->lockForUpdate()->findOrFail($id);
+    }
+
+    public function markResolved(ReviewReport $report): void
+    {
+        if (! $report->update(['resolved_at' => now()])) {
+            throw new \RuntimeException('ReviewReport resolution was rejected.');
+        }
     }
 }

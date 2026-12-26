@@ -10,16 +10,23 @@ use Modules\Admin\App\Models\Admin;
 use Modules\AuditLog\App\Models\AuditLog;
 use Modules\Product\App\Models\Product;
 use Modules\Review\App\Contracts\ReviewModerationServiceInterface;
+use Modules\Review\App\Contracts\ReviewReportServiceInterface;
+use Modules\Review\App\Contracts\ReviewServiceInterface;
 use Modules\Review\App\Enums\ReviewModerationAction;
+use Modules\Review\App\Enums\ReviewReportReason;
 use Modules\Review\App\Enums\ReviewStatus;
 use Modules\Review\App\Enums\ReviewVoteType;
 use Modules\Review\App\Models\Review;
+use Modules\Review\App\Models\ReviewModerationEvent;
+use Modules\Review\App\Models\ReviewReport;
+use Modules\Review\App\Models\ReviewVote;
 use Modules\Review\App\Repositories\ProductRatingSummaryRepository;
 use Modules\Review\App\Services\ReviewCustomerDisposition;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\TenantAdmin\App\Models\TenantAdmin;
 use Modules\TenantAdmin\App\Models\TenantRole;
 use Modules\User\App\Models\User;
+use PHPUnit\Framework\Attributes\TestWith;
 use Tests\Support\Tenancy\ActsWithinTenantContext;
 use Tests\TestCase;
 
@@ -31,6 +38,70 @@ final class RatingSummaryAtomicityTest extends TestCase
 {
     use ActsWithinTenantContext;
     use RefreshDatabase;
+
+    #[TestWith([Review::class])]
+    #[TestWith([ReviewModerationEvent::class])]
+    public function test_review_decision_requires_both_revision_and_history(string $model): void
+    {
+        $tenant = $this->tenantInContext();
+        $review = Review::factory()->create([
+            'tenant_id' => $tenant->id, 'product_id' => Product::factory()->create(['tenant_id' => $tenant->id])->id,
+            'user_id' => User::factory()->create()->id, 'status' => ReviewStatus::PENDING, 'rating' => 4,
+        ]);
+        $model::saving(static fn () => false);
+        try {
+            app(ReviewModerationServiceInterface::class)->approve($review, $review->revision);
+            self::fail('A refused decision write must not be reported as approved.');
+        } catch (\RuntimeException $error) {
+            self::assertStringContainsString(class_basename($model), $error->getMessage());
+        }
+
+        self::assertSame(ReviewStatus::PENDING, $review->fresh()->status);
+        self::assertSame($review->revision, $review->fresh()->revision);
+        self::assertFalse($review->moderationHistory()->exists());
+        self::assertNull(app(ProductRatingSummaryRepository::class)->findForProduct($tenant->id, $review->product_id));
+    }
+
+    public function test_rejected_report_resolution_does_not_record_a_resolution_audit(): void
+    {
+        $tenant = $this->tenantInContext();
+        $review = Review::factory()->create([
+            'tenant_id' => $tenant->id, 'product_id' => Product::factory()->create(['tenant_id' => $tenant->id])->id,
+            'user_id' => User::factory()->create()->id, 'status' => ReviewStatus::APPROVED,
+        ]);
+        $reports = app(ReviewReportServiceInterface::class);
+        $reports->report($review, User::factory()->create()->id, ReviewReportReason::Spam);
+        $report = ReviewReport::sole();
+        $actor = TenantAdmin::factory()->create(['tenant_id' => $tenant->id]);
+        ReviewReport::updating(static fn () => false);
+        try {
+            $reports->resolve($tenant->id, $report->id, $actor);
+            self::fail('A rejected report update must leave the report open.');
+        } catch (\RuntimeException $error) {
+            self::assertSame('ReviewReport resolution was rejected.', $error->getMessage());
+        }
+        self::assertNull($report->fresh()->resolved_at);
+        self::assertFalse(AuditLog::query()->where('event', 'review_report.resolved')->exists());
+    }
+
+    public function test_rejected_helpful_vote_does_not_update_the_count(): void
+    {
+        $tenant = $this->tenantInContext();
+        $review = Review::factory()->create([
+            'tenant_id' => $tenant->id, 'product_id' => Product::factory()->create(['tenant_id' => $tenant->id])->id,
+            'user_id' => User::factory()->create()->id, 'status' => ReviewStatus::APPROVED, 'helpful_count' => 0,
+        ]);
+        $voter = User::factory()->create(['tenant_id' => $tenant->id]);
+        ReviewVote::creating(static fn () => false);
+        try {
+            app(ReviewServiceInterface::class)->vote($review, $voter, ReviewVoteType::HELPFUL);
+            self::fail('The vote must be stored before it is counted.');
+        } catch (\RuntimeException $error) {
+            self::assertStringContainsString('ReviewVote', $error->getMessage());
+        }
+        self::assertSame(0, $review->fresh()->helpful_count);
+        self::assertFalse($review->votes()->exists());
+    }
 
     public function test_summary_reflects_only_approved_reviews_and_decrements_on_rejection(): void
     {

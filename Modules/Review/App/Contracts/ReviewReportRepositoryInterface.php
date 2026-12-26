@@ -16,4 +16,6 @@ interface ReviewReportRepositoryInterface
     public function open(int $tenantId, ?int $reviewId): LengthAwarePaginator;
 
     public function lock(int $tenantId, int $id): ReviewReport;
+
+    public function markResolved(ReviewReport $report): void;
 }

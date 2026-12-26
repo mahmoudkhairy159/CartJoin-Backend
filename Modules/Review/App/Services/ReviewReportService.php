@@ -45,7 +45,7 @@ final class ReviewReportService implements ReviewReportServiceInterface
             if ($report->resolved_at !== null) {
                 return;
             }
-            $report->update(['resolved_at' => now()]);
+            $this->reports->markResolved($report);
             $this->audit->recordTransactional($tenantId, 'review_report.resolved', $report, [
                 'review_id' => $report->review_id,
                 'reason' => $report->reason->value,

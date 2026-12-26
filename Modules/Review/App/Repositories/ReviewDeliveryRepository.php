@@ -26,7 +26,12 @@ final class ReviewDeliveryRepository extends CustomBaseRepository implements Rev
 
     public function createPending(array $data): ReviewDeliveryRequest
     {
-        return ReviewDeliveryRequest::create($data);
+        $request = ReviewDeliveryRequest::create($data);
+        if (! $request->exists) {
+            throw new \RuntimeException('ReviewDeliveryRequest creation was rejected.');
+        }
+
+        return $request;
     }
 
     public function tenantForOrder(int $tenantId, int $orderId): Tenant

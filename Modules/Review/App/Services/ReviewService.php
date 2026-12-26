@@ -20,7 +20,6 @@ use Modules\Review\App\Contracts\ReviewRepositoryInterface;
 use Modules\Review\App\Contracts\ReviewResponseRepositoryInterface;
 use Modules\Review\App\Contracts\ReviewServiceInterface;
 use Modules\Review\App\Enums\ProductQuestionStatus;
-use Modules\Review\App\Enums\ReviewMediaStatus;
 use Modules\Review\App\Enums\ReviewModerationAction;
 use Modules\Review\App\Enums\ReviewStatus;
 use Modules\Review\App\Enums\ReviewVoteType;
@@ -137,7 +136,7 @@ class ReviewService implements ReviewServiceInterface
             'is_verified_purchase' => true,
             'helpful_count' => 0,
         ]);
-        DB::afterCommit(fn () => ReviewSubmitted::dispatch($review->fresh()));
+        DB::afterCommit(fn () => ReviewSubmitted::dispatch($this->reviewRepository->currentReview($review)));
 
         return $review;
     }
@@ -170,10 +169,10 @@ class ReviewService implements ReviewServiceInterface
         DB::transaction(function () use ($review, $actor): void {
             $locked = $this->reviewRepository->lockReview($review);
             $this->requireEditable($locked);
-            $paths = $locked->images()->pluck('path');
+            $paths = $this->reviewRepository->imagePaths($locked);
             $locked->revision++;
             $this->reviewRepository->recordModeration($locked, ReviewModerationAction::AuthorDelete, $locked->status, null, $actor);
-            $locked->delete();
+            $this->reviewRepository->withdraw($locked);
 
             foreach ($paths as $path) {
                 PurgeReviewImage::dispatch($path)->onQueue('maintenance')->afterCommit();
@@ -191,7 +190,7 @@ class ReviewService implements ReviewServiceInterface
     private function queueRevision(Review $review, ReviewModerationAction $action, ?User $actor): void
     {
         $from = $review->status;
-        $review->forceFill(['revision' => $review->revision + 1, 'status' => ReviewStatus::PENDING])->save();
+        $this->reviewRepository->advanceRevision($review, ReviewStatus::PENDING);
         $this->reviewRepository->recordModeration($review, $action, $from, ReviewStatus::PENDING, $actor);
         if ($from !== ReviewStatus::PENDING) {
             DB::afterCommit(fn () => ReviewSubmitted::dispatch(clone $review));
@@ -210,35 +209,10 @@ class ReviewService implements ReviewServiceInterface
             abort_if((int) $review->user_id === (int) $user->id, 403);
             $this->featurePolicies->assertAvailable((int) $review->tenant_id, 'customer.reviews.vote', (int) $user->id);
 
-            $existing = $review->votes()->where('user_id', $user->id)->first();
-
-            if ($existing) {
-                // Upsert: a second vote by the same user updates rather than
-                // duplicates (unique(review_id, user_id) is the backstop).
-                $wasHelpful = $existing->vote === ReviewVoteType::HELPFUL;
-                $existing->update(['vote' => $vote->value]);
-
-                // Adjust helpful_count only for the helpful/not-helpful delta.
-                if ($wasHelpful && $vote !== ReviewVoteType::HELPFUL) {
-                    $review->decrement('helpful_count');
-                } elseif (! $wasHelpful && $vote === ReviewVoteType::HELPFUL) {
-                    $review->increment('helpful_count');
-                }
-
-                return;
-            }
-
-            $review->votes()->create([
-                'user_id' => $user->id,
-                'vote' => $vote->value,
-            ]);
-
-            if ($vote === ReviewVoteType::HELPFUL) {
-                $review->increment('helpful_count');
-            }
+            $this->reviewRepository->recordVote($review, (int) $user->id, $vote);
         });
 
-        return $review->fresh();
+        return $this->reviewRepository->currentReview($review);
     }
 
     // ------------------------------------------------------------------
@@ -294,7 +268,7 @@ class ReviewService implements ReviewServiceInterface
                 'body' => $body,
             ]);
 
-            DB::afterCommit(fn () => ReviewReplied::dispatch($review->fresh(), $response));
+            DB::afterCommit(fn () => ReviewReplied::dispatch($this->reviewRepository->currentReview($review), $response));
 
             return $response;
         });
@@ -314,8 +288,7 @@ class ReviewService implements ReviewServiceInterface
             $locked = $this->reviewRepository->lockReview($review);
             $this->requireEditable($locked);
             $this->featurePolicies->assertAvailable((int) $locked->tenant_id, 'customer.reviews.create', (int) $locked->user_id);
-            $count = $locked->images()->where(fn ($images) => $images
-                ->whereNull('media_status')->orWhere('media_status', '!=', ReviewMediaStatus::Failed->value))->count();
+            $count = $this->reviewRepository->imageCount($locked);
             if ($count >= self::MAX_IMAGES_PER_REVIEW) {
                 throw new ReviewValidationException(
                     __('review::app.errors.too-many-images', ['max' => self::MAX_IMAGES_PER_REVIEW]),
@@ -329,11 +302,7 @@ class ReviewService implements ReviewServiceInterface
                 throw new \RuntimeException('Could not store the review image.');
             }
             $this->deleteUploadOnRollback($path, 's3');
-            $image = $locked->images()->create([
-                'path' => $path,
-                'sort_order' => (int) ($locked->images()->max('sort_order') ?? -1) + 1,
-                'media_status' => ReviewMediaStatus::Processing,
-            ]);
+            $image = $this->reviewRepository->addProcessingImage($locked, $path);
             $this->queueRevision($locked, ReviewModerationAction::AuthorUpload, $actor);
 
             GenerateReviewImageVariants::dispatch((int) $locked->tenant_id, (int) $image->id, $path)
@@ -349,10 +318,9 @@ class ReviewService implements ReviewServiceInterface
             $locked = $this->reviewRepository->lockReview($review);
             abort_unless((int) $locked->user_id === (int) $actor->id, 404);
             $this->requireEditable($locked);
-            $image = $locked->images()->whereKey($imageId)->lockForUpdate()->firstOrFail();
-            $image->delete();
+            $path = $this->reviewRepository->removeImage($locked, $imageId);
             $this->queueRevision($locked, ReviewModerationAction::AuthorRemoveImage, $actor);
-            PurgeReviewImage::dispatch($image->path)->onQueue('maintenance')->afterCommit();
+            PurgeReviewImage::dispatch($path)->onQueue('maintenance')->afterCommit();
         }, 3);
     }
 

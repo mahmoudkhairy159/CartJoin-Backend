@@ -50,8 +50,11 @@ final class ReviewReminderRepository extends CustomBaseRepository implements Rev
             ? [ReviewReminderChannel::IN_APP->value]
             : ReviewReminderChannel::getValues();
         foreach ($channels as $channel) {
-            ReviewReminderWork::create(['tenant_id' => $request->tenant_id, 'request_id' => $request->id, 'channel' => $channel,
+            $work = ReviewReminderWork::create(['tenant_id' => $request->tenant_id, 'request_id' => $request->id, 'channel' => $channel,
                 'status' => ReviewReminderStatus::PENDING->value, 'available_at' => $request->due_at]);
+            if (! $work->exists) {
+                throw new \RuntimeException('Review reminder channel creation was rejected.');
+            }
         }
     }
 
@@ -74,8 +77,41 @@ final class ReviewReminderRepository extends CustomBaseRepository implements Rev
     public function record(ReviewReminderWork $work, int $action, ?int $outcome = null, ?int $reason = null,
         ?int $actor = null, ?string $operatorReason = null, ?string $error = null): void
     {
-        DB::table('review_reminder_attempts')->insert(['tenant_id' => $work->tenant_id, 'work_id' => $work->id, 'request_id' => $work->request_id,
+        $recorded = DB::table('review_reminder_attempts')->insert(['tenant_id' => $work->tenant_id, 'work_id' => $work->id, 'request_id' => $work->request_id,
             'action' => $action, 'outcome' => $outcome, 'reason' => $reason, 'actor_id' => $actor,
             'operator_reason' => $operatorReason, 'error_class' => $error, 'created_at' => now()]);
+        if (! $recorded) {
+            throw new \RuntimeException('Review reminder attempt history was not persisted.');
+        }
+    }
+
+    public function startAttempt(ReviewDeliveryRequest $request, ReviewReminderWork $work): void
+    {
+        if ((int) $work->request_id !== (int) $request->id || (int) $work->tenant_id !== (int) $request->tenant_id
+            || ! $request->increment('attempts') || ! $work->increment('attempts')) {
+            throw new \RuntimeException('Review reminder attempt was not persisted.');
+        }
+    }
+
+    public function updateChannel(ReviewReminderWork $work, array $changes): void
+    {
+        if (! $work->forceFill($changes)->save()) {
+            throw new \RuntimeException('Review reminder channel state was not persisted.');
+        }
+    }
+
+    public function markSkipped(ReviewReminderWork $work): void
+    {
+        $request = $this->request((int) $work->tenant_id, (int) $work->request_id, true);
+        if (! $request->forceFill(['skipped_at' => now()])->save()) {
+            throw new \RuntimeException('Review reminder suppression was not persisted.');
+        }
+    }
+
+    public function rememberFailure(ReviewDeliveryRequest $request, string $errorClass): void
+    {
+        if (! $request->forceFill(['last_error_class' => $errorClass])->save()) {
+            throw new \RuntimeException('Review reminder failure was not persisted.');
+        }
     }
 }

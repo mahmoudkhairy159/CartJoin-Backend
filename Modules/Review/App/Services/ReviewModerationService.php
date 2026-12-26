@@ -12,14 +12,12 @@ use Modules\Review\App\Contracts\ProductQuestionRepositoryInterface;
 use Modules\Review\App\Contracts\ReviewModerationServiceInterface;
 use Modules\Review\App\Contracts\ReviewRepositoryInterface;
 use Modules\Review\App\Enums\ProductQuestionStatus;
-use Modules\Review\App\Enums\ReviewMediaStatus;
 use Modules\Review\App\Enums\ReviewModerationAction;
 use Modules\Review\App\Enums\ReviewStatus;
 use Modules\Review\App\Events\ReviewModerated;
 use Modules\Review\App\Exceptions\ReviewConflictException;
 use Modules\Review\App\Models\ProductQuestion;
 use Modules\Review\App\Models\Review;
-use Modules\Tenant\App\Models\Tenant;
 
 /**
  * The moderation surface: the only authority that moves a review's `status`
@@ -75,7 +73,7 @@ class ReviewModerationService implements ReviewModerationServiceInterface
     public function updateSettings(int $tenantId, bool $autoApprove, ?bool $inboxInvitations, Model $actor): void
     {
         DB::transaction(function () use ($tenantId, $autoApprove, $inboxInvitations, $actor): void {
-            Tenant::withoutActiveScope()->whereKey($tenantId)->lockForUpdate()->firstOrFail();
+            $this->reviewRepository->lockSettingsTenant($tenantId);
             $this->updateAutoApprove($tenantId, $autoApprove);
             if ($inboxInvitations !== null && $inboxInvitations !== $this->inboxInvitationsEnabled($tenantId)) {
                 $settings = $this->reviewRepository->updateInboxInvitations($tenantId, $inboxInvitations);
@@ -127,14 +125,13 @@ class ReviewModerationService implements ReviewModerationServiceInterface
                 throw new ReviewConflictException('invalid_transition');
             }
             if ($to === ReviewStatus::APPROVED) {
-                if ($locked->images()->where('media_status', ReviewMediaStatus::Processing->value)->exists()) {
+                if ($this->reviewRepository->hasProcessingMedia($locked)) {
                     throw new ReviewConflictException('media_processing');
                 }
-                $locked->images()->where('media_status', ReviewMediaStatus::Ready->value)
-                    ->update(['media_status' => ReviewMediaStatus::Approved->value]);
+                $this->reviewRepository->approveReadyMedia($locked);
             }
 
-            $locked->update(['status' => $to, 'revision' => $locked->revision + 1]);
+            $this->reviewRepository->advanceRevision($locked, $to);
             $this->reviewRepository->recordModeration($locked, $action, $from, $to, $actor, $reason);
             if ($to !== ReviewStatus::PENDING) {
                 DB::afterCommit(fn () => ReviewModerated::dispatch(

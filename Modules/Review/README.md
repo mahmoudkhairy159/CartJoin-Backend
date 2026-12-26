@@ -19,6 +19,12 @@ accept `review_id` or `reviewId` within the authenticated tenant. Invalid
 paging or review identifiers return HTTP 422. A missing or foreign reminder
 returns HTTP 404 even when the requested attempt page is invalid.
 
+## Decision and delivery consistency
+
+Moderation locks the tenant's review and commits its revision, decision history and rating summary together. If a write is rejected, the previous revision remains current. A report resolution must persist before the audit entry is recorded, and a helpful vote must persist before the counter changes.
+
+Reminder requests must persist before channel work is scheduled. If a channel cannot record acceptance, its transaction rolls back and the work remains eligible for retry according to the existing attempt limit. The reminder dashboard shows the last error class without including customer details.
+
 ## Media and scheduled work
 
 Review photos enter private storage and are rendered by the `maintenance` queue. Staff can preview sanitized WebP derivatives once processing succeeds. Tenant approval publishes eligible derivatives. Creating, processing, and moderating attachments can change the review revision, so reopen the review after a stale revision response. URLs for approved derivatives expire after five minutes.

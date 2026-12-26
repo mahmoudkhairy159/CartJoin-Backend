@@ -15,12 +15,15 @@ use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\Order\App\Enums\OrderStatus;
 use Modules\Product\App\Models\Product;
 use Modules\Review\App\Contracts\ReviewRepositoryInterface;
+use Modules\Review\App\Enums\ReviewMediaStatus;
 use Modules\Review\App\Enums\ReviewModerationAction;
 use Modules\Review\App\Enums\ReviewStatus;
 use Modules\Review\App\Enums\ReviewVoteType;
 use Modules\Review\App\Filters\ReviewTextFilter;
 use Modules\Review\App\Models\Review;
+use Modules\Review\App\Models\ReviewImage;
 use Modules\Review\App\Support\ReviewPurchaseEligibility;
+use Modules\Tenant\App\Models\Tenant;
 use Modules\Tenant\App\Models\TenantSetting;
 
 /**
@@ -48,7 +51,7 @@ class ReviewRepository extends CustomBaseRepository implements ReviewRepositoryI
         ?Model $actor,
         ?string $reason = null,
     ): void {
-        $review->moderationHistory()->create([
+        $event = $review->moderationHistory()->create([
             'tenant_id' => $review->tenant_id,
             'revision' => $review->revision,
             'action' => $action,
@@ -58,6 +61,9 @@ class ReviewRepository extends CustomBaseRepository implements ReviewRepositoryI
             'actor_id' => $actor?->getKey(),
             'reason' => $reason,
         ]);
+        if (! $event->exists) {
+            throw new \RuntimeException('ReviewModerationEvent was not persisted.');
+        }
     }
 
     public function autoApprove(int $tenantId): bool
@@ -68,10 +74,7 @@ class ReviewRepository extends CustomBaseRepository implements ReviewRepositoryI
 
     public function updateAutoApprove(int $tenantId, bool $autoApprove): void
     {
-        TenantSetting::query()->updateOrCreate(
-            ['tenant_id' => $tenantId],
-            ['review_auto_approve' => (int) $autoApprove],
-        );
+        $this->persistSettings($tenantId, ['review_auto_approve' => (int) $autoApprove]);
     }
 
     public function inboxInvitationsEnabled(int $tenantId): bool
@@ -81,10 +84,7 @@ class ReviewRepository extends CustomBaseRepository implements ReviewRepositoryI
 
     public function updateInboxInvitations(int $tenantId, bool $enabled): TenantSetting
     {
-        return TenantSetting::query()->updateOrCreate(
-            ['tenant_id' => $tenantId],
-            ['review_inbox_invitations' => (int) $enabled],
-        );
+        return $this->persistSettings($tenantId, ['review_inbox_invitations' => (int) $enabled]);
     }
 
     public function fileFields(): array
@@ -94,7 +94,12 @@ class ReviewRepository extends CustomBaseRepository implements ReviewRepositoryI
 
     public function create(array $data): Review
     {
-        return Review::query()->create($data);
+        $review = Review::query()->create($data);
+        if (! $review->exists) {
+            throw new \RuntimeException('Review creation was rejected.');
+        }
+
+        return $review;
     }
 
     /**
@@ -392,6 +397,97 @@ class ReviewRepository extends CustomBaseRepository implements ReviewRepositoryI
             if (! $review->forceFill(['helpful_count' => (int) ($counts[$review->id] ?? 0)])->save()) {
                 throw new \RuntimeException('Review vote count was not persisted.');
             }
+        }
+    }
+
+    public function lockSettingsTenant(int $tenantId): void
+    {
+        Tenant::withoutActiveScope()->whereKey($tenantId)->lockForUpdate()->firstOrFail();
+    }
+
+    private function persistSettings(int $tenantId, array $flags): TenantSetting
+    {
+        $settings = TenantSetting::query()->firstOrCreate(['tenant_id' => $tenantId], $flags);
+        if (! $settings->exists || (! $settings->wasRecentlyCreated && ! $settings->update($flags))) {
+            throw new \RuntimeException('Review settings were not persisted.');
+        }
+
+        return $settings;
+    }
+
+    public function currentReview(Review $review): Review
+    {
+        return Review::query()->where('tenant_id', $review->tenant_id)->whereKey($review->id)->firstOrFail();
+    }
+
+    public function advanceRevision(Review $review, ReviewStatus $status): void
+    {
+        $review->forceFill(['status' => $status, 'revision' => $review->revision + 1]);
+        if (! $review->save()) {
+            throw new \RuntimeException('Review revision was not persisted.');
+        }
+    }
+
+    public function hasProcessingMedia(Review $review): bool
+    {
+        return $review->images()->where('media_status', ReviewMediaStatus::Processing->value)->exists();
+    }
+
+    public function approveReadyMedia(Review $review): void
+    {
+        $review->images()->where('media_status', ReviewMediaStatus::Ready->value)
+            ->update(['media_status' => ReviewMediaStatus::Approved->value]);
+    }
+
+    public function imagePaths(Review $review): array
+    {
+        return $review->images()->pluck('path')->all();
+    }
+
+    public function imageCount(Review $review): int
+    {
+        return $review->images()->where(fn ($images) => $images
+            ->whereNull('media_status')->orWhere('media_status', '!=', ReviewMediaStatus::Failed->value))->count();
+    }
+
+    public function addProcessingImage(Review $review, string $path): ReviewImage
+    {
+        $image = $review->images()->create([
+            'path' => $path,
+            'sort_order' => (int) ($review->images()->max('sort_order') ?? -1) + 1,
+            'media_status' => ReviewMediaStatus::Processing,
+        ]);
+        if (! $image->exists) {
+            throw new \RuntimeException('ReviewImage was not persisted.');
+        }
+
+        return $image;
+    }
+
+    public function removeImage(Review $review, int $imageId): string
+    {
+        $image = $review->images()->whereKey($imageId)->lockForUpdate()->firstOrFail();
+        if (! $image->delete()) {
+            throw new \RuntimeException('ReviewImage deletion was rejected.');
+        }
+
+        return $image->path;
+    }
+
+    /** The parent review is locked for the vote and the matching count change. */
+    public function recordVote(Review $review, int $userId, ReviewVoteType $vote): void
+    {
+        $row = $review->votes()->firstOrNew(['user_id' => $userId]);
+        if ($row->vote === $vote) {
+            return;
+        }
+
+        $delta = (int) ($vote === ReviewVoteType::HELPFUL) - (int) ($row->vote === ReviewVoteType::HELPFUL);
+        if (! $row->fill(['vote' => $vote->value])->save()) {
+            throw new \RuntimeException('ReviewVote was not persisted.');
+        }
+        if ($delta !== 0 && ! $review->increment('helpful_count', $delta)) {
+            throw new \RuntimeException('Review helpful count was not persisted.');
         }
     }
 }

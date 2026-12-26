@@ -88,6 +88,43 @@ final class ReviewReminderOperationsTest extends TestCase
         return ReviewReminderWork::where('channel', 2)->firstOrFail();
     }
 
+    public function test_rejected_reminder_request_does_not_schedule_channel_work(): void
+    {
+        Bus::fake();
+        ReviewDeliveryRequest::creating(static fn () => false);
+        try {
+            app(ReviewDeliveryInterface::class)->schedule($this->tenant->id, $this->order->id);
+            self::fail('Reminder work needs a persisted request.');
+        } catch (\RuntimeException $error) {
+            self::assertSame('ReviewDeliveryRequest creation was rejected.', $error->getMessage());
+        }
+        self::assertSame(0, ReviewReminderWork::count());
+        Bus::assertNothingDispatched();
+    }
+
+    public function test_rejected_reminder_acceptance_rolls_back_inbox_and_retries_once(): void
+    {
+        $request = $this->schedule();
+        $this->travel(3)->days();
+        $veto = true;
+        ReviewReminderWork::updating(static function (ReviewReminderWork $work) use (&$veto): bool {
+            return ! $veto || (int) $work->channel !== 1 || ! $work->isDirty('in_app_available_at');
+        });
+
+        $this->deliver();
+        self::assertSame(0, DB::table('system_notifications')->count());
+        self::assertSame(1, DB::table('marketing_test_acceptances')->count());
+        self::assertSame(5, (int) ReviewReminderWork::where('channel', 1)->firstOrFail()->status);
+        $veto = false;
+        $this->travel(5)->minutes();
+        $this->deliver();
+        $this->deliver();
+        self::assertSame(1, DB::table('system_notifications')->count());
+        self::assertSame(2, DB::table('marketing_test_acceptances')->count());
+        self::assertSame(3, $request->fresh()->attempts);
+        Mail::assertNothingSent();
+    }
+
     public function test_actual_inbox_and_sms_test_acceptance_are_atomic_deduplicated_and_distinct_from_delivery(): void
     {
         $request = $this->schedule();
@@ -138,6 +175,29 @@ final class ReviewReminderOperationsTest extends TestCase
         $this->deliver();
         self::assertSame(13, (int) $this->sms()->reason);
         self::assertNull($this->sms()->accepted_test_at);
+    }
+
+    public function test_rejected_final_suppression_receipt_leaves_the_request_retryable(): void
+    {
+        $request = $this->schedule();
+        $other = User::factory()->create(['tenant_id' => $this->tenant->id]);
+        $this->order->forceFill(['user_id' => $other->id])->save();
+        $this->travel(3)->days();
+        $attempts = 0;
+        DB::connection()->beforeExecuting(static function (string $query) use (&$attempts): void {
+            if (str_starts_with(strtolower($query), 'insert') && str_contains($query, 'review_reminder_attempts') && ++$attempts === 2) {
+                throw new \RuntimeException('Rejected final suppression receipt.');
+            }
+        });
+        $this->deliver();
+        self::assertSame(1, ReviewReminderWork::where('status', 5)->count());
+        self::assertNull($request->fresh()->skipped_at);
+        $this->travel(5)->minutes();
+        $this->deliver();
+        self::assertSame(2, ReviewReminderWork::where('status', 4)->count());
+        self::assertSame(3, DB::table('review_reminder_attempts')->count());
+        self::assertNotNull($request->fresh()->skipped_at);
+        self::assertSame(0, DB::table('marketing_test_acceptances')->count());
     }
 
     public function test_changed_order_recipient_and_blocked_local_membership_cannot_receive_old_request(): void

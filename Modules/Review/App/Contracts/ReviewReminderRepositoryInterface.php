@@ -25,4 +25,12 @@ interface ReviewReminderRepositoryInterface
 
     public function record(ReviewReminderWork $work, int $action, ?int $outcome = null, ?int $reason = null,
         ?int $actor = null, ?string $operatorReason = null, ?string $error = null): void;
+
+    public function startAttempt(ReviewDeliveryRequest $request, ReviewReminderWork $work): void;
+
+    public function updateChannel(ReviewReminderWork $work, array $changes): void;
+
+    public function markSkipped(ReviewReminderWork $work): void;
+
+    public function rememberFailure(ReviewDeliveryRequest $request, string $errorClass): void;
 }
