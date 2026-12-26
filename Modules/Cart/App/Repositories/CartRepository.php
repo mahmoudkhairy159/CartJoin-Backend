@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Cart\App\Repositories;
 
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\Cart\App\Models\Cart;
 use Modules\Order\App\Models\Order;
@@ -14,6 +15,26 @@ class CartRepository extends CustomBaseRepository
     public function model(): string
     {
         return Cart::class;
+    }
+
+    public function lockForBuyerMutation(int $tenantId, int $userId, int $cartId): ?Cart
+    {
+        if (! DB::table('tenants')->where('id', $tenantId)->lockForUpdate()->first(['id'])) {
+            return null;
+        }
+
+        return Cart::query()->where('tenant_id', $tenantId)->where('user_id', $userId)
+            ->whereKey($cartId)->lockForUpdate()->first();
+    }
+
+    public function deleteExpiredForTenant(int $tenantId): void
+    {
+        Cart::query()->where('tenant_id', $tenantId)->expired()->select('id')
+            ->chunkById(200, static function ($carts) use ($tenantId): void {
+                // A buyer may renew a cart between selecting the batch and deleting it.
+                Cart::query()->where('tenant_id', $tenantId)->expired()
+                    ->whereKey($carts->modelKeys())->delete();
+            });
     }
 
     public function findActiveForBuyer(int $tenantId, int $userId): ?Cart

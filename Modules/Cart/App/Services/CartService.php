@@ -14,6 +14,7 @@ use Illuminate\Validation\ValidationException;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\BaseModule\App\Services\BaseService;
 use Modules\Cart\App\Contracts\CartContextInterface;
+use Modules\Cart\App\Contracts\CartItemRepositoryInterface;
 use Modules\Cart\App\Contracts\CartQuoteInterface;
 use Modules\Cart\App\Contracts\CartRecoveryInterface;
 use Modules\Cart\App\Contracts\CartServiceInterface;
@@ -22,12 +23,12 @@ use Modules\Cart\App\DTOs\AddItemResult;
 use Modules\Cart\App\DTOs\CartQuote;
 use Modules\Cart\App\DTOs\CartValidationResult;
 use Modules\Cart\App\DTOs\UpdateItemResult;
+use Modules\Cart\App\Exceptions\CartItemLimitReachedException;
 use Modules\Cart\App\Exceptions\CartItemNotFoundException;
 use Modules\Cart\App\Exceptions\CouponRejectedException;
 use Modules\Cart\App\Exceptions\FeatureUnavailableException;
 use Modules\Cart\App\Models\Cart;
 use Modules\Cart\App\Models\CartItem;
-use Modules\Cart\App\Repositories\CartItemRepository;
 use Modules\Cart\App\Repositories\CartRepository;
 use Modules\Coupon\App\Enums\CouponRejectionReason;
 use Modules\Currency\App\Contracts\CurrencyServiceInterface;
@@ -66,12 +67,26 @@ class CartService extends BaseService implements CartContextInterface, CartServi
 
     public function __construct(
         protected readonly CartRepository $cartRepository,
-        protected readonly CartItemRepository $cartItemRepository,
+        protected readonly CartItemRepositoryInterface $cartItemRepository,
         protected readonly CartQuoteInterface $quotes,
         protected readonly InventoryServiceInterface $inventoryService,
         protected readonly CurrencyServiceInterface $currencyService,
         protected readonly Container $container,
     ) {}
+
+    public function expireForTenant(int $tenantId): void
+    {
+        $this->cartRepository->deleteExpiredForTenant($tenantId);
+    }
+
+    private function lockBuyerMutation(Cart $cart): void
+    {
+        $locked = $this->cartRepository->lockForBuyerMutation(
+            (int) $cart->tenant_id, (int) $cart->user_id, (int) $cart->id,
+        ) ?? throw new CartItemNotFoundException;
+
+        $cart->setRawAttributes($locked->getAttributes(), true)->unsetRelations();
+    }
 
     /** Serialize actual buyer writes with checkout and recovery; reads never call this hook. */
     private function buyerMutation(Cart $cart, callable $mutation): mixed
@@ -83,9 +98,7 @@ class CartService extends BaseService implements CartContextInterface, CartServi
         abort_if($resolvedTenant !== null && $resolvedTenant !== (int) $cart->tenant_id, 404);
 
         return DB::transaction(function () use ($cart, $mutation) {
-            DB::table('tenants')->where('id', $cart->tenant_id)->lockForUpdate()->firstOrFail();
-            Cart::query()->where('tenant_id', $cart->tenant_id)->whereKey($cart->id)->lockForUpdate()->firstOrFail();
-            $cart->refresh();
+            $this->lockBuyerMutation($cart);
             $cart->forceFill([
                 'purchase_cycle' => $cart->purchase_cycle ?? (string) Str::uuid(),
                 'basket_version' => $cart->basket_version + 1,
@@ -122,12 +135,32 @@ class CartService extends BaseService implements CartContextInterface, CartServi
             fn () => $this->buyerMutation($cart, fn () => $this->performAddItem($cart, $variantId, $qty)));
     }
 
+    public function itemForBuyer(int $tenantId, int $userId, int $itemId): CartItem
+    {
+        return $this->cartItemRepository->findForBuyer($tenantId, $userId, $itemId)
+            ?? throw new CartItemNotFoundException;
+    }
+
+    /** Recheck the original owner and line after buyerMutation locks and refreshes the cart. */
+    private function lockedBuyerItem(Cart $cart, int $userId, int $itemId): CartItem
+    {
+        if ($cart->isExpired() || (int) $cart->user_id !== $userId) {
+            throw new CartItemNotFoundException;
+        }
+
+        return $this->cartItemRepository->lockLine((int) $cart->tenant_id, (int) $cart->id, $itemId)
+            ?? throw new CartItemNotFoundException;
+    }
+
     public function updateItem(CartItem $item, int $qty): ?CartItem
     {
-        $cart = $item->cart()->firstOrFail();
+        $cart = $item->cart ?? throw new CartItemNotFoundException;
+        $userId = (int) $cart->user_id;
 
         return $this->measuredAddition($cart, (int) $item->variant_id,
-            fn () => $this->buyerMutation($cart, fn () => $this->performUpdateItem($item->refresh(), $qty)));
+            fn () => $this->buyerMutation($cart, fn () => $this->performUpdateItem(
+                $this->lockedBuyerItem($cart, $userId, (int) $item->id), $qty,
+            )));
     }
 
     /** Observe real positive deltas independently of recovery and read-side recalculation. */
@@ -153,10 +186,7 @@ class CartService extends BaseService implements CartContextInterface, CartServi
         }
 
         return DB::transaction(function () use ($cart, $variantId, $mutation, $context) {
-            DB::table('tenants')->where('id', $cart->tenant_id)->lockForUpdate()->firstOrFail();
-            Cart::query()->where('tenant_id', $cart->tenant_id)->where('user_id', $cart->user_id)
-                ->whereKey($cart->id)->lockForUpdate()->firstOrFail();
-            $cart->refresh();
+            $this->lockBuyerMutation($cart);
             $before = (int) $cart->items()->where('tenant_id', $cart->tenant_id)
                 ->where('variant_id', $variantId)->lockForUpdate()->value('quantity');
             $result = $mutation();
@@ -182,7 +212,12 @@ class CartService extends BaseService implements CartContextInterface, CartServi
 
     public function removeItem(CartItem $item): bool
     {
-        return $this->buyerMutation($item->cart()->firstOrFail(), fn () => $this->performRemoveItem($item->refresh()));
+        $cart = $item->cart ?? throw new CartItemNotFoundException;
+        $userId = (int) $cart->user_id;
+
+        return $this->buyerMutation($cart, fn () => $this->performRemoveItem(
+            $this->lockedBuyerItem($cart, $userId, (int) $item->id),
+        ));
     }
 
     public function applyCoupon(Cart $cart, string $code): Cart
@@ -306,13 +341,16 @@ class CartService extends BaseService implements CartContextInterface, CartServi
         ];
     }
 
-    private function tenderProjection(Cart $cart, string $grandTotal, bool $includeWallet = true): array
+    private function tenderProjection(Cart $cart, string $grandTotal, bool $includeWallet = true, bool $withDetails = false): array
     {
         $tenantId = (int) $cart->tenant_id;
         $cartId = (int) $cart->id;
-        $loyalty = $this->container->bound(LoyaltyCheckoutInterface::class)
-            ? $this->container->make(LoyaltyCheckoutInterface::class)->activeAdjustmentForCart($tenantId, $cartId)
-            : '0.00';
+        $loyaltyService = $this->container->bound(LoyaltyCheckoutInterface::class)
+            ? $this->container->make(LoyaltyCheckoutInterface::class) : null;
+        $redemption = $withDetails ? $loyaltyService?->cartRedemptionSummary($tenantId, $cartId) : null;
+        $loyalty = $withDetails
+            ? ($redemption['value'] ?? '0.00')
+            : ($loyaltyService?->activeAdjustmentForCart($tenantId, $cartId) ?? '0.00');
         $loyalty = $this->clampNegative($loyalty);
         $remaining = $this->clampNegative(bcsub($grandTotal, $loyalty, 2));
         $loyaltyDiscount = bcsub($grandTotal, $remaining, 2);
@@ -322,9 +360,12 @@ class CartService extends BaseService implements CartContextInterface, CartServi
             )
             : ['applications' => [], 'gift_card_total' => '0.00'];
         $remaining = $this->clampNegative(bcsub($remaining, $giftCards['gift_card_total'], 2));
-        $wallet = $includeWallet && $this->container->bound(WalletCheckoutInterface::class)
-            ? $this->container->make(WalletCheckoutInterface::class)->activeAdjustmentForCart($tenantId, $cartId)
-            : '0.00';
+        $walletService = $includeWallet && $this->container->bound(WalletCheckoutInterface::class)
+            ? $this->container->make(WalletCheckoutInterface::class) : null;
+        $hold = $withDetails ? $walletService?->cartHoldSummary($tenantId, $cartId) : null;
+        $wallet = $withDetails
+            ? ($hold['amount'] ?? '0.00')
+            : ($walletService?->activeAdjustmentForCart($tenantId, $cartId) ?? '0.00');
 
         // A held wallet amount greater than the eligible remainder needs new
         // authorization. Do not advertise it as part of the priced tender.
@@ -340,6 +381,11 @@ class CartService extends BaseService implements CartContextInterface, CartServi
             'wallet_needs_refresh' => $walletNeedsRefresh,
             'loyalty_discount_total' => $loyaltyDiscount,
             'external_payment_due' => bcsub($remaining, $wallet, 2),
+            ...($withDetails ? [
+                'wallet_applied' => $hold['amount'] ?? '0.00',
+                'wallet_hold_public_id' => $hold['public_id'] ?? null,
+                'loyalty_redemption' => $redemption,
+            ] : []),
         ];
     }
 
@@ -439,7 +485,7 @@ class CartService extends BaseService implements CartContextInterface, CartServi
             'items' => fn ($query) => $query->orderBy('created_at', 'desc'),
         ])->loadCount('items');
 
-        return $cart->setAttribute('tender_projection', $this->tenderProjection($cart, (string) $cart->grand_total));
+        return $cart->setAttribute('tender_projection', $this->tenderProjection($cart, (string) $cart->grand_total, withDetails: true));
     }
 
     public function validate(Cart $cart): CartValidationResult
@@ -574,7 +620,7 @@ class CartService extends BaseService implements CartContextInterface, CartServi
             $maxItems = (int) config('cart.max_items', 50);
             $currentCount = $cart->items()->count();
             if ($currentCount >= $maxItems) {
-                throw new \RuntimeException(__('cart::app.cart-item.limit-reached'));
+                throw new CartItemLimitReachedException;
             }
 
             try {
@@ -639,7 +685,7 @@ class CartService extends BaseService implements CartContextInterface, CartServi
         }
 
         if ($qty <= 0) {
-            $this->removeItem($item);
+            $this->performRemoveItem($item);
 
             $this->lastUpdateResult = new UpdateItemResult(
                 item: null,

@@ -160,6 +160,17 @@ class ProductStorefrontGuestAccessTest extends TestCase
         $response->assertJsonPath('success', true);
     }
 
+    public function test_scoped_storefront_show_hides_foreign_and_draft_products(): void
+    {
+        $foreign = Tenant::factory()->create(['is_active' => 1]);
+        $publishedSlug = $this->publishedProduct->translations()->where('locale', 'en')->value('slug');
+        $draftSlug = $this->draftProduct->translations()->where('locale', 'en')->value('slug');
+
+        $this->storefrontShow($publishedSlug, $foreign->id)->assertNotFound();
+        $this->storefrontShow($draftSlug, $this->tenantA->id)->assertNotFound();
+        $this->storefrontShow($publishedSlug, $this->tenantA->id)->assertOk()->assertJsonPath('data.id', $this->publishedProduct->id);
+    }
+
     public function test_guest_show_with_valid_tenant_header_returns_product(): void
     {
         $this->publishedProduct->translateOrNew('ar')->fill(['name' => 'منتج منشور', 'slug' => 'published-product-ar']);

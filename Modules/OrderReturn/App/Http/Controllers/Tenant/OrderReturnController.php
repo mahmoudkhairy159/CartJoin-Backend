@@ -8,13 +8,14 @@ use App\Contracts\Tenancy\TenantContextInterface;
 use App\Exceptions\Tenancy\TenantContextMissing;
 use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\Auth;
 use Modules\Cart\App\Exceptions\FeatureUnavailableException;
+use Modules\OrderReturn\App\Contracts\ReturnDetailReadInterface;
 use Modules\OrderReturn\App\Contracts\ReturnPolicyServiceInterface;
 use Modules\OrderReturn\App\Contracts\ReturnServiceInterface;
 use Modules\OrderReturn\App\Enums\ReturnRefundMethod;
+use Modules\OrderReturn\App\Http\Requests\Tenant\OrderReturn\ListTenantReturnsRequest;
 use Modules\OrderReturn\App\Http\Requests\Tenant\OrderReturn\ApproveReturnRequest;
 use Modules\OrderReturn\App\Http\Requests\Tenant\OrderReturn\CancelReturnRequest;
 use Modules\OrderReturn\App\Http\Requests\Tenant\OrderReturn\CloseMissingReturnShipmentRequest;
@@ -27,7 +28,6 @@ use Modules\OrderReturn\App\Http\Requests\Tenant\OrderReturn\RestockReturnReques
 use Modules\OrderReturn\App\Http\Requests\Tenant\OrderReturn\UpdateReturnRequest;
 use Modules\OrderReturn\App\Http\Resources\Tenant\OrderReturn\ReturnRequestCollection;
 use Modules\OrderReturn\App\Http\Resources\Tenant\OrderReturn\ReturnRequestResource;
-use Modules\OrderReturn\App\Repositories\ReturnRequestRepository;
 
 /**
  * The tenant admin holds the only authority that moves a return
@@ -37,15 +37,10 @@ class OrderReturnController extends Controller
 {
     use ApiResponseTrait;
 
-    /**
-     * The repository is injected only for the notes-only update — the one
-     * write on this surface that is not a state transition and therefore
-     * has no business going through ReturnService.
-     */
     public function __construct(
         protected readonly ReturnServiceInterface $returnService,
+        private readonly ReturnDetailReadInterface $details,
         protected readonly ReturnPolicyServiceInterface $policyService,
-        protected readonly ReturnRequestRepository $returnRequestRepository,
     ) {
         Auth::setDefaultDriver('tenant-api');
 
@@ -78,12 +73,12 @@ class OrderReturnController extends Controller
         return $tenantId;
     }
 
-    public function index(Request $request): JsonResponse
+    public function index(ListTenantReturnsRequest $request): JsonResponse
     {
         $paginator = $this->returnService->listForTenant(
             $this->resolvedTenantId(),
-            $request->query(),
-            (int) $request->get('per_page', 15),
+            $request->safe()->except(['page', 'per_page']),
+            (int) ($request->validated('per_page') ?? 15),
         );
 
         return $this->successResponse(
@@ -97,7 +92,7 @@ class OrderReturnController extends Controller
         $found = $this->findOr404($return);
 
         return $this->successResponse(
-            new ReturnRequestResource($found->load(['items.orderItem', 'shipments', 'receipts', 'statusHistory'])),
+            new ReturnRequestResource($this->details->tenantIntake($found)),
             __('orderreturn::app.returns.retrieved'),
         );
     }
@@ -111,13 +106,10 @@ class OrderReturnController extends Controller
     {
         $found = $this->findOr404($return);
 
-        $updated = $this->returnRequestRepository->update(
-            ['notes' => $request->input('notes')],
-            (int) $found->id,
-        );
+        $updated = $this->returnService->updateNotes($found, $request->validated('notes'));
 
         return $this->successResponse(
-            new ReturnRequestResource($updated->load(['items.orderItem', 'shipments', 'statusHistory'])),
+            new ReturnRequestResource($this->details->tenantAction($updated)),
             __('orderreturn::app.returns.updated'),
         );
     }
@@ -133,7 +125,7 @@ class OrderReturnController extends Controller
         );
 
         return $this->successResponse(
-            new ReturnRequestResource($approved->load(['items.orderItem', 'shipments', 'statusHistory'])),
+            new ReturnRequestResource($this->details->tenantAction($approved)),
             __('orderreturn::app.returns.approved'),
         );
     }
@@ -149,7 +141,7 @@ class OrderReturnController extends Controller
         );
 
         return $this->successResponse(
-            new ReturnRequestResource($rejected->load(['items.orderItem', 'shipments', 'statusHistory'])),
+            new ReturnRequestResource($this->details->tenantAction($rejected)),
             __('orderreturn::app.returns.rejected'),
         );
     }
@@ -172,7 +164,7 @@ class OrderReturnController extends Controller
         );
 
         return $this->successResponse(
-            new ReturnRequestResource($received->load(['items.orderItem', 'shipments', 'receipts', 'statusHistory'])),
+            new ReturnRequestResource($this->details->tenantIntake($received)),
             __($received->hasOpenIntake() ? 'orderreturn::app.returns.partial-received' : (
                 $received->hasFinalReceipt() ? 'orderreturn::app.returns.received' : 'orderreturn::app.returns.closed-empty'
             )),
@@ -188,7 +180,7 @@ class OrderReturnController extends Controller
         );
 
         return $this->successResponse(
-            new ReturnRequestResource($cancelled->load(['items.orderItem', 'shipments', 'statusHistory'])),
+            new ReturnRequestResource($this->details->tenantAction($cancelled)),
             __('orderreturn::app.returns.cancelled'),
         );
     }
@@ -203,7 +195,7 @@ class OrderReturnController extends Controller
         );
 
         return $this->successResponse(
-            new ReturnRequestResource($updated->load(['items.orderItem', 'shipments', 'receipts', 'statusHistory'])),
+            new ReturnRequestResource($this->details->tenantIntake($updated)),
             __('orderreturn::app.returns.parcel-closed-missing'),
         );
     }
@@ -220,7 +212,7 @@ class OrderReturnController extends Controller
         $restocked = $this->returnService->restock($found, Auth::guard('tenant-api')->user(), $request->validated('locations', []));
 
         return $this->successResponse(
-            new ReturnRequestResource($restocked->load(['items.orderItem', 'shipments', 'statusHistory'])),
+            new ReturnRequestResource($this->details->tenantAction($restocked)),
             __('orderreturn::app.returns.restocked'),
         );
     }
@@ -251,7 +243,7 @@ class OrderReturnController extends Controller
         }
 
         return $this->successResponse(
-            new ReturnRequestResource($refunded->load(['items.orderItem', 'shipments', 'statusHistory'])),
+            new ReturnRequestResource($this->details->tenantAction($refunded)),
             __('orderreturn::app.returns.refunded'),
         );
     }
@@ -266,7 +258,7 @@ class OrderReturnController extends Controller
             $data['reason'],
         );
 
-        return $this->successResponse(new ReturnRequestResource($updated->load(['items.orderItem', 'shipments', 'statusHistory'])));
+        return $this->successResponse(new ReturnRequestResource($this->details->tenantAction($updated)));
     }
 
     public function exchange(ExchangeReturnRequest $request, int $return): JsonResponse
@@ -278,7 +270,7 @@ class OrderReturnController extends Controller
         );
 
         return $this->successResponse(
-            new ReturnRequestResource($exchanged->load(['items.orderItem', 'shipments', 'statusHistory', 'exchangeOrder'])),
+            new ReturnRequestResource($this->details->tenantExchange($exchanged)),
             __('orderreturn::app.returns.exchanged'),
         );
     }

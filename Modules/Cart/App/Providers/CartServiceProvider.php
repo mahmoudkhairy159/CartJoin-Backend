@@ -7,6 +7,7 @@ namespace Modules\Cart\App\Providers;
 use App\Jobs\Tenancy\FanOutTenantsJob;
 use Illuminate\Console\Scheduling\Schedule;
 use Modules\Cart\App\Contracts\CartContextInterface;
+use Modules\Cart\App\Contracts\CartItemRepositoryInterface;
 use Modules\Cart\App\Contracts\CartMeasurementReadInterface;
 use Modules\Cart\App\Contracts\CartQuoteInterface;
 use Modules\Cart\App\Contracts\CartRecoveryInterface;
@@ -16,6 +17,7 @@ use Modules\Cart\App\Contracts\GuestShoppingIdentityReadInterface;
 use Modules\Cart\App\Contracts\GuestShoppingServiceInterface;
 use Modules\Cart\App\Jobs\ExpireCartsJob;
 use Modules\Cart\App\Jobs\ScanCartRecovery;
+use Modules\Cart\App\Repositories\CartItemRepository;
 use Modules\Cart\App\Services\BuyerPayableCurrencyReadService;
 use Modules\Cart\App\Services\CartMeasurementReadService;
 use Modules\Cart\App\Services\CartQuoteService;
@@ -76,6 +78,7 @@ class CartServiceProvider extends ModuleServiceProvider
         $this->app->bind(CohortClaimFactsReadInterface::class, CohortClaimFactsReadService::class);
         $this->app->bind(CartRecoveryInterface::class, CartRecoveryService::class);
         $this->app->bind(GuestShoppingServiceInterface::class, GuestShoppingService::class);
+        $this->app->bind(CartItemRepositoryInterface::class, CartItemRepository::class);
         $this->app->bind(CartServiceInterface::class, CartService::class);
         $this->app->bind(CartContextInterface::class, CartService::class);
     }

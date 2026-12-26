@@ -8,6 +8,7 @@ use App\Contracts\Tenancy\TenantContextInterface;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Modules\BaseModule\App\Http\Controllers\BaseController;
+use Modules\BaseModule\App\Http\Requests\Tenant\TenantResourceIndexRequest;
 use Modules\Promotion\App\Contracts\PromotionServiceInterface;
 use Modules\Promotion\App\Exceptions\PromotionActivationException;
 use Modules\Promotion\App\Exceptions\PromotionOverlapException;
@@ -60,12 +61,14 @@ class PromotionController extends BaseController
         ];
     }
 
+    public const INDEX_FILTERS = ['search', 'status', 'type', 'dateRange'];
+
     protected function indexFilters(Request $request): array
     {
         // Force the tenant scope onto the listing so a crafted `tenantId`
         // query param cannot widen the view (constitution Principle I).
         return array_merge(
-            $request->only(['search', 'status', 'type', 'dateRange']),
+            parent::indexFilters($request),
             ['tenantId' => $this->resolvedTenantId()],
         );
     }
@@ -126,7 +129,7 @@ class PromotionController extends BaseController
         return $promotion;
     }
 
-    public function index(Request $request): JsonResponse
+    public function index(TenantResourceIndexRequest $request): JsonResponse
     {
         return $this->handleIndex($request);
     }
@@ -180,7 +183,7 @@ class PromotionController extends BaseController
             $promotion = $this->promotionService->activate($id);
 
             return $this->successResponse(
-                new PromotionResource($promotion->load(['rules', 'rewards'])),
+                new PromotionResource($promotion),
                 __('promotion::app.promotions.activate-success'),
                 200,
             );

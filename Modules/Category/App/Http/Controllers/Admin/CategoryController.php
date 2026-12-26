@@ -5,11 +5,14 @@ declare(strict_types=1);
 namespace Modules\Category\App\Http\Controllers\Admin;
 
 use App\Support\AdminDropdown;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Modules\BaseModule\App\Http\Controllers\BaseController;
+use Modules\BaseModule\App\Http\Requests\Admin\AdminResourceIndexRequest;
 use Modules\Category\App\Contracts\CategoryServiceInterface;
+use Modules\Category\App\Http\Requests\Admin\ExportCategoriesRequest;
+use Modules\Category\App\Http\Requests\Admin\Category\CategoryTreeRequest;
 use Modules\Category\App\Http\Requests\Admin\Category\StoreCategoryRequest;
 use Modules\Category\App\Http\Requests\Admin\Category\UpdateCategoryRequest;
 use Modules\Category\App\resources\Admin\Category\CategoryCollection;
@@ -54,10 +57,7 @@ class CategoryController extends BaseController
         return CategoryCollection::class;
     }
 
-    protected function indexFilters(Request $request): array
-    {
-        return $request->only(['search', 'isActive', 'tenantId', 'parentId', 'dateRange', 'excludeSubtreeId']);
-    }
+    public const INDEX_FILTERS = ['search', 'isActive', 'tenantId', 'parentId', 'dateRange', 'excludeSubtreeId'];
 
     protected function indexWith(): array
     {
@@ -94,7 +94,7 @@ class CategoryController extends BaseController
         return __('category::app.categories.not-found');
     }
 
-    public function index(Request $request): JsonResponse
+    public function index(AdminResourceIndexRequest $request): JsonResponse
     {
         return $this->handleIndex($request);
     }
@@ -152,27 +152,26 @@ class CategoryController extends BaseController
     /**
      * Read one level of a tenant's category tree.
      */
-    public function tree(Request $request): JsonResponse
+    public function tree(CategoryTreeRequest $request): JsonResponse
     {
         try {
-            $request->validate(['tenant_id' => 'required|integer|exists:tenants,id']);
             $tree = $this->categoryService->getTree(
-                (int) $request->get('tenant_id'),
+                $request->tenantId(),
                 activeOnly: false,
                 parentId: $request->integer('parent_id') ?: null,
                 perPage: $request->integer('per_page', 20),
             );
 
             return $this->successResponse(CategoryResource::collection($tree));
-        } catch (\Illuminate\Database\Eloquent\ModelNotFoundException $e) {
+        } catch (ModelNotFoundException $e) {
             throw $e;
         } catch (\Exception $e) {
             return $this->internalServerErrorResponse($e);
         }
     }
 
-    public function exportCategories(): JsonResponse|BinaryFileResponse
+    public function exportCategories(ExportCategoriesRequest $request): JsonResponse|BinaryFileResponse
     {
-        return $this->handleExport(1000);
+        return $this->handleExport($request->validated());
     }
 }

@@ -13,6 +13,8 @@ use Modules\Seo\App\Contracts\SeoStructuredDataServiceInterface;
 use Modules\Seo\App\Enums\SeoEntityType;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\Tenant\App\Models\TenantSetting;
+use Modules\TenantAdmin\App\Models\TenantAdmin;
+use Modules\TenantAdmin\App\Models\TenantRole;
 use Tests\TestCase;
 
 /**
@@ -66,6 +68,28 @@ final class StructuredDataTest extends TestCase
         $this->assertSame('My Override Title', $meta['title']);
         $this->assertTrue($meta['noindex']);
         $this->assertNotNull($meta['override_id']);
+    }
+
+    public function test_scoped_product_preview_uses_the_requested_locale_and_hides_another_stores_product(): void
+    {
+        $tenant = Tenant::factory()->create();
+        $role = TenantRole::create([
+            'tenant_id' => $tenant->id,
+            'permission_type' => TenantRole::PERMISSION_TYPE_CUSTOM,
+            'permissions' => ['seo.meta.manage'],
+        ]);
+        $editor = TenantAdmin::factory()->create(['tenant_id' => $tenant->id, 'role_id' => $role->id]);
+        $own = $this->createProduct($tenant->id, 'own');
+        $own->translateOrNew('ar')->fill(['name' => 'منتج خاص', 'slug' => 'seo-product-ar']);
+        $own->save();
+        $foreign = $this->createProduct(Tenant::factory()->create()->id, 'foreign');
+        $path = '/api/tenant/v1/seo/meta/product/';
+        $this->actingAs($editor, 'tenant-api');
+        $this->getJson($path.$own->id.'?locale=ar')->assertOk()
+            ->assertJsonPath('data.json_ld.name', 'منتج خاص')
+            ->assertJsonPath('data.json_ld.sku', $own->sku);
+        $this->getJson($path.$foreign->id)->assertNotFound();
+        $this->putJson($path.$foreign->id, ['title' => 'Foreign'])->assertNotFound();
     }
 
     public function test_product_json_ld_price_is_the_minimum_active_variant_price(): void

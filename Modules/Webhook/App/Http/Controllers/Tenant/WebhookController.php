@@ -11,6 +11,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Modules\Webhook\App\Contracts\WebhookServiceInterface;
+use Modules\Webhook\App\Http\Requests\Tenant\Webhook\ListWebhooksRequest;
 use Modules\Webhook\App\Http\Requests\Tenant\Webhook\RotateWebhookSecretRequest;
 use Modules\Webhook\App\Http\Requests\Tenant\Webhook\StoreWebhookRequest;
 use Modules\Webhook\App\Http\Requests\Tenant\Webhook\TestWebhookRequest;
@@ -37,10 +38,10 @@ final class WebhookController extends Controller
         $this->middleware('tenantPermission:webhook-deliveries.retry')->only('retry');
     }
 
-    public function index(Request $request): JsonResponse
+    public function index(ListWebhooksRequest $request): JsonResponse
     {
         return $this->successResponse(new TenantWebhookCollection(
-            $this->service->listForTenant($this->tenantId(), $request->except('tenant_id'), (int) $request->integer('per_page', 15)),
+            $this->service->listForTenant($this->tenantId(), $request->filters(), (int) $request->integer('per_page', 15)),
         ));
     }
 
@@ -127,7 +128,7 @@ final class WebhookController extends Controller
         abort(403, __('basemodule::app.unauthorized'));
     }
 
-    public function reconciliation(Request $request): JsonResponse
+    public function reconciliation(ListWebhooksRequest $request): JsonResponse
     {
         return $this->successResponse(new WebhookReconciliationCollection(
             $this->service->reconcileForTenant($this->tenantId(), (int) $request->integer('per_page', 15)),
@@ -139,10 +140,10 @@ final class WebhookController extends Controller
         return $this->successResponse($this->service->metricsForTenant($this->tenantId(), $webhook));
     }
 
-    public function deliveries(Request $request, int $webhook): JsonResponse
+    public function deliveries(ListWebhooksRequest $request, int $webhook): JsonResponse
     {
         return $this->successResponse(new TenantWebhookDeliveryCollection(
-            $this->service->listDeliveriesForTenant($this->tenantId(), $webhook, $request->except('tenant_id'), (int) $request->integer('per_page', 15)),
+            $this->service->listDeliveriesForTenant($this->tenantId(), $webhook, $request->filters(), (int) $request->integer('per_page', 15)),
         ));
     }
 

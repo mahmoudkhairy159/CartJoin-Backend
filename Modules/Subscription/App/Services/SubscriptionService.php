@@ -26,6 +26,7 @@ use Modules\Subscription\App\Exceptions\SubscriptionRuleViolation;
 use Modules\Subscription\App\Models\SubscriptionInvoice;
 use Modules\Subscription\App\Models\SubscriptionPlan;
 use Modules\Subscription\App\Models\TenantSubscription;
+use Modules\Subscription\App\Repositories\SubscriptionPaymentSessionRepository;
 use Modules\Subscription\App\Repositories\SubscriptionRepository;
 use Modules\Subscription\App\Support\BillingEnvironment;
 use Modules\Subscription\App\Support\PackageFeatureCatalog;
@@ -40,6 +41,7 @@ final readonly class SubscriptionService implements SubscriptionServiceInterface
     private const string INVOICE_SUPERSEDED = 'invoice_superseded';
 
     public function __construct(
+        private SubscriptionPaymentSessionRepository $sessions,
         private SubscriptionRepository $repository,
         private CommercePolicyInterface $commerce,
         private BillingPaymentAdapterInterface $payment,
@@ -391,6 +393,13 @@ final readonly class SubscriptionService implements SubscriptionServiceInterface
     public function invoices(int $tenantId, int $perPage = 20)
     {
         return $this->repository->invoices($tenantId, $perPage);
+    }
+
+    public function paymentReturn(int $tenantId, string $reference): SubscriptionInvoice
+    {
+        $session = $this->sessions->findByPublicId($tenantId, $reference);
+
+        return $this->invoice($tenantId, (int) $session->invoice_id);
     }
 
     public function invoice(int $tenantId, int $invoiceId): SubscriptionInvoice

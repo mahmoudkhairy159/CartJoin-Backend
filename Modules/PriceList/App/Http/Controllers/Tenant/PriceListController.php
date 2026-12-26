@@ -11,6 +11,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\ValidationException;
 use Modules\BaseModule\App\Http\Controllers\BaseController;
+use Modules\BaseModule\App\Http\Requests\Tenant\TenantResourceIndexRequest;
 use Modules\PriceList\App\Contracts\PriceListServiceInterface;
 use Modules\PriceList\App\Exceptions\PriceListRevisionConflict;
 use Modules\PriceList\App\Http\Requests\Tenant\PriceList\PriceListRevisionRequest;
@@ -64,10 +65,12 @@ class PriceListController extends BaseController
         ];
     }
 
+    public const INDEX_FILTERS = ['search', 'userGroupId', 'currencyId', 'isActive', 'dateRange'];
+
     protected function indexFilters(Request $request): array
     {
         return array_merge(
-            $request->only(['search', 'userGroupId', 'currencyId', 'isActive', 'dateRange']),
+            parent::indexFilters($request),
             ['tenantId' => $this->resolvedTenantId()],
         );
     }
@@ -115,7 +118,7 @@ class PriceListController extends BaseController
         return app(TenantContextInterface::class)->id();
     }
 
-    public function index(Request $request): JsonResponse
+    public function index(TenantResourceIndexRequest $request): JsonResponse
     {
         return $this->handleIndex($request);
     }

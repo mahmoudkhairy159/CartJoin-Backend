@@ -4,11 +4,17 @@ declare(strict_types=1);
 
 namespace Modules\User\App\Repositories;
 
+use App\Support\ApiPagination;
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
+use Modules\User\App\Contracts\UserAddressRepositoryInterface;
+use Modules\User\App\Models\TenantCustomer;
 use Modules\User\App\Models\UserAddress;
 
-class UserAddressRepository extends CustomBaseRepository
+class UserAddressRepository extends CustomBaseRepository implements UserAddressRepositoryInterface
 {
+    private const AREA_RELATIONS = ['country.translations', 'state.translations', 'city.translations'];
+
     public function model(): string
     {
         return UserAddress::class;
@@ -24,10 +30,38 @@ class UserAddressRepository extends CustomBaseRepository
         return [];
     }
 
-    /**
-     * Addresses are a pure sub-resource of the authenticated customer — every
-     * read/write below is scoped to the owner's user_id, which the controller
-     * derives from guard context (never the request body). A foreign address
-     * therefore resolves to null/404, not 403 (Constitution Principle I).
-     */
+    public function paginateOwned(int $userId, array $filters, array $with, array $selected, array $withCount, int $perPage): LengthAwarePaginator
+    {
+        return $this->getAll(
+            array_merge($filters, ['userId' => $userId]),
+            array_merge(self::AREA_RELATIONS, $with),
+            $selected,
+            withCount: $withCount,
+        )->paginate(ApiPagination::limit($perPage));
+    }
+
+    public function findOwned(int $userId, int $addressId, array $with = []): UserAddress
+    {
+        return $this->getAll(['userId' => $userId], array_merge(self::AREA_RELATIONS, $with))
+            ->whereKey($addressId)->firstOrFail();
+    }
+
+    public function lockOwned(int $userId, int $addressId): UserAddress
+    {
+        return $this->getAll(['userId' => $userId])->whereKey($addressId)->lockForUpdate()->firstOrFail();
+    }
+
+    public function withArea(UserAddress $address): UserAddress
+    {
+        return $address->load(self::AREA_RELATIONS);
+    }
+
+    public function clearDefaults(UserAddress $address): void
+    {
+        foreach (['default_shipping_address_id', 'default_billing_address_id'] as $column) {
+            TenantCustomer::query()->where('tenant_id', $address->tenant_id)
+                ->where('user_id', $address->user_id)->where($column, $address->id)
+                ->update([$column => null]);
+        }
+    }
 }

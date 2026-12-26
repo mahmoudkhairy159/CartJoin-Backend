@@ -31,7 +31,9 @@ class BaseTenantAdminResource extends JsonResource
             'created_at' => $this->created_at,
             'updated_at' => $this->updated_at,
             'role' => $this->whenLoaded('role', function () {
-                return new BaseTenantRoleResource($this->role);
+                $role = $this->resource->assignedRole();
+
+                return $role === null ? null : new BaseTenantRoleResource($role);
             }),
             'tenant' => $this->whenLoaded('tenant', function () {
                 return new BaseTenantResource($this->tenant);

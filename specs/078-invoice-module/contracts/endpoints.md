@@ -42,6 +42,10 @@ from the authenticated principal; `vendor-api` additionally requires
 | GET | `/invoices/{invoice}/pdf` | authenticated | Own invoice only; 404 if not owner; 202 if not yet rendered |
 | GET | `/credit-notes` | authenticated | Own credit notes only (via owning invoice's `user_id`) |
 
+## Detail and download reads
+
+Invoice and credit-note detail endpoints select their own relationships through the module repositories. Buyer invoice history and detail restrict linked orders to the buyer and store. Detail also includes delivery addresses and payments from that store. Tenant staff see the buyer name on invoice detail. Credit-note detail includes the credited lines. Vendor detail keeps the vendor-specific selection and omits payment history. Downloads and cancellation checks use separate lookups to avoid fetching the full order graph.
+
 ## Error contract (all surfaces)
 
 | Scenario | Status | Body shape |

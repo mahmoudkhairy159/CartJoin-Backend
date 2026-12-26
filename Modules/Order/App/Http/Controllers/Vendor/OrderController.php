@@ -7,14 +7,12 @@ namespace Modules\Order\App\Http\Controllers\Vendor;
 use App\Contracts\Tenancy\TenantContextInterface;
 use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 use Modules\Order\App\Contracts\OrderServiceInterface;
 use Modules\Order\App\Enums\OrderStatus;
+use Modules\Order\App\Http\Requests\Vendor\ListOrdersRequest;
 use Modules\Order\App\Http\Requests\Vendor\Order\UpdateOrderStatusRequest;
 use Modules\Order\App\Http\Resources\Vendor\Order\OrderCollection;
 use Modules\Order\App\Http\Resources\Vendor\Order\OrderResource;
-use Modules\Order\App\Repositories\OrderItemRepository;
-use Modules\Vendor\App\Http\Middleware\ResolveVendorTenantMiddleware;
 use Modules\VendorAdmin\App\Models\VendorAdmin;
 
 class OrderController
@@ -23,20 +21,19 @@ class OrderController
 
     public function __construct(
         protected readonly OrderServiceInterface $orderService,
-        protected readonly OrderItemRepository $orderItemRepository,
     ) {}
 
     /**
      * List orders that contain items owned by this vendor.
      * Returns only the vendor's own order items, PII-redacted.
      */
-    public function index(Request $request): JsonResponse
+    public function index(ListOrdersRequest $request): JsonResponse
     {
-        $tenantId = $this->resolveTenantId($request);
+        $tenantId = $this->resolveTenantId();
         $vendorId = $this->resolveVendorId();
 
         $paginator = $this->orderService->listForVendor(
-            $tenantId, $vendorId, $request->query(), $request->integer('per_page', 15),
+            $tenantId, $vendorId, $request->filters(), (int) $request->validated('per_page', 15),
         );
 
         return $this->successResponse(
@@ -49,9 +46,9 @@ class OrderController
      * Show an order — only if it contains items owned by this vendor.
      * Returns PII-redacted data (no email/phone).
      */
-    public function show(Request $request, int $id): JsonResponse
+    public function show(int $id): JsonResponse
     {
-        $tenantId = $this->resolveTenantId($request);
+        $tenantId = $this->resolveTenantId();
         $vendorId = $this->resolveVendorId();
 
         // Dual-scoped read: enforces ownership AND constrains the loaded
@@ -71,7 +68,7 @@ class OrderController
      */
     public function updateStatus(UpdateOrderStatusRequest $request, int $id): JsonResponse
     {
-        $tenantId = $this->resolveTenantId($request);
+        $tenantId = $this->resolveTenantId();
         $vendorId = $this->resolveVendorId();
 
         $order = $this->orderService->findOneForVendor($tenantId, $vendorId, $id);
@@ -95,7 +92,6 @@ class OrderController
      * to. Using `->id()` here silently scopes every query to an unrelated
      * vendor whose id happens to match the admin's, which both leaks another
      * vendor's orders and 404s the caller's own. Always hop through
-     * `->user()->vendor_id`, mirroring `ResolveVendorTenantMiddleware` and the
      * Settings vendor surface.
      */
     protected function resolveVendorId(): int
@@ -103,15 +99,8 @@ class OrderController
         return (int) auth('vendor-api')->user()?->vendor_id;
     }
 
-    /**
-     * The active tenant workspace, as validated and merged by
-     * {@see ResolveVendorTenantMiddleware}
-     * (which also enforces the `approved` `tenant_vendors` link and 404s
-     * otherwise). Falls back to the raw header only so the method stays
-     * usable if the middleware is ever absent — the middleware, not this
-     * fallback, is the trust boundary.
-     */
-    protected function resolveTenantId(Request $request): int
+    /** The approved workspace is resolved by vendor tenant middleware. */
+    protected function resolveTenantId(): int
     {
         return (int) app(TenantContextInterface::class)->id();
     }

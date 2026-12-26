@@ -7,25 +7,24 @@ namespace Modules\Wishlist\App\Services;
 use Exception;
 use Illuminate\Container\Container;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\BaseModule\App\Services\BaseService;
 use Modules\Cart\App\Contracts\CartServiceInterface;
-use Modules\Product\App\Models\ProductVariant;
 use Modules\Settings\App\Contracts\FeaturePolicyServiceInterface;
+use Modules\Wishlist\App\Contracts\WishlistItemRepositoryInterface;
 use Modules\Wishlist\App\Contracts\WishlistServiceInterface;
+use Modules\Wishlist\App\Exceptions\WishlistActionRejected;
 use Modules\Wishlist\App\Exceptions\WishlistItemNotFoundException;
 use Modules\Wishlist\App\Models\Wishlist;
 use Modules\Wishlist\App\Models\WishlistItem;
-use Modules\Wishlist\App\Repositories\WishlistItemRepository;
 use Modules\Wishlist\App\Repositories\WishlistRepository;
 
 class WishlistService extends BaseService implements WishlistServiceInterface
 {
     public function __construct(
         private readonly WishlistRepository $wishlistRepository,
-        private readonly WishlistItemRepository $wishlistItemRepository,
+        private readonly WishlistItemRepositoryInterface $wishlistItemRepository,
         private readonly Container $container,
         private readonly FeaturePolicyServiceInterface $featurePolicies,
     ) {}
@@ -41,7 +40,8 @@ class WishlistService extends BaseService implements WishlistServiceInterface
         try {
             return $this->container->make(CartServiceInterface::class);
         } catch (\Throwable $e) {
-            throw new Exception(__('wishlist::app.wishlist.items.cart-unavailable'), 0, $e);
+            report($e);
+            throw new WishlistActionRejected(__('wishlist::app.wishlist.items.cart-unavailable'), 0, $e);
         }
     }
 
@@ -89,35 +89,24 @@ class WishlistService extends BaseService implements WishlistServiceInterface
      */
     public function addItem(Wishlist $wishlist, int $variantId): array
     {
-        $variant = ProductVariant::with('product')->find($variantId);
-        if (
-            ! $variant
-            || ! $variant->product
-            || (int) $variant->tenant_id !== (int) $wishlist->tenant_id
-            || (int) $variant->product->tenant_id !== (int) $wishlist->tenant_id
-        ) {
-            throw new WishlistItemNotFoundException;
-        }
-
         return DB::transaction(function () use ($wishlist, $variantId) {
+            if (! $this->wishlistItemRepository->lockForAddition($wishlist, $variantId)) {
+                throw new WishlistItemNotFoundException;
+            }
             $this->featurePolicies->assertAvailable((int) $wishlist->tenant_id, 'customer.wishlist.add', (int) $wishlist->user_id);
 
-            $existing = $this->itemQuery($wishlist, $variantId)->first();
+            $existing = $this->wishlistItemRepository->item($wishlist, $variantId);
             if ($existing) {
                 return [$existing, false];
             }
 
             $maxItems = (int) config('wishlist.max_items', 200);
-            $currentCount = $this->itemQuery($wishlist)->count();
+            $currentCount = $this->wishlistItemRepository->itemCount($wishlist);
             if ($currentCount >= $maxItems) {
-                throw new Exception(__('wishlist::app.wishlist.items.limit-reached'));
+                throw new WishlistActionRejected(__('wishlist::app.wishlist.items.limit-reached'));
             }
 
-            $item = $this->wishlistItemRepository->createOne([
-                'wishlist_id' => $wishlist->id,
-                'tenant_id' => $wishlist->tenant_id,
-                'variant_id' => $variantId,
-            ]);
+            $item = $this->wishlistItemRepository->add($wishlist, $variantId);
 
             if (! $item) {
                 throw new Exception(__('basemodule::app.create-failed'));
@@ -132,7 +121,7 @@ class WishlistService extends BaseService implements WishlistServiceInterface
      */
     public function removeItem(Wishlist $wishlist, int $variantId): bool
     {
-        $item = $this->itemQuery($wishlist, $variantId)->first();
+        $item = $this->wishlistItemRepository->item($wishlist, $variantId);
 
         if (! $item) {
             throw new WishlistItemNotFoundException;
@@ -151,43 +140,22 @@ class WishlistService extends BaseService implements WishlistServiceInterface
         // failed delete after a successful add would otherwise leave the
         // variant in both the cart and the wishlist.
         return DB::transaction(function () use ($wishlist, $variantId) {
-            $item = $this->itemQuery($wishlist, $variantId)
-                ->with('variant.product')
-                ->first();
+            $item = $this->wishlistItemRepository->item($wishlist, $variantId, withProduct: true);
 
             if (! $item) {
                 throw new WishlistItemNotFoundException;
             }
 
             if (! $item->isAvailable()) {
-                throw new Exception(__('wishlist::app.wishlist.items.unavailable'));
+                throw new WishlistActionRejected(__('wishlist::app.wishlist.items.unavailable'));
             }
 
             // Cart port: get-or-create the buyer's cart, then add one unit.
-            // Cart-layer exceptions propagate (message forwarded by the controller).
             $cartService = $this->cartService();
             $cart = $cartService->getOrCreateForUser($wishlist->user_id, $wishlist->tenant_id);
             $cartService->addItem($cart, $variantId, 1);
 
             return (bool) $item->delete();
         });
-    }
-
-    /**
-     * Build a WishlistItem query scoped to the wishlist AND its tenant
-     * (defense-in-depth per Constitution Principle I). When $variantId is
-     * provided, scopes further to that variant.
-     */
-    protected function itemQuery(Wishlist $wishlist, ?int $variantId = null): Builder
-    {
-        $query = WishlistItem::query()
-            ->where('wishlist_id', $wishlist->id)
-            ->where('tenant_id', $wishlist->tenant_id);
-
-        if ($variantId !== null) {
-            $query->where('variant_id', $variantId);
-        }
-
-        return $query;
     }
 }

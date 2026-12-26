@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Modules\Loyalty\App\Contracts\LoyaltyReportingServiceInterface;
+use Modules\Loyalty\App\Contracts\PlatformLoyaltyRepositoryInterface;
 use Modules\Loyalty\App\Enums\LoyaltyAccountStatus;
 use Modules\Loyalty\App\Enums\LoyaltyExportStatus;
 use Modules\Loyalty\App\Enums\LoyaltyLotStatus;
@@ -20,13 +21,11 @@ use Modules\Loyalty\App\Exceptions\LoyaltyStateConflictException;
 use Modules\Loyalty\App\Jobs\GenerateLoyaltyExportJob;
 use Modules\Loyalty\App\Jobs\ReconcileLoyaltyBalancesJob;
 use Modules\Loyalty\App\Models\LoyaltyExport;
-use Modules\Loyalty\App\Models\LoyaltyProgram;
 use Modules\Loyalty\App\Models\LoyaltyReconciliationRun;
 use Modules\Loyalty\App\Models\LoyaltyRiskAlert;
 use Modules\Loyalty\App\Repositories\LoyaltyAccountRepository;
 use Modules\Loyalty\App\Repositories\LoyaltyLedgerRepository;
 use Modules\Loyalty\App\Repositories\LoyaltyOperationsRepository;
-use Modules\Tenant\App\Models\Tenant;
 
 /**
  * Liability/aging/engagement reports, zero-difference reconciliation alerts,
@@ -39,6 +38,7 @@ final class LoyaltyReportingService implements LoyaltyReportingServiceInterface
         private LoyaltyLedgerRepository $ledger,
         private LoyaltyOperationsRepository $operations,
         private LoyaltyAuditService $audit,
+        private readonly PlatformLoyaltyRepositoryInterface $platform,
     ) {}
 
     public function liability(int $tenantId): array
@@ -233,29 +233,7 @@ final class LoyaltyReportingService implements LoyaltyReportingServiceInterface
     public function platformOverview(array $filters = [], int $perPage = 15): array
     {
         $tenantId = $this->tenantFilter($filters);
-        $programs = LoyaltyProgram::query()->select('tenant_id')->distinct()
-            ->when($tenantId, fn ($query) => $query->where('tenant_id', $tenantId));
-        $lots = DB::table('loyalty_point_lots')
-            ->selectRaw('tenant_id, SUM(remaining_points) outstanding_points')
-            ->whereIn('status', [LoyaltyLotStatus::AVAILABLE->value, LoyaltyLotStatus::RESERVED->value])
-            ->when($tenantId, fn ($query) => $query->where('tenant_id', $tenantId))
-            ->groupBy('tenant_id');
-        $accounts = DB::table('loyalty_accounts')
-            ->selectRaw('tenant_id, SUM(reserved_points) reserved_points, SUM(CASE WHEN points_balance < 0 THEN points_balance ELSE 0 END) negative_points')
-            ->when($tenantId, fn ($query) => $query->where('tenant_id', $tenantId))
-            ->groupBy('tenant_id');
-        $balances = DB::query()->fromSub($programs, 'programs')
-            ->leftJoinSub($lots, 'lots', 'lots.tenant_id', '=', 'programs.tenant_id')
-            ->leftJoinSub($accounts, 'accounts', 'accounts.tenant_id', '=', 'programs.tenant_id')
-            ->selectRaw('programs.tenant_id, COALESCE(lots.outstanding_points, 0) outstanding_points, COALESCE(accounts.reserved_points, 0) reserved_points, COALESCE(accounts.negative_points, 0) negative_points');
-        $rollup = DB::query()->fromSub($balances, 'balances')->selectRaw(
-            'tenant_id, outstanding_points, reserved_points, negative_points, CASE WHEN outstanding_points > reserved_points THEN outstanding_points - reserved_points ELSE 0 END available_points'
-        );
-
-        $summary = DB::query()->fromSub($rollup, 'liability')->selectRaw(
-            'SUM(outstanding_points) outstanding_points, SUM(reserved_points) reserved_points, SUM(available_points) available_points, SUM(negative_points) negative_points, COUNT(CASE WHEN negative_points < 0 THEN 1 END) negative_tenants'
-        )->first();
-        $page = $rollup->orderBy('tenant_id')->paginate(ApiPagination::limit($perPage));
+        [$summary, $page] = $this->platform->liabilitySummary($tenantId, ApiPagination::limit($perPage));
 
         return [
             'tenants' => $page->getCollection()->map(static fn ($row): array => [
@@ -286,24 +264,41 @@ final class LoyaltyReportingService implements LoyaltyReportingServiceInterface
      */
     public function reconcilableTenantIds(?int $tenantId = null): array
     {
-        return LoyaltyProgram::query()
-            ->when($tenantId, fn ($q, $id) => $q->where('tenant_id', (int) $id))
-            ->distinct()
-            ->pluck('tenant_id')
-            ->map(fn ($id): int => (int) $id)
-            ->values()
-            ->all();
+        return $this->platform->tenantIds($tenantId);
+    }
+
+    public function queuePlatformReconciliation(?int $tenantId, int $actorId): array
+    {
+        $ids = $this->reconcilableTenantIds($tenantId);
+        $names = $this->platform->tenantNames($ids);
+        $jobs = [];
+        foreach ($ids as $id) {
+            $jobs[] = $this->queueReconciliation($id, 'admin-api', $actorId) + ['tenant_name' => $names[$id] ?? null];
+        }
+
+        return ['tenants_queued' => count($jobs), 'jobs' => $jobs];
+    }
+
+    public function previewPlatformReconciliation(?int $tenantId): array
+    {
+        $ids = $this->reconcilableTenantIds($tenantId);
+        $names = $this->platform->tenantNames($ids);
+
+        return [
+            'tenants_checked' => count($ids),
+            'mismatches' => null,
+            'results' => array_map(static fn (int $id): array => [
+                'tenant_id' => $id, 'tenant_name' => $names[$id] ?? null, 'mismatches' => null,
+            ], $ids),
+        ];
     }
 
     public function platformReconciliation(array $filters = []): array
     {
-        $tenantIds = LoyaltyProgram::query()
-            ->when($this->tenantFilter($filters), fn ($q, $tenantId) => $q->where('tenant_id', $tenantId))
-            ->distinct()
-            ->pluck('tenant_id');
-        $results = $tenantIds->map(
-            fn ($tenantId): array => $this->reconciliation((int) $tenantId)
-        )->all();
+        $results = array_map(
+            fn (int $tenantId): array => $this->reconciliation($tenantId),
+            $this->reconcilableTenantIds($this->tenantFilter($filters)),
+        );
 
         return [
             'tenants_checked' => count($results),
@@ -314,10 +309,11 @@ final class LoyaltyReportingService implements LoyaltyReportingServiceInterface
 
     public function platformRiskAlerts(array $filters = [], int $perPage = 15): array
     {
-        $p = LoyaltyRiskAlert::query()
-            ->when($this->tenantFilter($filters), fn ($q, $t) => $q->where('tenant_id', $t))
-            ->when($filters['status'] ?? null, fn ($q, $s) => $q->where('status', (int) $s))
-            ->latest()->paginate(ApiPagination::limit($perPage));
+        $p = $this->platform->riskAlerts(
+            $this->tenantFilter($filters),
+            isset($filters['status']) ? (int) $filters['status'] : null,
+            ApiPagination::limit($perPage),
+        );
 
         $items = collect($p->items());
         $this->attachDisplayReferences($items);
@@ -339,28 +335,20 @@ final class LoyaltyReportingService implements LoyaltyReportingServiceInterface
      *
      * @param  Collection<int, LoyaltyRiskAlert>  $alerts
      */
-    private function attachDisplayReferences($alerts): void
+    private function attachDisplayReferences(Collection $alerts): void
     {
         if ($alerts->isEmpty()) {
             return;
         }
 
-        $tenantNames = Tenant::query()
-            ->with('translations')
-            ->whereIn('id', $alerts->pluck('tenant_id')->unique()->filter()->all())
-            ->get()
-            ->mapWithKeys(fn (Tenant $tenant): array => [$tenant->id => $tenant->name]);
-
-        $orderNumbers = DB::table('orders')
-            ->whereIn('id', $alerts->pluck('order_id')->unique()->filter()->all())
-            ->pluck('order_number', 'id');
+        $tenantNames = $this->platform->tenantNames($alerts->pluck('tenant_id')->unique()->filter()->all());
+        $orders = $this->platform->orderNumbers($alerts->pluck('order_id')->unique()->filter()->all());
 
         foreach ($alerts as $alert) {
             $alert->setAttribute('tenant_name', $tenantNames[$alert->tenant_id] ?? null);
-            $alert->setAttribute(
-                'order_number',
-                $alert->order_id !== null ? ($orderNumbers[$alert->order_id] ?? null) : null,
-            );
+            $order = $orders[$alert->order_id] ?? null;
+            $alert->setAttribute('order_number', ($order['tenant_id'] ?? null) === (int) $alert->tenant_id
+                ? $order['order_number'] : null);
         }
     }
 

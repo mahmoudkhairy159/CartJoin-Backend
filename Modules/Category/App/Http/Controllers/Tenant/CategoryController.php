@@ -11,6 +11,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Modules\BaseModule\App\Http\Controllers\BaseController;
+use Modules\BaseModule\App\Http\Requests\Tenant\TenantResourceIndexRequest;
 use Modules\Category\App\Contracts\CategoryServiceInterface;
 use Modules\Category\App\Http\Requests\Tenant\Category\StoreCategoryRequest;
 use Modules\Category\App\Http\Requests\Tenant\Category\UpdateCategoryRequest;
@@ -66,11 +67,13 @@ class CategoryController extends BaseController
         ];
     }
 
+    public const INDEX_FILTERS = ['search', 'isActive', 'parentId', 'dateRange', 'excludeSubtreeId'];
+
     protected function indexFilters(Request $request): array
     {
         // Force tenant scoping from the authenticated user — never the request body.
         return array_merge(
-            $request->only(['search', 'isActive', 'parentId', 'dateRange', 'excludeSubtreeId']),
+            parent::indexFilters($request),
             ['tenantId' => $this->resolvedTenantId()],
         );
     }
@@ -135,7 +138,7 @@ class CategoryController extends BaseController
         // If firstOrFail() didn't throw, the category belongs to this tenant.
     }
 
-    public function index(Request $request): JsonResponse
+    public function index(TenantResourceIndexRequest $request): JsonResponse
     {
         return $this->handleIndex($request);
     }

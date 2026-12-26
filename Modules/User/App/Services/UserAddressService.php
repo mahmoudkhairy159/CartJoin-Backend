@@ -5,22 +5,23 @@ declare(strict_types=1);
 namespace Modules\User\App\Services;
 
 use App\Contracts\Tenancy\TenantContextInterface;
-use App\Support\ApiPagination;
 use Exception;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
+use Modules\User\App\Contracts\UserAddressRepositoryInterface;
 use Modules\User\App\Contracts\UserAddressServiceInterface;
-use Modules\User\App\Models\TenantCustomer;
-use Modules\User\App\Models\User;
 use Modules\User\App\Models\UserAddress;
-use Modules\User\App\Repositories\UserAddressRepository;
 use Modules\User\App\Repositories\UserRepository;
+use Modules\User\App\Traits\ValidatesAddressArea;
 
 class UserAddressService implements UserAddressServiceInterface
 {
+    use ValidatesAddressArea;
+
     public function __construct(
-        protected UserAddressRepository $userAddressRepository,
+        protected UserAddressRepositoryInterface $userAddressRepository,
         protected UserRepository $userRepository,
     ) {}
 
@@ -32,14 +33,7 @@ class UserAddressService implements UserAddressServiceInterface
      */
     public function listForUser(int $userId, array $filters = [], array $with = [], array $selected = ['*'], array $withCount = [], int $perPage = 15): LengthAwarePaginator
     {
-        return $this->userAddressRepository
-            ->getAll(
-                array_merge($filters, ['userId' => $userId]),
-                $with,
-                $selected,
-                withCount: $withCount,
-            )
-            ->paginate(ApiPagination::limit($perPage));
+        return $this->userAddressRepository->paginateOwned($userId, $filters, $with, $selected, $withCount, $perPage);
     }
 
     /**
@@ -48,21 +42,12 @@ class UserAddressService implements UserAddressServiceInterface
      */
     public function findOneForUser(int $userId, int $addressId, array $with = []): UserAddress
     {
-        $address = $this->userAddressRepository
-            ->getAll(['userId' => $userId], $with)
-            ->where('id', $addressId)
-            ->first();
-
-        if (! $address) {
-            throw new ModelNotFoundException(__('basemodule::app.not-found'));
-        }
-
-        return $address;
+        return $this->userAddressRepository->findOwned($userId, $addressId, $with);
     }
 
     /**
      * Create a new address for the owning customer. tenant_id is resolved from
-     * the user's own record (never the request body) so the address is always
+     * the active store context so the address is always
      * bound to the customer's tenant.
      */
     public function createForUser(int $userId, array $data): UserAddress
@@ -82,7 +67,7 @@ class UserAddressService implements UserAddressServiceInterface
             throw new Exception(__('basemodule::app.create-failed'));
         }
 
-        return $created;
+        return $this->userAddressRepository->withArea($created);
     }
 
     /**
@@ -92,18 +77,23 @@ class UserAddressService implements UserAddressServiceInterface
      */
     public function updateForUser(int $userId, int $addressId, array $data): UserAddress
     {
-        // Re-assert ownership before mutating.
-        $address = $this->findOneForUser($userId, $addressId);
-
         unset($data['user_id'], $data['tenant_id']);
 
-        $updated = $this->userAddressRepository->updateOne($data, $addressId);
+        return DB::transaction(function () use ($userId, $addressId, $data): UserAddress {
+            $address = $this->userAddressRepository->lockOwned($userId, $addressId);
+            $current = $address->only(['country_id', 'state_id', 'city_id']);
+            $changes = array_intersect_key($data, $current);
+            if ($changes !== []) {
+                $area = array_replace($current, $changes);
+                Validator::make($area, $this->areaRules($area))->validate();
+            }
 
-        if (! $updated) {
-            throw new Exception(__('basemodule::app.update-failed'));
-        }
+            if (! $this->userAddressRepository->updateOne($data, $addressId)) {
+                throw new Exception(__('basemodule::app.update-failed'));
+            }
 
-        return $this->userAddressRepository->getOneById($addressId);
+            return $this->userAddressRepository->withArea($address->refresh());
+        });
     }
 
     /**
@@ -114,29 +104,14 @@ class UserAddressService implements UserAddressServiceInterface
      */
     public function deleteForUser(int $userId, int $addressId): bool
     {
-        $address = $this->findOneForUser($userId, $addressId);
-
-        return DB::transaction(function () use ($userId, $address): bool {
-            $user = $this->userRepository->getOneById($userId);
-            $deleted = $address->delete();
-
-            if (! $deleted) {
+        return DB::transaction(function () use ($userId, $addressId): bool {
+            $address = $this->userAddressRepository->lockOwned($userId, $addressId);
+            if (! $address->delete()) {
                 throw new Exception(__('basemodule::app.delete-failed'));
             }
 
-            // Clear the default pointer(s) when the deleted address was a
-            // default, so no dangling soft-reference is left on the user.
-            $clears = [];
-            if ((int) $user?->default_shipping_address_id === (int) $address->id) {
-                $clears['default_shipping_address_id'] = null;
-            }
-            if ((int) $user?->default_billing_address_id === (int) $address->id) {
-                $clears['default_billing_address_id'] = null;
-            }
-
-            if ($clears) {
-                TenantCustomer::query()->where('tenant_id', $address->tenant_id)->where('user_id', $userId)->update($clears);
-            }
+            // A concurrent choice of another address must survive deletion.
+            $this->userAddressRepository->clearDefaults($address);
 
             return true;
         });
@@ -148,10 +123,12 @@ class UserAddressService implements UserAddressServiceInterface
      */
     public function setDefaultShipping(int $userId, int $addressId): UserAddress
     {
-        $address = $this->findOneForUser($userId, $addressId);
-        $address->setAsDefaultShipping();
+        return DB::transaction(function () use ($userId, $addressId): UserAddress {
+            $address = $this->userAddressRepository->lockOwned($userId, $addressId);
+            $address->setAsDefaultShipping();
 
-        return $address;
+            return $this->userAddressRepository->withArea($address);
+        });
     }
 
     /**
@@ -160,9 +137,11 @@ class UserAddressService implements UserAddressServiceInterface
      */
     public function setDefaultBilling(int $userId, int $addressId): UserAddress
     {
-        $address = $this->findOneForUser($userId, $addressId);
-        $address->setAsDefaultBilling();
+        return DB::transaction(function () use ($userId, $addressId): UserAddress {
+            $address = $this->userAddressRepository->lockOwned($userId, $addressId);
+            $address->setAsDefaultBilling();
 
-        return $address;
+            return $this->userAddressRepository->withArea($address);
+        });
     }
 }

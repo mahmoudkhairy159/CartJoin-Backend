@@ -11,6 +11,7 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Modules\Coupon\App\Contracts\CouponRedemptionServiceInterface;
 use Modules\Invoice\App\Contracts\InvoiceNumberGeneratorInterface;
+use Modules\Invoice\App\Contracts\InvoiceRepositoryInterface;
 use Modules\Invoice\App\Contracts\InvoiceServiceInterface;
 use Modules\Invoice\App\Enums\InvoiceNumberingReset;
 use Modules\Invoice\App\Enums\InvoiceSeries;
@@ -22,7 +23,6 @@ use Modules\Invoice\App\Models\Invoice;
 use Modules\Invoice\App\Models\InvoiceItem;
 use Modules\Invoice\App\Models\InvoiceSetting;
 use Modules\Invoice\App\Repositories\InvoiceNumberingPolicyRepository;
-use Modules\Invoice\App\Repositories\InvoiceRepository;
 use Modules\Order\App\Contracts\CohortPurchasePlacementInterface;
 use Modules\Order\App\Contracts\OrderOperationsPlacementInterface;
 use Modules\Order\App\Enums\OrderAddressTypeCode;
@@ -37,7 +37,7 @@ use Modules\Tenant\App\Models\Tenant;
 class InvoiceService implements InvoiceServiceInterface
 {
     public function __construct(
-        protected readonly InvoiceRepository $invoiceRepository,
+        protected readonly InvoiceRepositoryInterface $invoiceRepository,
         protected readonly InvoiceNumberGeneratorInterface $numberGenerator,
         protected readonly CohortPurchasePlacementInterface $cohortPlacement,
         protected readonly OrderOperationsPlacementInterface $operationsPlacement,
@@ -558,6 +558,11 @@ class InvoiceService implements InvoiceServiceInterface
         return $this->invoiceRepository->findById($invoiceId, $tenantId);
     }
 
+    public function detailForTenant(int $tenantId, int $invoiceId): ?Invoice
+    {
+        return $this->invoiceRepository->detailForTenant($tenantId, $invoiceId);
+    }
+
     public function findGlobal(int $invoiceId): ?Invoice
     {
         return $this->invoiceRepository->findGlobal($invoiceId);
@@ -568,9 +573,19 @@ class InvoiceService implements InvoiceServiceInterface
         return $this->invoiceRepository->listGlobal($filters, $perPage);
     }
 
+    public function findOrderForBuyer(Invoice $invoice, int $orderId): ?Order
+    {
+        return $this->invoiceRepository->findOrderForBuyer($invoice, $orderId);
+    }
+
     public function findForUser(int $userId, int $tenantId, int $invoiceId): ?Invoice
     {
         return $this->invoiceRepository->findForUser($userId, $tenantId, $invoiceId);
+    }
+
+    public function detailForUser(int $userId, int $tenantId, int $invoiceId): ?Invoice
+    {
+        return $this->invoiceRepository->detailForUser($userId, $tenantId, $invoiceId);
     }
 
     public function listForUser(int $userId, int $tenantId, array $filters = [], int $perPage = 15): LengthAwarePaginator

@@ -86,6 +86,8 @@ final class VendorProductScopedFilterTest extends TestCase
 
         $this->getJson('/api/vendor/v1/reviews')->assertOk();
         $this->getJson('/api/vendor/v1/questions')->assertOk();
+        $this->getJson('/api/vendor/v1/questions?search[]=bad&status=0&productId=-1&hasAnswer=4&page=0')
+            ->assertUnprocessable()->assertJsonValidationErrors(['search', 'status', 'productId', 'hasAnswer', 'page']);
         $this->postJson('/api/vendor/v1/reviews/1/respond', ['body' => 'Thank you'])->assertForbidden();
         $this->postJson('/api/vendor/v1/questions/1/answer', ['answer' => 'Yes'])->assertForbidden();
 
@@ -109,6 +111,28 @@ final class VendorProductScopedFilterTest extends TestCase
         $this->assertSame([], app(ReviewServiceInterface::class)
             ->listForVendor($this->vendorA->id, $this->tenant->id, ['productId' => $productB->id])
             ->pluck('id')->all());
+    }
+
+    public function test_vendor_question_search_excludes_buyer_contacts_and_preserves_product_and_answer_filters(): void
+    {
+        $product = $this->product($this->vendorA->id);
+        $id = $this->question($product->id);
+        $buyer = DB::table('product_questions')->where('id', $id)->value('user_id');
+        DB::table('users')->where('id', $buyer)->update([
+            'name' => 'PrivateBuyer', 'email' => 'private@example.test', 'phone' => '+201012345678',
+        ]);
+        DB::table('products')->where('id', $product->id)->update(['sku' => 'VisibleSku']);
+        $reviews = app(ReviewServiceInterface::class);
+        $list = fn (array $filters) => $reviews
+            ->listQuestionsForVendor($this->vendorA->id, $this->tenant->id, $filters)->pluck('id')->all();
+
+        foreach (['PrivateBuyer', 'private@example.test', '201012345678'] as $term) {
+            self::assertSame([], $list(['search' => $term]), $term);
+        }
+        self::assertSame([$id], $list(['search' => 'Does it ship', 'productId' => $product->id, 'hasAnswer' => 0]));
+        self::assertSame([$id], $list(['search' => 'VisibleSku', 'status' => 2]));
+        self::assertSame([], $list(['hasAnswer' => 1]));
+        self::assertSame([$id], $reviews->listQuestionsForTenant($this->tenant->id, ['search' => 'private@example.test'])->pluck('id')->all());
     }
 
     public function test_product_id_narrows_the_vendor_question_list(): void

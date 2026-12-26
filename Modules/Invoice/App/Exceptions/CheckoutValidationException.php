@@ -8,6 +8,11 @@ use RuntimeException;
 
 class CheckoutValidationException extends RuntimeException
 {
+    public static function conflict(string $reason = 'checkout_changed'): self
+    {
+        return new self(['code' => $reason], __('invoice::app.checkout.recover'), 409);
+    }
+
     /**
      * @param  array  $errors  Associative array of field => message validation errors.
      */

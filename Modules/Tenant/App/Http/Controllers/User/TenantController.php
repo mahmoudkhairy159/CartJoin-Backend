@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace Modules\Tenant\App\Http\Controllers\User;
 
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Modules\BaseModule\App\Http\Controllers\BaseController;
+use Modules\BaseModule\App\Http\Requests\User\UserResourceIndexRequest;
 use Modules\Tenant\App\Contracts\TenantServiceInterface;
 use Modules\Tenant\App\resources\User\Tenant\TenantCollection;
 use Modules\Tenant\App\resources\User\Tenant\TenantResource;
@@ -78,16 +78,12 @@ class TenantController extends BaseController
         return [];
     }
 
-    protected function indexFilters(Request $request): array
-    {
-        // 'status' removed — tenants has is_active, no status column.
-        return $request->only(['search', 'type', 'isActive']);
-    }
+    public const INDEX_FILTERS = ['search', 'type', 'isActive'];
 
     /**
      * Display a listing of Tenants.
      */
-    public function index(Request $request): JsonResponse
+    public function index(UserResourceIndexRequest $request): JsonResponse
     {
         return $this->handleIndex($request);
     }

@@ -12,6 +12,7 @@ use Modules\Auth\App\Console\PruneCustomerVerificationChallenges;
 use Modules\Auth\App\Console\ReadCustomerVerificationEmail;
 use Modules\Auth\App\Contracts\Admin\AuthServiceInterface as AdminAuthServiceInterface;
 use Modules\Auth\App\Contracts\Admin\PasswordResetServiceInterface as AdminPasswordResetServiceInterface;
+use Modules\Auth\App\Contracts\StaffProfileRepositoryInterface;
 use Modules\Auth\App\Contracts\Tenant\AuthServiceInterface as TenantAuthServiceInterface;
 use Modules\Auth\App\Contracts\Tenant\PasswordResetServiceInterface as TenantPasswordResetServiceInterface;
 use Modules\Auth\App\Contracts\User\AuthServiceInterface as UserAuthServiceInterface;
@@ -27,6 +28,7 @@ use Modules\Auth\App\Contracts\Vendor\AuthServiceInterface as VendorAuthServiceI
 use Modules\Auth\App\Contracts\Vendor\PasswordResetServiceInterface as VendorPasswordResetServiceInterface;
 use Modules\Auth\App\Guards\VersionedJwtGuard;
 use Modules\Auth\App\Repositories\CustomerVerificationChallengeRepository;
+use Modules\Auth\App\Repositories\StaffProfileRepository;
 use Modules\Auth\App\Services\Admin\AuthService as AdminAuthService;
 use Modules\Auth\App\Services\Admin\PasswordResetService as AdminPasswordResetService;
 use Modules\Auth\App\Services\Tenant\AuthService as TenantAuthService;
@@ -68,6 +70,7 @@ class AuthServiceProvider extends ModuleServiceProvider
         $this->app->bind(GlobalCustomerRecoveryServiceInterface::class, CustomerRegistrationService::class);
         $this->app->bind(CustomerVerificationDeliveryInterface::class, CustomerVerificationDelivery::class);
         $this->app->bind(CustomerVerificationChallengeRepositoryInterface::class, CustomerVerificationChallengeRepository::class);
+        $this->app->bind(StaffProfileRepositoryInterface::class, StaffProfileRepository::class);
     }
 
     public function boot(): void

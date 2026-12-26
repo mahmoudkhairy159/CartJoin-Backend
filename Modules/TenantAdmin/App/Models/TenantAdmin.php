@@ -188,30 +188,33 @@ class TenantAdmin extends Authenticatable implements JWTSubject
 
     // ── Permissions ─────────────────────────────────────────────────────────────
 
-    public function permissions(): Collection
+    public function assignedRole(): ?TenantRole
     {
-        if (! $this->role) {
-            return collect([]);
+        $role = $this->role;
+        if (! $role || ! $this->role_id || ! $this->tenant_id || (int) $role->tenant_id !== (int) $this->tenant_id) {
+            return null;
         }
 
-        return collect($this->role->permissions);
+        return (int) $role->id === (int) $this->role_id ? $role : null;
+    }
+
+    public function permissions(): Collection
+    {
+        return collect($this->assignedRole()?->permissions ?? []);
     }
 
     public function hasPermission(string $permission): bool
     {
-        if (! $this->role) {
+        $role = $this->assignedRole();
+        if (! $role) {
             return false;
         }
 
-        if ($this->role->permission_type === TenantRolePermissionType::ALL) {
+        if ($role->permission_type === TenantRolePermissionType::ALL) {
             return true;
         }
 
-        if ($this->role->permission_type === TenantRolePermissionType::CUSTOM && ! $this->role->permissions) {
-            return false;
-        }
-
-        return in_array($permission, $this->role->permissions ?? [], true);
+        return in_array($permission, $role->permissions ?? [], true);
     }
 
     // ── Notifications ──────────────────────────────────────────────────────────

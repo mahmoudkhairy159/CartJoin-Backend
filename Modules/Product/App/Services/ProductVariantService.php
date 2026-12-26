@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Modules\Product\App\Services;
 
-use Exception;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Collection;
@@ -39,7 +38,6 @@ class ProductVariantService extends BaseService implements ProductVariantService
      */
     public function generate(Product $product, array $matrix): Collection
     {
-        $tenantId = (int) $product->tenant_id;
         $combinations = $this->variantRepository->cartesianProduct($matrix);
 
         if (empty($combinations)) {
@@ -53,10 +51,16 @@ class ProductVariantService extends BaseService implements ProductVariantService
                 app(ProductActivationQuota::class)->ensureCapacity($product, true);
             }
             $created = [];
+            $tenantCode = $product->tenant?->code ?? 'T'.$tenantId;
+            $productSku = $product->sku ?: 'P'.$product->id;
+            $prefix = strtoupper("{$tenantCode}-{$productSku}-");
             $suffix = 1;
 
-            foreach ($combinations as $combination) {
-                $sku = $this->buildVariantSku($product, $tenantId, $suffix);
+            foreach ($combinations as $sortOrder => $combination) {
+                // Each suffix is probed once for the whole batch, including occupied gaps.
+                do {
+                    $sku = $prefix.$suffix++;
+                } while ($this->variantRepository->skuExistsInTenant($sku, $tenantId));
 
                 /** @var Model $variant */
                 $variant = $this->variantRepository->createOne([
@@ -66,16 +70,15 @@ class ProductVariantService extends BaseService implements ProductVariantService
                     'name' => null,
                     'price' => 0,
                     'is_active' => 1,
-                    'sort_order' => $suffix - 1,
+                    'sort_order' => $sortOrder,
                 ]);
 
                 $variant->attributeValues()->sync($combination);
 
-                $created[] = $variant->fresh(['attributeValues.attribute']);
-                $suffix++;
+                $created[] = (int) $variant->getKey();
             }
 
-            return collect($created);
+            return $this->variantRepository->forResponse($product->id, $created);
         });
     }
 
@@ -90,19 +93,13 @@ class ProductVariantService extends BaseService implements ProductVariantService
             }
         }
         $material = function (Product $product) use ($productId, $variantId, $data): bool {
-            $variant = $this->variantRepository->getOneById($variantId);
-            if (! $variant || (int) $variant->product_id !== $productId) {
-                throw new Exception(__('product::app.products.not-found'));
-            }
+            $variant = $this->variantRepository->requireForProduct($productId, $variantId);
 
             return $this->materiallyChanges($variant, $data);
         };
 
         return app(ProductReviewServiceInterface::class)->edit($productId, function (Product $product) use ($productId, $variantId, $data) {
-            $variant = $this->variantRepository->getOneById($variantId);
-            if (! $variant || (int) $variant->product_id !== $productId) {
-                throw new Exception(__('product::app.products.not-found'));
-            }
+            $variant = $this->variantRepository->requireForProduct($productId, $variantId);
 
             // SKU (if provided) must remain per-tenant unique.
             if (! empty($data['sku']) && $data['sku'] !== $variant->sku) {
@@ -111,13 +108,6 @@ class ProductVariantService extends BaseService implements ProductVariantService
                 }
             }
 
-            if (array_key_exists('is_active', $data)) {
-                if ($data['is_active'] === null) {
-                    unset($data['is_active']);
-                } else {
-                    $data['is_active'] = (int) filter_var($data['is_active'], FILTER_VALIDATE_BOOLEAN);
-                }
-            }
             $newIdentity = (isset($data['sku']) && $data['sku'] !== $variant->sku)
                 || (isset($data['is_active']) && $data['is_active'] === 1 && ! $variant->is_active);
             if (array_key_exists('attributeValues', $data)) {
@@ -134,17 +124,14 @@ class ProductVariantService extends BaseService implements ProductVariantService
                 $variant->attributeValues()->sync((array) $data['attributeValues']);
             }
 
-            return $variant->fresh(['attributeValues.attribute', 'image']);
+            return $this->variantRepository->forResponse($productId, [$variantId])->firstOrFail();
         }, $material);
     }
 
     public function deleteVariant(int $productId, int $variantId): bool
     {
         return app(ProductReviewServiceInterface::class)->edit($productId, function () use ($productId, $variantId) {
-            $variant = $this->variantRepository->getOneById($variantId);
-            if (! $variant || (int) $variant->product_id !== $productId) {
-                throw new Exception(__('product::app.products.not-found'));
-            }
+            $this->variantRepository->requireForProduct($productId, $variantId);
 
             return (bool) $this->variantRepository->deleteOne($variantId);
         });
@@ -153,29 +140,6 @@ class ProductVariantService extends BaseService implements ProductVariantService
     public function getForProduct(int $productId, int $perPage): LengthAwarePaginator
     {
         return $this->variantRepository->getForProduct($productId, $perPage);
-    }
-
-    /**
-     * Build a per-tenant unique SKU: {TENANT_CODE}-{PRODUCT_SKU}-{N}
-     * (spec assumption). Falls back to a numeric suffix if tenant code
-     * or product SKU is unavailable.
-     */
-    protected function buildVariantSku(Product $product, int $tenantId, int $suffix): string
-    {
-        $tenantCode = optional($product->tenant)->code ?? 'T'.$tenantId;
-        $productSku = $product->sku ?: 'P'.$product->id;
-
-        $sku = strtoupper("{$tenantCode}-{$productSku}-{$suffix}");
-
-        // De-duplicate against existing tenant variant SKUs.
-        $final = $sku;
-        $n = $suffix;
-        while ($this->variantRepository->skuExistsInTenant($final, $tenantId)) {
-            $n++;
-            $final = strtoupper("{$tenantCode}-{$productSku}-{$n}");
-        }
-
-        return $final;
     }
 
     private function materiallyChanges(Model $variant, array $data): bool

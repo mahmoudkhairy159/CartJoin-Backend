@@ -4,14 +4,14 @@ declare(strict_types=1);
 
 namespace Modules\Admin\App\Http\Controllers;
 
-use App\Support\AdminDropdown;
+use App\Support\ApiPagination;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Modules\Admin\App\Contracts\RoleServiceInterface;
 use Modules\Admin\App\Exceptions\AdminPrivilegeDeniedException;
 use Modules\Admin\App\Exceptions\CannotDeleteSuperAdminRoleException;
 use Modules\Admin\App\Exceptions\RoleInUseException;
+use Modules\Admin\App\Http\Requests\Admin\ListRolesRequest;
 use Modules\Admin\App\Http\Requests\Role\StoreRoleRequest;
 use Modules\Admin\App\Http\Requests\Role\UpdateRoleRequest;
 use Modules\Admin\App\resources\Role\BaseRoleResource;
@@ -19,6 +19,7 @@ use Modules\Admin\App\resources\Role\RoleCollection;
 use Modules\Admin\App\resources\Role\RoleDropdownCollection;
 use Modules\Admin\App\resources\Role\RoleResource;
 use Modules\BaseModule\App\Http\Controllers\BaseController;
+use Modules\BaseModule\App\Http\Requests\Admin\AdminResourceIndexRequest;
 
 class RoleController extends BaseController
 {
@@ -140,7 +141,7 @@ class RoleController extends BaseController
     /**
      * Display a paginated listing of the resource.
      */
-    public function index(Request $request): JsonResponse
+    public function index(AdminResourceIndexRequest $request): JsonResponse
     {
         return $this->handleIndex($request);
     }
@@ -148,14 +149,14 @@ class RoleController extends BaseController
     /**
      * Return a lightweight paginated dropdown list of roles.
      */
-    public function listDropdown()
+    public function listDropdown(ListRolesRequest $request)
     {
         try {
-            $filters = request()->all();
+            $filters = $request->filters();
             $with = ['translations:id,role_id,locale,name'];
             $selected = ['id'];
             $withCount = [];
-            $data = $this->roleService->getAll($filters, $with, $selected, withCount: $withCount, perPage: AdminDropdown::perPageFromRequestDefault(10));
+            $data = $this->roleService->getAll($filters, $with, $selected, withCount: $withCount, perPage: ApiPagination::limit($request->validated('per_page'), 10));
 
             return $this->successResponse(new RoleDropdownCollection($data));
         } catch (\Exception $e) {
@@ -166,15 +167,15 @@ class RoleController extends BaseController
     /**
      * Return a page of matching roles for role selection.
      */
-    public function getAllWithoutPagination()
+    public function getAllWithoutPagination(ListRolesRequest $request)
     {
         try {
-            $filters = request()->all();
+            $filters = $request->filters();
             $with = [];
             $selected = [];
             $withCount = ['admins'];
             $data = $this->roleService->getAll($filters, $with, $selected,
-                perPage: AdminDropdown::perPageFromRequest(), withCount: $withCount);
+                perPage: ApiPagination::limit($request->validated('per_page'), 20), withCount: $withCount);
 
             return $this->successResponse(BaseRoleResource::collection($data));
         } catch (\Exception $e) {

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Payment\App\Filters;
 
+use App\Support\ListDateRange;
 use EloquentFilter\ModelFilter;
 use Modules\Order\App\Enums\PaymentStatusCode;
 use Modules\Payment\App\Repositories\Queries\OrderPaymentQuery;
@@ -102,8 +103,8 @@ class PaymentFilter extends ModelFilter
 
     public function dateRange($dates): static
     {
-        if (is_array($dates) && count($dates) === 2) {
-            return $this->whereBetween('created_at', $dates);
+        if (is_array($dates)) {
+            ListDateRange::apply($this, $dates);
         }
 
         return $this;

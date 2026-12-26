@@ -68,7 +68,7 @@ final class ReconciliationController extends Controller
      * own payments (404 otherwise — matches the cross-tenant convention);
      * unresolved events are admin-only and the admin gets the outcome.
      */
-    public function replayUnmatchedEvent(Request $request, string $area, int $event): JsonResponse
+    public function replayUnmatchedEvent(Request $request, int $event): JsonResponse
     {
         $admin = $request->routeIs('admin-api.*');
         $tenantId = null;

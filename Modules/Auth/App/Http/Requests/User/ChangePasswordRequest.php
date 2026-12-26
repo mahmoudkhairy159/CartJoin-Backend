@@ -13,7 +13,7 @@ class ChangePasswordRequest extends BaseFormRequest
     {
         return [
             'old_password' => ['required', 'string'],
-            'password' => ['required', 'min:8', 'confirmed', new StrongPasswordRule],
+            'password' => ['bail', 'required', 'string', 'min:8', 'confirmed', new StrongPasswordRule],
         ];
     }
 }

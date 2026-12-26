@@ -45,26 +45,6 @@ class AdminReturnProjectionTest extends TestCase
         $this->returns = app(ReturnServiceInterface::class);
     }
 
-    /** The exact eager-load set `Admin\OrderReturnController::show()` applies. */
-    private const SHOW_RELATIONS = [
-        'tenant',
-        'items.orderItem',
-        'shipments',
-        'statusHistory',
-        'statusHistory.changedBy',
-        'order',
-        'order.vendor',
-        'order.currency',
-        'order.user',
-        'order.payments',
-        'order.invoice',
-        'invoice',
-        'invoice.payments',
-        'exchangeOrder',
-        'approvedBy',
-        'refunds',
-    ];
-
     /**
      * A real, translated currency.
      *
@@ -76,7 +56,7 @@ class AdminReturnProjectionTest extends TestCase
      * `Currency::name` is an Astrotomic translated attribute living in
      * `currency_translations`, so the translation is created explicitly: it is
      * exactly what a `currency:id,code` column projection would fail to
-     * populate, and the reason the controller eager-loads the whole relation.
+     * populate, and the reason the repository eager-loads the whole relation.
      */
     private function createTranslatedCurrency(string $code = 'EGP', string $name = 'Egyptian Pound'): Currency
     {
@@ -154,10 +134,10 @@ class AdminReturnProjectionTest extends TestCase
      */
     private function project(ReturnRequest $return): array
     {
-        $return->load(self::SHOW_RELATIONS)
-            ->loadCount(['items', 'shipments', 'statusHistory']);
+        $detail = $this->returns->findGlobal((int) $return->id);
+        self::assertNotNull($detail);
 
-        return (new ReturnRequestResource($return))->resolve(Request::create('/'));
+        return (new ReturnRequestResource($detail))->resolve(Request::create('/'));
     }
 
     public function test_show_projection_resolves_the_owning_tenant_order_and_customer(): void
@@ -166,6 +146,7 @@ class AdminReturnProjectionTest extends TestCase
         $payload = $this->project($ctx['return']);
 
         $this->assertSame($this->tenantId, $payload['tenant']['id']);
+        $this->assertArrayHasKey('receipts', $payload);
         $this->assertSame($this->tenant->name, $payload['tenant']['name']);
 
         $order = $ctx['return']->order;
@@ -180,7 +161,7 @@ class AdminReturnProjectionTest extends TestCase
 
         $this->assertSame((int) $order->currency_id, $payload['currency']['id']);
         $this->assertSame('EGP', $payload['currency']['code']);
-        // The translated attribute resolves — proving the controller loads the
+        // The translated attribute resolves — proving the repository loads the
         // whole `order.currency` relation, not a `currency:id,code` projection.
         $this->assertSame('Egyptian Pound', $payload['currency']['name']);
     }

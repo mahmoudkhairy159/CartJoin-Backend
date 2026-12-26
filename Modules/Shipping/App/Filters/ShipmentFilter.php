@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Shipping\App\Filters;
 
+use App\Support\ListDateRange;
 use EloquentFilter\ModelFilter;
 
 class ShipmentFilter extends ModelFilter
@@ -65,7 +66,7 @@ class ShipmentFilter extends ModelFilter
     public function dateRange($dates): static
     {
         if (is_array($dates) && count($dates) === 2) {
-            return $this->whereBetween('created_at', $dates);
+            ListDateRange::apply($this, $dates);
         }
 
         return $this;

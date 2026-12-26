@@ -6,7 +6,9 @@ namespace Modules\Wishlist\App\Providers;
 
 use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\ServiceProvider;
+use Modules\Wishlist\App\Contracts\WishlistItemRepositoryInterface;
 use Modules\Wishlist\App\Contracts\WishlistServiceInterface;
+use Modules\Wishlist\App\Repositories\WishlistItemRepository;
 use Modules\Wishlist\App\Services\WishlistService;
 use Nwidart\Modules\Traits\PathNamespace;
 use RecursiveDirectoryIterator;
@@ -41,6 +43,7 @@ class WishlistServiceProvider extends ServiceProvider
     protected function registerServices(): void
     {
         $this->app->bind(WishlistServiceInterface::class, WishlistService::class);
+        $this->app->bind(WishlistItemRepositoryInterface::class, WishlistItemRepository::class);
     }
 
     protected function registerCommands(): void {}

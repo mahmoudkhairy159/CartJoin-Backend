@@ -157,23 +157,35 @@ class TenantControllerTest extends TestCase
         $response->assertJsonPath('statusCode', 404);
     }
 
-    /**
-     * 200 — toggleIsActive flips is_active.
-     */
-    public function test_admin_toggle_is_active_flips_state(): void
+    public function test_admin_toggle_is_active_flips_state_only_via_versioned_lifecycle_commands(): void
     {
         $tenant = $this->createTenant('Toggle Tenant', '+2010000003', 'toggle@example.test', 1);
-
+        $url = '/api/admin/v1/tenants/'.$tenant->id;
         $this->assertSame(1, (int) $tenant->fresh()->is_active);
 
-        $off = $this->actingAs($this->superAdmin, 'admin-api')
-            ->putJson('/api/admin/v1/tenants/'.$tenant->id.'/toggle-is-active');
-        $off->assertOk();
+        $this->actingAs($this->superAdmin, 'admin-api')
+            ->putJson($url.'/toggle-is-active')
+            ->assertConflict()->assertJsonPath('errors.code', 'lifecycle_command_required');
+        $this->assertSame(1, (int) $tenant->fresh()->is_active);
+
+        $version = $this->getJson($url.'/lifecycle')->assertOk()->json('data.lifecycle_version');
+        $off = $this->postJson($url.'/lifecycle', [
+            'action' => 'suspend', 'reason' => 'Scheduled maintenance', 'expected_version' => $version,
+        ]);
+        $off->assertOk()->assertJsonPath('data.lifecycle_state', 'suspended')
+            ->assertJsonPath('data.reason', 'Scheduled maintenance')->assertJsonPath('data.lifecycle_version', $version + 1);
         $this->assertSame(0, (int) $tenant->fresh()->is_active);
 
-        $on = $this->actingAs($this->superAdmin, 'admin-api')
-            ->putJson('/api/admin/v1/tenants/'.$tenant->id.'/toggle-is-active');
-        $on->assertOk();
+        $this->postJson($url.'/lifecycle', [
+            'action' => 'reactivate', 'reason' => 'Stale request', 'expected_version' => $version,
+        ])->assertConflict()->assertJsonPath('errors.code', 'stale_version');
+        $this->assertSame(0, (int) $tenant->fresh()->is_active);
+
+        $on = $this->postJson($url.'/lifecycle', [
+            'action' => 'reactivate', 'reason' => 'Maintenance complete', 'expected_version' => $version + 1,
+        ]);
+        $on->assertOk()->assertJsonPath('data.lifecycle_state', 'active')
+            ->assertJsonPath('data.reason', 'Maintenance complete')->assertJsonPath('data.lifecycle_version', $version + 2);
         $this->assertSame(1, (int) $tenant->fresh()->is_active);
     }
 

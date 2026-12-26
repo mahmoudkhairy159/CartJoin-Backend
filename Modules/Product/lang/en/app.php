@@ -41,7 +41,7 @@ return [
     'acl' => [
         'catalog' => 'Catalog',
         'products' => [
-        'invalid-slug' => 'Enter a slug without spaces or URL separators.',
+            'invalid-slug' => 'Enter a slug without spaces or URL separators.',
             'show' => 'View products',
             'create' => 'Create products',
             'update' => 'Update products',
@@ -73,6 +73,11 @@ return [
         'unpublished-successfully' => 'Product unpublished successfully.',
         'submitted-for-review' => 'Product submitted for review.',
         'variants-generated' => 'Variants generated successfully.',
+        'variant-batch-limit' => 'Each batch can contain up to :limit selected values and generate up to :limit variants. Select fewer values, then generate the rest in another batch.',
+        'variant-unknown-value' => 'Select a valid attribute value.',
+        'variant-mixed-attributes' => 'Choose values from a single attribute in each row.',
+        'variant-duplicate-attribute' => 'Keep all values for the same attribute in one row.',
+        'variant-duplicate-value' => 'Select each attribute value only once.',
         'variant-deleted' => 'Variant deleted successfully.',
         'image-uploaded' => 'Image uploaded successfully.',
         'images-reordered' => 'Images reordered successfully.',

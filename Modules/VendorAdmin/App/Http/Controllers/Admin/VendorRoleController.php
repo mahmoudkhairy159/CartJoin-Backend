@@ -6,9 +6,9 @@ namespace Modules\VendorAdmin\App\Http\Controllers\Admin;
 
 use App\Support\AdminDropdown;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Modules\BaseModule\App\Http\Controllers\BaseController;
+use Modules\BaseModule\App\Http\Requests\Admin\AdminResourceIndexRequest;
 use Modules\VendorAdmin\App\Contracts\VendorRoleServiceInterface;
 use Modules\VendorAdmin\App\Exceptions\VendorAdminPrivilegeDeniedException;
 use Modules\VendorAdmin\App\Http\Requests\Admin\VendorRole\StoreVendorRoleRequest;
@@ -52,10 +52,7 @@ class VendorRoleController extends BaseController
         return VendorRoleCollection::class;
     }
 
-    protected function indexFilters(Request $request): array
-    {
-        return $request->only(['search', 'permissionType', 'vendorId', 'dateRange']);
-    }
+    public const INDEX_FILTERS = ['search', 'permissionType', 'vendorId', 'dateRange'];
 
     protected function indexWith(): array
     {
@@ -99,7 +96,7 @@ class VendorRoleController extends BaseController
         return __('basemodule::app.not-found');
     }
 
-    public function index(Request $request): JsonResponse
+    public function index(AdminResourceIndexRequest $request): JsonResponse
     {
         return $this->handleIndex($request);
     }

@@ -18,6 +18,7 @@ use Modules\Vendor\App\Models\TenantVendor;
 use Modules\Vendor\App\Models\Vendor;
 use Modules\VendorAdmin\App\Models\VendorAdmin;
 use Modules\VendorAdmin\App\Models\VendorRole;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 class DashboardControllerTest extends TestCase
@@ -171,9 +172,8 @@ class DashboardControllerTest extends TestCase
     /**
      * Each new composite key is reachable on the existing per-key route under
      * the existing `dashboard.show` permission — no new ACL key.
-     *
-     * @dataProvider vendorCompositeKeys
      */
+    #[DataProvider('vendorCompositeKeys')]
     public function test_vendor_composite_widget_keys_are_reachable_on_the_per_key_route(string $key): void
     {
         [$tenant, $vendor, $admin] = $this->vendorAdmin();

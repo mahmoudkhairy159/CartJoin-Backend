@@ -34,6 +34,7 @@ use Modules\Payment\App\Reconciliation\CaseCheckResult;
 use Modules\Payment\App\Reconciliation\CaseLedger;
 use Modules\Payment\App\Reconciliation\ProviderBinding;
 use Modules\Payment\App\Reconciliation\ReconciliationCase;
+use Modules\Refund\App\Contracts\RefundRepositoryInterface;
 use Modules\Refund\App\Contracts\RefundServiceInterface;
 use Modules\Refund\App\Enums\RefundDestination;
 use Modules\Refund\App\Enums\RefundFundingRail;
@@ -49,7 +50,6 @@ use Modules\Refund\App\Models\RefundCommand;
 use Modules\Refund\App\Models\RefundEvent;
 use Modules\Refund\App\Models\RefundItem;
 use Modules\Refund\App\Models\RefundStatusHistory;
-use Modules\Refund\App\Repositories\RefundRepository;
 use Modules\Wallet\App\Contracts\WalletRefundInterface;
 use Modules\Wallet\App\Enums\OrderWalletPaymentStatus;
 use Modules\Wallet\App\Exceptions\WalletException;
@@ -59,7 +59,7 @@ use Throwable;
 class RefundService implements RefundServiceInterface
 {
     public function __construct(
-        protected readonly RefundRepository $refundRepository,
+        protected readonly RefundRepositoryInterface $refundRepository,
         protected readonly Container $container,
     ) {}
 
@@ -1512,7 +1512,9 @@ class RefundService implements RefundServiceInterface
                 return;
             }
 
-            if (! $result->successful || $reference === null || $reference === '' || strlen($reference) > 255) {
+            // A pending child transaction can be queried without declaring settlement.
+            if ((! $result->successful && $result->status !== 'pending')
+                || $reference === null || $reference === '' || strlen($reference) > 255) {
                 $this->writeEvent($locked, 'refund.dispatch_unconfirmed');
                 $this->openReconciliation($locked, $payment, 'refund_dispatch_unknown', 'provider_dispatch_uncertain');
 

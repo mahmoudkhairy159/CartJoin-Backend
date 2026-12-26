@@ -9,7 +9,9 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Modules\BaseModule\App\Http\Controllers\BaseController;
+use Modules\BaseModule\App\Http\Requests\Tenant\TenantResourceIndexRequest;
 use Modules\Coupon\App\Contracts\CouponServiceInterface;
+use Modules\Coupon\App\Http\Requests\Tenant\ExportCouponsRequest;
 use Modules\Coupon\App\Http\Requests\Tenant\Coupon\CreateCouponBatchRequest;
 use Modules\Coupon\App\Http\Requests\Tenant\Coupon\StoreCouponRequest;
 use Modules\Coupon\App\Http\Requests\Tenant\Coupon\UpdateCouponRequest;
@@ -46,18 +48,6 @@ class CouponController extends BaseController
         $this->middleware('tenantPermission:coupons.export')->only(['export', 'exportBatch']);
     }
 
-    /**
-     * Force the tenant scope onto every export, so a crafted `tenantId`
-     * query parameter cannot widen it to another tenant's coupons.
-     */
-    protected function exportFilters(Request $request): array
-    {
-        return array_merge(
-            $request->only(['search', 'type', 'isActive', 'active', 'expired', 'firstOrderOnly', 'valueRange', 'dateRange']),
-            ['tenantId' => $this->resolvedTenantId()],
-        );
-    }
-
     protected function getService(): CouponServiceInterface
     {
         return $this->couponService;
@@ -89,10 +79,12 @@ class CouponController extends BaseController
         ];
     }
 
+    public const INDEX_FILTERS = ['search', 'type', 'isActive', 'active', 'firstOrderOnly', 'valueRange', 'dateRange'];
+
     protected function indexFilters(Request $request): array
     {
         return array_merge(
-            $request->only(['search', 'type', 'isActive', 'active', 'firstOrderOnly', 'valueRange', 'dateRange']),
+            parent::indexFilters($request),
             ['tenantId' => $this->resolvedTenantId()],
         );
     }
@@ -162,7 +154,7 @@ class CouponController extends BaseController
         return $coupon;
     }
 
-    public function index(Request $request): JsonResponse
+    public function index(TenantResourceIndexRequest $request): JsonResponse
     {
         return $this->handleIndex($request);
     }
@@ -251,23 +243,22 @@ class CouponController extends BaseController
         }
     }
 
-    public function export(): JsonResponse|BinaryFileResponse
+    public function export(ExportCouponsRequest $request): JsonResponse|BinaryFileResponse
     {
-        return $this->handleExport(1000);
+        return $this->handleExport([...$request->validated(), 'tenantId' => $this->resolvedTenantId()]);
     }
 
     public function redemptions(Request $request, int $id): JsonResponse
     {
         try {
-            $this->requireTenantOwnership($id);
+            $coupon = $this->requireTenantOwnership($id);
 
-            $redemptions = $this->couponService->getRedemptions(
+            $redemptions = $this->couponService->getTenantRedemptions(
+                (int) $coupon->tenant_id,
                 $id,
                 $request->only(['search', 'userId', 'orderId', 'invoiceId', 'status', 'amountRange', 'dateRange']),
                 (int) $request->get('per_page', 10),
             );
-
-            $redemptions->getCollection()->load(['order:id,order_number', 'user:id,name']);
 
             return $this->successResponse(new CouponRedemptionCollection($redemptions));
         } catch (\Exception $e) {

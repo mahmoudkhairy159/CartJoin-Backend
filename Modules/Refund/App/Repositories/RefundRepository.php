@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Refund\App\Repositories;
 
 use App\Support\ApiPagination;
+use App\Support\ListDateRange;
 use DateTimeInterface;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
@@ -12,10 +13,11 @@ use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Support\Facades\DB;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\Payment\App\Reconciliation\ReconciliationKind;
+use Modules\Refund\App\Contracts\RefundRepositoryInterface;
 use Modules\Refund\App\Enums\RefundStatus;
 use Modules\Refund\App\Models\Refund;
 
-class RefundRepository extends CustomBaseRepository
+class RefundRepository extends CustomBaseRepository implements RefundRepositoryInterface
 {
     public function standaloneRefundLegs(int $tenantId, int $orderId, int $refundId): EloquentCollection
     {
@@ -206,19 +208,35 @@ class RefundRepository extends CustomBaseRepository
 
     public function listForVendor(int $vendorId, int $tenantId, array $filters = [], int $perPage = 15): LengthAwarePaginator
     {
-        return $this->whereOwnedByVendor($vendorId, $tenantId)
-            ->with(['currency', 'order:id,order_number', 'payment:id,provider_transaction_id'])
-            ->filter($filters)
-            ->latest()
-            ->paginate(ApiPagination::limit($perPage));
+        $query = $this->vendorReferences($vendorId, $tenantId)
+            ->filter(array_intersect_key($filters, array_flip(['orderId', 'paymentId', 'status'])));
+
+        // The vendor portal searches the order number. Refund reasons and
+        // processing failures are private even when the seller owns a line.
+        $number = trim($filters['search'] ?? '');
+        if ($number !== '') {
+            $query->whereHas('order', fn ($order) => $order->where('tenant_id', $tenantId)
+                ->whereLike('order_number', "%{$number}%"));
+        }
+        if (isset($filters['dateRange'])) {
+            ListDateRange::apply($query, $filters['dateRange'], 'refunds.created_at');
+        }
+
+        return $query->latest()->paginate(ApiPagination::limit($perPage));
     }
 
     public function findForVendor(int $vendorId, int $tenantId, int $refundId): ?Refund
     {
-        return $this->whereOwnedByVendor($vendorId, $tenantId)
-            ->with(['currency', 'order:id,order_number', 'payment:id,provider_transaction_id'])
-            ->where('id', $refundId)
-            ->first();
+        return $this->vendorReferences($vendorId, $tenantId)->find($refundId);
+    }
+
+    private function vendorReferences(int $vendorId, int $tenantId): Builder
+    {
+        return $this->whereOwnedByVendor($vendorId, $tenantId)->with([
+            'currency',
+            'order' => fn ($order) => $order->where('tenant_id', $tenantId)->select('id', 'order_number'),
+            'payment' => fn ($payment) => $payment->where('tenant_id', $tenantId)->select('id', 'provider_transaction_id'),
+        ]);
     }
 
     /**
@@ -291,15 +309,48 @@ class RefundRepository extends CustomBaseRepository
 
     public function listForUser(int $userId, int $tenantId, array $filters = [], int $perPage = 15): LengthAwarePaginator
     {
-        return $this->forUser($userId, $tenantId)
-            ->filter($filters)
-            ->latest()->orderByDesc('id')
-            ->paginate(ApiPagination::limit($perPage));
+        $query = $this->forUser($userId, $tenantId)
+            ->filter(array_intersect_key($filters, array_flip(['orderId', 'paymentId', 'status'])));
+        $term = trim($filters['search'] ?? '');
+        if ($term !== '') {
+            $query->where(fn ($refund) => $refund->whereLike('reason', "%{$term}%")
+                ->orWhereHas('order', fn ($order) => $order->where('tenant_id', $tenantId)
+                    ->where('user_id', $userId)->whereLike('order_number', "%{$term}%")));
+        }
+
+        return $query->latest()->orderByDesc('id')->paginate(ApiPagination::limit($perPage));
+    }
+
+    public function loadTenantDetails(Refund $refund): Refund
+    {
+        return $refund->load([
+            'items' => $this->itemsForOrder((int) $refund->tenant_id, (int) $refund->order_id),
+            'items.orderItem',
+            'statusHistory' => fn ($history) => $history->where('tenant_id', $refund->tenant_id),
+        ]);
+    }
+
+    public function loadOrderItems(int $tenantId, int $orderId, array $refunds): array
+    {
+        return (new EloquentCollection($refunds))
+            ->load(['items' => $this->itemsForOrder($tenantId, $orderId)])
+            ->all();
+    }
+
+    // Refund items carry only foreign keys. Constrain both sides of the link
+    // so a line from a different order cannot be attached to this receipt.
+    private function itemsForOrder(int $tenantId, int $orderId): \Closure
+    {
+        return static fn ($items) => $items->whereHas('orderItem', static fn ($item) => $item
+            ->where('tenant_id', $tenantId)
+            ->where('order_id', $orderId));
     }
 
     public function findForUser(int $userId, int $tenantId, int $refundId): ?Refund
     {
-        return $this->forUser($userId, $tenantId)->find($refundId);
+        $refund = $this->forUser($userId, $tenantId)->find($refundId);
+
+        return $refund?->load(['items' => $this->itemsForOrder($tenantId, (int) $refund->order_id)]);
     }
 
     private function forUser(int $userId, int $tenantId): Builder

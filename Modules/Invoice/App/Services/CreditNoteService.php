@@ -8,8 +8,10 @@ use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
+use Modules\Invoice\App\Contracts\CreditNoteRepositoryInterface;
 use Modules\Invoice\App\Contracts\CreditNoteServiceInterface;
 use Modules\Invoice\App\Contracts\InvoiceNumberGeneratorInterface;
+use Modules\Invoice\App\Contracts\InvoiceRepositoryInterface;
 use Modules\Invoice\App\Contracts\InvoiceServiceInterface;
 use Modules\Invoice\App\Enums\CreditNoteSource;
 use Modules\Invoice\App\Enums\InvoiceSeries;
@@ -22,8 +24,6 @@ use Modules\Invoice\App\Models\CreditNote;
 use Modules\Invoice\App\Models\CreditNoteItem;
 use Modules\Invoice\App\Models\Invoice;
 use Modules\Invoice\App\Models\InvoiceItem;
-use Modules\Invoice\App\Repositories\CreditNoteRepository;
-use Modules\Invoice\App\Repositories\InvoiceRepository;
 use Modules\Order\App\Enums\OrderStatusCode;
 use Modules\Order\App\Models\Order;
 use Modules\Refund\App\Enums\RefundStatus;
@@ -45,8 +45,8 @@ use Modules\Refund\App\Models\RefundItem;
 class CreditNoteService implements CreditNoteServiceInterface
 {
     public function __construct(
-        protected readonly CreditNoteRepository $creditNoteRepository,
-        protected readonly InvoiceRepository $invoiceRepository,
+        protected readonly CreditNoteRepositoryInterface $creditNoteRepository,
+        protected readonly InvoiceRepositoryInterface $invoiceRepository,
         protected readonly InvoiceNumberGeneratorInterface $numberGenerator,
         protected readonly InvoiceServiceInterface $invoiceService,
     ) {}
@@ -364,6 +364,11 @@ class CreditNoteService implements CreditNoteServiceInterface
     public function findForTenant(int $tenantId, int $creditNoteId): ?CreditNote
     {
         return $this->creditNoteRepository->findById($creditNoteId, $tenantId);
+    }
+
+    public function detailForTenant(int $tenantId, int $creditNoteId): ?CreditNote
+    {
+        return $this->creditNoteRepository->detailForTenant($tenantId, $creditNoteId);
     }
 
     public function listForUser(int $userId, int $tenantId, array $filters = [], int $perPage = 15): LengthAwarePaginator

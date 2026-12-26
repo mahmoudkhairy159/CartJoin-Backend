@@ -10,6 +10,7 @@ use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\Order\App\Enums\OrderStatusCode;
+use Modules\Order\App\Enums\PaymentStatusCode;
 use Modules\Order\App\Enums\ShippingStatusCode;
 use Modules\Order\App\Models\Order;
 use Modules\Payment\App\Models\Payment;
@@ -18,6 +19,29 @@ use Modules\Tenant\App\Models\Tenant;
 
 class PaymentRepository extends CustomBaseRepository
 {
+    /**
+     * Prefer the newest capture or refund over a later unsuccessful attempt.
+     * Restrict the aggregate and the outer lookup to the same workspace.
+     *
+     * @param  list<int>  $invoiceIds
+     * @return array<int, Payment>
+     */
+    public function checkoutPayments(int $tenantId, array $invoiceIds, array $columns = ['*']): array
+    {
+        if ($invoiceIds === []) {
+            return [];
+        }
+
+        $selected = Payment::query()->where('tenant_id', $tenantId)->whereIn('invoice_id', $invoiceIds)
+            ->groupBy('invoice_id')
+            ->selectRaw('COALESCE(MAX(CASE WHEN status IN (?, ?, ?) THEN id END), MAX(id))', [
+                PaymentStatusCode::PAID->value, PaymentStatusCode::PARTIAL_REFUND->value, PaymentStatusCode::REFUNDED->value,
+            ]);
+
+        return Payment::query()->where('tenant_id', $tenantId)->whereIn('id', $selected)
+            ->get($columns)->keyBy('invoice_id')->all();
+    }
+
     public function latestForFulfillment(Order $order, bool $lock = true): ?Payment
     {
         return Payment::query()->where('tenant_id', $order->tenant_id)

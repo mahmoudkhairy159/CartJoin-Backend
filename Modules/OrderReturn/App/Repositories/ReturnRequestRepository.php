@@ -8,9 +8,12 @@ use App\Support\ApiPagination;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Query\Builder as QueryBuilder;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
+use Modules\OrderReturn\App\Contracts\ReturnRequestRepositoryInterface;
 use Modules\OrderReturn\App\Enums\ReturnStatus;
+use Modules\OrderReturn\App\Filters\VendorReturnRequestFilter;
 use Modules\OrderReturn\App\Models\ReturnRequest;
 use Modules\Refund\App\Enums\RefundStatus;
 use Modules\Vendor\App\Enums\TenantVendorStatus;
@@ -20,7 +23,7 @@ use Modules\Vendor\App\Enums\TenantVendorStatus;
  * global tenant scope later is a change to this file rather than a hunt
  * through controllers (per CLAUDE.md's tenant-isolation guidance).
  */
-class ReturnRequestRepository extends CustomBaseRepository
+class ReturnRequestRepository extends CustomBaseRepository implements ReturnRequestRepositoryInterface
 {
     public function model(): string
     {
@@ -132,7 +135,7 @@ class ReturnRequestRepository extends CustomBaseRepository
             // list shows an order NUMBER instead of "#123". A belongsTo, so it
             // costs one query for the whole page, not one per row.
             ->with('order')
-            ->filter($filters)
+            ->filter(Arr::only($filters, ['search', 'status', 'orderId', 'dateRange']), VendorReturnRequestFilter::class)
             ->latest()
             ->paginate(ApiPagination::limit($perPage));
     }
@@ -187,7 +190,44 @@ class ReturnRequestRepository extends CustomBaseRepository
 
     public function findGlobal(int $id): ?ReturnRequest
     {
-        return ReturnRequest::where('id', $id)->with('exchangeOrder')->first();
+        // Only platform oversight includes payment, refund and actor context.
+        return ReturnRequest::query()
+            ->with([
+                'tenant.translations',
+                'items.orderItem',
+                'shipments',
+                'statusHistory.changedBy',
+                'order.vendor.translations',
+                'order.currency.translations',
+                'order.user',
+                'order.payments',
+                'order.invoice',
+                'invoice.payments',
+                'exchangeOrder',
+                'approvedBy',
+                'refunds',
+                'receipts',
+            ])
+            ->withCount(['items', 'shipments', 'statusHistory'])
+            ->find($id);
+    }
+
+    public function loadTenantDetails(ReturnRequest $return, bool $withReceipts = false, bool $withExchange = false): ReturnRequest
+    {
+        $relations = ['items.orderItem', 'shipments', 'statusHistory'];
+        if ($withReceipts) {
+            $relations[] = 'receipts';
+        }
+        if ($withExchange) {
+            $relations[] = 'exchangeOrder';
+        }
+
+        return $return->load($relations);
+    }
+
+    public function loadCustomerDetails(ReturnRequest $return, bool $withOrderItem): ReturnRequest
+    {
+        return $return->load([$withOrderItem ? 'items.orderItem' : 'items', 'shipments']);
     }
 
     /**

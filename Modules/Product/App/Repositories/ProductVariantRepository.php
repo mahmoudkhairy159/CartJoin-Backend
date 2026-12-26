@@ -5,25 +5,43 @@ declare(strict_types=1);
 namespace Modules\Product\App\Repositories;
 
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Database\Eloquent\Collection;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\Product\App\Models\ProductVariant;
 
 class ProductVariantRepository extends CustomBaseRepository
 {
+    private const RESOURCE_RELATIONS = ['translations', 'attributeValues.translations', 'attributeValues.attribute.translations', 'image'];
+
+    /** @param list<int> $ids */
+    public function forResponse(int $productId, array $ids): Collection
+    {
+        return $this->applyTenantPredicate($this->model->newQuery())
+            ->where('product_id', $productId)
+            ->whereKey($ids)
+            ->with(self::RESOURCE_RELATIONS)
+            ->orderBy('sort_order')
+            ->orderBy('id')
+            ->get();
+    }
+
     public function model(): string
     {
         return ProductVariant::class;
     }
 
-    /**
-     * Page through variants belonging to a product (tenant scoping is handled upstream
-     * by requireTenantOwnership() / dual-scoping in the controllers).
-     */
+    public function requireForProduct(int $productId, int $variantId): ProductVariant
+    {
+        return $this->applyTenantPredicate($this->model->newQuery())
+            ->where('product_id', $productId)
+            ->findOrFail($variantId);
+    }
+
     public function getForProduct(int $productId, int $perPage): LengthAwarePaginator
     {
-        return $this->model
+        return $this->applyTenantPredicate($this->model->newQuery())
             ->where('product_id', $productId)
-            ->with(['translations', 'attributeValues.translations', 'attributeValues.attribute.translations', 'image'])
+            ->with(self::RESOURCE_RELATIONS)
             ->orderBy('sort_order', 'asc')
             ->orderBy('id')
             ->paginate($perPage);

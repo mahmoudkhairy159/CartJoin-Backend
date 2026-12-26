@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace Modules\Product\App\Http\Controllers\Admin;
 
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Modules\BaseModule\App\Http\Controllers\BaseController;
+use Modules\BaseModule\App\Http\Requests\Admin\AdminResourceIndexRequest;
 use Modules\Product\App\Contracts\ProductServiceInterface;
 use Modules\Product\App\Http\Requests\Admin\Product\StoreProductRequest;
 use Modules\Product\App\Http\Requests\Admin\Product\UpdateProductRequest;
@@ -46,11 +46,9 @@ class ProductController extends BaseController
         return ProductCollection::class;
     }
 
-    protected function indexFilters(Request $request): array
-    {
-        // Admin sees across tenants — tenantId is a filter, not a fixed scope.
-        return $request->only(['search', 'status', 'type', 'tenantId', 'vendorId', 'brandId', 'categoryId', 'isFeatured', 'dateRange']);
-    }
+    public const MULTI_ID_FILTERS = ['brandId', 'categoryId', 'vendorId'];
+
+    public const INDEX_FILTERS = ['search', 'status', 'type', 'tenantId', 'vendorId', 'brandId', 'categoryId', 'isFeatured', 'dateRange'];
 
     protected function indexWith(): array
     {
@@ -74,7 +72,7 @@ class ProductController extends BaseController
         return __('product::app.products.deleted-successfully');
     }
 
-    public function index(Request $request): JsonResponse
+    public function index(AdminResourceIndexRequest $request): JsonResponse
     {
         return $this->handleIndex($request);
     }

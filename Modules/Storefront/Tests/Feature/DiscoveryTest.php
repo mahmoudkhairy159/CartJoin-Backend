@@ -18,6 +18,7 @@ use Modules\Storefront\App\Jobs\SweepDiscoveryIndex;
 use Modules\Storefront\App\Models\DiscoveryStore;
 use Modules\Storefront\App\Repositories\DiscoveryRepository;
 use Modules\Storefront\App\Support\DiscoveryOrigin;
+use Modules\Tenant\App\Enums\TenantDomainStatus;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\TenantAdmin\App\Models\TenantAdmin;
 use Modules\TenantAdmin\App\Models\TenantRole;
@@ -30,6 +31,18 @@ use Tests\TestCase;
 final class DiscoveryTest extends TestCase
 {
     use CreatesActiveVariant, RefreshDatabase;
+
+    public function test_public_browse_validates_search_and_continuation_for_both_directories(): void
+    {
+        foreach (['/api/platform/v1/discovery', '/api/platform/v1/discovery/stores'] as $url) {
+            $this->getJson($url.'?cursor=-1&after[]=1&q[]=a&per_page=abc')
+                ->assertUnprocessable()->assertJsonPath('statusCode', 422)
+                ->assertJsonValidationErrors(['cursor', 'after', 'q', 'per_page']);
+            $this->getJson($url.'?cursor=0&per_page=100')->assertOk()
+                ->assertJsonPath('data.pagination.per_page', 24)
+                ->assertJsonPath('data.pagination.mode', 'cursor');
+        }
+    }
 
     public function test_a_store_with_no_featured_products_requires_current_consent_and_domain_approval(): void
     {
@@ -229,7 +242,7 @@ final class DiscoveryTest extends TestCase
             'hostname' => 'other-store.example.test',
             'verified_hostname' => 'other-store.example.test',
             'verification_token' => str_repeat('a', 48),
-            'status' => \Modules\Tenant\App\Enums\TenantDomainStatus::VERIFIED->value,
+            'status' => TenantDomainStatus::VERIFIED->value,
             'primary_tenant_id' => $other->id,
         ]);
         $this->assertNull($service->storefrontOrigin($store->id));
@@ -239,7 +252,7 @@ final class DiscoveryTest extends TestCase
             'hostname' => 'verified-store.example.test',
             'verified_hostname' => 'verified-store.example.test',
             'verification_token' => str_repeat('b', 48),
-            'status' => \Modules\Tenant\App\Enums\TenantDomainStatus::VERIFIED->value,
+            'status' => TenantDomainStatus::VERIFIED->value,
             'primary_tenant_id' => $store->id,
         ]);
         $this->assertSame('https://verified-store.example.test', $service->storefrontOrigin($store->id));
@@ -320,8 +333,7 @@ final class DiscoveryTest extends TestCase
 
     public function test_approved_upload_is_visible_after_its_signed_url_and_request_locale_change(): void
     {
-        Storage::fake('s3')->buildTemporaryUrlsUsing(fn (string $path, \DateTimeInterface $expiration): string =>
-            'https://media.example.test/'.$path.'?expiry='.$expiration->getTimestamp());
+        Storage::fake('s3')->buildTemporaryUrlsUsing(fn (string $path, \DateTimeInterface $expiration): string => 'https://media.example.test/'.$path.'?expiry='.$expiration->getTimestamp());
         [$tenant, $variant] = $this->fixture();
         DB::table('products')->where('id', $variant->product_id)->update(['slug' => null, 'image' => 'products/discovery.jpg']);
         DB::table('product_translations')->insert(['product_id' => $variant->product_id, 'locale' => 'ar', 'name' => 'إِضَاءَة', 'slug' => 'arabic-light']);
@@ -351,7 +363,7 @@ final class DiscoveryTest extends TestCase
         foreach (['http://shop.example.test', 'http://localhost.evil.test', 'http://shop.localhost', 'http://127.0.0.2', 'http://localhost:4300/path', 'http://localhost:4300?token=secret', 'http://user:secret@localhost:4300'] as $origin) {
             $this->assertFalse(DiscoveryOrigin::allows($origin));
         }
-        foreach (['https://127.1', 'https://2130706433', 'https://0x7f000001', 'https://127.0.0.2', 'https://10.0.0.1', 'https://[::ffff:127.0.0.1]'] as $origin) {
+        foreach (['https://127.1', 'https://2130706433', 'https://0x7f000001', 'https://127.0.0.2', 'https://10.0.0.1', 'https://[::ffff:127.0.0.1]', 'https://[::ffff:7f00:1]'] as $origin) {
             $this->assertFalse(DiscoveryOrigin::allows($origin));
         }
         $this->app['env'] = 'production';

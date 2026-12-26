@@ -7,10 +7,10 @@ namespace Modules\Invoice\App\Http\Controllers\Admin;
 use App\Support\PerPage;
 use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\Auth;
 use Modules\Invoice\App\Contracts\InvoiceServiceInterface;
+use Modules\Invoice\App\Http\Requests\StaffInvoiceIndexRequest;
 use Modules\Invoice\App\Http\Resources\Admin\Invoice\InvoiceCollection;
 use Modules\Invoice\App\Http\Resources\Admin\Invoice\InvoiceResource;
 
@@ -30,11 +30,11 @@ class InvoiceController extends Controller
      * Cross-tenant, read-only (design doc §3: Platform Admin is oversight
      * only — no admin surface issues/cancels an invoice).
      */
-    public function index(Request $request): JsonResponse
+    public function index(StaffInvoiceIndexRequest $request): JsonResponse
     {
         $paginator = $this->invoiceService->listGlobal(
-            $request->query(),
-            PerPage::cap($request->get('per_page')),
+            $request->filters(),
+            PerPage::cap($request->validated('per_page')),
         );
 
         return $this->successResponse(
@@ -52,7 +52,7 @@ class InvoiceController extends Controller
         }
 
         return $this->successResponse(
-            new InvoiceResource($found->load(['items.translations', 'orders'])),
+            new InvoiceResource($found),
             __('invoice::app.invoices.retrieved'),
         );
     }

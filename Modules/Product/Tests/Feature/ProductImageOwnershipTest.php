@@ -9,6 +9,7 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
 use Modules\Core\App\Services\ResponsiveImageService;
+use Modules\Product\App\Contracts\ProductMediaServiceInterface;
 use Modules\Product\App\Enums\ProductStatus;
 use Modules\Product\App\Enums\ProductType;
 use Modules\Product\App\Jobs\GenerateProductImageVariants;
@@ -195,6 +196,96 @@ class ProductImageOwnershipTest extends TestCase
         return $product;
     }
 
+    public function test_upload_rejects_missing_files_with_validation_errors_for_owned_products(): void
+    {
+        $this->actingAs($this->tenantAdmin, 'tenant-api')
+            ->postJson("/api/tenant/v1/product/products/{$this->productA->id}/images", ['alt_text' => str_repeat('a', 256)])
+            ->assertUnprocessable()->assertJsonPath('success', false)->assertJsonPath('statusCode', 422)
+            ->assertJsonValidationErrors(['file', 'alt_text']);
+    }
+
+    public function test_gallery_accepts_supported_raster_formats_at_five_mib(): void
+    {
+        $url = "/api/tenant/v1/product/products/{$this->productA->id}/images";
+        $this->actingAs($this->tenantAdmin, 'tenant-api');
+
+        foreach (['jpg' => 'jpeg', 'png' => 'png', 'gif' => 'gif', 'bmp' => 'bmp', 'webp' => 'webp'] as $extension => $mime) {
+            $file = UploadedFile::fake()->create("photo.$extension", 5120, "image/$mime");
+            $this->postJson($url, ['file' => $file, 'alt_text' => 'Front'])
+                ->assertCreated()->assertJsonStructure(['data' => ['id', 'url']]);
+        }
+    }
+
+    public function test_gallery_rejects_svg_and_files_one_byte_over_five_mib_before_storage(): void
+    {
+        $url = "/api/tenant/v1/product/products/{$this->productA->id}/images";
+        $oversized = UploadedFile::fake()->create('large.png', 5120, 'image/png');
+        $oversized->sizeToReport++;
+        $this->actingAs($this->tenantAdmin, 'tenant-api');
+
+        foreach ([UploadedFile::fake()->create('photo.svg', 1, 'image/svg+xml'), $oversized] as $file) {
+            $this->postJson($url, ['file' => $file])->assertUnprocessable()
+                ->assertJsonPath('statusCode', 422)->assertJsonValidationErrors('file');
+        }
+        $this->assertSame([], Storage::disk('s3')->allFiles());
+        $this->assertDatabaseCount('product_images', 3);
+    }
+
+    public function test_reorder_rejects_invalid_lists_with_validation_errors_for_owned_products(): void
+    {
+        $url = "/api/tenant/v1/product/products/{$this->productA->id}/images/reorder";
+        $this->actingAs($this->tenantAdmin, 'tenant-api')
+            ->putJson($url)->assertUnprocessable()->assertJsonPath('success', false)
+            ->assertJsonPath('statusCode', 422)->assertJsonValidationErrors('ids');
+        $this->putJson($url, ['ids' => [0, 'not-an-id']])
+            ->assertUnprocessable()->assertJsonValidationErrors(['ids.0', 'ids.1']);
+        $this->putJson($url, ['ids' => [$this->imageA1->id, $this->imageA1->id]])
+            ->assertUnprocessable()->assertJsonValidationErrors(['ids.0', 'ids.1']);
+        $this->assertSame(1, (int) $this->imageA1->fresh()->sort_order);
+    }
+
+    public function test_reorder_applies_the_supplied_order_only_to_the_route_product(): void
+    {
+        $this->actingAs($this->tenantAdmin, 'tenant-api')
+            ->putJson("/api/tenant/v1/product/products/{$this->productA->id}/images/reorder", [
+                'ids' => [(string) $this->imageA2->id, (string) $this->imageA1->id],
+                'product_id' => $this->productB->id,
+            ])->assertOk();
+        $this->assertSame(0, (int) $this->imageA2->fresh()->sort_order);
+        $this->assertSame(1, (int) $this->imageA1->fresh()->sort_order);
+        $this->assertSame(1, (int) $this->imageB1->fresh()->sort_order);
+    }
+
+    public function test_image_writes_check_authentication_and_ownership_before_validation(): void
+    {
+        $other = Tenant::factory()->create();
+        $foreign = Product::create([
+            'tenant_id' => $other->id,
+            'type' => ProductType::SIMPLE->value,
+            'status' => ProductStatus::ACTIVE->value,
+            'sku' => 'SKU-FOREIGN-IMG',
+        ]);
+        $url = "/api/tenant/v1/product/products/{$foreign->id}/images";
+        $this->postJson($url)->assertUnauthorized();
+        $role = TenantRole::create([
+            'tenant_id' => $this->tenant->id,
+            'permission_type' => TenantRole::PERMISSION_TYPE_CUSTOM,
+            'permissions' => [],
+        ]);
+        $denied = TenantAdmin::factory()->create(['tenant_id' => $this->tenant->id, 'role_id' => $role->id]);
+        $this->actingAs($denied, 'tenant-api')->postJson($url)->assertForbidden();
+        $this->actingAs($this->tenantAdmin, 'tenant-api')
+            ->postJson($url, ['tenant_id' => $other->id])->assertNotFound();
+        $this->putJson($url.'/reorder', ['tenant_id' => $other->id])->assertNotFound();
+    }
+
+    public function test_import_requires_an_uploaded_spreadsheet(): void
+    {
+        $this->actingAs($this->tenantAdmin, 'tenant-api')
+            ->postJson('/api/tenant/v1/product/products/import')
+            ->assertUnprocessable()->assertJsonValidationErrors('file');
+    }
+
     // ─── Matching IDs (happy path) ─────────────────────────────────────────
 
     public function test_delete_with_matching_product_and_image_returns_200(): void
@@ -224,6 +315,19 @@ class ProductImageOwnershipTest extends TestCase
             'id' => $this->imageA2->id,
             'is_primary' => 1,
         ]);
+    }
+
+    public function test_delete_does_not_classify_unrelated_service_failures_as_missing_images(): void
+    {
+        $service = $this->mock(ProductMediaServiceInterface::class);
+        $service->expects('ownsProduct')->andReturnTrue();
+        $service->expects('delete')->andThrow(new \RuntimeException('Storage service not found'));
+
+        $this->actingAs($this->tenantAdmin, 'tenant-api')
+            ->deleteJson("/api/tenant/v1/product/products/{$this->productA->id}/images/{$this->imageA2->id}")
+            ->assertStatus(500)
+            ->assertDontSee('Storage service not found')
+            ->assertJsonPath('statusCode', 500);
     }
 
     // ─── Mismatched IDs (IDOR prevention) ─────────────────────────────────
@@ -282,6 +386,17 @@ class ProductImageOwnershipTest extends TestCase
             ->deleteJson("/api/tenant/v1/product/products/{$this->productA->id}/images/{$otherImage->id}");
 
         $response->assertNotFound();
+
+        // Validation and ownership failures must never depend on translated exception text.
+        foreach ([$otherImage->id, $this->imageB1->id, 999999] as $imageId) {
+            $this->deleteJson("/api/tenant/v1/product/products/{$this->productA->id}/images/$imageId", [], [
+                'Accept-Language' => 'ar',
+            ])->assertNotFound()->assertExactJson([
+                'success' => false,
+                'statusCode' => 404,
+                'message' => __('product::app.products.not-found', [], 'ar'),
+            ]);
+        }
 
         $this->assertDatabaseHas('product_images', [
             'id' => $otherImage->id,

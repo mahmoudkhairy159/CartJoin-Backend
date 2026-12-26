@@ -6,8 +6,11 @@ namespace Modules\RecommendationEngine\Tests\Feature;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Queue;
 use Modules\Product\App\Enums\ProductStatus;
 use Modules\Product\App\Models\Product;
+use Modules\RecommendationEngine\App\Enums\RecommendationRail;
+use Modules\RecommendationEngine\App\Jobs\RecordRecommendationImpressionJob;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\User\App\Models\User;
 use Tests\TestCase;
@@ -18,8 +21,6 @@ use Tests\TestCase;
  * Browse rails (related/fbt/trending/recently-viewed/track-view/track) are
  * public; `personalized` requires auth:user-api. Tenant context is supplied
  * via X-Tenant-ID.
- *
- * Per project policy, tests are written but NOT executed without confirmation.
  */
 final class PublicAccessTest extends TestCase
 {
@@ -68,6 +69,34 @@ final class PublicAccessTest extends TestCase
             ->withHeader('X-Session-Id', 'sess-1')
             ->postJson('/api/user/v1/products/'.$product->id.'/track-view')
             ->assertAccepted();
+    }
+
+    public function test_tracking_resolves_rail_aliases_and_never_dispatches_a_foreign_product(): void
+    {
+        Queue::fake([RecordRecommendationImpressionJob::class]);
+        $tenant = Tenant::factory()->create();
+        $other = Tenant::factory()->create();
+        $own = $this->publishedProduct($tenant->id);
+        $foreign = $this->publishedProduct($other->id);
+        $this->withHeader('X-Tenant-ID', (string) $tenant->id);
+        $ownUrl = '/api/user/v1/recommendations/'.$own->id.'/track';
+        $this->postJson($ownUrl, ['event' => 'open', 'rail' => []])
+            ->assertUnprocessable()->assertJsonValidationErrors(['event', 'rail'])
+            ->assertJsonPath('statusCode', 422)->assertJsonPath('success', false);
+        $this->postJson('/api/user/v1/recommendations/'.$foreign->id.'/track', ['tenant_id' => $other->id])
+            ->assertAccepted();
+        Queue::assertNotPushed(RecordRecommendationImpressionJob::class);
+
+        foreach ([
+            [[], RecommendationRail::RELATED, 'impression'],
+            [['rail' => 'fbt', 'event' => 'click'], RecommendationRail::FREQUENTLY_BOUGHT, 'click'],
+            [['rail' => (string) RecommendationRail::TRENDING->value], RecommendationRail::TRENDING, 'impression'],
+        ] as [$body, $rail, $event]) {
+            $this->postJson($ownUrl, $body)->assertAccepted();
+            Queue::assertPushed(RecordRecommendationImpressionJob::class, fn ($job) => $job->productId === $own->id
+                && $job->tenantId === $tenant->id && $job->rail === $rail && $job->event === $event);
+        }
+        Queue::assertPushedTimes(RecordRecommendationImpressionJob::class, 3);
     }
 
     private function publishedProduct(int $tenantId): Product

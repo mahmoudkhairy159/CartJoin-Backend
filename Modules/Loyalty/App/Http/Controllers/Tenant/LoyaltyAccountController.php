@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace Modules\Loyalty\App\Http\Controllers\Tenant;
 
-use App\Support\FilterKeys;
 use App\Contracts\Tenancy\TenantContextInterface;
 use App\Http\Controllers\Controller;
+use App\Support\FilterKeys;
 use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -16,6 +16,7 @@ use Modules\Loyalty\App\Contracts\LoyaltyAccountServiceInterface;
 use Modules\Loyalty\App\Contracts\LoyaltyReportingServiceInterface;
 use Modules\Loyalty\App\Http\Requests\Tenant\Account\StoreExportRequest;
 use Modules\Loyalty\App\Http\Requests\Tenant\Account\SuspendAccountRequest;
+use Modules\Loyalty\App\Http\Requests\Tenant\LoyaltyListRequest;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 final class LoyaltyAccountController extends Controller
@@ -30,10 +31,10 @@ final class LoyaltyAccountController extends Controller
         $this->middleware('auth:tenant-api');
     }
 
-    public function index(Request $request): JsonResponse
+    public function index(LoyaltyListRequest $request): JsonResponse
     {
         return $this->successResponse(
-            $this->accounts->listAccounts($this->tenantId($request), FilterKeys::normalize($request->all()), (int) $request->integer('per_page', 15))
+            $this->accounts->listAccounts($this->tenantId($request), FilterKeys::normalize($request->safe()->except(['page', 'per_page'])), (int) $request->integer('per_page', 15))
         );
     }
 
@@ -63,12 +64,12 @@ final class LoyaltyAccountController extends Controller
 
     public function aging(Request $request): JsonResponse
     {
-        return $this->successResponse($this->reporting->aging($this->tenantId($request), $request->all()));
+        return $this->successResponse($this->reporting->aging($this->tenantId($request)));
     }
 
     public function engagement(Request $request): JsonResponse
     {
-        return $this->successResponse($this->reporting->engagement($this->tenantId($request), $request->all()));
+        return $this->successResponse($this->reporting->engagement($this->tenantId($request)));
     }
 
     public function queueReconciliation(Request $request): JsonResponse

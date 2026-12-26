@@ -6,9 +6,9 @@ namespace Modules\Currency\App\Http\Controllers\Admin;
 
 use App\Support\AdminDropdown;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Modules\BaseModule\App\Http\Controllers\BaseController;
+use Modules\BaseModule\App\Http\Requests\Admin\AdminResourceIndexRequest;
 use Modules\Currency\App\Contracts\CurrencyServiceInterface;
 use Modules\Currency\App\Exceptions\CurrencyInUseException;
 use Modules\Currency\App\Http\Requests\Admin\Currency\StoreCurrencyRequest;
@@ -60,10 +60,7 @@ class CurrencyController extends BaseController
         return CurrencyCollection::class;
     }
 
-    protected function indexFilters(Request $request): array
-    {
-        return $request->only(['search', 'code', 'isActive', 'createdBy', 'updatedBy']);
-    }
+    public const INDEX_FILTERS = ['search', 'code', 'isActive', 'createdBy', 'updatedBy'];
 
     protected function indexWith(): array
     {
@@ -100,7 +97,7 @@ class CurrencyController extends BaseController
         return __('currency::app.admin.currencies.not-found');
     }
 
-    public function index(Request $request): JsonResponse
+    public function index(AdminResourceIndexRequest $request): JsonResponse
     {
         return $this->handleIndex($request);
     }

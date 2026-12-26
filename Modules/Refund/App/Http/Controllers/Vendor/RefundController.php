@@ -10,6 +10,7 @@ use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Modules\Refund\App\Contracts\RefundServiceInterface;
+use Modules\Refund\App\Http\Requests\Vendor\ListRefundsRequest;
 use Modules\Refund\App\Http\Resources\Vendor\Refund\RefundCollection;
 use Modules\Refund\App\Http\Resources\Vendor\Refund\RefundResource;
 
@@ -25,7 +26,7 @@ class RefundController
      * List refunds that touch order items owned by this vendor, within the
      * active tenant workspace. PII-redacted (RefundResource).
      */
-    public function index(Request $request): JsonResponse
+    public function index(ListRefundsRequest $request): JsonResponse
     {
         $tenantId = $this->resolveTenantId($request);
         $vendorId = $this->resolveVendorId();
@@ -33,8 +34,8 @@ class RefundController
         $paginator = $this->refundService->listForVendor(
             $vendorId,
             $tenantId,
-            $request->query(),
-            PerPage::cap($request->get('per_page')),
+            $request->filters(),
+            PerPage::cap($request->validated('per_page')),
         );
 
         return $this->successResponse(

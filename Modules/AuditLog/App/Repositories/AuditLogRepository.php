@@ -7,11 +7,12 @@ namespace Modules\AuditLog\App\Repositories;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Str;
+use Modules\AuditLog\App\Contracts\AuditLogRepositoryInterface;
 use Modules\AuditLog\App\Models\AuditLog;
 use Modules\AuditLog\App\Support\AuditProperties;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 
-final class AuditLogRepository extends CustomBaseRepository
+final class AuditLogRepository extends CustomBaseRepository implements AuditLogRepositoryInterface
 {
     public function recordTransactional(?int $tenantId, string $event, Model $subject, array $properties = [], ?Model $actor = null): void
     {
@@ -39,34 +40,32 @@ final class AuditLogRepository extends CustomBaseRepository
     public function getAllForAdmin(array $filters = []): Builder
     {
         return $this->model->newQuery()
-            ->with(['subject', 'causer'])
             ->filter($filters)
-            ->orderByDesc('created_at');
+            ->orderByDesc('created_at')
+            ->orderByDesc('id');
     }
 
     public function findForAdmin(int|string $id): ?AuditLog
     {
         return $this->model->newQuery()
-            ->with(['subject', 'causer'])
             ->whereKey($id)
             ->first();
     }
 
     public function getAllForTenant(int $tenantId, array $filters = []): Builder
     {
-        unset($filters['tenant_id']);
+        unset($filters['tenant_id'], $filters['tenantId']);
 
         return $this->model->newQuery()
-            ->with(['subject', 'causer'])
             ->where('tenant_id', $tenantId)
             ->filter($filters)
-            ->orderByDesc('created_at');
+            ->orderByDesc('created_at')
+            ->orderByDesc('id');
     }
 
     public function findForTenant(int $tenantId, int|string $id): ?AuditLog
     {
         return $this->model->newQuery()
-            ->with(['subject', 'causer'])
             ->where('tenant_id', $tenantId)
             ->whereKey($id)
             ->first();

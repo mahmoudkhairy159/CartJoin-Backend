@@ -12,8 +12,11 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Storage;
 use Modules\BaseModule\App\Http\Controllers\BaseController;
+use Modules\BaseModule\App\Http\Requests\Tenant\TenantResourceIndexRequest;
 use Modules\User\App\Contracts\UserServiceInterface;
+use Modules\User\App\Http\Requests\Tenant\ExportUsersRequest;
 use Modules\User\App\Http\Requests\Tenant\User\ImportUsersRequest;
+use Modules\User\App\Http\Requests\Tenant\User\ListTenantUsersRequest;
 use Modules\User\App\Http\Requests\Tenant\User\StoreUserRequest;
 use Modules\User\App\Http\Requests\Tenant\User\UpdateUserRequest;
 use Modules\User\App\resources\Tenant\User\UserCollection;
@@ -94,13 +97,15 @@ class UserController extends BaseController
         return [];
     }
 
+    public const INDEX_FILTERS = ['search', 'isActive', 'blocked', 'verified', 'createdBetween'];
+
     /**
      * Force-scope every list to the authenticated tenant (Principle I).
      */
     protected function indexFilters(Request $request): array
     {
         return array_merge(
-            $request->only(['search', 'isActive', 'blocked', 'verified', 'createdBetween']),
+            parent::indexFilters($request),
             ['customerTenantId' => $this->resolvedTenantId()],
         );
     }
@@ -120,19 +125,9 @@ class UserController extends BaseController
         return __('user::app.users.store-access-revoked');
     }
 
-    /**
-     * Verify the record belongs to the authenticated tenant.
-     * Throws a message containing "not found" so the base handleNotFoundException()
-     * maps it to a 404 (never 403) — cross-tenant existence cannot be enumerated
-     * (Constitution Principle I).
-     */
     protected function requireTenantOwnership(int $id): void
     {
-        $user = $this->userService->findOneById($id);
-
-        if (! $user->tenantCustomers()->where('tenant_customers.tenant_id', $this->resolvedTenantId())->exists()) {
-            throw new \Exception(__('basemodule::app.not-found'));
-        }
+        $this->userService->requireTenantCustomer($this->resolvedTenantId(), $id);
     }
 
     public function listDropdown()
@@ -175,7 +170,7 @@ class UserController extends BaseController
     /**
      * Display a listing of the resource (scoped to the authenticated tenant).
      */
-    public function index(Request $request): JsonResponse
+    public function index(TenantResourceIndexRequest $request): JsonResponse
     {
         return $this->handleIndex($request);
     }
@@ -184,19 +179,11 @@ class UserController extends BaseController
      * List users for a specific tenant. Tenant admins may only target their
      * own tenant — wrong-tenant requests return 404, never 403 (Principle I).
      */
-    public function indexTenantUsers($tenantId): JsonResponse
+    public function indexTenantUsers(ListTenantUsersRequest $request, $tenantId): JsonResponse
     {
         try {
-            if ((int) $tenantId !== (int) $this->resolvedTenantId()) {
-                return $this->errorResponse(
-                    [],
-                    __('basemodule::app.not-found'),
-                    404
-                );
-            }
-
-            $filters = $this->indexFilters(request());
-            $perPage = (int) request()->get('per_page', 10);
+            $filters = $this->indexFilters($request);
+            $perPage = (int) $request->validated('per_page', 10);
             $data = $this->userService->getAllTenantUsers(
                 (int) $tenantId,
                 $filters,
@@ -303,11 +290,11 @@ class UserController extends BaseController
      * tenant. Returns a job id for polling /users/export/{job}/status and
      * downloading /users/export/{job}/download once complete.
      */
-    public function exportUsers(): JsonResponse
+    public function exportUsers(ExportUsersRequest $request): JsonResponse
     {
         try {
             $result = $this->userService->export(
-                $this->exportFilters(request()),
+                [...$request->validated(), 'customerTenantId' => $this->resolvedTenantId(), 'registeredCustomer' => 1],
                 1000,
                 $this->guard,
                 $this->authId(),
@@ -335,17 +322,6 @@ class UserController extends BaseController
         }
 
         return Storage::disk($result['disk'])->download($result['path'], $result['file_name']);
-    }
-
-    /**
-     * Force-scope exports to the authenticated tenant (Principle I).
-     */
-    protected function exportFilters(Request $request): array
-    {
-        return array_merge(
-            $request->only(['search', 'isActive', 'blocked', 'verified', 'createdBetween']),
-            ['customerTenantId' => $this->resolvedTenantId(), 'registeredCustomer' => 1],
-        );
     }
 
     /**

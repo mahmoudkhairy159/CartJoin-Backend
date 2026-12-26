@@ -8,6 +8,7 @@ return [
     'not-found' => 'Inventory record not found.',
     'create-failed' => 'Failed to create inventory record.',
     'insufficient-stock' => 'Insufficient stock available.',
+    'unavailable-variant' => 'The selected variant does not belong to this tenant.',
     'adjustment-applied' => 'Adjustment applied successfully.',
 
     'vendor-acl' => [

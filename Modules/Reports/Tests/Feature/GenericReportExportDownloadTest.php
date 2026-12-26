@@ -18,6 +18,7 @@ use Modules\Reports\App\Jobs\ExportTenantReportJob;
 use Modules\Reports\App\Jobs\ReconcileReportExports;
 use Modules\Reports\App\Models\CommerceReportSnapshot;
 use Modules\Reports\App\Models\ReportExportFile;
+use Modules\Reports\App\Services\Generators\ProfitReport;
 use Modules\Reports\App\Services\ReportService;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\TenantAdmin\App\Models\TenantAdmin;
@@ -156,6 +157,41 @@ final class GenericReportExportDownloadTest extends TestCase
         $this->get(self::BASE.'/exports/'.$jobId.'/download')->assertUnauthorized();
     }
 
+    public function test_report_filters_reject_non_scalar_input_before_querying_or_queueing(): void
+    {
+        $tenant = Tenant::factory()->create();
+        $this->actingAs(Admin::factory()->superAdmin()->create(), 'admin-api');
+        $base = '/api/admin/v1/reports/revenue';
+        foreach (['tenantId='.$tenant->id.'.9', 'tenant_id=0', 'tenantId[]=1', 'tenantId='.$tenant->id.'&tenant_id=99'] as $query) {
+            $this->getJson($base.'?'.$query)->assertUnprocessable()
+                ->assertJsonPath('statusCode', 422)->assertJsonValidationErrors('tenantId');
+        }
+        $this->getJson($base.'?period[]=daily')->assertUnprocessable()->assertJsonValidationErrors('period');
+        $this->getJson($base.'?from=2026-02-29')->assertUnprocessable()->assertJsonValidationErrors('from');
+        $this->postJson($base.'/export', ['from' => '2026-03-05', 'to' => '2026-03-04'])
+            ->assertUnprocessable()->assertJsonValidationErrors('to');
+        $this->operator($tenant);
+        $this->postJson('/api/tenant/v1/reports/revenue/export', ['from' => ['2026-03-05']])
+            ->assertUnprocessable()->assertJsonValidationErrors('from');
+        self::assertSame(0, ReportExportFile::query()->count());
+    }
+
+    public function test_platform_report_scope_never_widens_on_ambiguous_filters(): void
+    {
+        $tenant = Tenant::factory()->create();
+        $this->actingAs(Admin::factory()->superAdmin()->create(), 'admin-api');
+        Queue::fake([ExportTenantReportJob::class]);
+        $base = '/api/admin/v1/reports/revenue/export';
+        $this->postJson($base.'?tenantId='.$tenant->id, ['tenantId' => $tenant->id + 1])
+            ->assertUnprocessable()->assertJsonValidationErrors('tenantId');
+        foreach (['tenantId', 'tenant_id'] as $field) {
+            $jobId = $this->postJson($base, [$field => $tenant->id, 'from' => '2026-11-18'])
+                ->assertOk()->json('data.job_id');
+            $export = ReportExportFile::query()->where('public_id', $jobId)->firstOrFail();
+            self::assertSame($tenant->id, (int) $export->tenant_id);
+        }
+    }
+
     public function test_vendor_export_requires_currently_approved_workspace(): void
     {
         $tenant = Tenant::factory()->create();
@@ -167,6 +203,7 @@ final class GenericReportExportDownloadTest extends TestCase
         $service->generateSnapshot('refunds', (int) $tenant->id, $vendor->id, 'daily', '2026-11-18', '2026-11-18');
         Queue::fake([ExportTenantReportJob::class]);
         $base = '/api/vendor/v1/reports';
+        $this->getJson($base.'/refunds?to[]=today')->assertUnprocessable()->assertJsonValidationErrors('to');
         $jobId = $this->postJson($base.'/refunds/export', ['period' => 'daily', 'from' => '2026-11-18', 'to' => '2026-11-18'])->assertOk()->json('data.job_id');
         Queue::pushed(ExportTenantReportJob::class)->first()->handle($service);
         $this->getJson($base.'/exports/'.$jobId)->assertOk()->assertJsonPath('data.status', 'ready');
@@ -214,23 +251,41 @@ final class GenericReportExportDownloadTest extends TestCase
         $this->get(self::BASE.'/exports/'.$jobId.'/download')->assertNotFound();
         self::assertSame('private-marker', Storage::disk('local')->get('reports/secret.json'));
 
-        // A symlink planted at the pinned artifact pointing outside the private
-        // disk is rejected; the outside bytes never leak through the route.
-        ReportExportFile::where('public_id', $jobId)->update(['path' => 'reports/'.$jobId.'.json']);
-        $outside = sys_get_temp_dir().'/cartjoin-escape-probe-'.getmypid().'.json';
-        file_put_contents($outside, 'escaped-bytes');
-        Storage::disk('local')->delete('reports/'.$jobId.'.json');
-        if (@symlink($outside, Storage::disk('local')->path('reports/'.$jobId.'.json'))) {
-            $this->get(self::BASE.'/exports/'.$jobId.'/download')->assertNotFound();
-            self::assertSame('escaped-bytes', file_get_contents($outside));
+        // Even a link to another export in this same private directory must fail.
+        $disk = Storage::disk('local');
+        $path = 'reports/'.$jobId.'.json';
+        $pinned = $disk->path($path);
+        ReportExportFile::where('public_id', $jobId)->update(['path' => $path]);
+        $disk->delete($path);
+        $outside = Storage::fake('report-escape-probe');
+        $outside->put('outside.json', 'escaped-bytes');
+        foreach ([
+            $outside->path('outside.json') => 'escaped-bytes',
+            $disk->path('reports/secret.json') => 'private-marker',
+        ] as $target => $expected) {
+            $linked = @symlink($target, $pinned);
+            if (! $linked && PHP_OS_FAMILY === 'Windows') {
+                // Windows can require elevated privileges to create symlinks.
+                continue;
+            }
+            self::assertTrue($linked, 'Unable to create the symlink fixture');
+            try {
+                $this->get(self::BASE.'/exports/'.$jobId.'/download')->assertNotFound();
+                self::assertSame($expected, file_get_contents($target));
+            } finally {
+                // Flysystem skips a dangling link if its target has already gone.
+                unlink($pinned);
+            }
         }
-        @unlink($outside);
-        Storage::disk('local')->delete('reports/'.$jobId.'.json');
+        $outside->delete('outside.json');
+        self::assertFalse(is_link($pinned));
 
         // Restoring the pinned real artifact serves the export again; traversal
         // and unknown identifiers stay 404.
-        Storage::disk('local')->put('reports/'.$jobId.'.json', '{"report_type":"orders"}');
-        $this->get(self::BASE.'/exports/'.$jobId.'/download')->assertOk();
+        $contents = '{"report_type":"orders"}';
+        $disk->put($path, $contents);
+        $download = $this->get(self::BASE.'/exports/'.$jobId.'/download')->assertOk();
+        self::assertSame($contents, $download->baseResponse->getFile()->getContent());
         $this->get(self::BASE.'/exports/../../secret/download')->assertNotFound();
         $this->get(self::BASE.'/exports/00000000-0000-4000-8000-000000000000/download')->assertNotFound();
     }
@@ -306,7 +361,7 @@ final class GenericReportExportDownloadTest extends TestCase
         $job->handle($service);
         $stale = ReportExportFile::where('public_id', $staleId)->firstOrFail();
         self::assertSame(CohortWorkStatus::READY->value, (int) $stale->status);
-        self::assertSame(\Modules\Reports\App\Services\Generators\ProfitReport::DEFINITION_VERSION, (int) $stale->definition_version);
+        self::assertSame(ProfitReport::DEFINITION_VERSION, (int) $stale->definition_version);
         $this->assertStringNotContainsString('legacy_mixed', Storage::disk('local')->get('reports/'.$staleId.'.json'));
         $stale->update(['definition_version' => 2]);
         Storage::disk('local')->assertMissing('reports/'.$staleId.'-a1.json.part');
@@ -316,7 +371,7 @@ final class GenericReportExportDownloadTest extends TestCase
         $service->generateSnapshot('profit', (int) $tenant->id, null, 'daily', '2026-11-19', '2026-11-19');
         $freshId = $this->postJson(self::BASE.'/profit/export', ['period' => 'daily', 'from' => '2026-11-19', 'to' => '2026-11-19'])->assertOk()->json('data.job_id');
         Queue::pushed(ExportTenantReportJob::class)->last()->handle($service);
-        $this->getJson(self::BASE.'/exports/'.$freshId)->assertOk()->assertJsonPath('data.status', 'ready')->assertJsonPath('data.definition_version', \Modules\Reports\App\Services\Generators\ProfitReport::DEFINITION_VERSION);
+        $this->getJson(self::BASE.'/exports/'.$freshId)->assertOk()->assertJsonPath('data.status', 'ready')->assertJsonPath('data.definition_version', ProfitReport::DEFINITION_VERSION);
         $this->get(self::BASE.'/exports/'.$freshId.'/download')->assertOk();
     }
 

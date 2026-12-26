@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Modules\Order\App\Services;
 
 use App\Contracts\Tenancy\TenantContextInterface;
-use App\Support\ApiPagination;
 use Illuminate\Contracts\Container\BindingResolutionException;
 use Illuminate\Contracts\Container\Container;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
@@ -31,6 +30,7 @@ use Modules\Order\App\Contracts\CarrierBookingHoldInterface;
 use Modules\Order\App\Contracts\FulfillmentPaymentPolicyInterface;
 use Modules\Order\App\Contracts\OrderAmendmentGuardInterface;
 use Modules\Order\App\Contracts\OrderExportServiceInterface;
+use Modules\Order\App\Contracts\OrderRepositoryInterface;
 use Modules\Order\App\Contracts\OrderServiceInterface;
 use Modules\Order\App\Contracts\PaidOrderItemBasisInterface;
 use Modules\Order\App\Contracts\PhysicalHandoffReadInterface;
@@ -48,7 +48,6 @@ use Modules\Order\App\Jobs\RetryOrderSettlements;
 use Modules\Order\App\Models\Order;
 use Modules\Order\App\Models\OrderNote;
 use Modules\Order\App\Repositories\OrderItemRepository;
-use Modules\Order\App\Repositories\OrderRepository;
 use Modules\Payment\App\Services\FlashSalePaymentState;
 use Modules\Refund\App\Contracts\RefundServiceInterface;
 use Modules\TenantAdmin\App\Models\TenantAdmin;
@@ -96,7 +95,7 @@ class OrderService extends BaseService implements OrderServiceInterface
     ];
 
     public function __construct(
-        protected readonly OrderRepository $orderRepository,
+        protected readonly OrderRepositoryInterface $orderRepository,
         protected readonly OrderItemRepository $orderItemRepository,
         protected readonly Container $container,
     ) {}
@@ -117,6 +116,9 @@ class OrderService extends BaseService implements OrderServiceInterface
             if ($actor instanceof TenantAdmin && request()->routeIs('tenant-api.orders.*')) {
                 $actor = $this->authorizeTenantOrderWrite($order, $actor, request()->routeIs('tenant-api.orders.cancel') ? 'orders.cancel' : 'orders.update_status');
                 abort_if($to === OrderStatus::CANCELLED && ! $actor->hasPermission('orders.cancel'), 403);
+            }
+            if ($actor instanceof VendorAdmin && (int) $order->vendor_id !== (int) $actor->vendor_id) {
+                throw new ModelNotFoundException(__('order::app.errors.not-found'));
             }
             $from = $order->status;
             $this->guardTransition($from, $to);
@@ -188,7 +190,13 @@ class OrderService extends BaseService implements OrderServiceInterface
                 default => null,
             };
 
-            return $order->fresh(['items', 'addresses', 'statusHistory']);
+            if ($actor instanceof VendorAdmin) {
+                return $this->findOneForVendor((int) $order->tenant_id, (int) $actor->vendor_id, (int) $order->id);
+            }
+
+            $updated = $this->orderRepository->afterMutation($order);
+
+            return $actor instanceof TenantAdmin ? $this->orderRepository->withTenantInvoiceId($updated) : $updated;
         });
     }
 
@@ -280,7 +288,7 @@ class OrderService extends BaseService implements OrderServiceInterface
         $order->refresh();
         $this->doReleaseHolds($order, $reason, $order->payment_status);
 
-        return $order->fresh(['items', 'addresses', 'statusHistory']);
+        return $this->orderRepository->afterMutation($order);
     }
 
     protected function doReleaseHolds(Order $order, string $reason, PaymentStatus $paymentStatus): void
@@ -415,9 +423,12 @@ class OrderService extends BaseService implements OrderServiceInterface
 
     public function findOneForTenant(int $tenantId, int $id): Order
     {
-        $order = $this->orderRepository->findForTenantStaff($tenantId, $id);
+        return $this->orderRepository->findForTenantStaff($tenantId, $id);
+    }
 
-        return $order->load(['user', 'vendor', 'items', 'addresses', 'statusHistory', 'notes']);
+    public function tenantDetail(int $tenantId, int $id): Order
+    {
+        return $this->orderRepository->findForTenantStaff($tenantId, $id, withInvoice: true);
     }
 
     public function findForConfirmation(int $id, ?int $tenantId): Order
@@ -458,24 +469,7 @@ class OrderService extends BaseService implements OrderServiceInterface
      */
     public function findOneForVendor(int $tenantId, int $vendorId, int $id): Order
     {
-        $order = Order::where('tenant_id', $tenantId)
-            ->where('id', $id)
-            ->where('vendor_id', $vendorId)
-            ->with([
-                'user',
-                // Resolves OrderResource's `currency` embed.
-                'currency',
-                'items' => fn ($query) => $query->where('vendor_id', $vendorId),
-                'addresses',
-                'statusHistory',
-                // Money trail + umbrella invoice, mirroring the admin show
-                // (`OrderController::show`) so the vendor resource can embed
-                // `payments` / `invoice_id` — the order already belongs to
-                // this vendor, so no extra scoping is required here.
-                'payments',
-                'invoice',
-            ])
-            ->first();
+        $order = $this->orderRepository->findForVendor($tenantId, $vendorId, $id);
 
         if (! $order) {
             throw new ModelNotFoundException(__('order::app.errors.not-found'));
@@ -486,24 +480,13 @@ class OrderService extends BaseService implements OrderServiceInterface
 
     public function listForUser(int $userId, int $tenantId, array $filters = [], int $perPage = 15): LengthAwarePaginator
     {
-        $filters = array_merge($filters, ['tenantId' => $tenantId, 'userId' => $userId]);
-
-        return $this->orderRepository
-            ->getAll(filters: $filters, with: ['items', 'addresses', 'statusHistory'])
-            ->paginate(ApiPagination::limit($perPage));
+        return $this->orderRepository->listForUser($userId, $tenantId, $filters, $perPage);
     }
 
     public function findOneForUser(int $userId, int $tenantId, int $id): Order
     {
-        $order = Order::where('tenant_id', $tenantId)
-            ->where('user_id', $userId)
-            ->find($id);
-
-        if (! $order) {
-            throw new ModelNotFoundException(__('order::app.errors.not-found'));
-        }
-
-        return $order->load(['items', 'addresses', 'statusHistory', 'notes']);
+        return $this->orderRepository->findForUser($userId, $tenantId, $id)
+            ?? throw new ModelNotFoundException(__('order::app.errors.not-found'));
     }
 
     // ---------------------------------------------------------------------
@@ -629,7 +612,7 @@ class OrderService extends BaseService implements OrderServiceInterface
             $this->addNote($order, __('order::app.wallet-settlement-retry-note', ['reason' => $reason]), true, $actor);
             RetryOrderSettlements::dispatch($tenantId, $orderId)->onQueue('critical')->afterCommit();
 
-            return $order;
+            return $this->orderRepository->withTenantInvoiceId($order);
         }, 3);
     }
 
@@ -645,7 +628,7 @@ class OrderService extends BaseService implements OrderServiceInterface
             $this->addNote($order, __('giftcard::staff.settlement_retry_note', ['reason' => GiftCardService::safeReason($reason)]), true, $actor);
             RetryOrderSettlements::dispatch($tenantId, $orderId)->onQueue('critical')->afterCommit();
 
-            return $order;
+            return $this->orderRepository->withTenantInvoiceId($order);
         }, 3);
     }
 
@@ -705,7 +688,7 @@ class OrderService extends BaseService implements OrderServiceInterface
             OrderConfirmed::dispatch($order);
         }
 
-        return $order->fresh(['items', 'addresses', 'statusHistory']);
+        return $this->orderRepository->afterMutation($order);
     }
 
     /**
@@ -723,7 +706,7 @@ class OrderService extends BaseService implements OrderServiceInterface
             if (in_array($order->status, [OrderStatus::CANCELLED, OrderStatus::REFUNDED], true)
                 || $order->settlement_review_at || $order->settlement_completed_at
                 || in_array($order->payment_status, [PaymentStatus::PAID, PaymentStatus::PARTIAL_REFUND, PaymentStatus::REFUNDED], true)) {
-                return $order->fresh(['items', 'addresses', 'statusHistory']);
+                return $this->orderRepository->afterMutation($order);
             }
 
             if ($this->hasPhysicalObligation($order)) {
@@ -763,7 +746,7 @@ class OrderService extends BaseService implements OrderServiceInterface
                 ->record(new OrderStatusChanged($order, $from, OrderStatus::CANCELLED, null));
             $this->handleCancellation($order, $reason);
 
-            return $order->fresh(['items', 'addresses', 'statusHistory']);
+            return $this->orderRepository->afterMutation($order);
         });
     }
 
@@ -898,8 +881,7 @@ class OrderService extends BaseService implements OrderServiceInterface
         }
 
         $tenantId = (int) $order->tenant_id;
-        $orderIds = Order::query()->where('tenant_id', $tenantId)->where('invoice_id', $order->invoice_id)
-            ->pluck('id')->map(fn ($id): int => (int) $id)->all();
+        $orderIds = $this->orderRepository->idsForInvoice($tenantId, (int) $order->invoice_id);
 
         return $this->container->make(FlashSaleAllocationInterface::class)->hasHeldAllocations($tenantId, $orderIds);
     }
@@ -983,7 +965,7 @@ class OrderService extends BaseService implements OrderServiceInterface
             return;
         }
         try {
-            $order->loadMissing('items');
+            $this->orderRepository->loadMissingItems($order);
             $items = $order->items
                 ->sortBy('id')
                 ->values()
@@ -1034,7 +1016,7 @@ class OrderService extends BaseService implements OrderServiceInterface
             return;
         }
 
-        $order->loadMissing('items');
+        $this->orderRepository->loadMissingItems($order);
         try {
             $basis = $this->container->make(PaidOrderItemBasisInterface::class)
                 ->forOrder((int) $order->tenant_id, (int) $order->id);

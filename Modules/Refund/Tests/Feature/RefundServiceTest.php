@@ -4,11 +4,16 @@ declare(strict_types=1);
 
 namespace Modules\Refund\Tests\Feature;
 
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Modules\Payment\App\Enums\PaymentGatewayProvider;
+use Modules\Refund\App\Contracts\RefundDetailReadInterface;
 use Modules\Refund\App\Contracts\RefundServiceInterface;
 use Modules\Refund\App\Enums\RefundStatus;
 use Modules\Refund\App\Exceptions\InvalidRefundTransitionException;
+use Modules\Refund\App\Http\Resources\User\Refund\RefundResource as BuyerRefundResource;
 use Modules\Refund\App\Models\Refund;
 use Modules\Refund\Tests\Feature\Concerns\BuildsRefundFixtures;
 use Modules\Tenant\App\Models\Tenant;
@@ -43,6 +48,85 @@ class RefundServiceTest extends TestCase
             ->postJson($url)->assertForbidden();
         $this->actingAs($this->adminWithPermission('refunds.settle'), 'tenant-api')
             ->postJson($url)->assertNotFound();
+    }
+
+    public function test_replaying_a_split_refund_reads_all_leg_items_once_and_preserves_allocations(): void
+    {
+        $actor = $this->adminWithPermission('refunds.create');
+        $order = $this->createOrder('100.00');
+        $items = $this->createOrderItems($order, [['line_total' => '100.00']]);
+        $this->createPaidPayment($order, '40.00');
+        $this->createPaidPayment($order, '60.00', PaymentGatewayProvider::BANK_TRANSFER);
+        $lines = $this->linePayload($items);
+        $legs = app(RefundServiceInterface::class)->initiate(
+            $order, $lines, '100.00', $actor, idempotencyKey: 'split-replay',
+        );
+
+        $this->actingAs($actor, 'tenant-api');
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        try {
+            $response = $this->postJson("/api/tenant/v1/orders/{$order->id}/refunds", [
+                'lines' => $lines,
+                'amount' => '100.00',
+                'idempotency_key' => 'split-replay',
+            ])->assertCreated()->assertJsonCount(2, 'data');
+            $reads = array_filter(
+                DB::getQueryLog(),
+                static fn (array $query): bool => preg_match('/^select .* from ["\x60]?refund_items\b/i', $query['query']) === 1,
+            );
+        } finally {
+            DB::disableQueryLog();
+            DB::flushQueryLog();
+        }
+
+        self::assertEqualsCanonicalizing(array_column($legs, 'id'), array_column($response->json('data'), 'id'));
+        self::assertEqualsCanonicalizing(['40.00', '60.00'], array_column($response->json('data'), 'amount'));
+        foreach ($response->json('data') as $leg) {
+            self::assertCount(1, $leg['items']);
+            self::assertSame($items[0]->id, $leg['items'][0]['order_item_id']);
+            self::assertSame($leg['amount'], $leg['items'][0]['amount']);
+            self::assertArrayNotHasKey('status_history', $leg);
+        }
+        self::assertCount(1, $reads);
+    }
+
+    public function test_tenant_and_buyer_details_keep_their_own_line_and_history_visibility(): void
+    {
+        $order = $this->createOrder('12.00');
+        $items = $this->createOrderItems($order, [['line_total' => '12.00', 'product_id' => 733]]);
+        $this->createPaidPayment($order, '12.00');
+        $service = app(RefundServiceInterface::class);
+        [$refund] = $service->initiate($order, $this->linePayload($items), '12.00', $this->makeTenantAdmin());
+
+        $buyer = $service->findForUser($order->user_id, $this->tenantId, $refund->id);
+        self::assertNotNull($buyer);
+        $body = (new BuyerRefundResource($buyer))->resolve();
+        self::assertSame($items[0]->id, $body['items'][0]['order_item_id']);
+        self::assertArrayNotHasKey('product_id', $body['items'][0]);
+        self::assertArrayNotHasKey('status_history', $body);
+        self::assertArrayNotHasKey('settlement_reference', $body);
+        self::assertNull($service->findForUser($order->user_id + 1, $this->tenantId, $refund->id));
+        self::assertNull($service->findForUser($order->user_id, $this->tenantId + 1, $refund->id));
+
+        $this->actingAs($this->adminWithPermission('refunds.show'), 'tenant-api')
+            ->getJson('/api/tenant/v1/refunds/'.$refund->id)
+            ->assertOk()
+            ->assertJsonPath('data.items.0.product_id', 733)
+            ->assertJsonPath('data.status_history.0.to_status', RefundStatus::MANUAL_PENDING->value)
+            ->assertJsonMissingPath('data.settlement_proof_path');
+    }
+
+    public function test_mixed_tenant_legs_are_rejected_before_any_items_are_loaded(): void
+    {
+        $first = (new Refund)->forceFill(['id' => 1, 'tenant_id' => $this->tenantId, 'order_id' => 7]);
+        $foreign = (new Refund)->forceFill(['id' => 2, 'tenant_id' => $this->tenantId + 1, 'order_id' => 7]);
+        $this->expectException(ModelNotFoundException::class);
+        try {
+            app(RefundDetailReadInterface::class)->createdForOrder(7, [$first, $foreign]);
+        } finally {
+            self::assertFalse($first->relationLoaded('items'));
+        }
     }
 
     public function test_wallet_method_creates_a_succeeded_wallet_destination_refund(): void

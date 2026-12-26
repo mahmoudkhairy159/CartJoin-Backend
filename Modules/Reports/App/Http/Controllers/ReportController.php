@@ -6,26 +6,26 @@ namespace Modules\Reports\App\Http\Controllers;
 
 use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
 use Modules\Reports\App\Contracts\CohortReportServiceInterface;
 use Modules\Reports\App\Contracts\ReportServiceInterface;
+use Modules\Reports\App\Http\Requests\ReportPeriodRequest;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 abstract class ReportController extends Controller
 {
     use ApiResponseTrait;
 
-    protected function showReport(Request $request, ReportServiceInterface $service, string $type, ?int $tenantId, ?int $vendorId, string $actorType, int $actorId): JsonResponse
+    protected function showReport(ReportPeriodRequest $request, ReportServiceInterface $service, string $type, ?int $tenantId, ?int $vendorId): JsonResponse
     {
-        [$granularity, $start, $end] = $this->period($request);
+        [$granularity, $start, $end] = $request->period();
 
         return $this->successResponse($service->read($type, $tenantId, $vendorId, $granularity, $start, $end));
     }
 
-    protected function queueExport(Request $request, ReportServiceInterface $service, string $type, ?int $tenantId, ?int $vendorId, string $actorType, int $actorId): JsonResponse
+    protected function queueExport(ReportPeriodRequest $request, ReportServiceInterface $service, string $type, ?int $tenantId, ?int $vendorId, string $actorType, int $actorId): JsonResponse
     {
-        [$granularity, $start, $end] = $this->period($request);
+        [$granularity, $start, $end] = $request->period();
 
         return $this->successResponse(['job_id' => $service->export($type, $tenantId, $vendorId, $granularity, $start, $end, $actorType, $actorId)]);
     }
@@ -50,22 +50,5 @@ abstract class ReportController extends Controller
         $download = $service->download($jobId, $actorType, $actorId);
 
         return response()->download($download->path, $download->filename, ['Cache-Control' => 'private, no-store'])->setPrivate();
-    }
-
-    private function period(Request $request): array
-    {
-        $granularity = (string) $request->input('period', 'daily');
-        abort_unless(in_array($granularity, ['daily', 'weekly', 'monthly'], true), 422);
-        $start = (string) $request->input('from', now('UTC')->toDateString());
-        $end = (string) $request->input('to', $start);
-        abort_unless($this->isDate($start) && $this->isDate($end) && $start <= $end, 422);
-
-        return [$granularity, $start, $end];
-    }
-
-    private function isDate(string $value): bool
-    {
-        return preg_match('/^(\d{4})-(\d{2})-(\d{2})$/D', $value, $parts) === 1
-            && checkdate((int) $parts[2], (int) $parts[3], (int) $parts[1]);
     }
 }

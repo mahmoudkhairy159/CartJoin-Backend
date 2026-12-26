@@ -7,11 +7,11 @@ namespace Modules\Admin\App\Http\Controllers;
 use App\Support\AdminDropdown;
 use Illuminate\Filesystem\FilesystemAdapter;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Storage;
 use Modules\Admin\App\Contracts\AdminServiceInterface;
 use Modules\Admin\App\Exceptions\AdminPrivilegeDeniedException;
+use Modules\Admin\App\Http\Requests\Admin\ExportAdminsRequest;
 use Modules\Admin\App\Http\Requests\Admin\ImportAdminsRequest;
 use Modules\Admin\App\Http\Requests\Admin\StoreAdminRequest;
 use Modules\Admin\App\Http\Requests\Admin\UpdateAdminRequest;
@@ -19,6 +19,7 @@ use Modules\Admin\App\resources\Admin\AdminCollection;
 use Modules\Admin\App\resources\Admin\AdminDropdownCollection;
 use Modules\Admin\App\resources\Admin\AdminResource;
 use Modules\BaseModule\App\Http\Controllers\BaseController;
+use Modules\BaseModule\App\Http\Requests\Admin\AdminResourceIndexRequest;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class AdminController extends BaseController
@@ -62,10 +63,7 @@ class AdminController extends BaseController
         return AdminCollection::class;
     }
 
-    protected function indexFilters(Request $request): array
-    {
-        return $request->only(['search', 'isActive', 'roleId', 'blocked']);
-    }
+    public const INDEX_FILTERS = ['search', 'isActive', 'roleId', 'blocked'];
 
     protected function indexWith(): array
     {
@@ -118,7 +116,7 @@ class AdminController extends BaseController
     /**
      * Display a listing of the resource.
      */
-    public function index(Request $request): JsonResponse
+    public function index(AdminResourceIndexRequest $request): JsonResponse
     {
         return $this->handleIndex($request);
     }
@@ -326,11 +324,11 @@ class AdminController extends BaseController
      * /admins/export/{job}/status and downloading /admins/export/{job}/download
      * once complete — the workbook is never generated inside this request.
      */
-    public function exportAdmins(): JsonResponse
+    public function exportAdmins(ExportAdminsRequest $request): JsonResponse
     {
         try {
             $result = $this->adminService->export(
-                $this->exportFilters(request()),
+                $request->validated(),
                 1000,
                 $this->authId(),
             );

@@ -4,20 +4,27 @@ declare(strict_types=1);
 
 namespace Modules\Product\App\Services;
 
-use Exception;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Modules\Product\App\Contracts\ProductMediaServiceInterface;
 use Modules\Product\App\Contracts\ProductReviewServiceInterface;
 use Modules\Product\App\Models\ProductImage;
 use Modules\Product\App\Repositories\ProductImageRepository;
+use Modules\Product\App\Repositories\ProductRepository;
 
 class ProductMediaService implements ProductMediaServiceInterface
 {
     public function __construct(
-        protected ProductImageRepository $imageRepository
+        protected ProductImageRepository $imageRepository,
+        private readonly ProductRepository $products,
     ) {}
+
+    public function ownsProduct(int $tenantId, int $productId): bool
+    {
+        return $this->products->existsForTenant($tenantId, $productId);
+    }
 
     public function upload(int $productId, UploadedFile $file, array $meta = []): Model
     {
@@ -53,7 +60,7 @@ class ProductMediaService implements ProductMediaServiceInterface
         return app(ProductReviewServiceInterface::class)->edit($productId, function () use ($productId, $imageId) {
             $image = $this->imageRepository->getOneById($imageId);
             if (! $image || (int) $image->product_id !== $productId) {
-                throw new Exception(__('product::app.products.image-not-found'));
+                throw (new ModelNotFoundException)->setModel(ProductImage::class, [$imageId]);
             }
 
             if ($image->path) {

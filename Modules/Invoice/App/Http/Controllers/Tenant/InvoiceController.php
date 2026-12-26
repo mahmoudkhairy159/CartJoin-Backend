@@ -9,12 +9,12 @@ use App\Exceptions\Tenancy\TenantContextMissing;
 use App\Support\PerPage;
 use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Modules\Invoice\App\Contracts\InvoiceServiceInterface;
+use Modules\Invoice\App\Http\Requests\StaffInvoiceIndexRequest;
 use Modules\Invoice\App\Http\Requests\Tenant\Invoice\CancelInvoiceRequest;
 use Modules\Invoice\App\Http\Resources\Tenant\Invoice\InvoiceCollection;
 use Modules\Invoice\App\Http\Resources\Tenant\Invoice\InvoiceResource;
@@ -51,12 +51,12 @@ class InvoiceController extends Controller
         return $tenantId;
     }
 
-    public function index(Request $request): JsonResponse
+    public function index(StaffInvoiceIndexRequest $request): JsonResponse
     {
         $paginator = $this->invoiceService->list(
             $this->resolvedTenantId(),
-            $request->query(),
-            PerPage::cap($request->get('per_page')),
+            $request->filters(),
+            PerPage::cap($request->validated('per_page')),
         );
 
         return $this->successResponse(
@@ -67,14 +67,14 @@ class InvoiceController extends Controller
 
     public function show(int $invoice): JsonResponse
     {
-        $found = $this->invoiceService->findForTenant($this->resolvedTenantId(), $invoice);
+        $found = $this->invoiceService->detailForTenant($this->resolvedTenantId(), $invoice);
 
         if (! $found) {
             abort(404, __('invoice::app.errors.not-found'));
         }
 
         return $this->successResponse(
-            new InvoiceResource($found->load(['items.translations', 'orders', 'user:id,name'])),
+            new InvoiceResource($found),
             __('invoice::app.invoices.retrieved'),
         );
     }
@@ -134,11 +134,11 @@ class InvoiceController extends Controller
         ]);
     }
 
-    public function export(Request $request): JsonResponse
+    public function export(StaffInvoiceIndexRequest $request): JsonResponse
     {
         $trackingId = (string) Str::uuid();
 
-        ExportInvoicesJob::dispatch($this->resolvedTenantId(), $trackingId, $request->query())->onQueue('exports');
+        ExportInvoicesJob::dispatch($this->resolvedTenantId(), $trackingId, $request->filters())->onQueue('exports');
 
         return $this->successResponse(['tracking_id' => $trackingId], __('invoice::app.invoices.export-queued'));
     }

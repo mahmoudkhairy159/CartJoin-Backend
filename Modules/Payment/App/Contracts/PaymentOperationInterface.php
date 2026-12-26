@@ -18,5 +18,11 @@ interface PaymentOperationInterface
     /** @return array{payment_status: ?string, can_retry: bool} */
     public function summary(Invoice $invoice): array;
 
+    /**
+     * @param  list<Invoice>  $invoices  Already authorized checkout invoices.
+     * @return array<int, array{payment_status: ?string, can_retry: bool}> Keyed by invoice ID.
+     */
+    public function summaries(int $tenantId, array $invoices): array;
+
     public function canRetry(Invoice $invoice): bool;
 }

@@ -9,11 +9,11 @@ use App\Exceptions\Tenancy\TenantContextMissing;
 use App\Support\PerPage;
 use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Storage;
 use Modules\Invoice\App\Contracts\CreditNoteServiceInterface;
+use Modules\Invoice\App\Http\Requests\CreditNoteIndexRequest;
 use Modules\Invoice\App\Http\Resources\Tenant\CreditNote\CreditNoteCollection;
 use Modules\Invoice\App\Http\Resources\Tenant\CreditNote\CreditNoteResource;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -46,12 +46,12 @@ class CreditNoteController extends Controller
         return $tenantId;
     }
 
-    public function index(Request $request): JsonResponse
+    public function index(CreditNoteIndexRequest $request): JsonResponse
     {
         $paginator = $this->creditNoteService->list(
             $this->resolvedTenantId(),
-            $request->query(),
-            PerPage::cap($request->get('per_page')),
+            $request->filters(),
+            PerPage::cap($request->validated('per_page')),
         );
 
         return $this->successResponse(
@@ -62,14 +62,14 @@ class CreditNoteController extends Controller
 
     public function show(int $creditNote): JsonResponse
     {
-        $found = $this->creditNoteService->findForTenant($this->resolvedTenantId(), $creditNote);
+        $found = $this->creditNoteService->detailForTenant($this->resolvedTenantId(), $creditNote);
 
         if (! $found) {
             abort(404, __('invoice::app.errors.credit-note-not-found'));
         }
 
         return $this->successResponse(
-            new CreditNoteResource($found->load('items')),
+            new CreditNoteResource($found),
             __('invoice::app.credit-notes.retrieved'),
         );
     }

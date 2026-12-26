@@ -7,6 +7,7 @@ namespace Modules\Auth\Tests\Feature;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\TenantAdmin\App\Models\TenantAdmin;
+use Modules\TenantAdmin\App\Models\TenantRole;
 use Tests\TestCase;
 
 /**
@@ -48,8 +49,7 @@ class TenantAuthTest extends TestCase
             'blocked' => 0,
         ]);
 
-        // Every request in this file is **pre-token**: login and the recovery
-        // routes run before a JWT exists, so there is no claim for the tenancy
+        // Login and recovery run before a JWT exists, so there is no claim for the tenancy
         // middleware to read and `ResolvesTenantAuthContext` falls back to the
         // `X-Tenant-ID` header, then to the request's subdomain. With neither
         // it throws, which is what each case here was actually exercising —
@@ -89,6 +89,85 @@ class TenantAuthTest extends TestCase
             'identity' => $this->tenantAdmin->email,
             'password' => self::VALID_PASSWORD,
         ])->assertNotFound();
+    }
+
+    public function test_change_password_rejects_structured_input_and_localizes_complexity_errors(): void
+    {
+        $token = $this->postJson('/api/tenant/v1/auth/login', [
+            'identity' => $this->tenantAdmin->email,
+            'password' => self::VALID_PASSWORD,
+        ])->assertOk()->json('data.token');
+        $this->withToken($token);
+        foreach (['ar', 'en'] as $locale) {
+            foreach ([array_fill(0, 8, 'x'), 'lowercase'] as $invalid) {
+                $response = $this->postJson('/api/tenant/v1/change-password', [
+                    'old_password' => self::VALID_PASSWORD,
+                    'password' => $invalid,
+                    'password_confirmation' => $invalid,
+                ], ['Accept-Language' => $locale])->assertUnprocessable()
+                    ->assertJsonValidationErrors('password');
+                if (is_string($invalid)) {
+                    $response->assertJsonPath('errors.password.0', __('auth::customer.password_complexity', [], $locale));
+                }
+            }
+        }
+    }
+
+    public function test_own_profile_reads_the_assigned_role_and_update_returns_the_same_store(): void
+    {
+        $role = TenantRole::create([
+            'tenant_id' => $this->tenantAdmin->tenant_id,
+            'permission_type' => TenantRole::PERMISSION_TYPE_CUSTOM,
+            'permissions' => ['orders.show'],
+        ]);
+        $this->tenantAdmin->update(['role_id' => $role->id]);
+        $this->assertTrue($this->tenantAdmin->hasPermission('orders.show'));
+        $this->assertSame(['orders.show'], $this->tenantAdmin->permissions()->all());
+        $login = $this->postJson('/api/tenant/v1/auth/login', [
+            'identity' => $this->tenantAdmin->email,
+            'password' => self::VALID_PASSWORD,
+        ])->assertOk();
+
+        $this->withToken($login->json('data.token'))->getJson('/api/tenant/v1/auth/get-info')
+            ->assertOk()
+            ->assertJsonPath('data.id', $this->tenantAdmin->id)
+            ->assertJsonPath('data.role.id', $role->id)
+            ->assertJsonMissingPath('data.role.permissions')
+            ->assertJsonMissingPath('data.password');
+
+        $this->postJson('/api/tenant/v1/auth/update-info', [
+            'name' => 'Updated Tenant Staff',
+            'phone' => $this->tenantAdmin->phone,
+        ])->assertOk()
+            ->assertJsonPath('data.name', 'Updated Tenant Staff')
+            ->assertJsonPath('data.tenant.id', $this->tenantAdmin->tenant_id)
+            ->assertJsonPath('data.role.id', $role->id)
+            ->assertJsonMissingPath('data.role.permissions');
+    }
+
+    public function test_tenant_profile_and_grants_ignore_another_stores_role(): void
+    {
+        $role = TenantRole::create([
+            'tenant_id' => Tenant::factory()->create()->id,
+            'permission_type' => TenantRole::PERMISSION_TYPE_CUSTOM,
+            'permissions' => ['orders.show'],
+        ]);
+        $this->tenantAdmin->update(['role_id' => $role->id]);
+        // A preloaded relation can survive a change in the current store context.
+        $this->tenantAdmin->setRelation('role', $role);
+        $this->assertFalse($this->tenantAdmin->hasPermission('orders.show'));
+        $this->assertTrue($this->tenantAdmin->permissions()->isEmpty());
+        $role->update(['permission_type' => TenantRole::PERMISSION_TYPE_ALL, 'permissions' => null]);
+        $this->assertFalse($this->tenantAdmin->hasPermission('orders.show'));
+
+        $login = $this->postJson('/api/tenant/v1/auth/login', [
+            'identity' => $this->tenantAdmin->email,
+            'password' => self::VALID_PASSWORD,
+        ])->assertOk()->assertJsonMissingPath('data.tenant_admin.role');
+
+        $this->withToken($login->json('data.token'))->getJson('/api/tenant/v1/auth/get-info')
+            ->assertOk()
+            ->assertJsonPath('data.role', null);
     }
 
     public function test_login_with_valid_credentials_succeeds(): void
@@ -222,8 +301,16 @@ class TenantAuthTest extends TestCase
             'password' => 'wrong-password',
         ]);
 
-        $sixth->assertStatus(429);
-        $sixth->assertJsonPath('statusCode', 429);
+        // Wrong passwords must not disclose that a real account is locked.
+        $sixth->assertUnauthorized()->assertJsonPath('statusCode', 401);
+        $this->assertSame(5, (int) $this->tenantAdmin->fresh()->login_attempts);
+
+        $locked = $this->postJson('/api/tenant/v1/auth/login', [
+            'identity' => $this->tenantAdmin->email,
+            'password' => self::VALID_PASSWORD,
+        ]);
+        $locked->assertStatus(429)->assertJsonPath('statusCode', 429);
+        $locked->assertJsonMissingPath('data.access_token');
         $this->assertSame(0, (int) $this->tenantAdmin->fresh()->blocked);
     }
 

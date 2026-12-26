@@ -5,26 +5,24 @@ declare(strict_types=1);
 namespace Modules\VendorAdmin\Tests\Feature;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Queue;
 use Modules\Admin\App\Models\Admin;
 use Modules\Admin\App\Models\Role;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\Vendor\App\Enums\TenantVendorStatus;
 use Modules\Vendor\App\Models\TenantVendor;
 use Modules\Vendor\App\Models\Vendor;
+use Modules\VendorAdmin\App\Exports\VendorAdminsExport;
+use Modules\VendorAdmin\App\Jobs\ExportVendorAdminsJob;
 use Modules\VendorAdmin\App\Models\VendorAdmin;
 use Modules\VendorAdmin\App\Models\VendorRole;
+use Modules\VendorAdmin\App\Models\VendorStaffExportJob;
 use Tests\TestCase;
 
 /**
  * REQ-031-008 (HIGH) / US5 — full VendorAdmin CRUD coverage across both guards
  * (admin-api and vendor-api), pinning the 401/403/422/200/201/404 responses
  * and the already-correct vendor-identity scoping (404-not-403 cross-vendor).
- *
- * Constitution Principle VII (Observability and Testability): before this audit
- * the VendorAdmin module had zero test coverage and was absent from phpunit.xml.
- *
- * NOTE: per the human override in `prompt.md`, this test file is **written but
- * not executed** — it exists for a later human run.
  */
 class VendorAdminControllerTest extends TestCase
 {
@@ -139,6 +137,68 @@ class VendorAdminControllerTest extends TestCase
     // ---------------------------------------------------------------
     // Admin surface (admin-api)
     // ---------------------------------------------------------------
+
+    public function test_staff_exports_reject_malformed_filters_before_dispatch(): void
+    {
+        Queue::fake();
+        $this->actingAsPlatformAdmin()
+            ->postJson('/api/admin/v1/vendor-admins/export?vendorId[]=1', ['isOwner' => ['0'], 'roleId' => 0])
+            ->assertUnprocessable()->assertJsonValidationErrors(['vendorId', 'isOwner', 'roleId']);
+
+        $this->actingAs($this->vendorPortalAdminA(), 'vendor-api')
+            ->withHeader('X-Tenant-ID', (string) $this->tenantA->id)
+            ->getJson('/api/vendor/v1/vendor-staff/export?search[]=a&dateRange[0][]=x&dateRange[1]=2026-11-10')
+            ->assertUnprocessable()->assertJsonValidationErrors(['search', 'dateRange.0']);
+        $this->getJson('/api/vendor/v1/vendor-staff/export?dateRange[]=2026-11-10&dateRange[]=2026-11-08')
+            ->assertUnprocessable()->assertJsonValidationErrors('dateRange.1');
+        Queue::assertNotPushed(ExportVendorAdminsJob::class);
+        self::assertSame(0, VendorStaffExportJob::query()->count());
+    }
+
+    public function test_staff_export_uses_verified_workspace_and_includes_the_last_day(): void
+    {
+        Queue::fake();
+        $actor = $this->vendorPortalAdminA();
+        $this->staffA->forceFill(['is_active' => 0, 'is_owner' => 0, 'created_at' => '2026-11-10 23:59:59'])->save();
+        VendorAdmin::factory()->forVendor($this->vendorA->id)->create([
+            'role_id' => $this->roleA->id, 'is_active' => 0, 'is_owner' => 0, 'created_at' => '2026-11-11 00:00:00',
+        ]);
+        $result = $this->actingAs($actor, 'vendor-api')
+            ->withHeader('X-Tenant-ID', (string) $this->tenantA->id)
+            ->getJson('/api/vendor/v1/vendor-staff/export?'.http_build_query([
+                'vendorId' => $this->vendorB->id, 'tenantId' => 9999, 'roleId' => $this->roleA->id,
+                'isActive' => 0, 'isOwner' => 0, 'dateRange' => ['2026-11-10', '2026-11-10'],
+                'page' => 2, 'per_page' => 10, 'sortBy' => 'name',
+            ]))->assertOk()->assertJsonPath('data.estimated_count', 1);
+
+        $job = VendorStaffExportJob::where('public_id', $result->json('data.job_id'))->firstOrFail();
+        self::assertSame($actor->id, $job->requester_id);
+        self::assertSame($this->tenantA->id, $job->tenant_id);
+        self::assertSame($this->vendorA->id, $job->vendor_id);
+        self::assertSame($this->vendorA->id, $job->filters['vendorId']);
+        self::assertSame('0', $job->filters['isActive']);
+        self::assertArrayNotHasKey('tenantId', $job->filters);
+        self::assertArrayNotHasKey('page', $job->filters);
+        self::assertSame([$this->staffA->id], (new VendorAdminsExport($job->filters, 1000))->query()->pluck('id')->all());
+    }
+
+    public function test_platform_staff_export_preserves_query_vendor_and_false_body_flags(): void
+    {
+        Queue::fake();
+        $this->staffA->update(['is_active' => 0, 'is_owner' => 0]);
+        $this->vendorPortalAdminA();
+        $result = $this->actingAsPlatformAdmin()
+            ->postJson('/api/admin/v1/vendor-admins/export?vendorId='.$this->vendorA->id.'&roleId='.$this->roleA->id, [
+                'isActive' => false, 'isOwner' => false,
+            ])->assertOk()->assertJsonPath('data.estimated_count', 1);
+        $job = VendorStaffExportJob::where('public_id', $result->json('data.job_id'))->firstOrFail();
+        self::assertNull($job->vendor_id);
+        self::assertNull($job->tenant_id);
+        self::assertSame((string) $this->vendorA->id, $job->filters['vendorId']);
+        self::assertFalse($job->filters['isActive']);
+        self::assertFalse($job->filters['isOwner']);
+        self::assertSame([$this->staffA->id], (new VendorAdminsExport($job->filters, 1000))->query()->pluck('id')->all());
+    }
 
     public function test_admin_can_list_vendor_admins(): void
     {
@@ -264,6 +324,17 @@ class VendorAdminControllerTest extends TestCase
         $response->assertNotFound()->assertJsonPath('statusCode', 404);
     }
 
+    public function test_staff_detail_omits_a_role_from_another_vendor(): void
+    {
+        $other = VendorRole::where('vendor_id', $this->vendorB->id)->firstOrFail();
+        $this->staffA->forceFill(['role_id' => $other->id])->saveQuietly();
+
+        $this->actingAs($this->vendorPortalAdminA(), 'vendor-api')
+            ->withHeader('X-Tenant-ID', (string) $this->tenantA->id)
+            ->getJson('/api/vendor/v1/vendor-staff/'.$this->staffA->id)
+            ->assertOk()->assertJsonPath('data.role', null);
+    }
+
     public function test_vendor_portal_show_on_own_staff_succeeds(): void
     {
         $response = $this->actingAs($this->vendorPortalAdminA(), 'vendor-api')
@@ -271,6 +342,7 @@ class VendorAdminControllerTest extends TestCase
             ->getJson('/api/vendor/v1/vendor-staff/'.$this->staffA->id);
 
         $response->assertOk()->assertJsonPath('data.id', $this->staffA->id);
+        $response->assertJsonPath('data.role.id', $this->roleA->id);
     }
 
     /**

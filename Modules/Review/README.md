@@ -1,5 +1,13 @@
 # Customer reviews
 
+## Review and question detail
+
+Controllers resolve the actor and workspace before calling `ReviewServiceInterface`. The review and product question repositories load the relationships each response needs. Platform and tenant review detail include images, replies and up to 50 moderation events from the review's own tenant, newest revision first. Approval, rejection and question publication responses load product translations and the author's display name without fetching the moderation log.
+
+Vendor detail requires both the current store and the seller that owns the product. Review replies and question answers use the same ownership checks as their corresponding detail reads. Vendor detail excludes the moderation history. A missing record or a record outside the workspace returns HTTP 404.
+
+## Media and scheduled work
+
 Review photos enter private storage and are rendered by the `maintenance` queue. Staff can preview sanitized WebP derivatives once processing succeeds. Tenant approval publishes eligible derivatives. Creating, processing, and moderating attachments can change the review revision, so reopen the review after a stale revision response. URLs for approved derivatives expire after five minutes.
 
 Deploy the review schema before the application and restart the queue workers with the application. Keep the Laravel scheduler and `maintenance` worker active. The review image sweep starts from active tenants every fifteen minutes and picks up processing rows that are at least fifteen minutes old, as well as older managed image records. The sweep sends at most 100 image jobs per tenant per pass.

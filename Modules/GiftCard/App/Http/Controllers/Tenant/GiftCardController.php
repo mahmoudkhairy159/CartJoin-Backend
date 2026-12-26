@@ -11,8 +11,9 @@ use Illuminate\Http\JsonResponse;
 use Modules\GiftCard\App\Contracts\GiftCardServiceInterface;
 use Modules\GiftCard\App\Contracts\GiftCardStaffServiceInterface;
 use Modules\GiftCard\App\Http\Requests\Tenant\AdjustGiftCardRequest;
-use Modules\GiftCard\App\Http\Requests\Tenant\IssueGiftCardRequest;
 use Modules\GiftCard\App\Http\Requests\Tenant\GiftCardReasonRequest;
+use Modules\GiftCard\App\Http\Requests\Tenant\IssueGiftCardRequest;
+use Modules\GiftCard\App\Http\Requests\Tenant\ListGiftCardsRequest;
 use Modules\GiftCard\App\Http\Resources\Tenant\GiftCardResource;
 use Modules\GiftCard\App\Http\Resources\Tenant\GiftCardStaffApprovalResource;
 use Modules\GiftCard\App\Models\GiftCard;
@@ -30,9 +31,9 @@ final class GiftCardController extends Controller
         return $this->resolvedTenantId() ?? abort(404);
     }
 
-    public function index(): JsonResponse
+    public function index(ListGiftCardsRequest $request): JsonResponse
     {
-        $p = $this->service->listForTenant($this->tenantId(), request()->all(), (int) request('per_page', 15));
+        $p = $this->service->listForTenant($this->tenantId(), $request->filters(), (int) $request->validated('per_page', 15));
 
         return $this->successResponse(['items' => GiftCardResource::collection($p->items()), 'pagination' => ['current_page' => $p->currentPage(), 'last_page' => $p->lastPage(), 'total' => $p->total()]]);
     }
@@ -44,9 +45,7 @@ final class GiftCardController extends Controller
 
     public function show(string $publicId): JsonResponse
     {
-        return $this->successResponse(new GiftCardResource($this->service->showForTenant($this->tenantId(), $publicId)->load(
-            ['owner:id,name', 'currency:id,code'],
-        )));
+        return $this->successResponse(new GiftCardResource($this->service->showForTenant($this->tenantId(), $publicId)));
     }
 
     public function suspend(GiftCardReasonRequest $request, string $publicId): JsonResponse
@@ -101,7 +100,7 @@ final class GiftCardController extends Controller
                 __('giftcard::staff.approval_required'), 202);
         }
 
-        return $this->successResponse(new GiftCardResource($result->loadMissing(['owner:id,name', 'currency:id,code'])), '', $status);
+        return $this->successResponse(new GiftCardResource($this->service->staffResultForTenant($this->tenantId(), $result)), '', $status);
     }
 
     private function actor(): TenantAdmin

@@ -120,6 +120,8 @@ interface ReturnServiceInterface
 
     public function listForTenant(int $tenantId, array $filters = [], int $perPage = 15): LengthAwarePaginator;
 
+    public function updateNotes(ReturnRequest $return, ?string $notes): ReturnRequest;
+
     public function findForTenant(int $tenantId, int $returnId): ?ReturnRequest;
 
     public function listForUser(int $userId, int $tenantId, array $filters = [], int $perPage = 15): LengthAwarePaginator;

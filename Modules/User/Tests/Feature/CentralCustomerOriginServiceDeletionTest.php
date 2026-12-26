@@ -24,8 +24,8 @@ use Tests\TestCase;
  * admin API must preserve the central customer's identity, the other shop's
  * commerce, and that shop's sign-in/invoice access.
  *
- * The origin tenant has no commerce of its own, so supported deletion is
- * allowed: users.tenant_id (signup attribution only) is retained as NULL,
+ * The origin tenant has no commerce of its own. After the admin archives
+ * it, deletion retains users.tenant_id (signup attribution only) as NULL,
  * the tenantB storefront relationship and its invoice/order/payment ledger
  * rows survive untouched, and a fresh login at tenantB still works.
  *
@@ -155,9 +155,19 @@ final class CentralCustomerOriginServiceDeletionTest extends TestCase
         $admin = Admin::factory()->superAdmin()->create();
         Auth::forgetGuards();
 
-        $delete = $this->actingAs($admin, 'admin-api')
-            ->deleteJson('/api/admin/v1/tenants/'.$originId);
+        $url = '/api/admin/v1/tenants/'.$originId;
+        $blocked = $this->actingAs($admin, 'admin-api')->deleteJson($url)
+            ->assertConflict()->assertJsonPath('errors.code', 'deletion_blocked')
+            ->assertJsonPath('errors.blockers', ['active_tenant']);
+        self::assertDatabaseHas('tenants', ['id' => $originId, 'is_active' => 1]);
 
+        $this->postJson($url.'/lifecycle', [
+            'action' => 'archive',
+            'reason' => 'Close the signup store before deletion',
+            'expected_version' => $blocked->json('errors.lifecycle_version'),
+        ])->assertOk()->assertJsonPath('data.lifecycle_state', 'archived');
+
+        $delete = $this->deleteJson($url);
         $delete->assertStatus(200)->assertJsonPath('success', true);
         Auth::forgetGuards();
 

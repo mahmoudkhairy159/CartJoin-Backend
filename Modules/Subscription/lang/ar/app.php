@@ -7,6 +7,7 @@ return [
     'document-permission' => 'مراجعة مستندات طلب التاجر الخاصة',
     'document-policy-unavailable' => 'سياسة المستندات غير متاحة.',
     'document-review-required' => 'تحقق من المستندات المطلوبة قبل الموافقة.',
+    'document-upload-required' => 'ارفع جميع المستندات المطلوبة قبل إعادة الإرسال.',
     'application-resubmitted' => 'أعاد مقدم الطلب إرساله بعد التحقق من الهاتف.',
     'finance-recovery' => 'مراجعة مدفوعات الاشتراك الفعلية',
     'duplicate-application' => 'يوجد طلب مفعّل يطابق هذا النشاط. راجعه قبل الموافقة على متجر ثانٍ.',

@@ -13,6 +13,7 @@ use Illuminate\Support\Facades\Auth;
 use Modules\RecommendationEngine\App\Contracts\RecommendationServiceInterface;
 use Modules\RecommendationEngine\App\Enums\RecommendationPlacement;
 use Modules\RecommendationEngine\App\Enums\RecommendationRail;
+use Modules\RecommendationEngine\App\Http\Requests\User\Recommendation\TrackRecommendationRequest;
 use Modules\RecommendationEngine\App\Http\Resources\User\Recommendation\RecommendationRailResource;
 
 /**
@@ -34,9 +35,7 @@ class RecommendationEngineController extends Controller
     ) {}
 
     /**
-     * Resolve the tenant id from request context. The platform's tenant-
-     * resolution middleware populates this; fall back to the authed user's
-     * tenant when present.
+     * Only the workspace selected by the tenant middleware is authoritative.
      */
     protected function resolveTenantId(Request $request): ?int
     {
@@ -144,17 +143,11 @@ class RecommendationEngineController extends Controller
     /**
      * Telemetry beacon — impression/click (queued metrics write).
      */
-    public function track(int $productId, Request $request): JsonResponse
+    public function track(int $productId, TrackRecommendationRequest $request): JsonResponse
     {
-        $tenantId = $this->resolveTenantId($request);
-        $data = $request->validate(['event' => ['sometimes', 'string', 'in:impression,click'], 'rail' => ['sometimes', 'string', 'max:32']]);
-        $event = $data['event'] ?? 'impression';
-        $railInput = $data['rail'] ?? 'related';
-
-        $rail = RecommendationRail::tryFrom((int) $railInput)
-            ?? $this->railFromKey($railInput);
-
-        $this->recommendationService->recordImpression($productId, (int) $tenantId, $rail, $event);
+        $this->recommendationService->recordImpression(
+            $productId, (int) $this->resolveTenantId($request), $request->rail(), $request->event(),
+        );
 
         return $this->messageResponse(__('recommendationengine::app.tracking.accepted'), true, 202);
     }
@@ -162,17 +155,5 @@ class RecommendationEngineController extends Controller
     private function requestedLimit(Request $request): ?int
     {
         return $request->filled('limit') ? min(48, max(1, $request->integer('limit'))) : null;
-    }
-
-    protected function railFromKey(string $key): RecommendationRail
-    {
-        return match ($key) {
-            'frequently_bought', 'fbt' => RecommendationRail::FREQUENTLY_BOUGHT,
-            'recently_viewed' => RecommendationRail::RECENTLY_VIEWED,
-            'personalized' => RecommendationRail::PERSONALIZED,
-            'trending' => RecommendationRail::TRENDING,
-            'bestseller' => RecommendationRail::BESTSELLER,
-            default => RecommendationRail::RELATED,
-        };
     }
 }

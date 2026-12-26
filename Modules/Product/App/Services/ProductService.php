@@ -44,6 +44,21 @@ class ProductService extends BaseService implements ProductServiceInterface
         return $this->productRepository;
     }
 
+    public function requireTenantProduct(int $tenantId, int $productId): Product
+    {
+        return $this->productRepository->requireTenantProduct($tenantId, $productId);
+    }
+
+    public function requireVendorProduct(int $tenantId, int $vendorId, int $productId, array $with = []): Product
+    {
+        return $this->productRepository->requireVendorProduct($tenantId, $vendorId, $productId, $with);
+    }
+
+    public function publishedBySlug(int $tenantId, string $slug): Product
+    {
+        return $this->productRepository->publishedBySlug($tenantId, $slug);
+    }
+
     /**
      * Create a product. Tenant identity is never trusted from the request
      * body for scoped guards — it is stamped from the authenticated user.

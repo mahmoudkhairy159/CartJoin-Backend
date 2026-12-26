@@ -10,6 +10,7 @@ use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Modules\Invoice\App\Contracts\InvoiceServiceInterface;
+use Modules\Invoice\App\Http\Requests\Vendor\InvoiceIndexRequest;
 use Modules\Invoice\App\Http\Resources\Vendor\Invoice\InvoiceCollection;
 use Modules\Invoice\App\Http\Resources\Vendor\Invoice\InvoiceResource;
 
@@ -29,25 +30,18 @@ class InvoiceController
      * (Vendor\Invoice\BaseInvoiceResource via InvoiceCollection,
      * REQ-078-013).
      *
-     * BE-2 item 8: the free-text `search` is remapped to `vendor_search` —
-     * the vendor variant matches ONLY invoice numbers and order numbers,
-     * never buyer email/phone/name (PII oracle, audit M8).
+     * Search is limited to invoice numbers and this seller's order numbers.
      */
-    public function index(Request $request): JsonResponse
+    public function index(InvoiceIndexRequest $request): JsonResponse
     {
         $tenantId = $this->resolveTenantId($request);
         $vendorId = $this->resolveVendorId();
 
-        $filters = $request->query();
-        if (array_key_exists('search', $filters)) {
-            $filters['vendor_search'] = array_pull($filters, 'search');
-        }
-
         $paginator = $this->invoiceService->listForVendor(
             $vendorId,
             $tenantId,
-            $filters,
-            PerPage::cap($request->get('per_page')),
+            $request->filters(),
+            PerPage::cap($request->validated('per_page')),
         );
 
         return $this->successResponse(

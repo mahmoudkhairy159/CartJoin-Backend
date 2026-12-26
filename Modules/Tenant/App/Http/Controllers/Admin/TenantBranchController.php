@@ -4,19 +4,20 @@ declare(strict_types=1);
 
 namespace Modules\Tenant\App\Http\Controllers\Admin;
 
-use App\Support\AdminDropdown;
+use App\Support\ApiPagination;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Filesystem\FilesystemAdapter;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 use Modules\BaseModule\App\Http\Controllers\BaseController;
+use Modules\BaseModule\App\Http\Requests\Admin\AdminResourceIndexRequest;
 use Modules\Tenant\App\Contracts\TenantBranchServiceInterface;
 use Modules\Tenant\App\Exceptions\BranchLifecycleConflict;
 use Modules\Tenant\App\Http\Controllers\Concerns\HandlesTenantBranchLifecycle;
+use Modules\Tenant\App\Http\Requests\Admin\ExportTenantBranchesRequest;
 use Modules\Tenant\App\Http\Requests\Admin\TenantBranch\ImportTenantBranchesRequest;
 use Modules\Tenant\App\Http\Requests\Admin\TenantBranch\StoreTenantBranchRequest;
 use Modules\Tenant\App\Http\Requests\Admin\TenantBranch\UpdateTenantBranchRequest;
@@ -136,17 +137,7 @@ class TenantBranchController extends BaseController
         return [];
     }
 
-    protected function indexFilters(Request $request): array
-    {
-        return $request->only([
-            'search',
-            'tenantId',
-            'tenant_id',
-            'createdBetween',
-            'createdBy',
-            'updatedBy',
-        ]);
-    }
+    public const INDEX_FILTERS = ['search', 'tenantId', 'createdBetween', 'createdBy', 'updatedBy'];
 
     protected function createdMessage(): string
     {
@@ -163,14 +154,14 @@ class TenantBranchController extends BaseController
         return __('tenant::app.admin.tenant_branches.deleted-successfully');
     }
 
-    public function listDropdown()
+    public function listDropdown(AdminResourceIndexRequest $request)
     {
         try {
             $with = $this->indexWith();
             $withCount = $this->indexWithCount();
             $selected = $this->indexSelected();
-            $filters = $this->indexFilters(request());
-            $data = $this->branchService->getAll($filters, $with, $selected, withCount: $withCount, perPage: AdminDropdown::perPageFromRequestDefault(10));
+            $filters = $this->indexFilters($request);
+            $data = $this->branchService->getAll($filters, $with, $selected, withCount: $withCount, perPage: ApiPagination::limit($request->validated('per_page'), 10));
 
             if ($data instanceof LengthAwarePaginator) {
                 return $this->successResponse(new BaseTenantBranchDropdownCollection($data));
@@ -185,7 +176,7 @@ class TenantBranchController extends BaseController
     /**
      * Display a listing of the resource.
      */
-    public function index(Request $request): JsonResponse
+    public function index(AdminResourceIndexRequest $request): JsonResponse
     {
         return $this->handleIndex($request);
     }
@@ -193,14 +184,14 @@ class TenantBranchController extends BaseController
     /**
      * Display branches scoped to a single tenant.
      */
-    public function getByTenantId(Request $request, int|string $tenantId): JsonResponse
+    public function getByTenantId(AdminResourceIndexRequest $request, int|string $tenantId): JsonResponse
     {
         try {
             $with = $this->indexWith();
             $withCount = $this->indexWithCount();
             $selected = $this->indexSelected();
             $filters = $this->indexFilters($request);
-            $perPage = $request->get('per_page', 10);
+            $perPage = $request->validated('per_page', 10);
             $data = $this->branchService->getByTenantId((int) $tenantId, $filters, $with, $selected, withCount: $withCount, perPage: $perPage);
 
             return $this->successResponse(new TenantBranchCollection($data));
@@ -314,11 +305,11 @@ class TenantBranchController extends BaseController
      * /tenant-branches/export/{job}/download once complete — the workbook is
      * never generated inside this request.
      */
-    public function export(): JsonResponse
+    public function export(ExportTenantBranchesRequest $request): JsonResponse
     {
         try {
             $result = $this->branchService->export(
-                $this->exportFilters(request()),
+                $request->validated(),
                 1000,
                 $this->authId(),
             );

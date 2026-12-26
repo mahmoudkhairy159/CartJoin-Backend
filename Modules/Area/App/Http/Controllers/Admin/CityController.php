@@ -6,15 +6,16 @@ namespace Modules\Area\App\Http\Controllers\Admin;
 
 use App\Support\AdminDropdown;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Modules\Area\App\Contracts\CityServiceInterface;
+use Modules\Area\App\Http\Requests\Admin\ExportCitiesRequest;
 use Modules\Area\App\Http\Requests\Admin\City\StoreCityRequest;
 use Modules\Area\App\Http\Requests\Admin\City\UpdateCityRequest;
 use Modules\Area\App\resources\Admin\City\CityCollection;
 use Modules\Area\App\resources\Admin\City\CityDropdownCollection;
 use Modules\Area\App\resources\Admin\City\CityResource;
 use Modules\BaseModule\App\Http\Controllers\BaseController;
+use Modules\BaseModule\App\Http\Requests\Admin\AdminResourceIndexRequest;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 class CityController extends BaseController
@@ -54,10 +55,7 @@ class CityController extends BaseController
         return CityCollection::class;
     }
 
-    protected function indexFilters(Request $request): array
-    {
-        return $request->only(['search', 'isActive', 'countryId', 'stateId']);
-    }
+    public const INDEX_FILTERS = ['search', 'isActive', 'countryId', 'stateId'];
 
     protected function indexWith(): array
     {
@@ -94,7 +92,7 @@ class CityController extends BaseController
         return __('area::app.cities.not-found');
     }
 
-    public function index(Request $request): JsonResponse
+    public function index(AdminResourceIndexRequest $request): JsonResponse
     {
         return $this->handleIndex($request);
     }
@@ -203,8 +201,8 @@ class CityController extends BaseController
         }
     }
 
-    public function exportCities(): JsonResponse|BinaryFileResponse
+    public function exportCities(ExportCitiesRequest $request): JsonResponse|BinaryFileResponse
     {
-        return $this->handleExport(1000);
+        return $this->handleExport($request->validated());
     }
 }

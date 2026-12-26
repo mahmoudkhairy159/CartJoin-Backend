@@ -178,6 +178,27 @@ class TenantAdminControllerTest extends TestCase
         $response->assertJsonPath('success', true);
     }
 
+    public function test_tenant_index_honors_deleted_by_user_without_changing_store(): void
+    {
+        $deleted = $this->adminA->replicate();
+        $deleted->forceFill([
+            'username' => 'deleted_local', 'email' => 'deleted@example.test', 'phone' => '+2000001234',
+            'deleted_by_user_at' => now()->subMinute(),
+        ])->save();
+        $foreign = $deleted->replicate();
+        $foreign->forceFill([
+            'tenant_id' => $this->tenantB->id, 'role_id' => $this->createRole($this->tenantB)->id,
+            'username' => 'deleted_foreign', 'email' => 'foreign@example.test', 'phone' => '+2000001235',
+        ])->save();
+
+        $this->actingAs($this->adminA, 'tenant-api');
+        $path = '/api/tenant/v1/tenant-admins?tenantId='.$this->tenantB->id;
+        $this->getJson($path.'&deletedByUser=1')->assertOk()
+            ->assertJsonCount(1, 'data.data')->assertJsonPath('data.data.0.id', $deleted->id);
+        $this->getJson($path.'&deletedByUser=0')->assertOk()
+            ->assertJsonCount(1, 'data.data')->assertJsonPath('data.data.0.id', $this->adminA->id);
+    }
+
     public function test_admin_index_returns_the_deliberate_list_field_set(): void
     {
         $deletedAt = now()->subMinute();
@@ -203,12 +224,14 @@ class TenantAdminControllerTest extends TestCase
             'is_active',
             'blocked',
             'is_owner',
+            'branch_access_restricted',
             'deleted_by_user_at',
             'created_at',
             'updated_at',
             'role',
             'tenant',
         ], array_keys($row));
+        $this->assertFalse($row['branch_access_restricted']);
         $this->assertNotNull($row['deleted_by_user_at']);
         $this->assertArrayNotHasKey('username', $row);
         $this->assertArrayNotHasKey('phone', $row);
@@ -286,6 +309,26 @@ class TenantAdminControllerTest extends TestCase
 
         $response->assertOk();
         $response->assertJsonPath('data.id', $this->adminA->id);
+        $response->assertJsonPath('data.role.id', $this->roleA->id);
+    }
+
+    public function test_staff_detail_omits_a_role_from_another_tenant(): void
+    {
+        $role = $this->createRole($this->tenantB);
+        $staff = TenantAdmin::create([
+            'tenant_id' => $this->tenantA->id,
+            'role_id' => $role->id,
+            'name' => 'Staff',
+            'username' => 'staff_mismatch',
+            'email' => 'staff.mismatch@example.test',
+            'phone' => '+2000000010',
+            'password' => 'Sup3rSecret!1',
+            'is_active' => 1,
+        ]);
+
+        $this->actingAs($this->adminA, 'tenant-api')
+            ->getJson('/api/tenant/v1/tenant-admins/'.$staff->id)
+            ->assertOk()->assertJsonPath('data.role', null);
     }
 
     /**

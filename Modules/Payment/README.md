@@ -74,6 +74,14 @@ Capture after cancellation follows the existing late-capture review and
 refund path. Provider lookup and deduplication reduce duplicate effects.
 They cannot guarantee exactly one provider charge.
 
+For Paymob refunds, only a boolean decline with no pending signal can
+confirm non-execution at dispatch. An unreadable response, an unrecognized
+success flag or a pending outcome leaves the refund under review. A later
+inquiry must identify the requested refund transaction and match the amount
+in minor units. Keep the amount reserved until the provider outcome is known.
+The [refund evidence tests](Tests/Feature/PaymobRefundEvidenceTest.php) use
+simulated provider responses and never send live refund requests.
+
 Verified callbacks retain the transaction fields needed for normalization
 and the signed observation receipt. The webhook sweeper claims one retry
 per event and backoff interval, starting after ten minutes. Processing

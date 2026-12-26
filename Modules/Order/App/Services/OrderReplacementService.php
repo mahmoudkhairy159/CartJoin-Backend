@@ -10,13 +10,13 @@ use Illuminate\Support\Facades\DB;
 use Modules\Inventory\App\Contracts\InventoryServiceInterface;
 use Modules\Order\App\Contracts\EffectiveShippingAddressInterface;
 use Modules\Order\App\Contracts\OrderReplacementInterface;
+use Modules\Order\App\Contracts\OrderRepositoryInterface;
 use Modules\Order\App\Enums\OrderStatus;
 use Modules\Order\App\Enums\PaymentStatus;
 use Modules\Order\App\Enums\ShippingStatus;
 use Modules\Order\App\Exceptions\ReplacementUnavailable;
 use Modules\Order\App\Models\Order;
 use Modules\Order\App\Repositories\OrderReplacementRepository;
-use Modules\Order\App\Repositories\OrderRepository;
 use Modules\Product\App\Contracts\SellableVariantReadInterface;
 use Modules\TenantAdmin\App\Models\TenantAdmin;
 
@@ -24,7 +24,7 @@ final readonly class OrderReplacementService implements OrderReplacementInterfac
 {
     public function __construct(
         private TenantContextInterface $context,
-        private OrderRepository $orders,
+        private OrderRepositoryInterface $orders,
         private OrderReplacementRepository $replacements,
         private SellableVariantReadInterface $catalog,
         private InventoryServiceInterface $inventory,

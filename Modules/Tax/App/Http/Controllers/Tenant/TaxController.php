@@ -11,6 +11,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Modules\BaseModule\App\Http\Controllers\BaseController;
+use Modules\BaseModule\App\Http\Requests\Tenant\TenantResourceIndexRequest;
 use Modules\Tax\App\Contracts\TaxServiceInterface;
 use Modules\Tax\App\Http\Requests\Tenant\Tax\StoreTaxRequest;
 use Modules\Tax\App\Http\Requests\Tenant\Tax\UpdateTaxRequest;
@@ -81,13 +82,15 @@ class TaxController extends BaseController
         return $tenantId;
     }
 
+    public const INDEX_FILTERS = ['search', 'isActive', 'countryId', 'dateRange'];
+
     /**
      * Force-scope every list to the authenticated tenant (Principle I).
      */
     protected function indexFilters(Request $request): array
     {
         return array_merge(
-            $request->only(['search', 'isActive', 'countryId', 'dateRange']),
+            parent::indexFilters($request),
             ['tenantId' => $this->resolvedTenantId()],
         );
     }
@@ -139,7 +142,7 @@ class TaxController extends BaseController
         }
     }
 
-    public function index(Request $request): JsonResponse
+    public function index(TenantResourceIndexRequest $request): JsonResponse
     {
         return $this->handleIndex($request);
     }

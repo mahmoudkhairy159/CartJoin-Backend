@@ -20,6 +20,8 @@ interface AuthServiceInterface
      */
     public function getAuthenticatedTenantAdmin(): TenantAdmin;
 
+    public function profile(): TenantAdmin;
+
     /**
      * Update the authenticated tenant admin's profile.
      *

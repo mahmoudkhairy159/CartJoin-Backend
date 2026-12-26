@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\Cache;
 use Mockery;
 use Modules\Dashboard\App\Repositories\DashboardRepository;
 use Modules\Dashboard\App\Services\DashboardService;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 class DashboardServiceTest extends TestCase
@@ -132,9 +133,8 @@ class DashboardServiceTest extends TestCase
     /**
      * The five composite vendor keys must each reach their own repository
      * query — never the metric slicer, which would silently answer `[]`.
-     *
-     * @dataProvider vendorCompositeKeys
      */
+    #[DataProvider('vendorCompositeKeys')]
     public function test_each_vendor_composite_key_is_served_by_its_own_query(string $key, string $method): void
     {
         Cache::flush();

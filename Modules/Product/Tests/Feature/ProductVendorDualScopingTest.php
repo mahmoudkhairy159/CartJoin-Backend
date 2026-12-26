@@ -231,6 +231,25 @@ class ProductVendorDualScopingTest extends TestCase
         $response->assertNotFound();
     }
 
+    public function test_scoped_vendor_cannot_read_or_write_a_different_vendors_product_in_the_same_store(): void
+    {
+        $this->approve($this->tenantA->id);
+        $other = Vendor::create([
+            'slug' => 'sibling-vendor',
+            'email' => 'sibling-vendor@example.test',
+            'phone' => '+6000000017',
+            'is_active' => 1,
+        ]);
+        $foreign = $this->createProduct($this->tenantA->id, 'Foreign Product', $other->id);
+        $path = '/api/vendor/v1/product/products/'.$foreign->id;
+        $this->actingAs($this->vendorAdmin, 'vendor-api')->withHeader('X-Tenant-ID', (string) $this->tenantA->id);
+        $this->getJson($path)->assertNotFound();
+        $this->putJson($path, ['sort_order' => 0])->assertNotFound();
+        $this->putJson($path, ['sort_order' => 11])->assertNotFound();
+        $this->deleteJson($path)->assertNotFound();
+        $this->assertDatabaseHas('products', ['id' => $foreign->id, 'vendor_id' => $other->id]);
+    }
+
     public function test_cross_workspace_product_is_invisible(): void
     {
         $this->approve($this->tenantA->id);

@@ -6,22 +6,26 @@ namespace Modules\Review\App\Providers;
 
 use App\Jobs\Tenancy\FanOutTenantsJob;
 use Illuminate\Console\Scheduling\Schedule;
+use Modules\Review\App\Contracts\ProductQuestionRepositoryInterface;
+use Modules\Review\App\Contracts\ReviewCustomerDispositionInterface;
 use Modules\Review\App\Contracts\ReviewDeliveryInterface;
 use Modules\Review\App\Contracts\ReviewDeliveryRepositoryInterface;
 use Modules\Review\App\Contracts\ReviewModerationServiceInterface;
-use Modules\Review\App\Contracts\ReviewCustomerDispositionInterface;
-use Modules\Review\App\Services\ReviewCustomerDisposition;
 use Modules\Review\App\Contracts\ReviewReminderOperationsInterface;
 use Modules\Review\App\Contracts\ReviewReminderRepositoryInterface;
 use Modules\Review\App\Contracts\ReviewReportServiceInterface;
+use Modules\Review\App\Contracts\ReviewRepositoryInterface;
 use Modules\Review\App\Contracts\ReviewServiceInterface;
 use Modules\Review\App\Jobs\ReconcileProductRatings;
 use Modules\Review\App\Jobs\ReconcileReviewDeliveryRequests;
 use Modules\Review\App\Jobs\ReconcileReviewImages;
 use Modules\Review\App\Models\Review;
 use Modules\Review\App\Observers\ReviewObserver;
+use Modules\Review\App\Repositories\ProductQuestionRepository;
 use Modules\Review\App\Repositories\ReviewDeliveryRepository;
 use Modules\Review\App\Repositories\ReviewReminderRepository;
+use Modules\Review\App\Repositories\ReviewRepository;
+use Modules\Review\App\Services\ReviewCustomerDisposition;
 use Modules\Review\App\Services\ReviewDeliveryService;
 use Modules\Review\App\Services\ReviewModerationService;
 use Modules\Review\App\Services\ReviewReminderOperationsService;
@@ -64,14 +68,12 @@ class ReviewServiceProvider extends ModuleServiceProvider
         $this->registerServices();
     }
 
-    /**
-     * Bind the two service interfaces. Repositories are concrete-only (project
-     * convention) — the container resolves them unaided.
-     */
     protected function registerServices(): void
     {
         $this->app->bind(ReviewReminderRepositoryInterface::class, ReviewReminderRepository::class);
         $this->app->bind(ReviewReminderOperationsInterface::class, ReviewReminderOperationsService::class);
+        $this->app->bind(ReviewRepositoryInterface::class, ReviewRepository::class);
+        $this->app->bind(ProductQuestionRepositoryInterface::class, ProductQuestionRepository::class);
         $this->app->bind(ReviewServiceInterface::class, ReviewService::class);
         $this->app->bind(ReviewDeliveryInterface::class, ReviewDeliveryService::class);
         $this->app->bind(ReviewDeliveryRepositoryInterface::class,

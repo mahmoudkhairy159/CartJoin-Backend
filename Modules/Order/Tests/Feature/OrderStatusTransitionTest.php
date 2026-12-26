@@ -33,6 +33,7 @@ use Modules\Refund\App\Models\Refund;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\TenantAdmin\App\Models\TenantAdmin;
 use Modules\User\App\Models\User;
+use Modules\Vendor\App\Models\Vendor;
 use Modules\VendorAdmin\App\Models\VendorAdmin;
 use Modules\Wallet\App\Models\WalletAccount;
 use Symfony\Component\HttpKernel\Exception\HttpException;
@@ -350,10 +351,32 @@ class OrderStatusTransitionTest extends TestCase
         app(OrderServiceInterface::class)->updateStatus($this->order, OrderStatus::REFUNDED, $this->tenantAdmin);
     }
 
+    private function owningVendorAdmin(): VendorAdmin
+    {
+        $owner = VendorAdmin::factory()->create(['vendor_id' => Vendor::factory()->create()->id]);
+        $this->order->forceFill(['vendor_id' => $owner->vendor_id])->save();
+
+        return $owner;
+    }
+
+    public function test_another_vendor_cannot_change_an_order_even_with_a_valid_transition(): void
+    {
+        $owner = $this->owningVendorAdmin();
+        $other = VendorAdmin::factory()->create(['vendor_id' => Vendor::factory()->create()->id]);
+        $this->assertNotSame($owner->vendor_id, $other->vendor_id);
+
+        try {
+            app(OrderServiceInterface::class)->updateStatus($this->order, OrderStatus::CANCELLED, $other);
+            $this->fail('The order cannot be changed by a different seller.');
+        } catch (\Illuminate\Database\Eloquent\ModelNotFoundException) {
+            $this->assertSame(OrderStatus::PENDING, $this->order->fresh()->status);
+        }
+    }
+
     public function test_vendor_cannot_close_a_fully_refunded_order(): void
     {
         $this->order->forceFill(['status' => OrderStatus::REFUND_REQUESTED, 'payment_status' => PaymentStatus::REFUNDED, 'refunded_total' => '115.00'])->save();
-        $vendor = VendorAdmin::factory()->create();
+        $vendor = $this->owningVendorAdmin();
         $this->expectException(InvalidOrderStatusTransitionException::class);
         app(OrderServiceInterface::class)->updateStatus($this->order, OrderStatus::REFUNDED, $vendor);
     }
@@ -401,7 +424,7 @@ class OrderStatusTransitionTest extends TestCase
     {
         $this->order->update(['status' => OrderStatus::PROCESSING]);
 
-        $vendorAdmin = VendorAdmin::factory()->create();
+        $vendorAdmin = $this->owningVendorAdmin();
         $service = $this->app->make(OrderServiceInterface::class);
 
         $this->expectException(InvalidOrderStatusTransitionException::class);
@@ -412,7 +435,7 @@ class OrderStatusTransitionTest extends TestCase
 
     public function test_vendor_admin_can_cancel_at_pending(): void
     {
-        $vendorAdmin = VendorAdmin::factory()->create();
+        $vendorAdmin = $this->owningVendorAdmin();
         $service = $this->app->make(OrderServiceInterface::class);
 
         // Vendor Admin can cancel at pending (no admin restriction)
@@ -424,7 +447,7 @@ class OrderStatusTransitionTest extends TestCase
     {
         $this->order->update(['status' => OrderStatus::CONFIRMED]);
 
-        $vendorAdmin = VendorAdmin::factory()->create();
+        $vendorAdmin = $this->owningVendorAdmin();
         $service = $this->app->make(OrderServiceInterface::class);
 
         $result = $service->updateStatus($this->order, OrderStatus::CANCELLED, $vendorAdmin);

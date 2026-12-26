@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Invoice\App\Filters;
 
+use App\Support\ListDateRange;
 use EloquentFilter\ModelFilter;
 
 class CreditNoteFilter extends ModelFilter
@@ -50,9 +51,11 @@ class CreditNoteFilter extends ModelFilter
         return $this->where('issued_at', '>=', $date);
     }
 
-    public function issuedAtTo($date)
+    public function issuedAtTo(string $date): static
     {
-        return $this->where('issued_at', '<=', $date);
+        ListDateRange::through($this, $date, 'credit_notes.issued_at');
+
+        return $this;
     }
 
     public function tenantId($tenantId)

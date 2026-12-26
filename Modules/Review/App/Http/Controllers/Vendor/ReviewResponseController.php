@@ -10,6 +10,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Modules\Review\App\Contracts\ReviewServiceInterface;
 use Modules\Review\App\Exceptions\ReviewValidationException;
+use Modules\Review\App\Http\Requests\Vendor\Review\ListVendorReviewsRequest;
 use Modules\Review\App\Http\Requests\Vendor\Review\VendorRespondRequest;
 use Modules\Review\App\Http\Resources\Vendor\Review\ReviewCollection;
 use Modules\Review\App\Http\Resources\Vendor\Review\ReviewResource;
@@ -30,13 +31,13 @@ class ReviewResponseController
     /**
      * Reviews that touch this vendor's products, within the active workspace.
      */
-    public function index(Request $request): JsonResponse
+    public function index(ListVendorReviewsRequest $request): JsonResponse
     {
         $paginator = $this->reviewService->listForVendor(
             $this->resolveVendorId(),
             $this->resolveTenantId($request),
-            $request->query(),
-            (int) $request->get('per_page', 15),
+            $request->safe()->except(['page', 'per_page']),
+            (int) ($request->validated('per_page') ?? 15),
         );
 
         return $this->successResponse(
@@ -50,10 +51,7 @@ class ReviewResponseController
         $found = $this->findOwnOr404($request, $review);
 
         return $this->successResponse(
-            // loadMissing, not load: findForVendor() already eager-loads
-            // `responses` (and `product`) for the has_vendor_response flag, so
-            // an unconditional load() would re-query it for no change in shape.
-            new ReviewResource($found->loadMissing(['images', 'responses'])),
+            new ReviewResource($found),
             __('review::app.reviews.retrieved'),
         );
     }
@@ -95,7 +93,7 @@ class ReviewResponseController
 
     protected function findOwnOr404(Request $request, int $reviewId)
     {
-        $found = $this->reviewService->findForVendor(
+        $found = $this->reviewService->findVendorDetail(
             $this->resolveVendorId(),
             $this->resolveTenantId($request),
             $reviewId,

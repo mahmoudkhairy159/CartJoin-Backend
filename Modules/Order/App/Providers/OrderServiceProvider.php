@@ -11,6 +11,8 @@ use Illuminate\Database\Events\TransactionCommitted;
 use Illuminate\Database\Events\TransactionRolledBack;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\ServiceProvider;
+use Modules\Order\App\Contracts\AdminOrderDropdownRepositoryInterface;
+use Modules\Order\App\Contracts\AdminOrderDropdownServiceInterface;
 use Modules\Order\App\Contracts\CartRecoveryPurchaseReadInterface;
 use Modules\Order\App\Contracts\CartRecoveryPurchaseRepositoryInterface;
 use Modules\Order\App\Contracts\CohortPurchaseIdentityReadInterface;
@@ -34,6 +36,7 @@ use Modules\Order\App\Contracts\OrderOperationsReadInterface;
 use Modules\Order\App\Contracts\OrderOperationsReadRepositoryInterface;
 use Modules\Order\App\Contracts\OrderOperationsReceiptRepositoryInterface;
 use Modules\Order\App\Contracts\OrderReplacementInterface;
+use Modules\Order\App\Contracts\OrderRepositoryInterface;
 use Modules\Order\App\Contracts\OrderServiceInterface;
 use Modules\Order\App\Contracts\PaidOrderItemBasisInterface;
 use Modules\Order\App\Contracts\PhysicalTestProvenanceReadInterface;
@@ -45,6 +48,7 @@ use Modules\Order\App\Models\OrderStatusHistory;
 use Modules\Order\App\Observers\CohortItemOwnerObserver;
 use Modules\Order\App\Observers\CohortOrderIdentityObserver;
 use Modules\Order\App\Observers\OrderOperationsObserver;
+use Modules\Order\App\Repositories\AdminOrderDropdownRepository;
 use Modules\Order\App\Repositories\CartRecoveryPurchaseRepository;
 use Modules\Order\App\Repositories\CommissionAdjustmentReferenceRepository;
 use Modules\Order\App\Repositories\FulfillmentPublicationRepository;
@@ -53,6 +57,8 @@ use Modules\Order\App\Repositories\OrderAddressCorrectionRepository;
 use Modules\Order\App\Repositories\OrderFulfillmentRepository;
 use Modules\Order\App\Repositories\OrderOperationsReadRepository;
 use Modules\Order\App\Repositories\OrderOperationsReceiptRepository;
+use Modules\Order\App\Repositories\OrderRepository;
+use Modules\Order\App\Services\AdminOrderDropdownService;
 use Modules\Order\App\Services\CartRecoveryPurchaseReadService;
 use Modules\Order\App\Services\CohortPurchaseIdentityReadService;
 use Modules\Order\App\Services\CohortPurchasePlacementService;
@@ -146,7 +152,10 @@ class OrderServiceProvider extends ServiceProvider
         $this->app->bind(OrderFulfillmentInterface::class, OrderFulfillmentService::class);
         $this->app->bind(OrderFulfillmentRepositoryInterface::class, OrderFulfillmentRepository::class);
         $this->app->bind(OrderReplacementInterface::class, OrderReplacementService::class);
+        $this->app->bind(OrderRepositoryInterface::class, OrderRepository::class);
         $this->app->bind(OrderServiceInterface::class, OrderService::class);
+        $this->app->bind(AdminOrderDropdownRepositoryInterface::class, AdminOrderDropdownRepository::class);
+        $this->app->bind(AdminOrderDropdownServiceInterface::class, AdminOrderDropdownService::class);
 
         // Checkout orchestration no longer lives here. `CheckoutServiceInterface`
         // and the `PaymentInitiatorInterface` port both moved to

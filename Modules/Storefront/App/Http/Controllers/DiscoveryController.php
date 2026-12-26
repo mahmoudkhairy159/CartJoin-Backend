@@ -10,6 +10,8 @@ use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Modules\Storefront\App\Contracts\DiscoveryServiceInterface;
+use Modules\Storefront\App\Http\Requests\Discovery\BrowseOffersRequest;
+use Modules\Storefront\App\Http\Requests\Discovery\BrowseStoresRequest;
 use Modules\Storefront\App\Http\Requests\Discovery\PublicationRequest;
 use Modules\Storefront\App\Http\Requests\Discovery\ReviewRequest;
 
@@ -19,22 +21,18 @@ final class DiscoveryController
 
     public function __construct(private DiscoveryServiceInterface $service, private TenantContextInterface $context) {}
 
-    public function browse(Request $request): JsonResponse
+    public function browse(BrowseOffersRequest $request): JsonResponse
     {
-        $query = $request->validate(['q' => ['sometimes', 'nullable', 'string', 'max:100']]);
-        $perPage = min(24, ApiPagination::limit($request->query('per_page'), 24));
-        $result = $this->service->browse(max(0, $request->integer('cursor', $request->integer('after'))), $perPage, $query['q'] ?? '');
+        $result = $this->service->browse($request->cursor(), $request->perPage(), $request->searchTerm());
 
-        return $this->cursorResponse($result['offers'], $result['next_cursor'], $perPage);
+        return $this->cursorResponse($result['offers'], $result['next_cursor'], $request->perPage());
     }
 
-    public function browseStores(Request $request): JsonResponse
+    public function browseStores(BrowseStoresRequest $request): JsonResponse
     {
-        $query = $request->validate(['q' => ['sometimes', 'nullable', 'string', 'max:100']]);
-        $perPage = min(24, ApiPagination::limit($request->query('per_page'), 24));
-        $result = $this->service->browseStores(max(0, $request->integer('cursor', $request->integer('after'))), $perPage, $query['q'] ?? '');
+        $result = $this->service->browseStores($request->cursor(), $request->perPage(), $request->searchTerm());
 
-        return $this->cursorResponse($result['stores'], $result['next_cursor'], $perPage);
+        return $this->cursorResponse($result['stores'], $result['next_cursor'], $request->perPage());
     }
 
     public function purchases(Request $request): JsonResponse

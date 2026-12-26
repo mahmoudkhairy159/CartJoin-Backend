@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Notification\App\Filters;
 
+use App\Support\ListDateRange;
 use EloquentFilter\ModelFilter;
 use Illuminate\Database\Eloquent\Builder;
 
@@ -139,34 +140,17 @@ class NotificationFilter extends ModelFilter
      */
     public function createdAtRange($range)
     {
-        if (is_array($range)) {
-            // If numeric array with two values
-            if (array_keys($range) === [0, 1]) {
-                [$from, $to] = $range;
-                if ($from && $to) {
-                    return $this->whereBetween('created_at', [$from, $to]);
-                }
-                if ($from) {
-                    return $this->where('created_at', '>=', $from);
-                }
-                if ($to) {
-                    return $this->where('created_at', '<=', $to);
-                }
-            }
+        if (! is_array($range)) {
+            return $this;
+        }
 
-            // If associative: ['from' => ..., 'to' => ...]
-            $from = $range['from'] ?? null;
-            $to = $range['to'] ?? null;
-
-            if ($from && $to) {
-                return $this->whereBetween('created_at', [$from, $to]);
-            }
-            if ($from) {
-                return $this->where('created_at', '>=', $from);
-            }
-            if ($to) {
-                return $this->where('created_at', '<=', $to);
-            }
+        $from = $range['from'] ?? $range[0] ?? null;
+        $to = $range['to'] ?? $range[1] ?? null;
+        if ($from) {
+            $this->where('created_at', '>=', $from);
+        }
+        if ($to) {
+            ListDateRange::through($this, $to);
         }
 
         return $this;
@@ -180,6 +164,6 @@ class NotificationFilter extends ModelFilter
      */
     public function isBroadcast($isBroadcast)
     {
-        return $this->where('is_broadcast', $isBroadcast);
+        return $this->where('is_broadcast', filter_var($isBroadcast, FILTER_VALIDATE_BOOLEAN));
     }
 }

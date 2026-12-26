@@ -62,7 +62,7 @@ class ProductPriceVendorDualScopingTest extends TestCase
 
     private Tenant $tenantB;
 
-    private int $variantId = 700;
+    private int $variantId;
 
     protected function setUp(): void
     {
@@ -106,19 +106,15 @@ class ProductPriceVendorDualScopingTest extends TestCase
             'is_active' => 1,
         ]);
 
-        // A variant to hang prices off — store()/update() validate
-        // `exists:product_variants,id`, which is a real query even with FKs off.
-        DB::table('product_variants')->insert([
-            'id' => $this->variantId,
-            'product_id' => 1,
-            'tenant_id' => $this->tenantA->id,
-            'sku' => 'PDUAL-VARIANT',
-            'price' => 50.00,
-            'is_active' => 1,
-            'sort_order' => 0,
-            'created_at' => now(),
-            'updated_at' => now(),
-        ]);
+        $this->variantId = $this->variant($this->tenantA, $this->vendor);
+        DB::table('product_variants')->where('id', $this->variantId)->update(['price' => '50.00']);
+    }
+
+    private function variant(Tenant $tenant, ?Vendor $vendor): int
+    {
+        $product = Product::factory()->create(['tenant_id' => $tenant->id, 'vendor_id' => $vendor?->id]);
+
+        return $product->variants()->sole()->id;
     }
 
     private function approve(int $tenantId): void
@@ -250,6 +246,49 @@ class ProductPriceVendorDualScopingTest extends TestCase
             'price' => 12.34,
         ]);
         $this->assertDatabaseMissing('product_prices', ['tenant_id' => $this->tenantB->id]);
+    }
+
+    public function test_vendor_price_assignment_requires_both_the_variant_and_product_in_the_active_workspace(): void
+    {
+        $this->approve($this->tenantA->id);
+        $this->approve($this->tenantB->id);
+        $foreign = $this->variant($this->tenantB, $this->vendor);
+        $otherSeller = $this->variant($this->tenantA, Vendor::factory()->create());
+        $tenantOwned = $this->variant($this->tenantA, null);
+        $mismatched = $this->variant($this->tenantB, $this->vendor);
+        DB::table('product_variants')->where('id', $mismatched)->update(['tenant_id' => $this->tenantA->id]);
+        $replacement = $this->variant($this->tenantA, $this->vendor);
+        $priceId = $this->insertPrice($this->tenantA->id, $this->vendor->id);
+        $this->actingAs($this->vendorAdmin, 'vendor-api')->withHeader('X-Tenant-ID', (string) $this->tenantA->id);
+        $url = '/api/vendor/v1/product-prices';
+        $payload = ['type' => ProductPriceType::REGULAR->value, 'price' => '12.00', 'min_quantity' => 2];
+
+        $denial = null;
+        foreach ([$foreign, $otherSeller, $tenantOwned, $mismatched, $replacement + 1000] as $variantId) {
+            $body = ['variant_id' => $variantId] + $payload;
+            $response = $this->postJson($url, $body)->assertNotFound()->assertJsonStructure(['errors' => ['variant_id']]);
+            $denial ??= $response->json();
+            $response->assertExactJson($denial);
+            $this->putJson($url.'/'.$priceId, $body)->assertNotFound()->assertExactJson($denial);
+        }
+        $this->assertDatabaseCount('product_prices', 1);
+        $this->assertDatabaseHas('product_prices', ['id' => $priceId, 'variant_id' => $this->variantId, 'price' => '19.99']);
+        $this->putJson($url.'/'.$priceId, ['variant_id' => $replacement])->assertOk();
+        $this->assertDatabaseHas('product_prices', ['id' => $priceId, 'variant_id' => $replacement]);
+    }
+
+    public function test_vendor_prices_reject_malformed_variant_ids_before_ownership_checks(): void
+    {
+        $this->approve($this->tenantA->id);
+        $priceId = $this->insertPrice($this->tenantA->id, $this->vendor->id);
+        $this->actingAs($this->vendorAdmin, 'vendor-api')->withHeader('X-Tenant-ID', (string) $this->tenantA->id);
+        $url = '/api/vendor/v1/product-prices';
+        foreach ([[$this->variantId], 0, -1, 'oops', null] as $invalid) {
+            $body = ['variant_id' => $invalid, 'type' => ProductPriceType::REGULAR->value, 'price' => '12.00', 'min_quantity' => 2];
+            $this->postJson($url, $body)->assertUnprocessable()->assertJsonValidationErrors('variant_id');
+            $this->putJson($url.'/'.$priceId, $body)->assertUnprocessable()->assertJsonValidationErrors('variant_id');
+        }
+        $this->assertDatabaseCount('product_prices', 1);
     }
 
     public function test_vendor_tiers_are_opt_in_and_use_the_same_amount_in_display_and_cart(): void

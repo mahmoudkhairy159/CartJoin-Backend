@@ -95,6 +95,18 @@ interface ReviewServiceInterface
 
     public function listGlobal(array $filters = [], int $perPage = 15): LengthAwarePaginator;
 
+    public function findGlobalDetail(int $reviewId): ?Review;
+
+    public function findTenantDetail(int $tenantId, int $reviewId): ?Review;
+
+    public function findVendorDetail(int $vendorId, int $tenantId, int $reviewId): ?Review;
+
+    public function findTenantQuestionDetail(int $tenantId, int $questionId): ?ProductQuestion;
+
+    public function tenantReviewDecision(int $tenantId, Review $review): Review;
+
+    public function tenantQuestionDecision(int $tenantId, ProductQuestion $question): ProductQuestion;
+
     public function findGlobal(int $reviewId): ?Review;
 
     /** Published questions + answers for a product (public storefront). */

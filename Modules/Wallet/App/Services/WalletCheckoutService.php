@@ -1174,4 +1174,12 @@ final class WalletCheckoutService implements WalletCheckoutInterface, WalletCapt
 
         return $available;
     }
+
+    /** @return array{amount: string, public_id: string}|null */
+    public function cartHoldSummary(int $tenantId, int $cartId): ?array
+    {
+        $hold = $this->holds->findActiveForCart($tenantId, $cartId);
+
+        return $hold === null ? null : ['amount' => (string) $hold->amount, 'public_id' => $hold->public_id];
+    }
 }

@@ -13,6 +13,7 @@ use Illuminate\Support\Facades\Auth;
 use Modules\Loyalty\App\Contracts\LoyaltyAdjustmentServiceInterface;
 use Modules\Loyalty\App\Http\Requests\Tenant\Adjustment\DecideAdjustmentRequest;
 use Modules\Loyalty\App\Http\Requests\Tenant\Adjustment\StoreAdjustmentRequest;
+use Modules\Loyalty\App\Http\Requests\Tenant\LoyaltyListRequest;
 
 final class LoyaltyAdjustmentController extends Controller
 {
@@ -24,10 +25,10 @@ final class LoyaltyAdjustmentController extends Controller
         $this->middleware('auth:tenant-api');
     }
 
-    public function index(Request $request): JsonResponse
+    public function index(LoyaltyListRequest $request): JsonResponse
     {
         return $this->successResponse(
-            $this->service->list($this->tenantId($request), $request->all(), (int) $request->integer('per_page', 15))
+            $this->service->list($this->tenantId($request), $request->safe()->except(['page', 'per_page']), (int) $request->integer('per_page', 15))
         );
     }
 

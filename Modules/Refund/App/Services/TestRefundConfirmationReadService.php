@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace Modules\Refund\App\Services;
 
+use Modules\Refund\App\Contracts\RefundRepositoryInterface;
 use Modules\Refund\App\Contracts\TestRefundConfirmationReadInterface;
 use Modules\Refund\App\DTOs\RefundTestConfirmation;
-use Modules\Refund\App\Repositories\RefundRepository;
 
 /**
  * Read-only implementation of Payment's test-adapter confirmation port.
@@ -20,7 +20,7 @@ use Modules\Refund\App\Repositories\RefundRepository;
  */
 final class TestRefundConfirmationReadService implements TestRefundConfirmationReadInterface
 {
-    public function __construct(private readonly RefundRepository $refunds) {}
+    public function __construct(private readonly RefundRepositoryInterface $refunds) {}
 
     public function findDispatchedTestRefund(int $tenantId, int $paymentId, int $refundId, int $buyerId): ?RefundTestConfirmation
     {

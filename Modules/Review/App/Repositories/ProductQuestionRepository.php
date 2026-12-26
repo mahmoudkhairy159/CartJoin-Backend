@@ -7,11 +7,14 @@ namespace Modules\Review\App\Repositories;
 use App\Support\ApiPagination;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Arr;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
+use Modules\Review\App\Contracts\ProductQuestionRepositoryInterface;
 use Modules\Review\App\Enums\ProductQuestionStatus;
+use Modules\Review\App\Filters\VendorProductQuestionFilter;
 use Modules\Review\App\Models\ProductQuestion;
 
-class ProductQuestionRepository extends CustomBaseRepository
+class ProductQuestionRepository extends CustomBaseRepository implements ProductQuestionRepositoryInterface
 {
     public function model(): string
     {
@@ -54,6 +57,16 @@ class ProductQuestionRepository extends CustomBaseRepository
             ->paginate(ApiPagination::limit($perPage));
     }
 
+    public function loadTenantDetail(ProductQuestion $question): ProductQuestion
+    {
+        return $question->load('answers');
+    }
+
+    public function loadDecisionReferences(ProductQuestion $question): ProductQuestion
+    {
+        return $question->loadMissing(['product.translations', 'user:id,name']);
+    }
+
     public function findForTenant(int $tenantId, int $questionId): ?ProductQuestion
     {
         return ProductQuestion::where('id', $questionId)
@@ -74,6 +87,7 @@ class ProductQuestionRepository extends CustomBaseRepository
                     ->from('product_questions')
                     ->join('products', 'products.id', '=', 'product_questions.product_id')
                     ->where('products.vendor_id', $vendorId)
+                    ->where('products.tenant_id', $tenantId)
                     ->where('product_questions.tenant_id', $tenantId);
             });
     }
@@ -89,11 +103,9 @@ class ProductQuestionRepository extends CustomBaseRepository
     public function listForVendor(int $vendorId, int $tenantId, array $filters = [], int $perPage = 15): LengthAwarePaginator
     {
         return $this->whereOwnedByVendor($vendorId, $tenantId)
-            // `answers` drives the answered / awaiting-answer state the vendor
-            // works this queue by; `product` names the row. One extra query
-            // each for the whole page.
-            ->with(['answers', 'product'])
-            ->filter($filters)
+            // Load answer state and translated product names for the whole page.
+            ->with(['answers', 'product.translations'])
+            ->filter(Arr::only($filters, ['search', 'status', 'productId', 'hasAnswer']), VendorProductQuestionFilter::class)
             ->latest()
             ->paginate(ApiPagination::limit($perPage));
     }

@@ -4,15 +4,18 @@ declare(strict_types=1);
 
 namespace Modules\AuditLog\App\Services;
 
+use App\Support\ApiPagination;
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Log;
 use Modules\AuditLog\App\Contracts\AuditLogServiceInterface;
-use Modules\AuditLog\App\Repositories\AuditLogRepository;
+use Modules\AuditLog\App\Contracts\AuditLogRepositoryInterface;
 
 final class AuditLogService implements AuditLogServiceInterface
 {
-    public function __construct(private readonly AuditLogRepository $repository) {}
+    public function __construct(private readonly AuditLogRepositoryInterface $repository) {}
 
     public function record(string $event, Model $model, array $properties = [], ?Model $actor = null): void
     {
@@ -56,5 +59,25 @@ final class AuditLogService implements AuditLogServiceInterface
     public function findForTenant(int $tenantId, int|string $id): ?Model
     {
         return $this->repository->findForTenant($tenantId, $id);
+    }
+
+    public function pageForAdmin(array $filters, int $perPage, int $page): LengthAwarePaginator
+    {
+        return $this->listForAdmin($filters)->paginate(ApiPagination::limit($perPage), page: $page);
+    }
+
+    public function pageForTenant(int $tenantId, array $filters, int $perPage, int $page): LengthAwarePaginator
+    {
+        return $this->listForTenant($tenantId, $filters)->paginate(ApiPagination::limit($perPage), page: $page);
+    }
+
+    public function adminExportIds(array $filters): Collection
+    {
+        return $this->listForAdmin($filters)->limit(self::EXPORT_LIMIT + 1)->pluck('id');
+    }
+
+    public function tenantExportRows(int $tenantId, array $filters): Collection
+    {
+        return $this->listForTenant($tenantId, $filters)->limit(self::EXPORT_LIMIT + 1)->get();
     }
 }

@@ -5,10 +5,12 @@ declare(strict_types=1);
 namespace Modules\Cms\App\Http\Controllers\Admin;
 
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Modules\BaseModule\App\Http\Controllers\BaseController;
+use Modules\BaseModule\App\Http\Requests\Admin\AdminResourceIndexRequest;
 use Modules\Cms\App\Contracts\CmsPageServiceInterface;
+use Modules\Cms\App\Http\Requests\Admin\CmsPage\PreviewCmsPageRequest;
+use Modules\Cms\App\Http\Requests\Admin\ModerationRequest;
 use Modules\Cms\App\resources\Admin\CmsPage\CmsPageCollection;
 use Modules\Cms\App\resources\Admin\CmsPage\CmsPageResource;
 use Modules\Cms\App\resources\User\CmsPage\CmsPageResource as PreviewResource;
@@ -56,14 +58,7 @@ class CmsPageController extends BaseController
         return CmsPageCollection::class;
     }
 
-    /**
-     * Admin is global — `tenantId` is an allowed filter here, not an
-     * injection risk, because this guard is the platform operator.
-     */
-    protected function indexFilters(Request $request): array
-    {
-        return $request->only(['search', 'status', 'tenantId', 'dateRange']);
-    }
+    public const INDEX_FILTERS = ['search', 'status', 'tenantId', 'dateRange'];
 
     protected function indexWith(): array
     {
@@ -80,7 +75,7 @@ class CmsPageController extends BaseController
         return __('cms::app.cms-pages.not-found');
     }
 
-    public function index(Request $request): JsonResponse
+    public function index(AdminResourceIndexRequest $request): JsonResponse
     {
         return $this->handleIndex($request);
     }
@@ -97,11 +92,10 @@ class CmsPageController extends BaseController
      * bypassing the tenant transition rules. The tenant can restore the page
      * to draft after a platform admin releases the hold.
      */
-    public function moderate(Request $request, int $id): JsonResponse
+    public function moderate(ModerationRequest $request, int $id): JsonResponse
     {
-        $reason = $request->validate(['reason' => ['nullable', 'string', 'max:1000']])['reason'] ?? null;
         try {
-            $this->cmsPageService->moderateArchive($id, $reason);
+            $this->cmsPageService->moderateArchive($id, $request->reason());
 
             return $this->messageResponse(
                 __('cms::app.cms-pages.moderated-successfully'),
@@ -113,10 +107,9 @@ class CmsPageController extends BaseController
         }
     }
 
-    public function release(Request $request, int $id): JsonResponse
+    public function release(ModerationRequest $request, int $id): JsonResponse
     {
-        $reason = $request->validate(['reason' => ['nullable', 'string', 'max:1000']])['reason'] ?? null;
-        $this->cmsPageService->releaseModeration($id, $reason);
+        $this->cmsPageService->releaseModeration($id, $request->reason());
 
         return $this->messageResponse(__('cms::app.publication.released'), true, 200);
     }
@@ -127,10 +120,9 @@ class CmsPageController extends BaseController
             ->header('Cache-Control', 'private, no-store');
     }
 
-    public function preview(Request $request, int $id): JsonResponse
+    public function preview(PreviewCmsPageRequest $request, int $id): JsonResponse
     {
-        $locale = $request->validate(['locale' => ['sometimes', 'required', 'in:en,ar']])['locale'] ?? app()->getLocale();
-        app()->setLocale($locale);
+        app()->setLocale($request->validated('locale', app()->getLocale()));
 
         return $this->successResponse(new PreviewResource($this->cmsPageService->preview($id), preview: true))
             ->header('Cache-Control', 'private, no-store')->header('X-Robots-Tag', 'noindex, nofollow');

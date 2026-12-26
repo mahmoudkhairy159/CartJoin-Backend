@@ -4,22 +4,23 @@ declare(strict_types=1);
 
 namespace Modules\Tenant\App\Http\Controllers\Admin;
 
-use App\Support\AdminDropdown;
+use App\Support\ApiPagination;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Filesystem\FilesystemAdapter;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 use Modules\BaseModule\App\Http\Controllers\BaseController;
+use Modules\BaseModule\App\Http\Requests\Admin\AdminResourceIndexRequest;
 use Modules\Subscription\App\Contracts\MerchantOnboardingServiceInterface;
 use Modules\Subscription\App\Exceptions\OfferUnavailableException;
 use Modules\Tenant\App\Contracts\TenantLifecycleServiceInterface;
 use Modules\Tenant\App\Contracts\TenantServiceInterface;
 use Modules\Tenant\App\Exceptions\TenantFinanceHistoryRetained;
 use Modules\Tenant\App\Exceptions\TenantLifecycleConflict;
+use Modules\Tenant\App\Http\Requests\Admin\ExportTenantsRequest;
 use Modules\Tenant\App\Http\Requests\Admin\Tenant\ChangeTenantLifecycleRequest;
 use Modules\Tenant\App\Http\Requests\Admin\Tenant\ImportTenantsRequest;
 use Modules\Tenant\App\Http\Requests\Admin\Tenant\StoreTenantRequest;
@@ -119,12 +120,7 @@ class TenantController extends BaseController
         return ['users'];
     }
 
-    protected function indexFilters(Request $request): array
-    {
-        // NOTE: 'status' was removed — the tenants table has no status column
-        // (only is_active). Selecting/filtering it threw SQLSTATE column-not-found.
-        return $request->only(['search', 'type', 'isActive', 'vendorId']);
-    }
+    public const INDEX_FILTERS = ['search', 'type', 'isActive', 'vendorId'];
 
     protected function createdMessage(): string
     {
@@ -146,23 +142,23 @@ class TenantController extends BaseController
      *
      * @return JsonResponse Returns paginated collection of tenants
      */
-    public function index(Request $request): JsonResponse
+    public function index(AdminResourceIndexRequest $request): JsonResponse
     {
         return $this->handleIndex($request);
     }
 
-    public function listDropdown()
+    public function listDropdown(AdminResourceIndexRequest $request)
     {
         try {
             $with = $this->indexWith();
             $withCount = $this->indexWithCount();
             $selected = $this->indexSelected();
-            $filters = $this->indexFilters(request());
-            $id = request()->integer('id');
+            $filters = $this->indexFilters($request);
+            $id = (int) $request->validated('id', 0);
             if ($id > 0) {
                 $filters['exactId'] = $id;
             }
-            $data = $this->tenantService->getAll($filters, $with, $selected, withCount: $withCount, perPage: AdminDropdown::perPageFromRequestDefault(10));
+            $data = $this->tenantService->getAll($filters, $with, $selected, withCount: $withCount, perPage: ApiPagination::limit($request->validated('per_page'), 10));
 
             if ($data instanceof LengthAwarePaginator) {
                 return $this->successResponse(new BaseTenantDropdownCollection($data));
@@ -398,11 +394,11 @@ class TenantController extends BaseController
      * /tenants/export/{job}/status and downloading /tenants/export/{job}/download
      * once complete — the workbook is never generated inside this request.
      */
-    public function exportTenants(): JsonResponse
+    public function exportTenants(ExportTenantsRequest $request): JsonResponse
     {
         try {
             $result = $this->tenantService->export(
-                $this->exportFilters(request()),
+                $request->validated(),
                 1000,
                 $this->authId(),
             );

@@ -5,12 +5,15 @@ declare(strict_types=1);
 namespace Modules\Invoice\App\Repositories;
 
 use App\Support\ApiPagination;
+use App\Support\ListDateRange;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
+use Modules\Invoice\App\Contracts\InvoiceRepositoryInterface;
 use Modules\Invoice\App\Models\Invoice;
+use Modules\Order\App\Models\Order;
 
-class InvoiceRepository extends CustomBaseRepository
+class InvoiceRepository extends CustomBaseRepository implements InvoiceRepositoryInterface
 {
     public function model(): string
     {
@@ -40,12 +43,22 @@ class InvoiceRepository extends CustomBaseRepository
             ->first();
     }
 
+    public function detailForTenant(int $tenantId, int $invoiceId): ?Invoice
+    {
+        return Invoice::withDocumentStatus()->where('tenant_id', $tenantId)
+            ->with([
+                'items.translations',
+                'orders' => fn ($orders) => $orders->where('orders.tenant_id', $tenantId),
+                'user:id,name',
+            ])->find($invoiceId);
+    }
+
     /**
      * Platform-admin surface only — deliberately unscoped by tenant.
      */
     public function findGlobal(int $id): ?Invoice
     {
-        return Invoice::withDocumentStatus()->where('id', $id)->first();
+        return Invoice::withDocumentStatus()->with(['items.translations', 'orders'])->find($id);
     }
 
     /**
@@ -83,9 +96,6 @@ class InvoiceRepository extends CustomBaseRepository
     }
 
     /**
-     * @param  array<string, mixed>  $filters
-     */
-    /**
      * The buyer's purchase history.
      *
      * `orders` is eager-loaded because since 079-multi-vendor-checkout the
@@ -103,12 +113,22 @@ class InvoiceRepository extends CustomBaseRepository
             ->with([
                 'currency:id,code',
                 'orders' => fn ($orders) => $orders->where('orders.tenant_id', $tenantId)
+                    ->where('orders.user_id', $userId)
                     ->with(['items', 'vendor.translations']),
             ])
             ->filter($filters)
             ->orderByDesc('issued_at')
             ->orderByDesc('id')
             ->paginate(ApiPagination::limit($perPage));
+    }
+
+    public function findOrderForBuyer(Invoice $invoice, int $orderId): ?Order
+    {
+        return $invoice->orders()
+            ->where('tenant_id', $invoice->tenant_id)
+            ->where('user_id', $invoice->user_id)
+            ->whereKey($orderId)
+            ->first();
     }
 
     public function findForUser(int $userId, int $tenantId, int $invoiceId): ?Invoice
@@ -118,6 +138,20 @@ class InvoiceRepository extends CustomBaseRepository
             ->where('tenant_id', $tenantId)
             ->where('user_id', $userId)
             ->first();
+    }
+
+    public function detailForUser(int $userId, int $tenantId, int $invoiceId): ?Invoice
+    {
+        return Invoice::withDocumentStatus()->where('tenant_id', $tenantId)
+            ->where('user_id', $userId)
+            ->with([
+                'items.translations',
+                'orders' => fn ($orders) => $orders->where('orders.tenant_id', $tenantId)
+                    ->where('orders.user_id', $userId)
+                    ->with(['items', 'vendor.translations', 'addresses']),
+                'currency',
+                'payments' => fn ($payments) => $payments->where('payments.tenant_id', $tenantId)->with('currency'),
+            ])->find($invoiceId);
     }
 
     /**
@@ -140,31 +174,38 @@ class InvoiceRepository extends CustomBaseRepository
      */
     public function listForVendor(int $vendorId, int $tenantId, array $filters = [], int $perPage = 15): LengthAwarePaginator
     {
-        // `$filters` was accepted and silently dropped — InvoiceFilter's
-        // search/status/issuedAtRange never reached the query, so the vendor
-        // list's filter UI was inert. The vendor + tenant scope stays on the
-        // builder (`whereOwnedByVendor`), so a hostile `?tenantId=` can only
-        // narrow, never widen.
-        return $this->whereOwnedByVendor($vendorId, $tenantId)
+        $query = $this->whereOwnedByVendor($vendorId, $tenantId)
             ->with([
                 'items' => fn ($query) => $query->where('vendor_id', $vendorId)
                     ->select('id', 'invoice_id', 'vendor_id', 'sku', 'quantity', 'unit_price', 'line_subtotal',
                         'discount_amount', 'tenant_coupon_funding', 'tax_amount', 'line_total')
                     ->with('translations:invoice_item_id,locale,name'),
-                'orders' => fn ($query) => $query->where('vendor_id', $vendorId)
-                    ->select('id', 'invoice_id', 'coupon_discount', 'coupon_shipping_discount'),
+                'orders' => fn ($query) => $query->where('vendor_id', $vendorId)->where('tenant_id', $tenantId)
+                    ->select('id', 'invoice_id', 'shipping_total', 'coupon_discount', 'coupon_shipping_discount'),
                 'currency' => fn ($query) => $query->select('id', 'code', 'symbol')
                     ->with('translations:currency_id,locale,name'),
             ])
-            ->filter($filters)
-            ->latest()
-            ->paginate(ApiPagination::limit($perPage));
+            ->filter(array_intersect_key($filters, ['status' => true]));
+
+        // An umbrella invoice may also carry another seller's orders.
+        $reference = trim($filters['search'] ?? '');
+        if ($reference !== '') {
+            $pattern = '%'.$reference.'%';
+            $query->where(fn (Builder $match) => $match->whereLike('invoice_number', $pattern)
+                ->orWhereHas('orders', fn (Builder $orders) => $orders->where('tenant_id', $tenantId)
+                    ->where('vendor_id', $vendorId)->whereLike('order_number', $pattern)));
+        }
+        if (isset($filters['issuedAtRange'])) {
+            ListDateRange::apply($query, $filters['issuedAtRange'], 'invoices.issued_at');
+        }
+
+        return $query->latest()->paginate(ApiPagination::limit($perPage));
     }
 
     public function findForVendor(int $vendorId, int $tenantId, int $invoiceId): ?Invoice
     {
         return $this->whereOwnedByVendor($vendorId, $tenantId)
-            ->with($this->vendorScopedRelations($vendorId))
+            ->with($this->vendorScopedRelations($vendorId, $tenantId))
             ->where('id', $invoiceId)
             ->first();
     }
@@ -208,15 +249,11 @@ class InvoiceRepository extends CustomBaseRepository
      *
      * @return array<array-key, string|\Closure>
      */
-    protected function vendorScopedRelations(int $vendorId): array
+    protected function vendorScopedRelations(int $vendorId, int $tenantId): array
     {
         return array_merge($this->vendorScopedItemsRelation($vendorId), [
-            'orders' => fn ($query) => $query->where('vendor_id', $vendorId),
+            'orders' => fn ($query) => $query->where('vendor_id', $vendorId)->where('tenant_id', $tenantId),
             'currency.translations',
-            // Umbrella invoice money trail (`payments.invoice_id`) —
-            // invoice-level reference data like `currency`, not vendor-scoped
-            // rows; the vendor PaymentResource redacts gateway identifiers.
-            'payments',
         ]);
     }
 }

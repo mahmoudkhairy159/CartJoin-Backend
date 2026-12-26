@@ -23,6 +23,11 @@ interface CartServiceInterface extends BaseServiceInterface
     /** Read the current cart without extending expiry or repricing unrelated contents. */
     public function snapshot(Cart $cart): Cart;
 
+    /** A line in the current buyer's active cart, or CartItemNotFoundException. */
+    public function itemForBuyer(int $tenantId, int $userId, int $itemId): CartItem;
+
+    public function expireForTenant(int $tenantId): void;
+
     public function getOrCreateForUser(int $userId, int $tenantId): Cart;
 
     /**

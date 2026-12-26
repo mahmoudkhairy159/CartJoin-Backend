@@ -11,6 +11,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Modules\Loyalty\App\Contracts\LoyaltyProgramServiceInterface;
+use Modules\Loyalty\App\Http\Requests\Tenant\LoyaltyListRequest;
 use Modules\Loyalty\App\Http\Requests\Tenant\Program\BeginProgramWindDownRequest;
 use Modules\Loyalty\App\Http\Requests\Tenant\Program\StoreProgramVersionRequest;
 use Modules\Loyalty\App\Http\Requests\Tenant\Program\UpdateProgramRequest;
@@ -37,10 +38,10 @@ final class LoyaltyProgramController extends Controller
         );
     }
 
-    public function versions(Request $request): JsonResponse
+    public function versions(LoyaltyListRequest $request): JsonResponse
     {
         return $this->successResponse(
-            $this->service->listVersions($this->tenantId($request), $request->all(), (int) $request->integer('per_page', 15))
+            $this->service->listVersions($this->tenantId($request), $request->safe()->except(['page', 'per_page']), (int) $request->integer('per_page', 15))
         );
     }
 

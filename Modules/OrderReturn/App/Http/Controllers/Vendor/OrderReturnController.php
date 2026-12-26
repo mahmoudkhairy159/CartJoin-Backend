@@ -9,6 +9,7 @@ use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Modules\OrderReturn\App\Contracts\ReturnServiceInterface;
+use Modules\OrderReturn\App\Http\Requests\Vendor\OrderReturn\ListVendorReturnsRequest;
 use Modules\OrderReturn\App\Http\Requests\Vendor\OrderReturn\InspectReturnRequest;
 use Modules\OrderReturn\App\Http\Resources\Vendor\OrderReturn\ReturnRequestCollection;
 use Modules\OrderReturn\App\Http\Resources\Vendor\OrderReturn\ReturnRequestResource;
@@ -28,13 +29,13 @@ class OrderReturnController
     /**
      * Returns that touch this vendor's lines, within the active workspace.
      */
-    public function index(Request $request): JsonResponse
+    public function index(ListVendorReturnsRequest $request): JsonResponse
     {
         $paginator = $this->returnService->listForVendor(
             $this->resolveVendorId(),
             $this->resolveTenantId($request),
-            $request->query(),
-            (int) $request->get('per_page', 15),
+            $request->safe()->except(['page', 'per_page']),
+            (int) ($request->validated('per_page') ?? 15),
         );
 
         return $this->successResponse(

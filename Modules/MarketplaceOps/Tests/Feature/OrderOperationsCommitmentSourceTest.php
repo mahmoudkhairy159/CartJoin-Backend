@@ -49,6 +49,9 @@ final class OrderOperationsCommitmentSourceTest extends TestCase
     {
         Bus::fake();
         $this->clock('2026-11-20T09:00:00Z');
+        // The migration uses the installation clock. This fixture needs the source
+        // online before the order is confirmed, regardless of when PHPUnit runs.
+        DB::table('order_operations_rollout')->where('id', 1)->update(['recorded_at' => now()->utc()->toDateTimeString()]);
         $tenant = Tenant::factory()->create();
         app(TenantContextInterface::class)->initialize($tenant, Surface::BACKGROUND_WORK, Origin::UNIT_OF_WORK);
         $vendor = Vendor::factory()->create();
@@ -76,6 +79,7 @@ final class OrderOperationsCommitmentSourceTest extends TestCase
         $read = app(OrderOperationsCommitmentReadInterface::class);
         $batch = $read->dueBatch($tenant->id, $vendor->id, CarbonImmutable::parse('2026-11-21'), CarbonImmutable::parse('2026-11-22'), CarbonImmutable::parse('2026-11-22'));
         $this->assertCount(1, $batch->rows);
+        $this->assertSame('2026-11-20T10:00:00+00:00', $batch->rows[0]['confirmed_at']);
         $this->assertSame('2026-11-21T10:00:00+00:00', $batch->rows[0]['due_at']);
         $this->assertSame(str_repeat('b', 64), $batch->rows[0]['policy_hash']);
         $this->assertSame('monitored', $batch->rows[0]['reason']);

@@ -37,6 +37,14 @@ final class TenantCreditNoteTraceTest extends TestCase
         $service = app(CreditNoteServiceInterface::class);
         $firstNote = $service->issueForRefund($firstRefund);
         $secondNote = $service->issueForRefund($secondRefund);
+        $firstNote->forceFill([
+            'pdf_path' => 'private-storage-marker/document.pdf',
+            'issued_at' => '2026-05-10 23:59:59',
+        ])->saveQuietly();
+        $secondNote->forceFill(['issued_at' => '2026-05-11 00:00:00'])->saveQuietly();
+        $this->assertTrue($service->detailForTenant($this->tenantId, $firstNote->id)->relationLoaded('items'));
+        $this->assertNull($service->detailForTenant($this->tenantId + 1, $firstNote->id));
+        $this->assertFalse($service->findForTenant($this->tenantId, $firstNote->id)->relationLoaded('items'));
         $url = '/api/tenant/v1/credit-notes';
         config(['tenancy.enabled' => true]);
 
@@ -46,12 +54,22 @@ final class TenantCreditNoteTraceTest extends TestCase
 
         $staff = $this->creditNoteReader($this->tenantId);
         $this->actingAs($staff, 'tenant-api');
+        $this->getJson($url.'?search=private-storage-marker')->assertOk()->assertJsonCount(1, 'data.data')
+            ->assertJsonPath('data.data.0.id', $firstNote->id);
+        $this->getJson($url.'?issuedAtFrom=2026-05-10&issuedAtTo=2026-05-10')->assertOk()
+            ->assertJsonCount(1, 'data.data')->assertJsonPath('data.data.0.id', $firstNote->id);
+        $this->getJson($url.'?issued_at_to=2026-05-10%2023:59:58')->assertOk()->assertJsonCount(0, 'data.data');
         $this->getJson($url.'?orderId='.$first->id)->assertOk()->assertJsonCount(1, 'data.data')
             ->assertJsonPath('data.data.0.id', $firstNote->id);
         $this->getJson($url.'?refundId='.$secondRefund->id)->assertOk()->assertJsonCount(1, 'data.data')
             ->assertJsonPath('data.data.0.id', $secondNote->id);
         $this->getJson($url.'?orderId='.$first->id.'&refundId='.$secondRefund->id)->assertOk()->assertJsonCount(0, 'data.data');
         $this->getJson($url.'?orderId=invalid')->assertOk()->assertJsonCount(0, 'data.data');
+        $this->getJson($url.'?invoiceId[]=1&refundId[]=1&orderId[]=1&search[]=x&issuedAtFrom=invalid')
+            ->assertUnprocessable()->assertJsonPath('statusCode', 422)
+            ->assertJsonValidationErrors(['invoiceId', 'refundId', 'orderId', 'search', 'issuedAtFrom']);
+        $this->getJson($url.'?order_id='.$first->id)->assertOk()->assertJsonCount(1, 'data.data')
+            ->assertJsonPath('data.data.0.id', $firstNote->id);
 
         $foreignTenant = Tenant::factory()->create();
         $foreignStaff = $this->creditNoteReader($foreignTenant->id);

@@ -8,11 +8,12 @@ use App\Contracts\Tenancy\TenantContextInterface;
 use App\Exceptions\Tenancy\TenantContextMissing;
 use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\Auth;
 use Modules\Review\App\Contracts\ReviewModerationServiceInterface;
 use Modules\Review\App\Contracts\ReviewServiceInterface;
+use Modules\Review\App\Http\Requests\Tenant\Review\ListTenantQuestionsRequest;
+use Modules\Review\App\Http\Requests\Tenant\Review\ListTenantReviewsRequest;
 use Modules\Review\App\Http\Requests\Tenant\Review\AnswerQuestionRequest;
 use Modules\Review\App\Http\Requests\Tenant\Review\ApproveReviewRequest;
 use Modules\Review\App\Http\Requests\Tenant\Review\RejectReviewRequest;
@@ -60,12 +61,12 @@ class ReviewController extends Controller
         return $tenantId;
     }
 
-    public function index(Request $request): JsonResponse
+    public function index(ListTenantReviewsRequest $request): JsonResponse
     {
         $paginator = $this->reviewService->listForTenant(
             $this->resolvedTenantId(),
-            $request->query(),
-            (int) $request->get('per_page', 15),
+            $request->safe()->except(['page', 'per_page']),
+            (int) ($request->validated('per_page') ?? 15),
         );
 
         return $this->successResponse(
@@ -76,11 +77,11 @@ class ReviewController extends Controller
 
     public function show(int $review): JsonResponse
     {
-        $found = $this->findOr404($review);
+        $found = $this->reviewService->findTenantDetail($this->resolvedTenantId(), $review)
+            ?? abort(404, __('review::app.errors.not-found'));
 
         return $this->successResponse(
-            new ReviewResource($found->load(['images', 'responses',
-                'moderationHistory' => fn ($events) => $events->where('tenant_id', $found->tenant_id)->limit(50)])),
+            new ReviewResource($found),
             __('review::app.reviews.retrieved'),
         );
     }
@@ -93,7 +94,7 @@ class ReviewController extends Controller
             Auth::guard('tenant-api')->user(), $request->validated('reason'));
 
         return $this->successResponse(
-            new ReviewResource($approved->loadMissing(['product.translations', 'user:id,name'])),
+            new ReviewResource($this->reviewService->tenantReviewDecision($this->resolvedTenantId(), $approved)),
             __('review::app.reviews.approved'),
         );
     }
@@ -106,7 +107,7 @@ class ReviewController extends Controller
             $request->integer('expected_revision'), Auth::guard('tenant-api')->user());
 
         return $this->successResponse(
-            new ReviewResource($rejected->loadMissing(['product.translations', 'user:id,name'])),
+            new ReviewResource($this->reviewService->tenantReviewDecision($this->resolvedTenantId(), $rejected)),
             __('review::app.reviews.rejected'),
         );
     }
@@ -164,12 +165,12 @@ class ReviewController extends Controller
     // Q&A moderation
     // ------------------------------------------------------------------
 
-    public function questionsIndex(Request $request): JsonResponse
+    public function questionsIndex(ListTenantQuestionsRequest $request): JsonResponse
     {
         $paginator = $this->reviewService->listQuestionsForTenant(
             $this->resolvedTenantId(),
-            $request->query(),
-            (int) $request->get('per_page', 15),
+            $request->safe()->except(['page', 'per_page']),
+            (int) ($request->validated('per_page') ?? 15),
         );
 
         return $this->successResponse(
@@ -180,10 +181,11 @@ class ReviewController extends Controller
 
     public function showQuestion(int $question): JsonResponse
     {
-        $found = $this->findQuestionOr404($question);
+        $found = $this->reviewService->findTenantQuestionDetail($this->resolvedTenantId(), $question)
+            ?? abort(404, __('review::app.errors.not-found'));
 
         return $this->successResponse(
-            new ProductQuestionResource($found->load('answers')),
+            new ProductQuestionResource($found),
             __('review::app.questions.retrieved'),
         );
     }
@@ -195,7 +197,7 @@ class ReviewController extends Controller
         $published = $this->moderationService->publishQuestion($found);
 
         return $this->successResponse(
-            new ProductQuestionResource($published->loadMissing(['product.translations', 'user:id,name'])),
+            new ProductQuestionResource($this->reviewService->tenantQuestionDecision($this->resolvedTenantId(), $published)),
             __('review::app.questions.published'),
         );
     }

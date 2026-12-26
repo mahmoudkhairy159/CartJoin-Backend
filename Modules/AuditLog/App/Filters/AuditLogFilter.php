@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\AuditLog\App\Filters;
 
+use App\Support\ListDateRange;
 use EloquentFilter\ModelFilter;
 
 final class AuditLogFilter extends ModelFilter
@@ -50,8 +51,8 @@ final class AuditLogFilter extends ModelFilter
 
     public function dateRange(array $dates): static
     {
-        return count($dates) === 2
-            ? $this->whereBetween('created_at', $dates)
-            : $this;
+        ListDateRange::apply($this, $dates);
+
+        return $this;
     }
 }

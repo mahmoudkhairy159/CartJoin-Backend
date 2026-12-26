@@ -689,4 +689,18 @@ final class LoyaltyRedemptionService implements LoyaltyCheckoutInterface
             wasReplay: $wasReplay,
         );
     }
+
+    /** @return array{points: int, value: string}|null */
+    public function cartRedemptionSummary(int $tenantId, int $cartId): ?array
+    {
+        $reservation = $this->reservations->findActiveForCart($tenantId, $cartId);
+        if ($reservation === null || $reservation->expires_at->lte(now())) {
+            return null;
+        }
+
+        return [
+            'points' => (int) $reservation->requested_points,
+            'value' => Money::fromMinor((int) $reservation->value_minor),
+        ];
+    }
 }

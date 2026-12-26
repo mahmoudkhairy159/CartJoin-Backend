@@ -4,15 +4,17 @@ declare(strict_types=1);
 
 namespace Modules\Coupon\App\Repositories;
 
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Facades\DB;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
+use Modules\Coupon\App\Contracts\CouponRedemptionHistoryRepositoryInterface;
 use Modules\Coupon\App\Enums\CouponRedemptionStatus;
 use Modules\Coupon\App\Models\CouponRedemption;
 use Modules\Order\App\Enums\PaymentStatusCode;
 
-class CouponRedemptionRepository extends CustomBaseRepository
+class CouponRedemptionRepository extends CustomBaseRepository implements CouponRedemptionHistoryRepositoryInterface
 {
     public function model(): string
     {
@@ -99,13 +101,21 @@ class CouponRedemptionRepository extends CustomBaseRepository
             });
     }
 
-    /**
-     * Redemption history for one coupon, tenant-scoped by the caller.
-     */
-    public function historyQuery(int $couponId, array $filters = []): Builder
+    public function history(int $couponId, ?int $tenantId, array $filters, int $perPage): LengthAwarePaginator
     {
-        return CouponRedemption::filter($filters)
+        $query = CouponRedemption::filter($filters)
             ->where('coupon_id', $couponId)
+            ->with('currency:id,code')
             ->orderByDesc('created_at');
+
+        if ($tenantId === null) {
+            return $query->with(['user', 'order'])->paginate($perPage);
+        }
+
+        return $query->where('tenant_id', $tenantId)
+            ->with([
+                'user:id,name',
+                'order' => fn ($order) => $order->where('tenant_id', $tenantId)->select('id', 'order_number'),
+            ])->paginate($perPage);
     }
 }

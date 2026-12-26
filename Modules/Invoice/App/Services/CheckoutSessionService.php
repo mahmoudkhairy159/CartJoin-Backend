@@ -9,14 +9,15 @@ use Modules\Cart\App\Contracts\CartServiceInterface;
 use Modules\Cart\App\Models\Cart;
 use Modules\Cart\App\Models\GuestShoppingSession;
 use Modules\Invoice\App\Contracts\CheckoutSessionInterface;
+use Modules\Invoice\App\Contracts\CheckoutSessionRepositoryInterface;
+use Modules\Invoice\App\Exceptions\CheckoutValidationException;
 use Modules\Invoice\App\Models\CheckoutSession;
-use Modules\Invoice\App\Repositories\CheckoutSessionRepository;
 use Modules\Payment\App\Contracts\PaymentOperationInterface;
 
 final class CheckoutSessionService implements CheckoutSessionInterface
 {
     public function __construct(
-        private readonly CheckoutSessionRepository $sessions,
+        private readonly CheckoutSessionRepositoryInterface $sessions,
         private readonly CartServiceInterface $carts,
     ) {}
 
@@ -51,20 +52,20 @@ final class CheckoutSessionService implements CheckoutSessionInterface
         $hash = self::fingerprint($input);
         $session = $this->sessions->transaction(function () use ($tenant, $buyer, $guest, $key, $hash, $input) {
             $this->sessions->authorize($tenant, $buyer, $guest, true);
-            $prior = $this->sessions->binding($tenant, $buyer, CheckoutSessionRepository::START, $key, $hash);
+            $prior = $this->sessions->binding($tenant, $buyer, CheckoutSessionRepositoryInterface::START, $key, $hash);
             if ($prior) {
                 return $prior;
             }
-            $session = $this->sessions->owned($tenant, $buyer)->where('purchase_cycle', $input['purchase_cycle'])->lockForUpdate()->first();
+            $session = $this->sessions->lockByCycle($tenant, $buyer, $input['purchase_cycle']);
             if (! $session?->confirmed_at) {
                 $cart = $this->sessions->cart($tenant, $buyer, true);
                 if (! $cart || $cart->purchase_cycle !== $input['purchase_cycle'] || $cart->basket_version !== (int) $input['basket_version']
                     || ! $cart->items()->exists()) {
-                    CheckoutSessionRepository::conflict();
+                    throw CheckoutValidationException::conflict();
                 }
                 if ($input['restart'] ?? false) {
                     if (! $session || $session->status($cart) !== 'expired') {
-                        CheckoutSessionRepository::conflict();
+                        throw CheckoutValidationException::conflict();
                     }
                     $cart->forceFill(['purchase_cycle' => (string) Str::uuid(), 'basket_version' => 1])->save();
                     $session = null;
@@ -79,7 +80,7 @@ final class CheckoutSessionService implements CheckoutSessionInterface
                     $session->update(['basket_version' => $cart->basket_version]);
                 }
             }
-            $this->sessions->remember($session, CheckoutSessionRepository::START, $key, $hash);
+            $this->sessions->remember($session, CheckoutSessionRepositoryInterface::START, $key, $hash);
 
             return $session;
         });
@@ -91,27 +92,26 @@ final class CheckoutSessionService implements CheckoutSessionInterface
     {
         $this->sessions->authorize($tenant, $buyer, $guest);
         $cart = $this->sessions->cart($tenant, $buyer);
-        $owned = $this->sessions->owned($tenant, $buyer)->with([
-            'invoice' => fn ($query) => $query->where('tenant_id', $tenant)->where('user_id', $buyer),
-            'invoice.orders' => fn ($query) => $query->where('tenant_id', $tenant)->where('user_id', $buyer)->orderBy('id'),
-            'invoice.currency',
-        ]);
+        $sessions = $this->sessions->history($tenant, $buyer, $id);
+        $invoices = $sessions->pluck('invoice')->filter()->values()->all();
+        $payments = $invoices && app()->bound(PaymentOperationInterface::class)
+            ? app(PaymentOperationInterface::class)->summaries($tenant, $invoices)
+            : [];
+        $rows = $sessions->map(fn (CheckoutSession $session) => $this->summary($session, $cart, $payments));
         if ($id !== null) {
-            return $this->summary($owned->where('public_id', $id)->firstOrFail(), $cart);
+            return $rows->first();
         }
 
         return [
             'purchase_cycle' => $cart?->purchase_cycle, 'basket_version' => $cart?->basket_version,
-            'checkouts' => $owned->latest('id')->limit(30)->get()
-                ->map(fn (CheckoutSession $session) => $this->summary($session, $cart))->all(),
+            'checkouts' => $rows->all(),
         ];
     }
 
-    private function summary(CheckoutSession $session, ?Cart $cart): array
+    private function summary(CheckoutSession $session, ?Cart $cart, array $payments): array
     {
         $invoice = $session->invoice;
         abort_if($session->confirmed_at && ! $invoice, 404);
-        $operations = $invoice && app()->bound(PaymentOperationInterface::class) ? app(PaymentOperationInterface::class) : null;
 
         return [
             'checkout_id' => $session->public_id, 'purchase_cycle' => $session->purchase_cycle,
@@ -120,7 +120,7 @@ final class CheckoutSessionService implements CheckoutSessionInterface
             'invoice_id' => $invoice?->id, 'invoice_number' => $invoice?->invoice_number,
             'grand_total' => $invoice?->grand_total, 'currency' => $invoice?->currency?->code,
             'order_ids' => $invoice?->orders->modelKeys() ?? [],
-            ...($operations?->summary($invoice) ?? ['payment_status' => null, 'can_retry' => false]),
+            ...($payments[$invoice?->id] ?? ['payment_status' => null, 'can_retry' => false]),
         ];
     }
 
@@ -129,20 +129,20 @@ final class CheckoutSessionService implements CheckoutSessionInterface
         return $this->sessions->transaction(function () use ($tenant, $buyer, $guest, $id, $key, $input) {
             $this->sessions->authorize($tenant, $buyer, $guest, true);
             $hash = self::fingerprint(['checkout_id' => $id] + $input);
-            $prior = $this->sessions->binding($tenant, $buyer, CheckoutSessionRepository::REPEAT, $key, $hash);
-            $session = $this->sessions->owned($tenant, $buyer)->where('public_id', $id)->whereNotNull('confirmed_at')->lockForUpdate()->firstOrFail();
+            $prior = $this->sessions->binding($tenant, $buyer, CheckoutSessionRepositoryInterface::REPEAT, $key, $hash);
+            $session = $this->sessions->lockById($tenant, $buyer, $id, confirmed: true);
             $invoice = $this->sessions->invoice($session, true);
             $cart = $this->sessions->cart($tenant, $buyer, true);
             if ($prior) {
                 if (! $cart) {
-                    CheckoutSessionRepository::conflict();
+                    throw CheckoutValidationException::conflict();
                 }
 
                 return $this->carts->snapshot($cart);
             }
             if ($cart?->purchase_cycle !== $input['purchase_cycle'] || $cart?->basket_version !== (isset($input['basket_version']) ? (int) $input['basket_version'] : null)
                 || $cart?->items()->exists()) {
-                CheckoutSessionRepository::conflict();
+                throw CheckoutValidationException::conflict();
             }
             $cart ??= $this->carts->getOrCreateForUser($buyer, $tenant);
             $cart->forceFill(['purchase_cycle' => (string) Str::uuid(), 'basket_version' => 1])->save();
@@ -151,7 +151,7 @@ final class CheckoutSessionService implements CheckoutSessionInterface
             foreach ($orders as $order) {
                 $cart = $this->carts->repeatOrder($cart, (int) $order->id);
             }
-            $this->sessions->remember($session, CheckoutSessionRepository::REPEAT, $key, $hash);
+            $this->sessions->remember($session, CheckoutSessionRepositoryInterface::REPEAT, $key, $hash);
 
             return $cart;
         });

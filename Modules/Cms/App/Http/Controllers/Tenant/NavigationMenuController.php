@@ -8,6 +8,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Modules\BaseModule\App\Http\Controllers\BaseController;
+use Modules\BaseModule\App\Http\Requests\Tenant\TenantResourceIndexRequest;
 use Modules\Cms\App\Contracts\NavigationMenuServiceInterface;
 use Modules\Cms\App\Http\Requests\Tenant\NavigationMenu\StoreNavigationMenuRequest;
 use Modules\Cms\App\Http\Requests\Tenant\NavigationMenu\UpdateNavigationMenuRequest;
@@ -15,6 +16,7 @@ use Modules\Cms\App\resources\Tenant\NavigationMenu\NavigationMenuCollection;
 use Modules\Cms\App\resources\Tenant\NavigationMenu\NavigationMenuResource;
 use Modules\Cms\App\Services\NavigationMenuService;
 use Modules\Cms\App\Traits\HandlesEditorialWrites;
+use Modules\Cms\App\Traits\ManagesEditorialRevisions;
 use Modules\Cms\App\Traits\TenantGuarded;
 
 /**
@@ -24,6 +26,7 @@ use Modules\Cms\App\Traits\TenantGuarded;
 class NavigationMenuController extends BaseController
 {
     use HandlesEditorialWrites;
+    use ManagesEditorialRevisions;
     use TenantGuarded;
 
     protected string $guard;
@@ -43,6 +46,7 @@ class NavigationMenuController extends BaseController
         $this->middleware(['tenantPermission:navigation-menus.create'])->only(['store']);
         $this->middleware(['tenantPermission:navigation-menus.update'])->only(['update', 'toggleIsActive', 'publish', 'restore']);
         $this->middleware(['tenantPermission:navigation-menus.destroy'])->only(['destroy']);
+        $this->guardRevisionActions();
     }
 
     protected function getService(): NavigationMenuServiceInterface
@@ -71,10 +75,12 @@ class NavigationMenuController extends BaseController
         ];
     }
 
+    public const INDEX_FILTERS = ['search', 'location', 'isActive', 'dateRange'];
+
     protected function indexFilters(Request $request): array
     {
         return array_merge(
-            $request->only(['search', 'location', 'isActive', 'dateRange']),
+            parent::indexFilters($request),
             ['tenantId' => $this->resolvedTenantId()],
         );
     }
@@ -109,7 +115,7 @@ class NavigationMenuController extends BaseController
         return __('cms::app.navigation-menus.not-found');
     }
 
-    public function index(Request $request): JsonResponse
+    public function index(TenantResourceIndexRequest $request): JsonResponse
     {
         return $this->handleIndex($request);
     }
@@ -167,26 +173,5 @@ class NavigationMenuController extends BaseController
             fn () => $this->navigationMenuService->toggleIsActive($id),
             __('cms::app.navigation-menus.is-active-updated-successfully'),
         );
-    }
-
-    public function publish(Request $request, int $id): JsonResponse
-    {
-        return $this->guardTenantOwnership($id) ?? $this->editorialResponse(function () use ($request, $id): void {
-            $request->validate(['revision' => ['required', 'integer', 'min:0']]);
-            $this->navigationMenuService->publish($id, $request->integer('revision'));
-        }, $this->updatedMessage());
-    }
-
-    public function revisions(int $id): JsonResponse
-    {
-        return $this->guardTenantOwnership($id) ?? $this->successResponse($this->navigationMenuService->revisions($id));
-    }
-
-    public function restore(Request $request, int $id, int $revisionId): JsonResponse
-    {
-        return $this->guardTenantOwnership($id) ?? $this->editorialResponse(function () use ($request, $id, $revisionId): void {
-            $request->validate(['revision' => ['required', 'integer', 'min:0']]);
-            $this->navigationMenuService->restoreRevision($id, $revisionId, $request->integer('revision'));
-        }, $this->updatedMessage());
     }
 }

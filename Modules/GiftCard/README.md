@@ -35,6 +35,13 @@ Cancellation recovery only returns independently captured external funds.
 
 ## Operations
 
+Platform admins can narrow the overview, reconciliation and security reports
+with the optional `tenantId` query parameter. Each endpoint checks its own
+permission before validating that the tenant exists. Omitting the filter
+includes all tenants. The overview groups outstanding liability by tenant and
+currency. Reconciliation reads each tenant's latest successful run. Security
+counts include quarantined cards that are excluded from outstanding liability.
+
 The maintenance schedule runs reservation expiry every five minutes, card expiry
 hourly, and tenant reconciliation daily at 02:30 UTC, with on-demand runs also
 queued. A persisted run covers ledger continuity, current balances, holds,

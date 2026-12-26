@@ -6,12 +6,15 @@ namespace Modules\Review\App\Services;
 
 use App\Traits\UploadFileTrait;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Modules\Admin\App\Models\Admin;
 use Modules\Notification\App\Contracts\NotificationServiceInterface;
+use Modules\Review\App\Contracts\ProductQuestionRepositoryInterface;
+use Modules\Review\App\Contracts\ReviewRepositoryInterface;
 use Modules\Review\App\Contracts\ReviewServiceInterface;
 use Modules\Review\App\Enums\ProductQuestionStatus;
 use Modules\Review\App\Enums\ReviewMediaStatus;
@@ -30,9 +33,7 @@ use Modules\Review\App\Models\Review;
 use Modules\Review\App\Models\ReviewImage;
 use Modules\Review\App\Models\ReviewResponse;
 use Modules\Review\App\Repositories\ProductAnswerRepository;
-use Modules\Review\App\Repositories\ProductQuestionRepository;
 use Modules\Review\App\Repositories\ProductRatingSummaryRepository;
-use Modules\Review\App\Repositories\ReviewRepository;
 use Modules\Review\App\Repositories\ReviewResponseRepository;
 use Modules\Settings\App\Contracts\FeaturePolicyServiceInterface;
 use Modules\TenantAdmin\App\Models\TenantAdmin;
@@ -63,10 +64,10 @@ class ReviewService implements ReviewServiceInterface
     public const MAX_IMAGES_PER_REVIEW = 5;
 
     public function __construct(
-        protected readonly ReviewRepository $reviewRepository,
+        protected readonly ReviewRepositoryInterface $reviewRepository,
         protected readonly ReviewResponseRepository $responseRepository,
         protected readonly ProductRatingSummaryRepository $summaryRepository,
-        protected readonly ProductQuestionRepository $questionRepository,
+        protected readonly ProductQuestionRepositoryInterface $questionRepository,
         protected readonly ProductAnswerRepository $answerRepository,
         protected readonly NotificationServiceInterface $notifications,
         protected readonly FeaturePolicyServiceInterface $featurePolicies,
@@ -468,6 +469,52 @@ class ReviewService implements ReviewServiceInterface
     public function listGlobal(array $filters = [], int $perPage = 15): LengthAwarePaginator
     {
         return $this->reviewRepository->listGlobal($filters, $perPage);
+    }
+
+    public function findGlobalDetail(int $reviewId): ?Review
+    {
+        $review = $this->reviewRepository->findGlobal($reviewId);
+
+        return $review ? $this->reviewRepository->loadModerationDetail($review) : null;
+    }
+
+    public function findTenantDetail(int $tenantId, int $reviewId): ?Review
+    {
+        $review = $this->reviewRepository->findForTenant($tenantId, $reviewId);
+
+        return $review ? $this->reviewRepository->loadModerationDetail($review) : null;
+    }
+
+    public function findVendorDetail(int $vendorId, int $tenantId, int $reviewId): ?Review
+    {
+        $review = $this->reviewRepository->findForVendor($vendorId, $tenantId, $reviewId);
+
+        return $review ? $this->reviewRepository->loadVendorDetail($review) : null;
+    }
+
+    public function findTenantQuestionDetail(int $tenantId, int $questionId): ?ProductQuestion
+    {
+        $question = $this->questionRepository->findForTenant($tenantId, $questionId);
+
+        return $question ? $this->questionRepository->loadTenantDetail($question) : null;
+    }
+
+    public function tenantReviewDecision(int $tenantId, Review $review): Review
+    {
+        if ((int) $review->tenant_id !== $tenantId) {
+            throw (new ModelNotFoundException)->setModel(Review::class, [$review->id]);
+        }
+
+        return $this->reviewRepository->loadDecisionReferences($review);
+    }
+
+    public function tenantQuestionDecision(int $tenantId, ProductQuestion $question): ProductQuestion
+    {
+        if ((int) $question->tenant_id !== $tenantId) {
+            throw (new ModelNotFoundException)->setModel(ProductQuestion::class, [$question->id]);
+        }
+
+        return $this->questionRepository->loadDecisionReferences($question);
     }
 
     public function findGlobal(int $reviewId): ?Review

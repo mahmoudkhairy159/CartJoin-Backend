@@ -10,8 +10,10 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Storage;
 use Modules\BaseModule\App\Http\Controllers\BaseController;
+use Modules\BaseModule\App\Http\Requests\Tenant\TenantResourceIndexRequest;
 use Modules\TenantAdmin\App\Contracts\TenantAdminServiceInterface;
 use Modules\TenantAdmin\App\Http\Requests\Admin\TenantAdmin\ImportTenantAdminsRequest;
+use Modules\TenantAdmin\App\Http\Requests\Tenant\ExportTenantAdminsRequest;
 use Modules\TenantAdmin\App\Http\Requests\Tenant\TenantAdmin\StoreTenantAdminRequest;
 use Modules\TenantAdmin\App\Http\Requests\Tenant\TenantAdmin\UpdateTenantAdminRequest;
 use Modules\TenantAdmin\App\resources\Tenant\TenantAdmin\TenantAdminCollection;
@@ -77,12 +79,14 @@ class TenantAdminController extends BaseController
         ];
     }
 
+    public const INDEX_FILTERS = ['search', 'roleId', 'isActive', 'blocked', 'deletedByUser'];
+
     protected function indexFilters(Request $request): array
     {
         // Force-scope every list to the authenticated tenant (Principle I).
         // 'status' removed — tenant_admins has is_active/blocked, no status column.
         return array_merge(
-            $request->only(['search', 'tenantId', 'roleId', 'isActive', 'blocked']),
+            parent::indexFilters($request),
             ['tenantId' => $this->resolvedTenantId()],
         );
     }
@@ -181,7 +185,7 @@ class TenantAdminController extends BaseController
         }
     }
 
-    public function index(Request $request): JsonResponse
+    public function index(TenantResourceIndexRequest $request): JsonResponse
     {
         return $this->handleIndex($request);
     }
@@ -289,11 +293,11 @@ class TenantAdminController extends BaseController
      * /tenant-admins/export/{job}/status and downloading
      * /tenant-admins/export/{job}/download once complete.
      */
-    public function exportTenantAdmins(): JsonResponse
+    public function exportTenantAdmins(ExportTenantAdminsRequest $request): JsonResponse
     {
         try {
             $result = $this->tenantAdminService->export(
-                $this->exportFilters(request()),
+                [...$request->validated(), 'tenantId' => $this->resolvedTenantId()],
                 1000,
                 $this->authId(),
                 $this->guard,
@@ -355,11 +359,6 @@ class TenantAdminController extends BaseController
         $user = Auth::guard($this->guard)->user();
 
         return $user ? (int) $user->getAuthIdentifier() : null;
-    }
-
-    protected function exportFilters(Request $request): array
-    {
-        return array_merge($request->only(['search', 'roleId', 'isActive', 'blocked', 'deletedByUser']), ['tenantId' => $this->resolvedTenantId()]);
     }
 
     public function importTenantAdmins(ImportTenantAdminsRequest $request): JsonResponse

@@ -5,8 +5,16 @@ declare(strict_types=1);
 namespace Modules\Cart\Tests\Feature;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Modules\Cart\App\Contracts\CartServiceInterface;
+use Modules\Cart\App\Exceptions\CartItemNotFoundException;
+use Modules\Cart\App\Jobs\ExpireCartsJob;
+use Modules\Cart\App\Models\Cart;
+use Modules\Cart\App\Models\CartItem;
+use Modules\Cart\App\resources\User\Cart\CartResource;
 use Modules\Cart\Tests\Concerns\CreatesActiveVariant;
 use Modules\Currency\App\Models\Currency;
+use Modules\Inventory\App\Contracts\InventoryServiceInterface;
 use Modules\Storefront\App\Contracts\StorefrontSettingsServiceInterface;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\User\App\Models\User;
@@ -59,21 +67,21 @@ class CartControllerTest extends TestCase
     {
         $variant = $this->createActiveVariant((int) $this->tenant->id);
         $variant->product->forceFill(['published_at' => now()->subMinute()])->save();
-        $stock = app(\Modules\Inventory\App\Contracts\InventoryServiceInterface::class);
+        $stock = app(InventoryServiceInterface::class);
         $location = $stock->getDefaultLocation((int) $this->tenant->id);
         $stock->getOrCreateBalance($variant->id, $location->id, $this->tenant->id)->update(['on_hand' => 10]);
-        $order = \Illuminate\Support\Facades\DB::table('orders')->insertGetId([
+        $order = DB::table('orders')->insertGetId([
             'tenant_id' => $this->tenant->id, 'user_id' => $this->user->id, 'currency_id' => Currency::firstOrFail()->id,
             'order_number' => 'REPEAT-01', 'payable_total' => '39.98',
         ]);
         $line = ['order_id' => $order, 'variant_id' => $variant->id, 'tenant_id' => $this->tenant->id, 'product_name' => 'Demo', 'quantity' => 2];
-        \Illuminate\Support\Facades\DB::table('order_items')->insert($line);
+        DB::table('order_items')->insert($line);
         $path = '/api/user/v1/cart/from-orders/'.$order;
         $headers = ['X-Tenant-ID' => $this->tenant->id];
         $this->actingAs($this->user, 'user-api')->putJson($path, [], $headers)->assertOk();
         $this->putJson($path, [], $headers)->assertOk();
         $this->assertDatabaseHas('cart_items', ['variant_id' => $variant->id, 'quantity' => 2]);
-        \Illuminate\Support\Facades\DB::table('order_items')->where('order_id', $order)->update(['quantity' => 20]);
+        DB::table('order_items')->where('order_id', $order)->update(['quantity' => 20]);
         $this->putJson($path, [], $headers)->assertUnprocessable();
         $this->assertDatabaseHas('cart_items', ['variant_id' => $variant->id, 'quantity' => 2]);
 
@@ -103,6 +111,22 @@ class CartControllerTest extends TestCase
         $this->putJson($itemPath, ['quantity' => 1], $headers)->assertOk();
         $this->deleteJson($itemPath, [], $headers)->assertOk();
         $this->assertDatabaseMissing('cart_items', ['id' => $itemId]);
+    }
+
+    public function test_cart_serialization_does_not_requery_wallet_or_loyalty(): void
+    {
+        $carts = app(CartServiceInterface::class);
+        $cart = $carts->snapshot($carts->getOrCreateForUser($this->user->id, $this->tenant->id));
+        DB::enableQueryLog();
+        try {
+            $data = (new CartResource($cart))->resolve(request());
+            $this->assertCount(0, DB::getQueryLog());
+            $this->assertSame('0.00', $data['wallet_applied']);
+            $this->assertNull($data['wallet_hold_public_id']);
+            $this->assertNull($data['loyalty_redemption']);
+        } finally {
+            DB::disableQueryLog();
+        }
     }
 
     public function test_index_requires_authentication(): void
@@ -253,6 +277,93 @@ class CartControllerTest extends TestCase
     // ---------------------------------------------------------------
     // 404 — update / destroy for item not in the buyer's cart
     // ---------------------------------------------------------------
+
+    public function test_mutations_require_the_current_buyer_and_an_active_cart_in_this_store(): void
+    {
+        $variant = $this->createActiveVariant($this->tenant->id);
+        $this->actingAs($this->user, 'user-api')->withHeader('X-Tenant-Id', (string) $this->tenant->id);
+        $itemId = $this->postJson('/api/user/v1/cart/items', ['variant_id' => $variant->id, 'quantity' => 1])
+            ->assertCreated()->json('data.item.id');
+        $url = '/api/user/v1/cart/items/'.$itemId;
+        $item = CartItem::findOrFail($itemId);
+        $cart = $item->cart;
+        $version = $cart->basket_version;
+        $other = User::factory()->create(['tenant_id' => $this->tenant->id, 'is_active' => 1]);
+        $this->actingAs($other, 'user-api');
+        $this->putJson($url, ['quantity' => 2])->assertNotFound();
+        $this->deleteJson($url)->assertNotFound();
+
+        $this->actingAs($this->user, 'user-api');
+        $cart->forceFill(['expires_at' => now()->subMinute()])->saveOrFail();
+        $this->putJson($url, ['quantity' => 2])->assertNotFound();
+        $this->deleteJson($url)->assertNotFound();
+        $this->assertSame($version, $cart->refresh()->basket_version);
+        $this->assertSame(1, $item->refresh()->quantity);
+    }
+
+    public function test_a_cart_removed_after_lookup_is_not_updated_or_disclosed(): void
+    {
+        $variant = $this->createActiveVariant($this->tenant->id);
+        $service = app(CartServiceInterface::class);
+        $cart = $service->getOrCreateForUser($this->user->id, $this->tenant->id);
+        $service->addItem($cart, $variant->id);
+        $item = $service->itemForBuyer($this->tenant->id, $this->user->id, $cart->items()->sole()->id);
+        $cart->delete();
+        foreach (['update', 'remove'] as $action) {
+            try {
+                $action === 'update' ? $service->updateItem($item, 2) : $service->removeItem($item);
+                $this->fail('The removed cart was mutated.');
+            } catch (CartItemNotFoundException) {
+                $this->assertDatabaseMissing('carts', ['id' => $cart->id]);
+            }
+        }
+    }
+
+    public function test_a_buyer_cannot_change_a_line_after_the_cart_owner_changes(): void
+    {
+        $variant = $this->createActiveVariant($this->tenant->id);
+        $service = app(CartServiceInterface::class);
+        $cart = $service->getOrCreateForUser($this->user->id, $this->tenant->id);
+        $service->addItem($cart, $variant->id);
+        $item = $service->itemForBuyer($this->tenant->id, $this->user->id, $cart->items()->sole()->id);
+        $other = User::factory()->create(['tenant_id' => $this->tenant->id]);
+        DB::table('carts')->where('id', $cart->id)->update(['user_id' => $other->id]);
+
+        try {
+            $service->updateItem($item, 2);
+            $this->fail('An item from a reassigned cart was modified.');
+        } catch (CartItemNotFoundException) {
+            $this->assertSame(1, $item->refresh()->quantity);
+            $this->assertSame($other->id, $cart->refresh()->user_id);
+        }
+    }
+
+    public function test_expiry_only_removes_still_expired_carts_in_the_job_tenant(): void
+    {
+        $other = Tenant::factory()->create();
+        $create = fn (Tenant $tenant) => Cart::create([
+            'tenant_id' => $tenant->id, 'currency_id' => Currency::firstOrFail()->id,
+            'user_id' => User::factory()->create(['tenant_id' => $tenant->id])->id,
+            'expires_at' => now()->subMinute(),
+        ]);
+        $expired = $create($this->tenant);
+        $renewed = $create($this->tenant);
+        $foreign = $create($other);
+        $pending = true;
+        DB::listen(function ($query) use ($renewed, &$pending): void {
+            if ($pending && str_starts_with($query->sql, 'select') && str_contains($query->sql, 'carts')
+                && str_contains($query->sql, 'expires_at')) {
+                $pending = false;
+                DB::table('carts')->where('id', $renewed->id)->update(['expires_at' => now()->addHour()]);
+            }
+        });
+
+        (new ExpireCartsJob($this->tenant->id))->handle(app(CartServiceInterface::class));
+        $this->assertFalse($pending);
+        $this->assertDatabaseMissing('carts', ['id' => $expired->id]);
+        $this->assertDatabaseHas('carts', ['id' => $renewed->id]);
+        $this->assertDatabaseHas('carts', ['id' => $foreign->id]);
+    }
 
     public function test_update_returns_404_for_item_not_in_cart(): void
     {

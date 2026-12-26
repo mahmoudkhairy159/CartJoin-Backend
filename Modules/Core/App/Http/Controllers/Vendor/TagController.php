@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace Modules\Core\App\Http\Controllers\Vendor;
 
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Modules\BaseModule\App\Http\Controllers\BaseController;
+use Modules\BaseModule\App\Http\Requests\Vendor\VendorResourceIndexRequest;
 use Modules\Core\App\Contracts\TagServiceInterface;
 use Modules\Core\App\resources\Vendor\Tag\TagCollection;
 use Modules\Core\App\resources\Vendor\Tag\TagResource;
@@ -53,17 +53,14 @@ class TagController extends BaseController
         return TagCollection::class;
     }
 
-    protected function indexFilters(Request $request): array
-    {
-        return $request->only(['search', 'isActive']);
-    }
+    public const INDEX_FILTERS = ['search', 'isActive'];
 
     protected function indexWith(): array
     {
         return [];
     }
 
-    public function index(Request $request): JsonResponse
+    public function index(VendorResourceIndexRequest $request): JsonResponse
     {
         return $this->handleIndex($request);
     }

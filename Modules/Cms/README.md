@@ -8,6 +8,14 @@ The tenant writes the editor's revision with updates. Page edits and versioned b
 
 Page previews are short-lived links to the configured storefront origin. The storefront proxy should send `/preview/cms/:token` to the Node HTML renderer. Preview responses are private and excluded from indexing. The scheduler queues publication of the pinned page revision, evaluates the current hold and operator permission, and exposes failures on the page detail. Keep the Laravel scheduler and applicable queue worker running.
 
+## Editorial API validation
+
+Tenant block and menu publish and restore actions require the current nonnegative integer `revision`. The restore URL identifies the historical revision to copy. Permission checks run first. The controllers register the ownership check before Laravel resolves the form request so a missing or foreign record returns 404 even when the body is invalid. An invalid revision returns 422 for an owned record and a stale revision returns 409. Page actions retain their separate optional revision rules.
+
+The editor preview accepts a known content kind. Platform admins must supply a record ID. Tenant editors may omit it when previewing a new record with create permission. The tenant block preview accepts up to 12 distinct IDs in display order. The Journal update accepts an explicit list of up to 12 placements, each with a block ID and optional sort order. An empty list clears the placement.
+
+Platform moderation accepts an optional reason up to 1,000 characters. For compatibility, platform page moderation, release and preview return Laravel's native JSON validation fields `message` and `errors`. Block and menu moderation, tenant revision actions, block preview, Journal updates and both editor preview routes also return `success: false` and `statusCode: 422` with the localized validation summary. See `Tests/Feature/CmsEditorialValidationTest.php` for the HTTP contracts.
+
 ## Public delivery
 
 The existing `/api/user/v1/cms` routes serve pages, blocks, and menus. The page resource has safe HTML, effective locale and SEO fields, localized paths, media, and ordered block placements. CMS paths resolve within the tenant and published renames use the SEO redirect service. The renderer checks the CMS redirect endpoint to return a real HTTP redirect on the storefront origin.

@@ -4,13 +4,12 @@ declare(strict_types=1);
 
 namespace Modules\Subscription\App\Services;
 
-use App\Support\PhoneNormalizer;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
-use Modules\Auth\App\Support\OtpHash;
+use Modules\Subscription\App\Contracts\ApplicationCorrectionInterface;
 use Modules\Subscription\App\Enums\ApplicationStatus;
 use Modules\Subscription\App\Models\MerchantApplication;
 use Modules\Subscription\App\Repositories\MerchantApplicationRepository;
@@ -25,6 +24,7 @@ final readonly class MerchantApplicationDocuments
         private MerchantApplicationRepository $applications,
         private SupportTicketAttachmentScanner $scanner,
         private SubscriptionRepository $plans,
+        private ApplicationCorrectionInterface $corrections,
     ) {}
 
     public function listForReviewer(int $applicationId, int $reviewerId): array
@@ -52,7 +52,7 @@ final readonly class MerchantApplicationDocuments
     public function listForApplicant(array $identity): array
     {
         return DB::transaction(function () use ($identity): array {
-            $application = $this->verifiedApplicant($identity);
+            $application = $this->corrections->verifiedApplicant($identity);
 
             if ($application === null) {
                 return ['verified' => false];
@@ -70,7 +70,7 @@ final readonly class MerchantApplicationDocuments
     {
         abort_unless(self::configured(), 503, __('subscription::app.document-policy-unavailable'));
         $result = DB::transaction(function () use ($identity, $reference, $file): ?array {
-            $application = $this->verifiedApplicant($identity);
+            $application = $this->corrections->verifiedApplicant($identity);
             if ($application === null) {
                 return null;
             }
@@ -175,24 +175,6 @@ final readonly class MerchantApplicationDocuments
                     }
                 });
             });
-    }
-
-    private function verifiedApplicant(array $identity): ?MerchantApplication
-    {
-        $phone = PhoneNormalizer::normalizePhone($identity['phone']) ?? '';
-        $application = $this->applications->byReferenceAndPhone($identity['reference'], $phone, lock: true);
-        if ($application?->status !== ApplicationStatus::CHANGES_REQUESTED || $application->correction_challenge !== $identity['challenge_id']
-            || $application->correction_expires_at === null || Carbon::parse($application->correction_expires_at)->isPast()
-            || (int) $application->correction_attempts >= 5) {
-            return null;
-        }
-        if (! OtpHash::matches($identity['code'], $application->correction_code_hash)) {
-            $application->increment('correction_attempts');
-
-            return null;
-        }
-
-        return $application;
     }
 
     private function assigned(int $applicationId, int $reviewerId): MerchantApplication

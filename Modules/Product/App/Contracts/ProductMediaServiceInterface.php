@@ -9,6 +9,8 @@ use Illuminate\Http\UploadedFile;
 
 interface ProductMediaServiceInterface
 {
+    public function ownsProduct(int $tenantId, int $productId): bool;
+
     /**
      * Upload a media item for a product. The first image auto-becomes primary.
      */

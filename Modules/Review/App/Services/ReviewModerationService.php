@@ -8,8 +8,9 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
 use Modules\Admin\App\Models\Admin;
 use Modules\AuditLog\App\Contracts\AuditLogServiceInterface;
-use Modules\Tenant\App\Models\Tenant;
+use Modules\Review\App\Contracts\ProductQuestionRepositoryInterface;
 use Modules\Review\App\Contracts\ReviewModerationServiceInterface;
+use Modules\Review\App\Contracts\ReviewRepositoryInterface;
 use Modules\Review\App\Enums\ProductQuestionStatus;
 use Modules\Review\App\Enums\ReviewMediaStatus;
 use Modules\Review\App\Enums\ReviewModerationAction;
@@ -18,8 +19,7 @@ use Modules\Review\App\Events\ReviewModerated;
 use Modules\Review\App\Exceptions\ReviewConflictException;
 use Modules\Review\App\Models\ProductQuestion;
 use Modules\Review\App\Models\Review;
-use Modules\Review\App\Repositories\ProductQuestionRepository;
-use Modules\Review\App\Repositories\ReviewRepository;
+use Modules\Tenant\App\Models\Tenant;
 
 /**
  * The moderation surface: the only authority that moves a review's `status`
@@ -30,8 +30,8 @@ use Modules\Review\App\Repositories\ReviewRepository;
 class ReviewModerationService implements ReviewModerationServiceInterface
 {
     public function __construct(
-        protected readonly ReviewRepository $reviewRepository,
-        protected readonly ProductQuestionRepository $questionRepository,
+        protected readonly ReviewRepositoryInterface $reviewRepository,
+        protected readonly ProductQuestionRepositoryInterface $questionRepository,
     ) {}
 
     public function approve(Review $review, ?int $expectedRevision = null, ?Model $actor = null, ?string $reason = null): Review

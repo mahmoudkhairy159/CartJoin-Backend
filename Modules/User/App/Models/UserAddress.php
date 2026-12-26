@@ -7,6 +7,10 @@ namespace Modules\User\App\Models;
 use App\Models\Concerns\BelongsToCurrentTenant;
 use EloquentFilter\Filterable;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Modules\Area\App\Models\City;
+use Modules\Area\App\Models\Country;
+use Modules\Area\App\Models\State;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\User\App\Enums\UserAddressType;
 use Modules\User\App\Filters\UserAddressFilter;
@@ -45,6 +49,21 @@ class UserAddress extends Model
     public function tenant()
     {
         return $this->belongsTo(Tenant::class);
+    }
+
+    public function country(): BelongsTo
+    {
+        return $this->belongsTo(Country::class)->where('is_active', 1);
+    }
+
+    public function state(): BelongsTo
+    {
+        return $this->belongsTo(State::class)->where('is_active', 1);
+    }
+
+    public function city(): BelongsTo
+    {
+        return $this->belongsTo(City::class)->where('is_active', 1);
     }
 
     /**

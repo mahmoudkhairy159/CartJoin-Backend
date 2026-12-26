@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Tax\App\Filters;
 
+use App\Support\ListDateRange;
 use EloquentFilter\ModelFilter;
 
 class TaxFilter extends ModelFilter
@@ -49,7 +50,7 @@ class TaxFilter extends ModelFilter
     public function dateRange($dates)
     {
         if (is_array($dates) && count($dates) === 2) {
-            return $this->whereBetween('created_at', $dates);
+            ListDateRange::apply($this, $dates);
         }
 
         return $this;

@@ -55,7 +55,7 @@ final class SupportTicketService implements SupportTicketServiceInterface
             };
         }
 
-        $column = in_array($sortBy, ['id', 'subject', 'status', 'priority', 'created_at', 'updated_at', 'resolution_due_at'], true)
+        $column = in_array($sortBy, SupportTicket::SORTABLE_COLUMNS, true)
             ? $sortBy : 'created_at';
         $direction = strtolower($sortDirection) === 'asc' ? 'asc' : 'desc';
 

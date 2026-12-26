@@ -6,24 +6,20 @@ namespace Modules\Invoice\App\Repositories;
 
 use App\Contracts\Tenancy\TenantContextInterface;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\QueryException;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\Cart\App\Models\Cart;
 use Modules\Cart\App\Models\GuestShoppingSession;
+use Modules\Invoice\App\Contracts\CheckoutSessionRepositoryInterface;
 use Modules\Invoice\App\Exceptions\CheckoutValidationException;
 use Modules\Invoice\App\Models\CheckoutSession;
 use Modules\Invoice\App\Models\Invoice;
 
-final class CheckoutSessionRepository extends CustomBaseRepository
+final class CheckoutSessionRepository extends CustomBaseRepository implements CheckoutSessionRepositoryInterface
 {
-    public const START = 1;
-
-    public const CONFIRM = 2;
-
-    public const REPEAT = 3;
-
     public function model(): string
     {
         return CheckoutSession::class;
@@ -75,9 +71,36 @@ final class CheckoutSessionRepository extends CustomBaseRepository
         abort_unless($link ? ($link->is_active && ! $link->blocked) : (int) $user->tenant_id === $tenantId, 404);
     }
 
-    public function owned(int $tenantId, int $buyerId): Builder
+    private function owned(int $tenantId, int $buyerId): Builder
     {
         return CheckoutSession::query()->where('tenant_id', $tenantId)->where('user_id', $buyerId);
+    }
+
+    public function history(int $tenantId, int $buyerId, ?string $publicId): Collection
+    {
+        $owned = $this->owned($tenantId, $buyerId)->with([
+            'invoice' => fn ($query) => $query->where('tenant_id', $tenantId)->where('user_id', $buyerId),
+            'invoice.orders' => fn ($query) => $query->where('tenant_id', $tenantId)->where('user_id', $buyerId)
+                ->select(['id', 'invoice_id'])->orderBy('id'),
+            'invoice.currency:id,code',
+        ]);
+
+        if ($publicId !== null) {
+            return new Collection([$owned->where('public_id', $publicId)->firstOrFail()]);
+        }
+
+        return $owned->latest('id')->limit(30)->get();
+    }
+
+    public function lockByCycle(int $tenantId, int $buyerId, string $cycle): ?CheckoutSession
+    {
+        return $this->owned($tenantId, $buyerId)->where('purchase_cycle', $cycle)->lockForUpdate()->first();
+    }
+
+    public function lockById(int $tenantId, int $buyerId, string $publicId, bool $confirmed = false): CheckoutSession
+    {
+        return $this->owned($tenantId, $buyerId)->where('public_id', $publicId)
+            ->when($confirmed, fn ($query) => $query->whereNotNull('confirmed_at'))->lockForUpdate()->firstOrFail();
     }
 
     public function cart(int $tenantId, int $buyerId, bool $lock = false): ?Cart
@@ -100,7 +123,7 @@ final class CheckoutSessionRepository extends CustomBaseRepository
             return null;
         }
         if (! hash_equals($row->input_hash, $fingerprint)) {
-            self::conflict('idempotency_conflict');
+            throw CheckoutValidationException::conflict('idempotency_conflict');
         }
 
         return $this->owned($tenantId, $buyerId)->whereKey($row->checkout_session_id)->lockForUpdate()->firstOrFail();
@@ -113,10 +136,5 @@ final class CheckoutSessionRepository extends CustomBaseRepository
             'checkout_session_id' => $checkout->id, 'operation' => $operation,
             'key_hash' => hash('sha256', $key), 'input_hash' => $fingerprint, 'created_at' => now(),
         ]);
-    }
-
-    public static function conflict(string $reason = 'checkout_changed'): never
-    {
-        throw new CheckoutValidationException(['code' => $reason], __('invoice::app.checkout.recover'), 409);
     }
 }

@@ -173,6 +173,15 @@ class CategoryTreeTest extends TestCase
 
     // ─── Tree Endpoint ───────────────────────────────────────────────────
 
+    public function test_admin_tree_requires_an_existing_tenant(): void
+    {
+        $url = '/api/admin/v1/category/categories/tree';
+        $this->getJson($url)->assertUnauthorized();
+        $this->actingAs($this->platformAdmin, 'admin-api')->getJson($url)
+            ->assertUnprocessable()->assertJsonValidationErrors('tenant_id');
+        $this->getJson($url.'?tenant_id=999999')->assertUnprocessable()->assertJsonValidationErrors('tenant_id');
+    }
+
     public function test_admin_tree_pages_each_level_and_reports_child_counts(): void
     {
         $l1 = $this->createCategory($this->tenant->id, 'Root 1');

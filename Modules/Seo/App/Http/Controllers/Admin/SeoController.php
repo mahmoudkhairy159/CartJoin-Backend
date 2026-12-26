@@ -6,10 +6,11 @@ namespace Modules\Seo\App\Http\Controllers\Admin;
 
 use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\Auth;
 use Modules\Seo\App\Contracts\SeoServiceInterface;
+use Modules\Seo\App\Http\Requests\Admin\ListMetaRequest;
+use Modules\Seo\App\Http\Requests\Admin\ListRedirectsRequest;
 use Modules\Seo\App\Http\Resources\Admin\Seo\SeoMetaResource;
 use Modules\Seo\App\Http\Resources\Admin\Seo\SeoRedirectCollection;
 use Modules\Seo\App\Http\Resources\Admin\Seo\SeoRedirectResource;
@@ -32,11 +33,11 @@ class SeoController extends Controller
         $this->middleware('permission:seo.meta.show')->only(['metaIndex']);
     }
 
-    public function redirectIndex(Request $request): JsonResponse
+    public function redirectIndex(ListRedirectsRequest $request): JsonResponse
     {
         $paginator = $this->seoService->listRedirectsGlobal(
-            $request->query(),
-            (int) $request->get('per_page', 15),
+            $request->filters(),
+            (int) $request->validated('per_page', 15),
         );
 
         return $this->successResponse(
@@ -59,11 +60,11 @@ class SeoController extends Controller
         );
     }
 
-    public function metaIndex(Request $request): JsonResponse
+    public function metaIndex(ListMetaRequest $request): JsonResponse
     {
         $paginator = $this->seoService->listMetaGlobal(
-            $request->query(),
-            (int) $request->get('per_page', 15),
+            $request->filters(),
+            (int) $request->validated('per_page', 15),
         );
 
         return $this->successResponse(

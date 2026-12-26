@@ -61,6 +61,8 @@ class VendorPresignedUploadTest extends TestCase
         $response->assertJsonStructure([
             'data' => ['upload_url', 's3_key', 'expires_at', 'file_name', 'file_type'],
         ]);
+        self::assertStringStartsWith('http://127.0.0.1:1/cartjoin-test/', $response->json('data.upload_url'));
+        self::assertStringContainsString('X-Amz-Signature=', $response->json('data.upload_url'));
     }
 
     public function test_vendor_with_permission_can_generate_batch_presigned_urls(): void
@@ -74,6 +76,11 @@ class VendorPresignedUploadTest extends TestCase
         $response->assertOk();
         $response->assertJsonPath('data.count', 2);
         $response->assertJsonStructure(['data' => ['files', 'expires_at', 'count']]);
+        $response->assertJsonCount(2, 'data.files');
+        foreach ($response->json('data.files') as $file) {
+            self::assertStringStartsWith('http://127.0.0.1:1/cartjoin-test/', $file['upload_url']);
+            self::assertStringContainsString('X-Amz-Signature=', $file['upload_url']);
+        }
     }
 
     public function test_vendor_without_permission_is_denied(): void

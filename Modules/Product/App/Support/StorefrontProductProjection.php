@@ -13,4 +13,14 @@ final class StorefrontProductProjection
         'images:id,product_id,path,image_variants,alt_text,sort_order,is_primary',
         'variants:id,product_id,sku,price,compare_at_price,is_active',
     ];
+
+    public const DETAIL_RELATIONS = [
+        'translations',
+        'brand.translations',
+        'categories.translations',
+        'images',
+        'variants.translations',
+        'variants.image',
+        'variants.attributeValues.translations',
+    ];
 }

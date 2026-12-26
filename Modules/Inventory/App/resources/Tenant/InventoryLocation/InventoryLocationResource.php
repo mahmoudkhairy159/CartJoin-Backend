@@ -15,6 +15,7 @@ class InventoryLocationResource extends JsonResource
             'code' => $this->code,
             'tenant_id' => $this->tenant_id,
             'name' => $this->name,
+            'translations' => $this->getTranslationsArray(),
             'type' => [
                 'value' => $this->type->value,
                 'label' => $this->type->label(),

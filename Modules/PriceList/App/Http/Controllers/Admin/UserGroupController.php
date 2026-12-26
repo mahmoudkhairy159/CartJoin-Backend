@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace Modules\PriceList\App\Http\Controllers\Admin;
 
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Modules\BaseModule\App\Http\Controllers\BaseController;
+use Modules\BaseModule\App\Http\Requests\Admin\AdminResourceIndexRequest;
 use Modules\PriceList\App\Contracts\UserGroupServiceInterface;
 use Modules\PriceList\App\resources\Admin\UserGroup\UserGroupCollection;
 use Modules\PriceList\App\resources\Admin\UserGroup\UserGroupResource;
@@ -38,14 +38,7 @@ class UserGroupController extends BaseController
         return UserGroupCollection::class;
     }
 
-    /**
-     * Admin surface is cross-tenant oversight — tenantId is a filter the
-     * admin may pass, not a stamp from auth.
-     */
-    protected function indexFilters(Request $request): array
-    {
-        return $request->only(['search', 'tenantId', 'isDefault', 'dateRange']);
-    }
+    public const INDEX_FILTERS = ['search', 'tenantId', 'isDefault', 'dateRange'];
 
     protected function indexWith(): array
     {
@@ -67,7 +60,7 @@ class UserGroupController extends BaseController
         return ['users'];
     }
 
-    public function index(Request $request): JsonResponse
+    public function index(AdminResourceIndexRequest $request): JsonResponse
     {
         return $this->handleIndex($request);
     }

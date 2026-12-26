@@ -4,20 +4,20 @@ declare(strict_types=1);
 
 namespace Modules\Inventory\App\Http\Controllers\Tenant;
 
-use Modules\Tenant\App\Contracts\BranchStaffAccessInterface;
-use Modules\Inventory\App\Exceptions\InventoryLocationRetained;
-
 use App\Contracts\Tenancy\TenantContextInterface;
 use App\Exceptions\Tenancy\TenantContextMissing;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Modules\BaseModule\App\Http\Controllers\BaseController;
+use Modules\BaseModule\App\Http\Requests\Tenant\TenantResourceIndexRequest;
 use Modules\Inventory\App\Contracts\InventoryLocationServiceInterface;
+use Modules\Inventory\App\Exceptions\InventoryLocationRetained;
 use Modules\Inventory\App\Http\Requests\Tenant\InventoryLocation\StoreInventoryLocationRequest;
 use Modules\Inventory\App\Http\Requests\Tenant\InventoryLocation\UpdateInventoryLocationRequest;
 use Modules\Inventory\App\resources\Tenant\InventoryLocation\InventoryLocationCollection;
 use Modules\Inventory\App\resources\Tenant\InventoryLocation\InventoryLocationResource;
+use Modules\Tenant\App\Contracts\BranchStaffAccessInterface;
 
 class InventoryLocationController extends BaseController
 {
@@ -69,13 +69,15 @@ class InventoryLocationController extends BaseController
         return $this->indexWith();
     }
 
+    public const INDEX_FILTERS = ['search', 'type', 'isActive'];
+
     protected function indexFilters(Request $request): array
     {
         $tenantId = $this->resolvedTenantId();
         $branches = app(BranchStaffAccessInterface::class)->currentBranchIds($tenantId);
 
         return array_merge(
-            $request->only(['search', 'type', 'isActive']),
+            parent::indexFilters($request),
             ['tenantId' => $tenantId],
             $branches === null ? [] : ['staffBranchIds' => $branches === [] ? [0] : $branches],
         );
@@ -120,7 +122,7 @@ class InventoryLocationController extends BaseController
         }
     }
 
-    public function index(Request $request): JsonResponse
+    public function index(TenantResourceIndexRequest $request): JsonResponse
     {
         return $this->handleIndex($request);
     }
@@ -142,7 +144,7 @@ class InventoryLocationController extends BaseController
 
         return $this->successResponse(
             new ($this->resourceClass())($location),
-            201
+            $this->createdMessage()
         );
     }
 

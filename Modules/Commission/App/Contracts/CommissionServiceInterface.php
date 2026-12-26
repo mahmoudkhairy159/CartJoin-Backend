@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Commission\App\Contracts;
 
 use DateTimeInterface;
+use Illuminate\Support\Collection;
 use Modules\Commission\App\DTOs\CommissionAdjustmentData;
 use Modules\Commission\App\DTOs\ResolvedRate;
 use Modules\Commission\App\DTOs\SettlementSourceSelection;
@@ -46,6 +47,9 @@ interface CommissionServiceInterface
 
     public function recordAdjustment(CommissionAdjustmentData $data): CommissionAdjustment;
 
+    public function feeSummaries(Collection $commissions): array;
+
+    /** @return array{net_after_adjustments: ?string, manual_vendor_adjustments: string, complete: bool} */
     public function feeSummary(OrderItemCommission $commission): array;
 
     /**

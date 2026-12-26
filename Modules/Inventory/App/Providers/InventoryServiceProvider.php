@@ -10,16 +10,30 @@ use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\ServiceProvider;
 use Modules\Inventory\App\Contracts\CheckoutStockReadInterface;
 use Modules\Inventory\App\Contracts\CheckoutStockReadRepositoryInterface;
+use Modules\Inventory\App\Contracts\InventoryAdjustmentRepositoryInterface;
+use Modules\Inventory\App\Contracts\InventoryAdjustmentServiceInterface;
+use Modules\Inventory\App\Contracts\InventoryBalanceRepositoryInterface;
+use Modules\Inventory\App\Contracts\InventoryBalanceServiceInterface;
 use Modules\Inventory\App\Contracts\InventoryLocationServiceInterface;
+use Modules\Inventory\App\Contracts\InventoryMovementRepositoryInterface;
+use Modules\Inventory\App\Contracts\InventoryMovementServiceInterface;
 use Modules\Inventory\App\Contracts\InventoryServiceInterface;
+use Modules\Inventory\App\Contracts\InventoryTransferServiceInterface;
 use Modules\Inventory\App\Contracts\InventoryVariantRepositoryInterface;
 use Modules\Inventory\App\Contracts\InventoryVariantServiceInterface;
 use Modules\Inventory\App\Jobs\ReleaseExpiredReservationsJob;
 use Modules\Inventory\App\Repositories\CheckoutStockReadRepository;
+use Modules\Inventory\App\Repositories\InventoryAdjustmentRepository;
+use Modules\Inventory\App\Repositories\InventoryBalanceRepository;
+use Modules\Inventory\App\Repositories\InventoryMovementRepository;
 use Modules\Inventory\App\Repositories\InventoryVariantRepository;
 use Modules\Inventory\App\Services\CheckoutStockReadService;
+use Modules\Inventory\App\Services\InventoryAdjustmentService;
+use Modules\Inventory\App\Services\InventoryBalanceService;
 use Modules\Inventory\App\Services\InventoryLocationService;
+use Modules\Inventory\App\Services\InventoryMovementService;
 use Modules\Inventory\App\Services\InventoryService;
+use Modules\Inventory\App\Services\InventoryTransferService;
 use Modules\Inventory\App\Services\InventoryVariantService;
 use Nwidart\Modules\Traits\PathNamespace;
 use RecursiveDirectoryIterator;
@@ -45,8 +59,7 @@ class InventoryServiceProvider extends ServiceProvider
 
     public function register(): void
     {
-        $this->app->bind(\Modules\Inventory\App\Contracts\InventoryTransferServiceInterface::class, \Modules\Inventory\App\Services\InventoryTransferService::class);
-        $this->app->register(EventServiceProvider::class);
+        $this->app->bind(InventoryTransferServiceInterface::class, InventoryTransferService::class);
         $this->app->register(RouteServiceProvider::class);
         $this->registerServices();
     }
@@ -55,6 +68,12 @@ class InventoryServiceProvider extends ServiceProvider
     {
         $this->app->bind(CheckoutStockReadInterface::class, CheckoutStockReadService::class);
         $this->app->bind(CheckoutStockReadRepositoryInterface::class, CheckoutStockReadRepository::class);
+        $this->app->bind(InventoryAdjustmentRepositoryInterface::class, InventoryAdjustmentRepository::class);
+        $this->app->bind(InventoryAdjustmentServiceInterface::class, InventoryAdjustmentService::class);
+        $this->app->bind(InventoryBalanceRepositoryInterface::class, InventoryBalanceRepository::class);
+        $this->app->bind(InventoryBalanceServiceInterface::class, InventoryBalanceService::class);
+        $this->app->bind(InventoryMovementRepositoryInterface::class, InventoryMovementRepository::class);
+        $this->app->bind(InventoryMovementServiceInterface::class, InventoryMovementService::class);
         $this->app->bind(InventoryLocationServiceInterface::class, InventoryLocationService::class);
         $this->app->bind(InventoryServiceInterface::class, InventoryService::class);
         $this->app->bind(InventoryVariantServiceInterface::class, InventoryVariantService::class);

@@ -63,7 +63,7 @@ class AuthController extends Controller
     public function get(): JsonResponse
     {
         try {
-            $vendorAdmin = $this->authService->getAuthenticatedVendorAdmin()->load(['role', 'vendor']);
+            $vendorAdmin = $this->authService->profile();
 
             return $this->successResponse(new VendorAdminResource($vendorAdmin, includeRolePermissions: true));
         } catch (Exception $e) {
@@ -77,7 +77,7 @@ class AuthController extends Controller
             $vendorAdmin = $this->authService->updateProfile($request->validated());
 
             return $this->successResponse(
-                new VendorAdminResource($vendorAdmin->load(['role', 'vendor']), includeRolePermissions: true),
+                new VendorAdminResource($vendorAdmin, includeRolePermissions: true),
                 __('auth::app.vendor.profile.updated')
             );
         } catch (Exception $e) {

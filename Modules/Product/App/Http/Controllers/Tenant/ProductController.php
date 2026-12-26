@@ -12,9 +12,11 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Modules\BaseModule\App\Http\Controllers\BaseController;
+use Modules\BaseModule\App\Http\Requests\Tenant\TenantResourceIndexRequest;
 use Modules\Product\App\Contracts\ProductImportServiceInterface;
 use Modules\Product\App\Contracts\ProductServiceInterface;
 use Modules\Product\App\Http\Requests\Tenant\Product\ExportProductsRequest;
+use Modules\Product\App\Http\Requests\Tenant\Product\ImportProductsRequest;
 use Modules\Product\App\Http\Requests\Tenant\Product\ListProductDropdownRequest;
 use Modules\Product\App\Http\Requests\Tenant\Product\StoreProductRequest;
 use Modules\Product\App\Http\Requests\Tenant\Product\UpdateProductRequest;
@@ -76,11 +78,15 @@ class ProductController extends BaseController
         ];
     }
 
+    public const MULTI_ID_FILTERS = ['brandId', 'categoryId', 'vendorId'];
+
+    public const INDEX_FILTERS = ['search', 'status', 'type', 'vendorId', 'brandId', 'categoryId', 'isFeatured', 'dateRange'];
+
     protected function indexFilters(Request $request): array
     {
         // Force tenant scoping from the authenticated user — never the request body.
         return array_merge(
-            $request->only(['search', 'status', 'type', 'vendorId', 'brandId', 'categoryId', 'isFeatured', 'dateRange']),
+            parent::indexFilters($request),
             ['tenantId' => $this->resolvedTenantId()],
         );
     }
@@ -155,7 +161,7 @@ class ProductController extends BaseController
         }
     }
 
-    public function index(Request $request): JsonResponse
+    public function index(TenantResourceIndexRequest $request): JsonResponse
     {
         return $this->handleIndex($request);
     }
@@ -263,13 +269,11 @@ class ProductController extends BaseController
         }
     }
 
-    public function import(Request $request): JsonResponse
+    public function import(ImportProductsRequest $request): JsonResponse
     {
         try {
-            $request->validate(['file' => 'required|file|mimes:xlsx,xls,csv']);
-
             $result = $this->productService->import(
-                $request->file('file'),
+                $request->validated('file'),
                 tenantId: $this->resolvedTenantId(),
             );
 

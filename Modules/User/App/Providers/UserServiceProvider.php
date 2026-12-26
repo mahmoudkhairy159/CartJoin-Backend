@@ -14,9 +14,11 @@ use Modules\User\App\Contracts\CohortAcquisitionReadInterface;
 use Modules\User\App\Contracts\CustomerIdentityAuditServiceInterface;
 use Modules\User\App\Contracts\CustomerDuplicateCaseServiceInterface;
 use Modules\User\App\Contracts\CustomerAccountDispositionInterface;
+use Modules\User\App\Repositories\UserAddressRepository;
 use Modules\User\App\Services\CustomerAccountDispositionService;
 use Modules\User\App\Contracts\CustomerDataExportInterface;
 use Modules\User\App\Contracts\TenantCustomerServiceInterface;
+use Modules\User\App\Contracts\UserAddressRepositoryInterface;
 use Modules\User\App\Contracts\UserAddressServiceInterface;
 use Modules\User\App\Contracts\UserServiceInterface;
 use Modules\User\App\Jobs\PurgeErasedCustomerPhoto;
@@ -80,6 +82,7 @@ class UserServiceProvider extends ServiceProvider
             UserService::class
         );
 
+        $this->app->bind(UserAddressRepositoryInterface::class, UserAddressRepository::class);
         $this->app->bind(
             UserAddressServiceInterface::class,
             UserAddressService::class

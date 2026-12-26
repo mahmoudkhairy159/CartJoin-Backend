@@ -6,10 +6,11 @@ namespace Modules\Faqs\App\Http\Controllers\Admin;
 
 use App\Support\AdminDropdown;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Modules\BaseModule\App\Http\Controllers\BaseController;
+use Modules\BaseModule\App\Http\Requests\Admin\AdminResourceIndexRequest;
 use Modules\Faqs\App\Contracts\FaqCategoryServiceInterface;
+use Modules\Faqs\App\Http\Requests\Admin\ExportFaqCategoriesRequest;
 use Modules\Faqs\App\Http\Requests\Admin\FaqCategory\StoreFaqCategoryRequest;
 use Modules\Faqs\App\Http\Requests\SetFaqPublicationRequest;
 use Modules\Faqs\App\Http\Requests\Admin\FaqCategory\UpdateFaqCategoryRequest;
@@ -55,10 +56,7 @@ class FaqCategoryController extends BaseController
         return FaqCategoryCollection::class;
     }
 
-    protected function indexFilters(Request $request): array
-    {
-        return $request->only(['search', 'isActive', 'tenantId', 'dateRange']);
-    }
+    public const INDEX_FILTERS = ['search', 'isActive', 'tenantId', 'dateRange'];
 
     /**
      * `name` is translated and `faqs_count` comes from `indexWithCount()`; the
@@ -114,7 +112,7 @@ class FaqCategoryController extends BaseController
         return __('faqs::app.faq-categories.not-found');
     }
 
-    public function index(Request $request): JsonResponse
+    public function index(AdminResourceIndexRequest $request): JsonResponse
     {
         return $this->handleIndex($request);
     }
@@ -184,8 +182,8 @@ class FaqCategoryController extends BaseController
         }
     }
 
-    public function exportFaqCategories(): JsonResponse|BinaryFileResponse
+    public function exportFaqCategories(ExportFaqCategoriesRequest $request): JsonResponse|BinaryFileResponse
     {
-        return $this->handleExport(1000);
+        return $this->handleExport($request->validated());
     }
 }

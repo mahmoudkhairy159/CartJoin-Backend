@@ -22,6 +22,8 @@ class SupportTicket extends Model
 
     public const FILES_DIRECTORY = 'support_tickets';
 
+    public const SORTABLE_COLUMNS = ['id', 'subject', 'status', 'priority', 'created_at', 'updated_at', 'resolution_due_at'];
+
     protected $table = 'support_tickets';
 
     protected $fillable = [

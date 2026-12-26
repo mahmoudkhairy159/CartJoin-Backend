@@ -483,7 +483,7 @@ class PayoutLifecycleTest extends TestCase
     public function test_platform_hold_cannot_be_released_or_cancelled_by_tenant_and_release_preserves_unknown_outcome(): void
     {
         $this->startProcessing($this->payout, 'platform-start');
-        $this->service->holdForAdmin($this->payout->id, 'Need bank status', 'platform-hold', 20, 'Admin');
+        $held = $this->service->holdForAdmin($this->payout->id, 'Need bank status', 'platform-hold', 20, 'Admin');
 
         $blockedActions = [
             fn () => $this->service->release($this->tenant->id, $this->payout->id, 'tenant-release', 1, 'TenantAdmin'),
@@ -500,6 +500,12 @@ class PayoutLifecycleTest extends TestCase
 
         $released = $this->service->releaseForAdmin($this->payout->id, 'platform-release', 20, 'Admin');
         self::assertSame(PayoutStatus::OUTCOME_UNKNOWN, $released->status);
+        foreach ([$held, $released] as $response) {
+            foreach (['vendor', 'settlement', 'currency'] as $relation) {
+                self::assertTrue($response->relationLoaded($relation), $relation);
+            }
+            self::assertSame((int) $response->tenant_id, (int) $response->settlement->tenant_id);
+        }
 
         $this->expectException(PayoutRecoveryConflictException::class);
         $this->service->fail($this->tenant->id, $this->payout->id, 'unsafe-failure', 'TIMEOUT', null, 1, 'TenantAdmin');

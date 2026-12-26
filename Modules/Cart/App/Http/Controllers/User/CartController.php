@@ -23,7 +23,6 @@ use Modules\Cart\App\Http\Requests\User\Cart\ShippingEstimateRequest;
 use Modules\Cart\App\Http\Requests\User\Cart\StoreCartItemRequest;
 use Modules\Cart\App\Http\Requests\User\Cart\UpdateCartItemRequest;
 use Modules\Cart\App\Models\Cart;
-use Modules\Cart\App\Models\CartItem;
 use Modules\Cart\App\resources\User\Cart\CartItemResource;
 use Modules\Cart\App\resources\User\Cart\CartResource;
 use Modules\Storefront\App\Exceptions\StorefrontMaintenanceException;
@@ -77,23 +76,6 @@ class CartController extends Controller
         return $this->cartService->getOrCreateForUser($userId, $tenantId);
     }
 
-    /**
-     * Resolve a cart item scoped to the buyer's cart + tenant. Wrong owner →
-     * null (caller turns this into a 404). Explicit itemId param keeps the
-     * 404 path in the controller's hands.
-     */
-    protected function resolveOwnedItem(int $itemId, int $tenantId, int $userId): ?CartItem
-    {
-        return CartItem::query()
-            ->where('id', $itemId)
-            ->where('tenant_id', $tenantId)
-            ->whereHas('cart', fn ($q) => $q->where('user_id', $userId))
-            ->first();
-    }
-
-    /**
-     * GET /api/user/v1/cart — view active cart with server-priced totals.
-     */
     public function repeatOrder(Request $request, int $orderId): JsonResponse
     {
         abort_if($this->resolveTenantId($request) === null, 404);
@@ -119,7 +101,9 @@ class CartController extends Controller
 
             return $this->successResponse(new CartResource($cart), __('cart::app.cart.retrieved'));
         } catch (Exception $e) {
-            return $this->errorResponse([$e->getMessage()], __('basemodule::app.something-went-wrong'), 500);
+            report($e);
+
+            return $this->errorResponse([], __('basemodule::app.something-went-wrong'), 500);
         }
     }
 
@@ -180,10 +164,7 @@ class CartController extends Controller
             }
 
             $userId = (int) Auth::guard('user-api')->id();
-            $item = $this->resolveOwnedItem($itemId, $tenantId, $userId);
-            if (! $item) {
-                throw new CartItemNotFoundException;
-            }
+            $item = $this->cartService->itemForBuyer($tenantId, $userId, $itemId);
 
             $qty = (int) $request->validated('quantity');
             $updated = $this->cartService->updateItem($item, $qty);
@@ -236,10 +217,7 @@ class CartController extends Controller
             }
 
             $userId = (int) Auth::guard('user-api')->id();
-            $item = $this->resolveOwnedItem($itemId, $tenantId, $userId);
-            if (! $item) {
-                throw new CartItemNotFoundException;
-            }
+            $item = $this->cartService->itemForBuyer($tenantId, $userId, $itemId);
 
             $this->cartService->removeItem($item);
 
@@ -247,7 +225,9 @@ class CartController extends Controller
         } catch (CartItemNotFoundException $e) {
             return $this->errorResponse([], __('cart::app.cart-item.not-found'), 404);
         } catch (Exception $e) {
-            return $this->errorResponse([$e->getMessage()], __('basemodule::app.something-went-wrong'), 500);
+            report($e);
+
+            return $this->errorResponse([], __('basemodule::app.something-went-wrong'), 500);
         }
     }
 

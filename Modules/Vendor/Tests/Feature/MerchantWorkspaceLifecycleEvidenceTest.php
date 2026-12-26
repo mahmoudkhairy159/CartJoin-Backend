@@ -17,6 +17,7 @@ use Modules\Vendor\App\Contracts\MerchantWorkspaceLifecycleReadInterface;
 use Modules\Vendor\App\Contracts\TenantVendorServiceInterface;
 use Modules\Vendor\App\Models\TenantVendor;
 use Modules\Vendor\App\Models\Vendor;
+use Modules\VendorAdmin\App\Models\VendorAdmin;
 use Tests\TestCase;
 
 final class MerchantWorkspaceLifecycleEvidenceTest extends TestCase
@@ -38,7 +39,7 @@ final class MerchantWorkspaceLifecycleEvidenceTest extends TestCase
         $tenant = Tenant::factory()->create();
         app(TenantContextInterface::class)->initialize($tenant, Surface::BACKGROUND_WORK, Origin::UNIT_OF_WORK);
         TenantSetting::query()->where('tenant_id', $tenant->id)->firstOrFail()->update(['vendor_marketplace_enabled' => 1]);
-        $vendor = Vendor::factory()->create();
+        $vendor = $this->vendorWithOwner();
         $service = app(TenantVendorServiceInterface::class);
         $link = $service->createOne(['tenant_id' => $tenant->id, 'vendor_id' => $vendor->id]);
         $service->approve($link->id);
@@ -62,13 +63,16 @@ final class MerchantWorkspaceLifecycleEvidenceTest extends TestCase
         $tenant = Tenant::factory()->create();
         app(TenantContextInterface::class)->initialize($tenant, Surface::BACKGROUND_WORK, Origin::UNIT_OF_WORK);
         TenantSetting::query()->where('tenant_id', $tenant->id)->firstOrFail()->update(['vendor_marketplace_enabled' => 1]);
-        $vendor = Vendor::factory()->create();
+        $vendor = $this->vendorWithOwner();
         DB::beginTransaction();
-        $service = app(TenantVendorServiceInterface::class);
-        $link = $service->createOne(['tenant_id' => $tenant->id, 'vendor_id' => $vendor->id]);
-        $service->approve($link->id);
-        $this->assertGreaterThan(0, DB::table('vendor_merchant_events')->count());
-        DB::rollBack();
+        try {
+            $service = app(TenantVendorServiceInterface::class);
+            $link = $service->createOne(['tenant_id' => $tenant->id, 'vendor_id' => $vendor->id]);
+            $service->approve($link->id);
+            $this->assertGreaterThan(0, DB::table('vendor_merchant_events')->count());
+        } finally {
+            DB::rollBack();
+        }
         $this->assertSame(0, DB::table('vendor_merchant_events')->count());
     }
 
@@ -80,7 +84,7 @@ final class MerchantWorkspaceLifecycleEvidenceTest extends TestCase
         $tenant = Tenant::factory()->create();
         app(TenantContextInterface::class)->initialize($tenant, Surface::BACKGROUND_WORK, Origin::UNIT_OF_WORK);
         TenantSetting::query()->where('tenant_id', $tenant->id)->firstOrFail()->update(['vendor_marketplace_enabled' => 1]);
-        $vendor = Vendor::factory()->create();
+        $vendor = $this->vendorWithOwner();
         $link = TenantVendor::create(['tenant_id' => $tenant->id, 'vendor_id' => $vendor->id, 'status' => 2,
             'first_approved_at' => '2026-10-01 09:00:00']);
         $migration = require base_path('Modules/Vendor/Database/migrations/2026_11_19_090100_create_vendor_merchant_lifecycle_evidence.php');
@@ -107,7 +111,7 @@ final class MerchantWorkspaceLifecycleEvidenceTest extends TestCase
         $tenant = Tenant::factory()->create();
         app(TenantContextInterface::class)->initialize($tenant, Surface::BACKGROUND_WORK, Origin::UNIT_OF_WORK);
         TenantSetting::query()->where('tenant_id', $tenant->id)->firstOrFail()->update(['vendor_marketplace_enabled' => 1]);
-        $vendor = Vendor::factory()->create();
+        $vendor = $this->vendorWithOwner();
         $link = TenantVendor::create(['tenant_id' => $tenant->id, 'vendor_id' => $vendor->id, 'status' => 2,
             'first_approved_at' => '2026-10-01 09:00:00']);
         $service = app(TenantVendorServiceInterface::class);
@@ -118,5 +122,13 @@ final class MerchantWorkspaceLifecycleEvidenceTest extends TestCase
         $this->assertSame([], $batch->items);
         $this->assertSame(1, $batch->coverage['unknown_baseline']);
         $this->assertFalse($batch->coverage['complete']);
+    }
+
+    private function vendorWithOwner(): Vendor
+    {
+        $vendor = Vendor::factory()->create();
+        VendorAdmin::factory()->forVendor($vendor->id)->owner()->create();
+
+        return $vendor;
     }
 }

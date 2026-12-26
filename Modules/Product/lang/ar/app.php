@@ -41,7 +41,7 @@ return [
     'acl' => [
         'catalog' => 'الكتالوج',
         'products' => [
-        'invalid-slug' => 'أدخل اسمًا مختصرًا للرابط دون مسافات أو فواصل.',
+            'invalid-slug' => 'أدخل اسمًا مختصرًا للرابط دون مسافات أو فواصل.',
             'show' => 'عرض المنتجات',
             'create' => 'إنشاء منتجات',
             'update' => 'تعديل المنتجات',
@@ -73,6 +73,11 @@ return [
         'unpublished-successfully' => 'تم إلغاء نشر المنتج بنجاح.',
         'submitted-for-review' => 'تم إرسال المنتج للمراجعة.',
         'variants-generated' => 'تم إنشاء خيارات المنتج بنجاح.',
+        'variant-batch-limit' => 'يمكنك تحديد ما يصل إلى :limit قيمة وإنشاء ما يصل إلى :limit خيارًا في كل دفعة. حدّد قيمًا أقل، ثم أنشئ الباقي في دفعة أخرى.',
+        'variant-unknown-value' => 'حدّد قيمة صالحة للسمة.',
+        'variant-mixed-attributes' => 'حدّد قيمًا من سمة واحدة في كل صف.',
+        'variant-duplicate-attribute' => 'اجمع كل قيم السمة الواحدة في صف واحد.',
+        'variant-duplicate-value' => 'حدّد كل قيمة من قيم السمة مرة واحدة فقط.',
         'variant-deleted' => 'تم حذف خيار المنتج بنجاح.',
         'image-uploaded' => 'تم رفع الصورة بنجاح.',
         'images-reordered' => 'تم إعادة ترتيب الصور بنجاح.',

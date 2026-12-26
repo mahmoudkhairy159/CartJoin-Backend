@@ -36,9 +36,14 @@ class VendorAdminResource extends JsonResource
             'updated_at' => $this->updated_at,
 
             'role' => $this->whenLoaded('role', function () {
+                $role = $this->resource->assignedRole();
+                if ($role === null) {
+                    return null;
+                }
+
                 return $this->includeRolePermissions
-                    ? new VendorRoleResource($this->role)
-                    : new BaseVendorRoleResource($this->role);
+                    ? new VendorRoleResource($role)
+                    : new BaseVendorRoleResource($role);
             }),
             'profile' => $this->whenLoaded('profile', function () {
                 return new VendorAdminProfileResource($this->profile);

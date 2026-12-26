@@ -43,6 +43,14 @@ The [checkout service](Modules/Invoice/App/Services/CheckoutService.php) commits
 | A stock failure rolls back every order. The same key works after restocking and a second replay returns the original orders. | [Rollback, retry and replay](Modules/Invoice/Tests/Feature/CheckoutAtomicityTest.php) |
 | The gateway is called once even when a successful checkout is replayed. | [Payment and idempotency](Modules/Invoice/Tests/Feature/CheckoutServiceTest.php) |
 
+### Recover an interrupted purchase
+
+The current buyer or guest can read the latest 30 sessions with `GET /api/user/v1/checkout/recover` or the corresponding `guest/checkout/recover` route. Use the original store and guest token for guest purchases. [Session history](Modules/Invoice/App/Repositories/CheckoutSessionRepository.php) limits invoices and order IDs to the buyer and tenant. Reading history never initiates a payment.
+
+For completed invoices the [payment lookup](Modules/Payment/App/Repositories/PaymentRepository.php) selects one attempt per invoice in a single query. The newest capture or refund takes priority over later failed attempts. If no capture exists, the latest attempt wins. Payable invoices still require fresh stock, funding and provider checks. Use `can_retry` to decide whether to offer another attempt. A payment under review must wait for a confirmed result.
+
+The [history regression test](Modules/Payment/Tests/Feature/InvoiceLevelPaymentTest.php) compares query counts for one and five completed purchases. It also covers mixed histories and a payment from another tenant.
+
 ### Concurrency trade-off
 
 Checkout locks the tenant row before the cart. That row exists even before the first order of a new month, so two customers cannot allocate the same next order number through this path. The trade-off is that independent checkouts in the same store can queue behind one another. The payment call happens after the lock is released.
@@ -67,6 +75,14 @@ php vendor/bin/phpunit --testsuite Invoice
 
 To focus on the rollback and replay scenario, append `--filter CheckoutAtomicityTest` to the last command.
 
+To check the entire backend, select **full** when running the [Invoice tests workflow](.github/workflows/invoice.yml) manually. Pushes and pull requests keep the Invoice suite. The full run distributes every suite in `phpunit.xml` across up to ten clean runners. Each has its own in-memory database. The runners for MySQL fixtures and recently viewed products also start disposable MySQL or Redis containers. Inspect skipped or incomplete tests separately.
+
+For local full runs, omit `--testsuite Invoice` in the command above. Use only disposable services. The dedicated MySQL fixtures use `CARTJOIN_LOCK_TEST_SCHEMA` and `CARTJOIN_ENUM_TEST_SCHEMA` with the MySQL host and credentials. Leave the default test connection on SQLite. Recently viewed tests use phpredis and random guest session IDs. Each test deletes only its own list.
+
+### Verify a purchase and its refund
+
+In the isolated test environment above, run `php vendor/bin/phpunit Modules/Refund/Tests/Feature/SamePurchaseReturnRefundTest.php`. The test follows one EGP invoice from checkout through payment, packing, delivery, restock, refund and credit note. It checks a different buyer and a second store, repeats callbacks and reconciliation, and verifies the final customer receipt. The test payment adapter, operator delivery and synchronous jobs keep the run independent of external providers.
+
 ## Domain modules
 
 | Domain | What's inside |
@@ -87,6 +103,44 @@ The API shares a database and isolates tenant records at three levels.
 3. **Tenant resolution** — context resolved from the authenticated token, storefront host, or validated tenant header, *never* trusted from the request body. Cross-tenant reads return **404**
 
 Auth runs on four JWT guards (`admin-api`, `tenant-api`, `vendor-api`, `user-api`), each with its own config-driven RBAC catalogue.
+
+Tenant and vendor staff receive permissions only when the assigned role ID and the role owner both match the staff record. This applies to custom permissions and full access. The [profile repository](Modules/Auth/App/Repositories/StaffProfileRepository.php) applies the same owner constraint when it loads roles. A vendor account can read its own profile before choosing a store. Marketplace actions still require the appropriate workspace and approval. See the [tenant](Modules/Auth/Tests/Feature/TenantAuthTest.php) and [vendor](Modules/Auth/Tests/Feature/VendorAuthTest.php) login tests.
+
+## Cart expiry
+
+Cart line updates and removals require a matching buyer, store and active cart. A stale line returns 404. The mutation rechecks ownership and expiry after taking the cart lock. The scheduled cleaner limits each batch to the job's store and rechecks expiry when deleting, so a renewed cart survives even when the batch already contains its ID.
+
+## Product gallery
+
+The Tenant Dashboard sends one gallery image at a time. Each file must be JPEG, PNG, WebP, GIF or BMP and no larger than 5 MiB. Reordering takes a list of distinct positive image IDs. Invalid submissions return 422. The product must belong to the current store, and a missing image or an image from another product returns 404 on deletion in either language. The separate product create and edit forms have their own upload rules.
+
+## Platform loyalty reconciliation
+
+An administrator with `loyalty.reconcile` can preview the eligible stores with `GET /api/admin/v1/loyalty/reconciliation`. The preview writes nothing. Its mismatch counts are null. To start work, send a POST to the same route. The 202 response includes one job ID per eligible store. Use `GET /api/admin/v1/loyalty/reconciliation/{job_id}` to check the outcome.
+
+Use one positive integer selector, `tenant_id` or `tenantId`, for a store. Omit both for all stores with a program. Supplying both values or an invalid ID returns 422 without dispatching jobs. The same selector rules apply to overview and risk reports. Tenant operators continue to use their own authenticated workspace.
+
+## Dashboard operations
+
+- Reference data lists downloadable workbooks from [ImportTemplateService](Modules/Core/App/Services/ImportTemplateService.php). Platform staff have four templates. Tenant staff have the team workbook only. The `users.import` grant on old store accounts cannot authorize central identity imports. Both preview and submission reject them before queueing.
+- Stock adjustments validate positive, distinct variant IDs. A store receives indexed field errors after a single membership lookup. A vendor receives the same 404 for missing and inaccessible variants. The [adjustment service](Modules/Inventory/App/Services/InventoryAdjustmentService.php) checks ownership again under lock and posts all movements in one transaction. Successful adjustment and location creation responses use HTTP 200 and a localized message.
+- Generic report periods default to the current UTC day. Supply `from` and `to` as calendar dates and select `daily`, `weekly` or `monthly`. An omitted end date repeats the start. For Admin reports, omit the store selector for the platform view or use one positive `tenantId` or `tenant_id`. Conflicting, empty, fractional or unknown values return 422 before enqueue. Tenant and Vendor reports use authenticated workspace scope.
+- [Commission records](Modules/Commission/README.md#api-endpoints) share validated filters across the three guards. Vendor fee summaries and manual credits remain separate.
+
+## Store and customer contracts
+
+List filters are validated by the request class for the route. The [shared query request](Modules/BaseModule/App/Http/Requests/ListQueryRequest.php) accepts camelCase and snake_case query names and separates pagination and sorting from model filters. [Calendar ranges](app/Support/ListDateRange.php) accept two ordered values. Where a list uses this helper for the database query, the last calendar day is included. Explicit timestamps preserve their own cutoff. Malformed filters return the usual validation response with HTTP 422. The [request tests](Modules/BaseModule/Tests/Feature/ListInputContractTest.php) exercise the supported aliases, array shapes and workspace boundaries.
+
+The [resource list request](Modules/BaseModule/App/Http/Requests/ResourceIndexRequest.php) validates the keys declared by each controller in `INDEX_FILTERS`. Admin, store, seller and buyer requests separate query filters from trusted identifiers. Each controller still applies workspace access, branch restrictions and its sortable columns. The [list contract checks](Modules/BaseModule/Tests/Feature/ResourceIndexInputTest.php) walk the registered routes. The store staff list and export both accept `deletedByUser` with 0 or 1.
+
+Spreadsheet exports for administrators, store teams and vendor staff use [validated filters](Modules/BaseModule/App/Http/Requests/ExportFilterRequest.php) before counting rows, creating a job or writing the file. The request accepts query parameters and POST bodies. Supported names can use either casing. Conflicting values for the same key return HTTP 422. Pagination, unrelated fields and client-supplied ownership outside the guard's scope are discarded. [Export regressions](Modules/BaseModule/Tests/Feature/ExportInputContractTest.php) cover the field sets. [Seller staff exports](Modules/VendorAdmin/README.md) also verify the requester on download.
+
+- [Variant generation](Modules/Product/App/Http/Requests/Tenant/Product/GenerateVariantsRequest.php) accepts one row per attribute. Select distinct values from that store. A batch can contain up to 500 selected values and produce up to 500 combinations. Both creation and edits return translated attributes. The dashboard follows the paginated attribute list.
+- Store roles can grant `currencies.show` for reference data. Currency maintenance stays with platform administrators. Seller price changes require a variant in the current store and the seller’s own catalogue.
+- [Vendor order changes](Modules/Order/App/Services/OrderService.php) check the owner after locking the order and reload the same scoped lines as the detail page. Invoice cancellation checks the buyer and store on the child order as well as the invoice.
+- [Saved addresses](Modules/User/App/Services/UserAddressService.php) include delivery geography. The [address list](Modules/User/App/Http/Requests/User/UserAddress/ListUserAddressesRequest.php) accepts text search, an address type and positive page numbers or sizes. Invalid filters return 422. Selecting a default and deleting an address both lock the owned address. Deleting an address clears only defaults that still point to it. The storefront clears its quote when an area becomes unavailable. The cart response includes only current cart-level wallet and loyalty reservations. A full cart rejects a move from the wishlist with 422 and keeps the saved item.
+- A return may have a mix of eligible and ineligible lines. An order-wide reason blocks the entire request. The server checks quantities again at preview and submission. The order deadline is the latest one across deliveries.
+- Only payment reviewers can request replay at `payment-reconciliation/unmatched-events/{event}/replay`. The normal verification and tenant checks still apply. A 202 response alone does not confirm a payment. A subscription payment return resolves its invoice within the authenticated store and sends a private, non-cacheable response.
 
 ## Storefront SEO
 
@@ -192,6 +246,18 @@ without job arguments. Set the secret deployment variable `QUEUE_ALERT_SLACK_URL
 to deliver those records to the operations channel, with one alert per queue
 and event type every five minutes. Schedule and worker changes apply after the server reloads its
 configuration and restarts its workers.
+
+## Merchant application corrections
+
+When an application needs changes, the applicant requests a verification code and reviews the requested documents and proposed plan. The document and resubmission endpoints share the [same identity check](Modules/Subscription/App/Services/ApplicationCorrectionService.php). Each incorrect code counts toward the five-attempt limit.
+
+Resubmission locks the application, checks for outstanding uploads and validates acceptance of any proposed plan. Missing uploads return HTTP 422 with `errors.documents`. The applicant can upload the requested files and retry with the same unexpired code. A successful revision consumes the challenge. See the [correction tests](Modules/Subscription/Tests/Feature/ApplicationCorrectionTest.php) for isolation and replay coverage.
+
+## Audit history
+
+The Admin audit list and synchronous export accept either `tenantId` or `tenant_id`. If both are present they must agree. Tenant requests always read the authenticated workspace. Send `dateRange[0]` and `dateRange[1]` as ordered dates or timestamps. A date-only end includes the entire day. Explicit timestamps retain their time, including fractional seconds.
+
+Lists use up to 100 records per page. Synchronous exports stop at 10,000 records. Queued exports require both audit and report export permissions. The [audit read tests](Modules/AuditLog/Tests/Feature/AuditReadTest.php) cover scope, pagination and date boundaries.
 
 ## Merchant subscription rollout
 

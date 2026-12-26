@@ -62,4 +62,7 @@ interface LoyaltyCheckoutInterface
      * Release an order's active reservation on failure/cancellation.
      */
     public function releaseOrder(int $tenantId, int $orderId, string $idempotencyKey): void;
+
+    /** @return array{points: int, value: string}|null */
+    public function cartRedemptionSummary(int $tenantId, int $cartId): ?array;
 }

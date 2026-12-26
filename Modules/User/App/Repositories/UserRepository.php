@@ -26,6 +26,13 @@ class UserRepository extends CustomBaseRepository
         return User::class;
     }
 
+    public function belongsToTenant(int $tenantId, int $userId): bool
+    {
+        return $this->model->newQuery()->whereKey($userId)
+            ->whereHas('tenantCustomers', fn (Builder $query) => $query->where('tenant_customers.tenant_id', $tenantId))
+            ->exists();
+    }
+
     public function lockCentralCustomer(int $id): ?User
     {
         return $this->model->newQuery()->whereKey($id)->lockForUpdate()->first();

@@ -12,16 +12,16 @@ use Modules\Order\App\Contracts\OrderAddressCorrectionRepositoryInterface;
 use Modules\Order\App\Contracts\OrderAddressCorrectionServiceInterface;
 use Modules\Order\App\Contracts\OrderAddressShippingEligibilityInterface;
 use Modules\Order\App\Contracts\OrderAmendmentGuardInterface;
+use Modules\Order\App\Contracts\OrderRepositoryInterface;
 use Modules\Order\App\Models\OrderAddressCorrection;
 use Modules\Order\App\Repositories\OrderAddressCorrectionRepository;
-use Modules\Order\App\Repositories\OrderRepository;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 
 final readonly class OrderAddressCorrectionService implements OrderAddressCorrectionServiceInterface, EffectiveShippingAddressInterface
 {
     public function __construct(
         private TenantContextInterface $tenant,
-        private OrderRepository $orders,
+        private OrderRepositoryInterface $orders,
         private OrderAddressCorrectionRepositoryInterface $addresses,
         private OrderAmendmentGuardInterface $guard,
         private OrderAddressShippingEligibilityInterface $shipping,

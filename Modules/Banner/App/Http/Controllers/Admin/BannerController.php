@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Modules\Banner\App\Http\Controllers\Admin;
 
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Modules\Banner\App\Contracts\BannerServiceInterface;
 use Modules\Banner\App\Http\Requests\Admin\Banner\StoreBannerRequest;
@@ -13,6 +12,7 @@ use Modules\Banner\App\Http\Requests\Admin\Banner\UpdateBannerRequest;
 use Modules\Banner\App\resources\Admin\Banner\BannerCollection;
 use Modules\Banner\App\resources\Admin\Banner\BannerResource;
 use Modules\BaseModule\App\Http\Controllers\BaseController;
+use Modules\BaseModule\App\Http\Requests\Admin\AdminResourceIndexRequest;
 
 class BannerController extends BaseController
 {
@@ -50,14 +50,7 @@ class BannerController extends BaseController
         return BannerCollection::class;
     }
 
-    /**
-     * Admin is global — allow client-supplied tenantId and the rest of
-     * the banner filters.
-     */
-    protected function indexFilters(Request $request): array
-    {
-        return $request->only(['search', 'isActive', 'tenantId', 'placement', 'dateRange']);
-    }
+    public const INDEX_FILTERS = ['search', 'isActive', 'tenantId', 'placement', 'dateRange'];
 
     protected function indexWith(): array
     {
@@ -89,7 +82,7 @@ class BannerController extends BaseController
         return __('banner::app.banners.not-found');
     }
 
-    public function index(Request $request): JsonResponse
+    public function index(AdminResourceIndexRequest $request): JsonResponse
     {
         return $this->handleIndex($request);
     }

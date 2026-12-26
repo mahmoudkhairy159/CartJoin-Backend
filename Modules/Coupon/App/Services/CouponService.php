@@ -17,13 +17,13 @@ use Illuminate\Support\Facades\DB;
 use Maatwebsite\Excel\Facades\Excel;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\BaseModule\App\Services\BaseService;
+use Modules\Coupon\App\Contracts\CouponRedemptionHistoryRepositoryInterface;
 use Modules\Coupon\App\Contracts\CouponServiceInterface;
 use Modules\Coupon\App\Enums\CouponType;
 use Modules\Coupon\App\Exports\CouponsExport;
 use Modules\Coupon\App\Models\Coupon;
 use Modules\Coupon\App\Models\CouponBatch;
 use Modules\Coupon\App\Repositories\CouponBatchRepository;
-use Modules\Coupon\App\Repositories\CouponRedemptionRepository;
 use Modules\Coupon\App\Repositories\CouponRepository;
 use Modules\Settings\App\Contracts\FeaturePolicyServiceInterface;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
@@ -40,7 +40,7 @@ class CouponService extends BaseService implements CouponServiceInterface
 {
     public function __construct(
         private readonly CouponRepository $couponRepository,
-        private readonly CouponRedemptionRepository $redemptionRepository,
+        private readonly CouponRedemptionHistoryRepositoryInterface $redemptionRepository,
         private readonly CouponBatchRepository $batchRepository,
     ) {}
 
@@ -349,10 +349,12 @@ class CouponService extends BaseService implements CouponServiceInterface
 
     public function getRedemptions(int $couponId, array $filters = [], int $perPage = 15): LengthAwarePaginator
     {
-        return $this->redemptionRepository
-            ->historyQuery($couponId, $filters)
-            ->with(['user', 'order', 'currency:id,code'])
-            ->paginate(ApiPagination::limit($perPage));
+        return $this->redemptionRepository->history($couponId, null, $filters, ApiPagination::limit($perPage));
+    }
+
+    public function getTenantRedemptions(int $tenantId, int $couponId, array $filters = [], int $perPage = 15): LengthAwarePaginator
+    {
+        return $this->redemptionRepository->history($couponId, $tenantId, $filters, ApiPagination::limit($perPage));
     }
 
     // ---------------------------------------------------------------------

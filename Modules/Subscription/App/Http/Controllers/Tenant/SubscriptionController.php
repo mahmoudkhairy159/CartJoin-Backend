@@ -18,7 +18,6 @@ use Modules\Subscription\App\Http\Resources\BillingInvoiceCollection;
 use Modules\Subscription\App\Http\Resources\BillingInvoiceResource;
 use Modules\Subscription\App\Http\Resources\PlanResource;
 use Modules\Subscription\App\Http\Resources\SubscriptionResource;
-use Modules\Subscription\App\Repositories\SubscriptionPaymentSessionRepository;
 use Modules\Subscription\App\Services\AutomaticSubscriptionRenewal;
 use Modules\Subscription\App\Enums\BillingInvoiceStatus;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -127,14 +126,10 @@ final class SubscriptionController extends BillingController
             ->header('Cache-Control', 'private, no-store');
     }
 
-    public function paymentReturn(string $reference, SubscriptionPaymentSessionRepository $sessions): JsonResponse
+    public function paymentReturn(string $reference): JsonResponse
     {
-        return $this->execute(function () use ($reference, $sessions): BillingInvoiceResource {
-            $tenantId = $this->tenantId();
-            $session = $sessions->findByPublicId($tenantId, $reference);
-
-            return new BillingInvoiceResource($this->service->invoice($tenantId, (int) $session->invoice_id));
-        })->header('Cache-Control', 'private, no-store');
+        return $this->execute(fn () => new BillingInvoiceResource($this->service->paymentReturn($this->tenantId(), $reference)))
+            ->header('Cache-Control', 'private, no-store');
     }
 
     public function cancel(BillingActionRequest $request): JsonResponse

@@ -5,15 +5,16 @@ declare(strict_types=1);
 namespace Modules\Reports\App\Services;
 
 use App\Contracts\Tenancy\TenantContextInterface;
-use Illuminate\Contracts\Pagination\CursorPaginator;
-use Modules\AuditLog\App\Contracts\AuditLogServiceInterface;
-use Modules\AuditLog\App\Support\AuditProperties;
 use Carbon\CarbonImmutable;
+use Illuminate\Contracts\Pagination\CursorPaginator;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Modules\AuditLog\App\Contracts\AuditLogServiceInterface;
+use Modules\AuditLog\App\Support\AuditProperties;
 use Modules\Reports\App\Contracts\CohortReportServiceInterface;
 use Modules\Reports\App\Contracts\ProfitSnapshotRefreshRepositoryInterface;
 use Modules\Reports\App\Contracts\ReportExportFileRepositoryInterface;
@@ -33,6 +34,7 @@ use Modules\Reports\App\Models\CommerceReportSnapshot;
 use Modules\Reports\App\Models\ReportExportFile;
 use Modules\Reports\App\Repositories\CommerceReportSnapshotRepository;
 use Modules\Reports\App\Services\Generators\ProfitReport;
+use Modules\Reports\App\Support\ReportExportMoney;
 use Modules\Search\App\Contracts\SearchServiceInterface;
 use Modules\Tenant\App\Contracts\TenantExistenceReadInterface;
 use Modules\Vendor\App\Contracts\VendorWorkspaceReadInterface;
@@ -162,7 +164,7 @@ class ReportService implements ReportServiceInterface
     public function artifactContents(string $type, array $data): string
     {
         if (! in_array($type, ['search-analytics', 'audit-log'], true)) {
-            return json_encode(\Modules\Reports\App\Support\ReportExportMoney::format($data), JSON_THROW_ON_ERROR);
+            return json_encode(ReportExportMoney::format($data), JSON_THROW_ON_ERROR);
         }
 
         $output = fopen('php://temp', 'w+');
@@ -264,7 +266,7 @@ class ReportService implements ReportServiceInterface
         });
     }
 
-    private function operationQuery(string $guard, int $actorId): \Illuminate\Database\Eloquent\Builder
+    private function operationQuery(string $guard, int $actorId): Builder
     {
         abort_unless(in_array($guard, self::GUARDS, true), 404);
         $this->assertCurrentActor($guard, $actorId);
@@ -634,6 +636,8 @@ class ReportService implements ReportServiceInterface
         $root = realpath($disk->path(''));
         abort_unless(is_string($root) && $root !== '', 404);
         $absolute = $disk->path($path);
+        // Directory containment alone would allow a link to another actor's export.
+        abort_if(is_link($absolute), 404);
         $directory = str_replace('\\', '/', dirname($path));
         $walk = '';
         foreach (explode('/', $directory) as $segment) {

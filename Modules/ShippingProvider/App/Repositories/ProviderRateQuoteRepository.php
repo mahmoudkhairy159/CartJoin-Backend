@@ -4,15 +4,53 @@ declare(strict_types=1);
 
 namespace Modules\ShippingProvider\App\Repositories;
 
-use Modules\BaseModule\App\Repositories\CustomBaseRepository;
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\Shipping\App\Models\Shipment;
+use Modules\ShippingProvider\App\Contracts\ProviderRateQuoteRepositoryInterface;
 use Modules\ShippingProvider\App\Enums\BostaStatementEntryType;
 use Modules\ShippingProvider\App\Models\ProviderRateQuote;
 
-class ProviderRateQuoteRepository extends CustomBaseRepository
+class ProviderRateQuoteRepository extends CustomBaseRepository implements ProviderRateQuoteRepositoryInterface
 {
+    private const DETAIL_RELATIONS = ['provider', 'currency'];
+
+    public function listForTenant(int $tenantId, array $filters): LengthAwarePaginator
+    {
+        return $this->getAll(
+            filters: [...$filters, 'tenantId' => $tenantId],
+            with: [...self::DETAIL_RELATIONS, 'shipment:id,tracking_number'],
+        )->where('tenant_id', $tenantId)->paginate(15);
+    }
+
+    public function createForTenant(int $tenantId, array $data): ProviderRateQuote
+    {
+        $quote = $this->createOne([...$data, 'tenant_id' => $tenantId]);
+        if (! $quote) {
+            throw new \RuntimeException(__('basemodule::app.create-failed'));
+        }
+
+        return $quote->load(self::DETAIL_RELATIONS);
+    }
+
+    public function findOneForTenant(int $tenantId, int $id): ProviderRateQuote
+    {
+        return $this->tenantQuote($tenantId, $id)->with(self::DETAIL_RELATIONS)->firstOrFail();
+    }
+
+    public function deleteForTenant(int $tenantId, int $id): void
+    {
+        $this->tenantQuote($tenantId, $id)->lockForUpdate()->firstOrFail()->delete();
+    }
+
+    private function tenantQuote(int $tenantId, int $id): Builder
+    {
+        return ProviderRateQuote::query()->where('tenant_id', $tenantId)->whereKey($id);
+    }
+
     public function lockShipment(int $tenantId, int $shipmentId): void
     {
         Shipment::query()->where('tenant_id', $tenantId)->whereKey($shipmentId)->lockForUpdate()->firstOrFail();

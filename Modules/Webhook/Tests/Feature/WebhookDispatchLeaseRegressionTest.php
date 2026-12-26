@@ -31,7 +31,6 @@ final class WebhookDispatchLeaseRegressionTest extends TestCase
     use RefreshDatabase;
     use RunsUntransactedDatabase {
         RunsUntransactedDatabase::refreshDatabase insteadof RefreshDatabase;
-        RunsUntransactedDatabase::beginDatabaseTransaction insteadof RefreshDatabase;
     }
 
     protected function setUp(): void

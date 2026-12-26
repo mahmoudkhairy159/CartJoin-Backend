@@ -46,6 +46,8 @@ interface CreditNoteServiceInterface
 
     public function findForTenant(int $tenantId, int $creditNoteId): ?CreditNote;
 
+    public function detailForTenant(int $tenantId, int $creditNoteId): ?CreditNote;
+
     /**
      * @param  array<string, mixed>  $filters
      */

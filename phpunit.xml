@@ -180,6 +180,17 @@
     <php>
         <env name="APP_ENV" value="testing"/>
         <env name="APP_MAINTENANCE_DRIVER" value="file"/>
+        <!-- Explicit disks and image observers must stay on loopback during tests. -->
+        <env name="AWS_ENDPOINT" value="http://127.0.0.1:1" force="true"/>
+        <env name="AWS_ENDPOINT_URL_S3" value="http://127.0.0.1:1" force="true"/>
+        <env name="AWS_URL" value="http://127.0.0.1:1" force="true"/>
+        <!-- Preserve literal "true". PHPUnit otherwise exports "1", which Laravel and the SDK handle differently. -->
+        <env name="AWS_USE_PATH_STYLE_ENDPOINT" value="true" force="true" verbatim="true"/>
+        <env name="AWS_EC2_METADATA_DISABLED" value="true" force="true" verbatim="true"/>
+        <env name="AWS_BACKUP_ACCESS_KEY_ID" value="test-backup-key" force="true"/>
+        <env name="AWS_BACKUP_SECRET_ACCESS_KEY" value="test-backup-secret" force="true"/>
+        <env name="AWS_BACKUP_DEFAULT_REGION" value="us-east-1" force="true"/>
+        <env name="AWS_BACKUP_BUCKET" value="cartjoin-test-backup" force="true"/>
         <env name="AWS_ACCESS_KEY_ID" value="test-access-key" force="true"/>
         <env name="AWS_SECRET_ACCESS_KEY" value="test-secret-key" force="true"/>
         <env name="AWS_DEFAULT_REGION" value="us-east-1" force="true"/>

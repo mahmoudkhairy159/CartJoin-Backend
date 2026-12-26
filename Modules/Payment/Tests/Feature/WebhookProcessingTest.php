@@ -31,6 +31,8 @@ use Modules\Payment\App\Reconciliation\ProviderBinding;
 use Modules\Payment\App\Reconciliation\ReconciliationEventType;
 use Modules\Payment\App\Services\PaymentReconciliationCheck;
 use Modules\Tenant\App\Models\Tenant;
+use Modules\TenantAdmin\App\Models\TenantAdmin;
+use Modules\TenantAdmin\App\Models\TenantRole;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Support\Tenancy\ActsWithinTenantContext;
 use Tests\TestCase;
@@ -151,6 +153,21 @@ class WebhookProcessingTest extends TestCase
         $this->assertSame(PaymentStatus::PENDING, Payment::sole()->status);
         $this->assertTrue($this->paymentService->handleWebhook('paymob', $this->webhookRequest($payload, self::HMAC_SECRET)));
         $this->assertSame(PaymentStatus::PAID, Payment::sole()->status);
+    }
+
+    public function test_only_the_payment_review_route_accepts_unmatched_payment_events(): void
+    {
+        Http::preventStrayRequests();
+        $this->paymentService->handleWebhook('paymob', $this->webhookRequest($this->validPaymobSuccessPayload(), null));
+        $event = PaymentEvent::sole();
+        $this->createOrderWithPaymobPayment('100.00');
+        $role = TenantRole::create(['tenant_id' => $this->tenantId, 'permission_type' => TenantRole::PERMISSION_TYPE_ALL]);
+        $this->actingAs(TenantAdmin::factory()->create(['tenant_id' => $this->tenantId, 'role_id' => $role->id]), 'tenant-api');
+        $path = "unmatched-events/{$event->id}/replay";
+        $this->postJson('/api/tenant/v1/payment-reconciliation/'.$path)
+            ->assertAccepted()->assertJsonPath('data.dispatched', false);
+        $this->postJson('/api/tenant/v1/refund-reconciliation/'.$path)->assertNotFound();
+        $this->assertSame(PaymentStatus::PENDING, Payment::sole()->status);
     }
 
     public function test_retention_selects_only_old_unmatched_events(): void

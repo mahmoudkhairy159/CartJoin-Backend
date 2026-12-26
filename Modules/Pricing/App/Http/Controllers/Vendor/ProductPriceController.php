@@ -8,14 +8,15 @@ use App\Contracts\Tenancy\TenantContextInterface;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
-use Modules\BaseModule\App\Http\Controllers\BaseController;
+use Modules\BaseModule\App\Http\Requests\Vendor\VendorResourceIndexRequest;
 use Modules\Pricing\App\Contracts\ProductPriceServiceInterface;
+use Modules\Pricing\App\Http\Controllers\ScopedProductPriceController;
 use Modules\Pricing\App\Http\Requests\Vendor\ProductPrice\StoreProductPriceRequest;
 use Modules\Pricing\App\Http\Requests\Vendor\ProductPrice\UpdateProductPriceRequest;
 use Modules\Pricing\App\resources\Vendor\ProductPrice\ProductPriceCollection;
 use Modules\Pricing\App\resources\Vendor\ProductPrice\ProductPriceResource;
 
-class ProductPriceController extends BaseController
+class ProductPriceController extends ScopedProductPriceController
 {
     protected string $guard;
 
@@ -78,6 +79,8 @@ class ProductPriceController extends BaseController
         return (int) Auth::guard($this->guard)->user()?->vendor_id ?: null;
     }
 
+    public const INDEX_FILTERS = ['search', 'variantId', 'type', 'minQty', 'active', 'priceRange', 'dateRange'];
+
     /**
      * Vendor surface: dual-scoped to vendor_id AND tenant_id
      * (constitution Principle IV).
@@ -85,7 +88,7 @@ class ProductPriceController extends BaseController
     protected function indexFilters(Request $request): array
     {
         return array_merge(
-            $request->only(['search', 'variantId', 'type', 'minQty', 'active', 'priceRange', 'dateRange']),
+            parent::indexFilters($request),
             ['tenantId' => $this->tenantId(), 'vendorId' => $this->vendorId()],
         );
     }
@@ -120,7 +123,7 @@ class ProductPriceController extends BaseController
         return __('pricing::app.product-price.not-found');
     }
 
-    public function index(Request $request): JsonResponse
+    public function index(VendorResourceIndexRequest $request): JsonResponse
     {
         if ($this->tenantId() === null) {
             return $this->errorResponse([], $this->notFoundMessage(), 404);
@@ -144,7 +147,7 @@ class ProductPriceController extends BaseController
             return $this->errorResponse([], $this->notFoundMessage(), 404);
         }
 
-        $this->requireVendorOwnership($id);
+        $this->requirePriceOwnership($id);
 
         return $this->handleShow($id);
     }
@@ -155,7 +158,7 @@ class ProductPriceController extends BaseController
             return $this->errorResponse([], $this->notFoundMessage(), 404);
         }
 
-        $this->requireVendorOwnership($id);
+        $this->requirePriceOwnership($id);
 
         return $this->handleUpdate($request, $id);
     }
@@ -166,27 +169,8 @@ class ProductPriceController extends BaseController
             return $this->errorResponse([], $this->notFoundMessage(), 404);
         }
 
-        $this->requireVendorOwnership($id);
+        $this->requirePriceOwnership($id);
 
         return $this->handleDestroy($id);
-    }
-
-    /**
-     * Verify the row belongs to this vendor AND current tenant workspace.
-     * Wrong-tenant or wrong-vendor → 404 (never 403).
-     *
-     * Defense in depth: the middleware has already 404'd an unresolvable
-     * workspace, and each action re-checks tenantId() before reaching here.
-     */
-    protected function requireVendorOwnership(int $id): void
-    {
-        $row = $this->productPriceService
-            ->scopeForCurrentGuard()
-            ->where('id', $id)
-            ->first();
-
-        if (! $row) {
-            abort(404, __('pricing::app.product-price.not-found'));
-        }
     }
 }

@@ -11,13 +11,13 @@ use Modules\Inventory\App\Enums\InventoryReservationStatus;
 use Modules\Inventory\App\Models\InventoryReservation;
 use Modules\Order\App\Contracts\OrderAmendmentGuardInterface;
 use Modules\Order\App\Contracts\OrderQuantityReductionServiceInterface;
+use Modules\Order\App\Contracts\OrderRepositoryInterface;
 use Modules\Order\App\Enums\OrderQuantityReductionStatus;
 use Modules\Order\App\Enums\PaymentStatus;
 use Modules\Order\App\Jobs\ReconcileOrderQuantityReductions;
 use Modules\Order\App\Models\Order;
 use Modules\Order\App\Models\OrderQuantityReduction;
 use Modules\Order\App\Repositories\OrderQuantityReductionRepository;
-use Modules\Order\App\Repositories\OrderRepository;
 use Modules\Refund\App\Contracts\RefundServiceInterface;
 use Modules\Refund\App\Enums\RefundStatus;
 use Modules\TenantAdmin\App\Models\TenantAdmin;
@@ -28,7 +28,7 @@ final readonly class OrderQuantityReductionService implements OrderQuantityReduc
     public const REFUND_SOURCE = 'order_quantity_reduction';
 
     public function __construct(
-        private OrderRepository $orders,
+        private OrderRepositoryInterface $orders,
         private OrderQuantityReductionRepository $reductions,
         private OrderAmendmentGuardInterface $guard,
         private RefundServiceInterface $refunds,

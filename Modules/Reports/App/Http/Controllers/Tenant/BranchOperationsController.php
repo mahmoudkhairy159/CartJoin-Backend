@@ -7,18 +7,19 @@ namespace Modules\Reports\App\Http\Controllers\Tenant;
 use App\Contracts\Tenancy\TenantContextInterface;
 use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 use Modules\Reports\App\Contracts\BranchOperationsInterface;
+use Modules\Reports\App\Http\Requests\Tenant\BranchOperationsRequest;
 
 final readonly class BranchOperationsController
 {
     use ApiResponseTrait;
 
-    public function __invoke(Request $request, TenantContextInterface $context, BranchOperationsInterface $report): JsonResponse
+    public function __invoke(BranchOperationsRequest $request, TenantContextInterface $context, BranchOperationsInterface $report): JsonResponse
     {
-        $input = $request->validate(['branch_id' => ['sometimes', 'integer', 'min:1'], 'tenant_id' => ['prohibited']]);
-
-        return $this->successResponse($report->summarize((int) $context->id(), isset($input['branch_id']) ? (int) $input['branch_id'] : null,
-            $request->integer('per_page', 15)));
+        return $this->successResponse($report->summarize(
+            (int) $context->id(),
+            $request->branchId(),
+            $request->integer('per_page', 15),
+        ));
     }
 }

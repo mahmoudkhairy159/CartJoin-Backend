@@ -10,8 +10,7 @@ use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
-use Illuminate\Support\Facades\DB;
-use Modules\Cart\App\Models\Cart;
+use Modules\Cart\App\Contracts\CartServiceInterface;
 
 /**
  * Cleans up expired carts. Registered in CartServiceProvider to run every
@@ -30,19 +29,8 @@ class ExpireCartsJob implements ShouldQueue
 
     public function __construct(public readonly int $tenantId) {}
 
-    public function handle(): void
+    public function handle(CartServiceInterface $carts): void
     {
-        // chunkById to avoid loading the full set into memory on large tenants.
-        Cart::expired()
-            ->orderBy('id')
-            ->chunkById(200, function ($carts) {
-                $ids = $carts->modelKeys();
-                if (empty($ids)) {
-                    return;
-                }
-                DB::transaction(function () use ($ids) {
-                    Cart::query()->whereIn('id', $ids)->delete();
-                });
-            });
+        $carts->expireForTenant($this->tenantId);
     }
 }

@@ -6,15 +6,16 @@ namespace Modules\Area\App\Http\Controllers\Admin;
 
 use App\Support\AdminDropdown;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Modules\Area\App\Contracts\CountryServiceInterface;
+use Modules\Area\App\Http\Requests\Admin\ExportCountriesRequest;
 use Modules\Area\App\Http\Requests\Admin\Country\StoreCountryRequest;
 use Modules\Area\App\Http\Requests\Admin\Country\UpdateCountryRequest;
 use Modules\Area\App\resources\Admin\Country\CountryCollection;
 use Modules\Area\App\resources\Admin\Country\CountryDropdownCollection;
 use Modules\Area\App\resources\Admin\Country\CountryResource;
 use Modules\BaseModule\App\Http\Controllers\BaseController;
+use Modules\BaseModule\App\Http\Requests\Admin\AdminResourceIndexRequest;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 class CountryController extends BaseController
@@ -54,10 +55,7 @@ class CountryController extends BaseController
         return CountryCollection::class;
     }
 
-    protected function indexFilters(Request $request): array
-    {
-        return $request->only(['search', 'isActive', 'currencyId']);
-    }
+    public const INDEX_FILTERS = ['search', 'isActive', 'currencyId'];
 
     protected function indexWith(): array
     {
@@ -94,7 +92,7 @@ class CountryController extends BaseController
         return __('area::app.countries.not-found');
     }
 
-    public function index(Request $request): JsonResponse
+    public function index(AdminResourceIndexRequest $request): JsonResponse
     {
         return $this->handleIndex($request);
     }
@@ -156,8 +154,8 @@ class CountryController extends BaseController
         }
     }
 
-    public function exportCountries(): JsonResponse|BinaryFileResponse
+    public function exportCountries(ExportCountriesRequest $request): JsonResponse|BinaryFileResponse
     {
-        return $this->handleExport(1000);
+        return $this->handleExport($request->validated());
     }
 }

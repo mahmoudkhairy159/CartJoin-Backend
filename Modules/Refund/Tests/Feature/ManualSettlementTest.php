@@ -5,10 +5,11 @@ declare(strict_types=1);
 namespace Modules\Refund\Tests\Feature;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
-use Modules\Payment\App\Enums\GatewayKind;
 use Modules\Payment\App\Enums\PaymentGatewayProvider;
 use Modules\Payment\App\Gateways\CodGateway;
+use Modules\Payment\App\Models\PaymentGateway;
 use Modules\Refund\App\Contracts\RefundServiceInterface;
 use Modules\Refund\App\Enums\RefundStatus;
 use Modules\Refund\App\Exceptions\InvalidRefundTransitionException;
@@ -34,6 +35,7 @@ class ManualSettlementTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        Http::preventStrayRequests();
         $this->setUpRefundFixtures();
         $this->refunds = app(RefundServiceInterface::class);
     }
@@ -119,55 +121,48 @@ class ManualSettlementTest extends TestCase
         $this->refunds->initiate($order->fresh(), $this->linePayload($items), '50.00', $actor);
     }
 
+    public function test_missing_gateway_configuration_rejects_the_refund_before_allocation(): void
+    {
+        $this->mockPaymobGateway()->expects($this->never())->method('refund');
+        $order = $this->createOrder('45.00');
+        $items = $this->createOrderItems($order, [['line_total' => '45.00']]);
+        $payment = $this->createPaidPayment($order, '45.00', PaymentGatewayProvider::PAYMOB);
+
+        try {
+            $this->refunds->initiate($order, $this->linePayload($items), '45.00', $this->makeTenantAdmin());
+            self::fail('An unconfigured gateway must not reserve a refund.');
+        } catch (InvalidRefundTransitionException $error) {
+            self::assertSame(__('refund::app.refunds.gateway-unavailable', ['provider' => 'paymob']), $error->getMessage());
+        }
+
+        self::assertFalse(Refund::query()->where('tenant_id', $this->tenantId)->where('payment_id', $payment->id)->exists());
+        self::assertSame('45.00', $this->refunds->availableHeadroom($payment));
+    }
+
     public function test_post_dispatch_cascade_failure_leaves_refund_and_logs_critical(): void
     {
         Log::spy();
-
-        $order = $this->createOrder('40.00');
-        $items = $this->createOrderItems($order, [['line_total' => '40.00']]);
-        $this->createPaidPayment($order, '40.00', PaymentGatewayProvider::COD);
-        $actor = $this->makeTenantAdmin();
-
-        // Break syncCaches mid-process by making order relation unusable after
-        // allocation: process() for manual calls syncCaches — instead force an
-        // exception from process via a broken payment relation simulation by
-        // deleting the payment after allocate... Use a throwing CodGateway
-        // for online instead:
-
-        $this->app->bind('payment-gateway.paymob', function () {
-            return new class
-            {
-                public function capabilities(): object
-                {
-                    return new class
-                    {
-                        public object $kind;
-
-                        public function __construct()
-                        {
-                            $this->kind = GatewayKind::ONLINE;
-                        }
-                    };
-                }
-
-                public function refund(...$args): never
-                {
-                    throw new \RuntimeException('gateway down after ack');
-                }
-            };
-        });
-
+        $gateway = PaymentGateway::factory()->paymob()->create(['tenant_id' => $this->tenantId]);
         $order = $this->createOrder('45.00');
         $items = $this->createOrderItems($order, [['line_total' => '45.00']]);
-        $this->createPaidPayment($order, '45.00', PaymentGatewayProvider::PAYMOB);
+        $payment = $this->createPaidPayment($order, '45.00', PaymentGatewayProvider::PAYMOB);
+        $this->mockPaymobGateway()->expects($this->once())->method('refund')
+            ->with($this->callback(fn (PaymentGateway $selected): bool => $selected->is($gateway)),
+                $payment->provider_transaction_id, 4500, $this->stringStartsWith('refund-'))
+            ->willThrowException(new \RuntimeException('Connection lost after dispatch'));
 
-        $refunds = $this->refunds->initiate($order, $this->linePayload($items), '45.00', $actor);
+        $refunds = $this->refunds->initiate($order, $this->linePayload($items), '45.00', $this->makeTenantAdmin());
 
         $this->assertCount(1, $refunds);
-        $this->assertSame(RefundStatus::PENDING, $refunds[0]->fresh()->status);
-        $this->assertTrue(Refund::where('id', $refunds[0]->id)->exists());
+        $refund = $refunds[0]->fresh();
+        $this->assertSame(RefundStatus::PENDING, $refund->status);
+        $this->assertNotNull($refund->dispatch_started_at);
+        $this->assertSame('0.00', $this->refunds->availableHeadroom($payment));
+        $this->assertSame(RefundStatus::PENDING, $this->refunds->process($refund)->status);
 
-        Log::shouldHaveReceived('critical')->atLeast()->once();
+        Log::shouldHaveReceived('critical')->withArgs(fn (string $message, array $context): bool => ($context['refund_id'] ?? null) === $refund->id
+            && ($context['payment_id'] ?? null) === $payment->id
+            && ($context['error_class'] ?? null) === \RuntimeException::class)->once();
     }
 
     public function test_refund_items_sum_equals_parent_amount_with_uneven_split(): void

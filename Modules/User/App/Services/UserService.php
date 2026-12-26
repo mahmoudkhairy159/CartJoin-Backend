@@ -84,6 +84,13 @@ class UserService extends BaseService implements UserServiceInterface
 
     // ── Entity-specific list variants ──
 
+    public function requireTenantCustomer(?int $tenantId, int $userId): void
+    {
+        if ($tenantId === null || ! $this->userRepository->belongsToTenant($tenantId, $userId)) {
+            throw new ModelNotFoundException(__('basemodule::app.not-found'));
+        }
+    }
+
     /**
      * Get all tenant users with filtering and pagination.
      */

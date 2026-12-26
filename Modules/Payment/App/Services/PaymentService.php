@@ -135,6 +135,28 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
         return ['payment_status' => $state, 'can_retry' => $action['state'] === 'ready'];
     }
 
+    public function summaries(int $tenantId, array $invoices): array
+    {
+        $terminal = [];
+        $results = [];
+        foreach ($invoices as $invoice) {
+            abort_unless((int) $invoice->tenant_id === $tenantId, 404);
+            if (in_array($invoice->status->value, InvoiceStatus::payableValues(), true)) {
+                // Open purchases still need the live stock, tender and provider checks.
+                $results[$invoice->id] = $this->summary($invoice);
+            } else {
+                $terminal[] = (int) $invoice->id;
+            }
+        }
+
+        $payments = $this->paymentRepository->checkoutPayments($tenantId, $terminal, ['invoice_id', 'status']);
+        foreach ($terminal as $id) {
+            $results[$id] = ['payment_status' => $payments[$id]->status->value ?? null, 'can_retry' => false];
+        }
+
+        return $results;
+    }
+
     public function canRetry(Invoice $invoice): bool
     {
         return $this->summary($invoice)['can_retry'];
@@ -483,10 +505,7 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
     /** @return array{array, ?Payment, ?string} Action and checkout summary from the same observation. */
     private function paymentSnapshot(Invoice $invoice): array
     {
-        $payments = $invoice->payments()->where('tenant_id', $invoice->tenant_id);
-        $payment = (clone $payments)->whereIn('status', [
-            PaymentStatusCode::PAID->value, PaymentStatusCode::PARTIAL_REFUND->value, PaymentStatusCode::REFUNDED->value,
-        ])->latest('id')->first() ?? $payments->latest('id')->first();
+        $payment = $this->paymentRepository->checkoutPayments((int) $invoice->tenant_id, [(int) $invoice->id])[$invoice->id] ?? null;
         $intent = PaymentIntent::query()->where('tenant_id', $invoice->tenant_id)
             ->where('invoice_id', $invoice->id)->latest('id')->first();
         $redirect = $payment?->metadata['redirect_url'] ?? null;

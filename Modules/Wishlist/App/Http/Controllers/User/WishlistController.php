@@ -8,17 +8,21 @@ use App\Contracts\Tenancy\TenantContextInterface;
 use App\Http\Controllers\Controller;
 use App\Support\ApiPagination;
 use App\Traits\ApiResponseTrait;
-use Exception;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Modules\Cart\App\Exceptions\CartItemLimitReachedException;
+use Modules\Cart\App\Exceptions\CartItemNotFoundException;
 use Modules\Settings\App\Exceptions\FeatureUnavailableException;
+use Modules\Storefront\App\Exceptions\StorefrontMaintenanceException;
 use Modules\Subscription\App\Exceptions\NewPurchasesUnavailableException;
 use Modules\Wishlist\App\Contracts\WishlistServiceInterface;
+use Modules\Wishlist\App\Exceptions\WishlistActionRejected;
 use Modules\Wishlist\App\Exceptions\WishlistItemNotFoundException;
 use Modules\Wishlist\App\Http\Requests\User\Wishlist\StoreWishlistItemRequest;
 use Modules\Wishlist\App\Models\Wishlist;
 use Modules\Wishlist\App\resources\User\Wishlist\WishlistResource;
+use Throwable;
 
 class WishlistController extends Controller
 {
@@ -74,8 +78,8 @@ class WishlistController extends Controller
             $wishlist = $this->resolveWishlist($request);
 
             return $this->successResponse($this->pageResource($wishlist, $request));
-        } catch (Exception $e) {
-            return $this->errorResponse([$e->getMessage()], __('basemodule::app.something-went-wrong'), 500);
+        } catch (Throwable $e) {
+            return $this->unexpectedFailure($e);
         }
     }
 
@@ -104,8 +108,10 @@ class WishlistController extends Controller
             return $this->errorResponse([], $e->getMessage(), 404);
         } catch (FeatureUnavailableException $e) {
             throw $e;
-        } catch (Exception $e) {
+        } catch (WishlistActionRejected $e) {
             return $this->errorResponse([$e->getMessage()], $e->getMessage(), 422);
+        } catch (Throwable $e) {
+            return $this->unexpectedFailure($e);
         }
     }
 
@@ -126,8 +132,8 @@ class WishlistController extends Controller
             return $this->successResponse($this->pageResource($wishlist, $request), __('wishlist::app.wishlist.items.removed'), 200);
         } catch (WishlistItemNotFoundException $e) {
             return $this->errorResponse([], $e->getMessage(), 404);
-        } catch (Exception $e) {
-            return $this->errorResponse([$e->getMessage()], $e->getMessage(), 500);
+        } catch (Throwable $e) {
+            return $this->unexpectedFailure($e);
         }
     }
 
@@ -151,9 +157,21 @@ class WishlistController extends Controller
             return $this->errorResponse([], $e->getMessage(), 404);
         } catch (NewPurchasesUnavailableException $e) {
             return $this->errorResponse(['code' => NewPurchasesUnavailableException::REASON], $e->getMessage(), 422);
-        } catch (Exception $e) {
-            // unavailable / cart failure → 422
+        } catch (StorefrontMaintenanceException|FeatureUnavailableException $e) {
+            throw $e;
+        } catch (CartItemNotFoundException) {
+            return $this->errorResponse([], __('wishlist::app.wishlist.items.unavailable'), 422);
+        } catch (CartItemLimitReachedException|WishlistActionRejected $e) {
             return $this->errorResponse([$e->getMessage()], $e->getMessage(), 422);
+        } catch (Throwable $e) {
+            return $this->unexpectedFailure($e);
         }
+    }
+
+    private function unexpectedFailure(Throwable $error): JsonResponse
+    {
+        report($error);
+
+        return $this->errorResponse([], __('basemodule::app.something-went-wrong'), 500);
     }
 }

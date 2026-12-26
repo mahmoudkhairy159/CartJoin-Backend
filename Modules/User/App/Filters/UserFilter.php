@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\User\App\Filters;
 
+use App\Support\ListDateRange;
 use App\Contracts\Tenancy\TenantContextInterface;
 use App\Enums\Tenancy\Surface;
 use EloquentFilter\ModelFilter;
@@ -127,11 +128,13 @@ class UserFilter extends ModelFilter
     public function createdBetween($dates)
     {
         if (($tenantId = $this->relationshipTenantId()) && is_array($dates) && count($dates) === 2) {
-            return $this->whereHas('tenantCustomers', fn ($q) => $q->where('tenant_id', $tenantId)->whereBetween('created_at', $dates));
+            return $this->whereHas('tenantCustomers', static function ($query) use ($tenantId, $dates) {
+                ListDateRange::apply($query->where('tenant_id', $tenantId), $dates);
+            });
         }
 
         if (is_array($dates) && count($dates) === 2) {
-            return $this->whereBetween('created_at', $dates);
+            ListDateRange::apply($this, $dates);
         }
 
         return $this;

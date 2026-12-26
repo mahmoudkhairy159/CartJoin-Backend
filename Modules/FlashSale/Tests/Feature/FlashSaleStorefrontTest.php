@@ -16,6 +16,7 @@ use Modules\Product\App\Enums\ProductStatus;
 use Modules\Product\App\Models\Product;
 use Modules\Product\App\Models\ProductVariant;
 use Modules\Settings\App\Models\FeatureRelease;
+use Modules\Settings\App\Repositories\FeatureReleaseRepository;
 use Modules\Settings\App\Support\FlashSaleRelease;
 use Modules\Tenant\App\Models\Tenant;
 use Tests\TestCase;
@@ -137,7 +138,12 @@ class FlashSaleStorefrontTest extends TestCase
         $sale = $this->createActiveFlashSale((int) $this->tenantA->id);
         $other = $this->createActiveFlashSale((int) $this->tenantB->id);
         $release = FeatureRelease::query()->where('key', FlashSaleRelease::KEY)->sole();
-        $release->update(['enabled' => true, 'percentage' => 0, 'tenant_ids' => [(int) $this->tenantA->id]]);
+        $repository = app(FeatureReleaseRepository::class);
+        $repository->savePolicy($release, $repository->audience($release), [
+            'enabled' => true, 'percentage' => 0, 'tenant_ids' => [(int) $this->tenantA->id],
+            'excluded_tenant_ids' => [], 'owner' => 'Flash sale pilot', 'expires_at' => now()->addDay(),
+            'managed' => true, 'completed' => false,
+        ]);
 
         $this->getJson('/api/user/v1/flash-sales/active', ['X-Tenant-ID' => $this->tenantA->id])
             ->assertOk()->assertJsonPath('data.data.0.id', $sale->id);

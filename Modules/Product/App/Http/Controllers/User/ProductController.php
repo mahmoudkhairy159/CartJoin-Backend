@@ -10,7 +10,6 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Modules\BaseModule\App\Http\Controllers\BaseController;
 use Modules\Product\App\Contracts\ProductServiceInterface;
-use Modules\Product\App\Models\Product;
 use Modules\Product\App\resources\User\Product\ProductCollection;
 use Modules\Product\App\resources\User\Product\ProductResource;
 use Modules\Product\App\Support\StorefrontProductProjection;
@@ -30,10 +29,7 @@ class ProductController extends BaseController
     public function __construct(
         protected ProductServiceInterface $productService,
     ) {
-        // No auth middleware — storefront browsing is public (guests allowed).
-        // When a user-api (or other scoped) guard IS authenticated, the
-        // resolvedTenantId() method prefers the authenticated tenant_id.
-        // Otherwise the validated X-Tenant-ID header supplies the scope.
+        // Guests and authenticated customers browse the same resolved store.
         Auth::setDefaultDriver($this->guard);
     }
 
@@ -103,12 +99,7 @@ class ProductController extends BaseController
                 );
             }
 
-            $product = Product::with(['translations', 'brand.translations', 'categories.translations', 'images',
-                'variants.translations', 'variants.image', 'variants.attributeValues.translations'])
-                ->where('slug', $slug)
-                ->where('tenant_id', $tenantId)
-                ->published()
-                ->firstOrFail();
+            $product = $this->productService->publishedBySlug($tenantId, $slug);
 
             return $this->successResponse(new ProductResource($product));
         } catch (\Exception $e) {
@@ -116,17 +107,6 @@ class ProductController extends BaseController
         }
     }
 
-    /**
-     * Resolve the tenant id for storefront scoping.
-     *
-     * 1. If any scoped guard is authenticated, prefer that user's tenant_id
-     *    (identical results to the pre-fix behavior for logged-in customers).
-     * 2. Otherwise read X-Tenant-ID from the request header, validate it
-     *    is a positive integer, and confirm the tenant exists and is active.
-     * 3. Unresolvable tenant → null (caller returns 404).
-     *
-     * tenant_id never comes from the request body (Constitution Principle I).
-     */
     protected function resolvedTenantId(): ?int
     {
         return app(TenantContextInterface::class)->id();

@@ -6,6 +6,7 @@ namespace Modules\Commission\App\Services;
 
 use App\Contracts\Tenancy\TenantContextInterface;
 use DateTimeInterface;
+use Illuminate\Support\Collection;
 use Modules\Commission\App\Actions\CreateCommissionAdjustmentAction;
 use Modules\Commission\App\Actions\CreateOrderItemCommissionAction;
 use Modules\Commission\App\Actions\ReverseCommissionAction;
@@ -107,6 +108,11 @@ final class CommissionService implements CommissionServiceInterface
     public function settlementTotals(int $tenantId, int $vendorId, int $currencyId, string $from, string $to): array
     {
         return $this->settlementQuery->totals($tenantId, $vendorId, $currencyId, $from, $to);
+    }
+
+    public function feeSummaries(Collection $commissions): array
+    {
+        return $this->settlementQuery->recordSummaries($commissions);
     }
 
     public function feeSummary(OrderItemCommission $commission): array

@@ -7,16 +7,18 @@ namespace Modules\Cms\App\Http\Controllers\Tenant;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Validation\Rule;
-use Illuminate\Validation\ValidationException;
 use Modules\BaseModule\App\Http\Controllers\BaseController;
+use Modules\BaseModule\App\Http\Requests\Tenant\TenantResourceIndexRequest;
 use Modules\Cms\App\Contracts\ContentBlockServiceInterface;
+use Modules\Cms\App\Http\Requests\Tenant\ContentBlock\PreviewContentBlocksRequest;
 use Modules\Cms\App\Http\Requests\Tenant\ContentBlock\StoreContentBlockRequest;
 use Modules\Cms\App\Http\Requests\Tenant\ContentBlock\UpdateContentBlockRequest;
+use Modules\Cms\App\Http\Requests\Tenant\ContentBlock\UpdateJournalRequest;
 use Modules\Cms\App\resources\Tenant\ContentBlock\ContentBlockCollection;
 use Modules\Cms\App\resources\Tenant\ContentBlock\ContentBlockResource;
 use Modules\Cms\App\Services\ContentBlockService;
 use Modules\Cms\App\Traits\HandlesEditorialWrites;
+use Modules\Cms\App\Traits\ManagesEditorialRevisions;
 use Modules\Cms\App\Traits\TenantGuarded;
 
 /**
@@ -25,6 +27,7 @@ use Modules\Cms\App\Traits\TenantGuarded;
 class ContentBlockController extends BaseController
 {
     use HandlesEditorialWrites;
+    use ManagesEditorialRevisions;
     use TenantGuarded;
 
     protected string $guard;
@@ -45,6 +48,7 @@ class ContentBlockController extends BaseController
         $this->middleware(['tenantPermission:content-blocks.update'])
             ->only(['update', 'toggleIsActive', 'publish', 'restore', 'updateJournal']);
         $this->middleware(['tenantPermission:content-blocks.destroy'])->only(['destroy']);
+        $this->guardRevisionActions();
     }
 
     protected function getService(): ContentBlockServiceInterface
@@ -74,10 +78,12 @@ class ContentBlockController extends BaseController
         ];
     }
 
+    public const INDEX_FILTERS = ['search', 'type', 'isActive', 'dateRange'];
+
     protected function indexFilters(Request $request): array
     {
         return array_merge(
-            $request->only(['search', 'type', 'isActive', 'dateRange']),
+            parent::indexFilters($request),
             ['tenantId' => $this->resolvedTenantId()],
         );
     }
@@ -112,7 +118,7 @@ class ContentBlockController extends BaseController
         return __('cms::app.content-blocks.not-found');
     }
 
-    public function index(Request $request): JsonResponse
+    public function index(TenantResourceIndexRequest $request): JsonResponse
     {
         return $this->handleIndex($request);
     }
@@ -151,64 +157,25 @@ class ContentBlockController extends BaseController
         );
     }
 
-    public function publish(Request $request, int $id): JsonResponse
-    {
-        return $this->guardTenantOwnership($id) ?? $this->editorialResponse(function () use ($request, $id): void {
-            $request->validate(['revision' => ['required', 'integer', 'min:0']]);
-            $this->contentBlockService->publish($id, $request->integer('revision'));
-        }, $this->updatedMessage());
-    }
-
-    public function revisions(int $id): JsonResponse
-    {
-        return $this->guardTenantOwnership($id) ?? $this->successResponse($this->contentBlockService->revisions($id));
-    }
-
-    public function restore(Request $request, int $id, int $revisionId): JsonResponse
-    {
-        return $this->guardTenantOwnership($id) ?? $this->editorialResponse(function () use ($request, $id, $revisionId): void {
-            $request->validate(['revision' => ['required', 'integer', 'min:0']]);
-            $this->contentBlockService->restoreRevision($id, $revisionId, $request->integer('revision'));
-        }, $this->updatedMessage());
-    }
-
     public function journal(): JsonResponse
     {
         return $this->successResponse(['blocks' => $this->contentBlockService->journalPlacements($this->resolvedTenantId())]);
     }
 
-    public function previewList(Request $request): JsonResponse
+    public function previewList(PreviewContentBlocksRequest $request): JsonResponse
     {
-        try {
-            $data = $request->validate([
-                'ids' => ['sometimes', 'array', 'list', 'max:12'],
-                'ids.*' => ['required', 'integer', 'distinct', 'min:1'],
-                'locale' => ['sometimes', 'required', Rule::in(['en', 'ar'])],
-            ]);
-        } catch (ValidationException $error) {
-            return $this->errorResponse($error->errors(), $error->getMessage(), 422);
-        }
-        app()->setLocale($data['locale'] ?? app()->getLocale());
-        $placements = [];
-        foreach ($data['ids'] ?? [] as $position => $id) {
-            $placements[] = ['block_id' => (int) $id, 'sort_order' => $position];
-        }
+        app()->setLocale($request->validated('locale', app()->getLocale()));
 
         return $this->successResponse(
-            $this->contentBlockService->resolvePlacements($this->resolvedTenantId(), $placements),
+            $this->contentBlockService->resolvePlacements($this->resolvedTenantId(), $request->placements()),
         )->header('Cache-Control', 'private, no-store');
     }
 
-    public function updateJournal(Request $request): JsonResponse
+    public function updateJournal(UpdateJournalRequest $request): JsonResponse
     {
-        return $this->editorialResponse(function () use ($request): void {
-            $data = $request->validate([
-                'blocks' => ['present', 'array', 'list', 'max:12'],
-                'blocks.*' => ['array:block_id,sort_order'],
-                'blocks.*.block_id' => ['required', 'integer', 'distinct', 'min:1'],
-                'blocks.*.sort_order' => ['sometimes', 'integer', 'min:0', 'max:99999'],
-            ]);
-            $this->contentBlockService->setJournalPlacements($this->resolvedTenantId(), $data['blocks']);
-        }, $this->updatedMessage());
+        return $this->editorialResponse(
+            fn () => $this->contentBlockService->setJournalPlacements($this->resolvedTenantId(), $request->validated('blocks')),
+            $this->updatedMessage(),
+        );
     }
 }

@@ -7,11 +7,12 @@ namespace Modules\TenantAdmin\App\Http\Controllers\Admin;
 use App\Support\AdminDropdown;
 use Illuminate\Filesystem\FilesystemAdapter;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Storage;
 use Modules\BaseModule\App\Http\Controllers\BaseController;
+use Modules\BaseModule\App\Http\Requests\Admin\AdminResourceIndexRequest;
 use Modules\TenantAdmin\App\Contracts\TenantAdminServiceInterface;
+use Modules\TenantAdmin\App\Http\Requests\Admin\ExportTenantAdminsRequest;
 use Modules\TenantAdmin\App\Http\Requests\Admin\TenantAdmin\ImportTenantAdminsRequest;
 use Modules\TenantAdmin\App\Http\Requests\Admin\TenantAdmin\StoreTenantAdminRequest;
 use Modules\TenantAdmin\App\Http\Requests\Admin\TenantAdmin\UpdateTenantAdminRequest;
@@ -58,11 +59,7 @@ class TenantAdminController extends BaseController
         return TenantAdminCollection::class;
     }
 
-    protected function indexFilters(Request $request): array
-    {
-        // 'status' removed — tenant_admins has is_active/blocked, no status column.
-        return $request->only(['search', 'tenantId', 'roleId', 'isActive', 'blocked', 'deletedByUser']);
-    }
+    public const INDEX_FILTERS = ['search', 'tenantId', 'roleId', 'isActive', 'blocked', 'deletedByUser'];
 
     protected function indexWith(): array
     {
@@ -131,7 +128,7 @@ class TenantAdminController extends BaseController
         return __('basemodule::app.not-found');
     }
 
-    public function index(Request $request): JsonResponse
+    public function index(AdminResourceIndexRequest $request): JsonResponse
     {
         return $this->handleIndex($request);
     }
@@ -157,14 +154,14 @@ class TenantAdminController extends BaseController
         }
     }
 
-    public function indexTenantAdmins(int $tenantId): JsonResponse
+    public function indexTenantAdmins(AdminResourceIndexRequest $request, int $tenantId): JsonResponse
     {
         try {
             $with = ['role'];
             $withCount = [];
             $selected = $this->indexSelected();
-            $filters = $this->indexFilters(request());
-            $perPage = (int) request()->get('per_page', config('app.pagination.per_page'));
+            $filters = $this->indexFilters($request);
+            $perPage = (int) $request->validated('per_page', config('app.pagination.per_page'));
             $data = $this->tenantAdminService->listTenantAdmins($tenantId, $filters, $with, $selected, withCount: $withCount, perPage: $perPage);
 
             return $this->successResponse(new TenantAdminCollection($data));
@@ -264,11 +261,11 @@ class TenantAdminController extends BaseController
         }
     }
 
-    public function exportTenantAdmins(): JsonResponse
+    public function exportTenantAdmins(ExportTenantAdminsRequest $request): JsonResponse
     {
         try {
             $result = $this->tenantAdminService->export(
-                $this->exportFilters(request()),
+                $request->validated(),
                 1000,
                 $this->authId(),
             );
