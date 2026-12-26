@@ -6,6 +6,7 @@ namespace Modules\Cart\App\Models;
 
 use App\Models\Concerns\BelongsToCurrentTenant;
 use EloquentFilter\Filterable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -65,6 +66,18 @@ class CartItem extends Model
     public function variant(): BelongsTo
     {
         return $this->belongsTo(ProductVariant::class, 'variant_id');
+    }
+
+    /** Retain stale lines as unavailable without loading another store's catalog. */
+    public function scopeWithTenantCatalog(Builder $query, int $tenantId, bool $details = false): Builder
+    {
+        return $query->with(['variant' => fn ($variant) => $variant->where('tenant_id', $tenantId)->with([
+            'product' => fn ($product) => $product->where('tenant_id', $tenantId)
+                ->when($details, fn ($product) => $product->with(['translations', 'vendor.translations'])),
+            ...($details ? [
+                'image' => fn ($image) => $image->whereHas('product', fn ($product) => $product->where('tenant_id', $tenantId)),
+            ] : []),
+        ])]);
     }
 
     /** Availability from the line's tenant, variant state, and publication. */

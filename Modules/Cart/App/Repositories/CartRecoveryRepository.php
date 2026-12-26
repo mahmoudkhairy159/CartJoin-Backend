@@ -5,29 +5,64 @@ declare(strict_types=1);
 namespace Modules\Cart\App\Repositories;
 
 use App\Support\ApiPagination;
+use DateTimeInterface;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
+use Modules\Cart\App\Contracts\CartRecoveryRepositoryInterface;
+use Modules\Cart\App\Enums\CartRecoveryReason;
+use Modules\Cart\App\Enums\CartRecoveryStatus;
 use Modules\Cart\App\Models\Cart;
 use Modules\Cart\App\Models\CartRecoveryWork;
 
-final class CartRecoveryRepository extends CustomBaseRepository
+final class CartRecoveryRepository extends CustomBaseRepository implements CartRecoveryRepositoryInterface
 {
     public function model(): string
     {
         return CartRecoveryWork::class;
     }
 
-    public function candidates(int $tenantId): Builder
+    public function markBuyerAction(Cart $cart, bool $isTest): void
     {
-        return Cart::query()->where('tenant_id', $tenantId)->whereNotNull('buyer_action_at')
-            ->where('buyer_action_revision', '>', 0)->where('buyer_action_at', '<=', now()->subMinutes(60));
+        $cart->forceFill(['buyer_action_revision' => (int) $cart->buyer_action_revision + 1,
+            'buyer_action_at' => now(), 'buyer_action_is_test' => (int) $isTest])->save();
     }
 
-    public function due(int $tenantId): Builder
+    public function startAttempt(CartRecoveryWork $work): void
     {
-        return CartRecoveryWork::query()->where('tenant_id', $tenantId)->whereIn('status', [1, 6])->where('available_at', '<=', now());
+        $work->increment('attempts');
+    }
+
+    public function acceptTest(CartRecoveryWork $work): void
+    {
+        $work->forceFill(['status' => CartRecoveryStatus::ACCEPTED_TEST->value, 'reason_code' => null, 'accepted_test_at' => now()])->save();
+    }
+
+    public function recordFailure(CartRecoveryWork $work, CartRecoveryStatus $status, DateTimeInterface $availableAt): void
+    {
+        $work->forceFill(['status' => $status->value, 'reason_code' => CartRecoveryReason::ATTEMPT_FAILED->value,
+            'available_at' => $availableAt])->save();
+    }
+
+    public function markOutcome(CartRecoveryWork $work, CartRecoveryStatus $status, CartRecoveryReason $reason): void
+    {
+        $work->forceFill(['status' => $status->value, 'reason_code' => $reason->value])->save();
+    }
+
+    public function retryNow(CartRecoveryWork $work): void
+    {
+        $work->forceFill(['available_at' => now()])->save();
+    }
+
+    public function chunkCandidates(int $tenantId, callable $consume): void
+    {
+        Cart::query()->where('tenant_id', $tenantId)->whereNotNull('buyer_action_at')
+            ->where('buyer_action_revision', '>', 0)->where('buyer_action_at', '<=', now()->subMinutes(60))->chunkById(100, $consume);
+    }
+
+    public function chunkDue(int $tenantId, callable $consume): void
+    {
+        CartRecoveryWork::query()->where('tenant_id', $tenantId)->whereIn('status', [1, 6])->where('available_at', '<=', now())->chunkById(100, $consume);
     }
 
     public function findWork(int $tenantId, int $workId, bool $lock = false): CartRecoveryWork

@@ -6,9 +6,10 @@ namespace Modules\Cart\App\Repositories;
 
 use Illuminate\Support\Facades\DB;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
+use Modules\Cart\App\Contracts\CohortClaimFactsRepositoryInterface;
 use Modules\Cart\App\Models\GuestShoppingSession;
 
-final class CohortClaimFactsRepository extends CustomBaseRepository
+final class CohortClaimFactsRepository extends CustomBaseRepository implements CohortClaimFactsRepositoryInterface
 {
     public function model(): string
     {

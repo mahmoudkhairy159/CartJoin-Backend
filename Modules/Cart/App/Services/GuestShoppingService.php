@@ -13,11 +13,13 @@ use Illuminate\Validation\ValidationException;
 use Modules\Auth\App\Contracts\User\OtpServiceInterface;
 use Modules\Auth\App\Enums\OtpPurpose;
 use Modules\Auth\App\Notifications\User\SendUserOtpNotification;
+use Modules\Cart\App\Contracts\CartItemRepositoryInterface;
+use Modules\Cart\App\Contracts\CartRepositoryInterface;
 use Modules\Cart\App\Contracts\CartServiceInterface;
+use Modules\Cart\App\Contracts\CohortClaimFactsRepositoryInterface;
+use Modules\Cart\App\Contracts\GuestShoppingRepositoryInterface;
 use Modules\Cart\App\Contracts\GuestShoppingServiceInterface;
 use Modules\Cart\App\Models\GuestShoppingSession;
-use Modules\Cart\App\Repositories\CohortClaimFactsRepository;
-use Modules\Cart\App\Repositories\GuestShoppingRepository;
 use Modules\Cart\App\Support\GuestPurchaseProof;
 use Modules\Invoice\App\Models\Invoice;
 use Modules\Order\App\Models\Order;
@@ -27,14 +29,16 @@ use Modules\Storefront\App\Contracts\StorefrontSettingsServiceInterface;
 use Modules\Storefront\App\DTOs\ShoppingJourneyContext;
 use Modules\Storefront\App\Services\StorefrontMaintenance;
 use Modules\Storefront\App\Support\ShoppingMeasurementTransaction;
-use Modules\User\App\Repositories\TenantCustomerRepository;
-use Modules\User\App\Repositories\UserRepository;
+use Modules\User\App\Contracts\TenantCustomerRepositoryInterface;
+use Modules\User\App\Contracts\UserRepositoryInterface;
 
 class GuestShoppingService implements GuestShoppingServiceInterface
 {
     public function __construct(
-        private readonly GuestShoppingRepository $sessions,
-        private readonly UserRepository $users,
+        private readonly GuestShoppingRepositoryInterface $sessions,
+        private readonly CartRepositoryInterface $baskets,
+        private readonly CartItemRepositoryInterface $items,
+        private readonly UserRepositoryInterface $users,
         private readonly StorefrontSettingsServiceInterface $settings,
         private readonly OtpServiceInterface $otp,
         private readonly CartServiceInterface $carts,
@@ -44,20 +48,17 @@ class GuestShoppingService implements GuestShoppingServiceInterface
     public function start(int $tenantId): array
     {
         return DB::transaction(function () use ($tenantId): array {
-            DB::table('tenants')->where('id', $tenantId)->lockForUpdate()->firstOrFail();
+            $this->baskets->lockTenant($tenantId);
             $this->maintenance->assertAvailable($tenantId);
 
             // An unregistered buyer preserves the existing finance/stock ownership invariant.
             // It has no password, login identity, JWT, wallet, or account privileges.
-            $buyer = $this->users->create([
+            $buyer = $this->users->registerCentralCustomer([
                 'tenant_id' => $tenantId, 'username' => 'guest_'.Str::uuid(),
                 'name' => 'Guest', 'is_guest' => 1, 'is_active' => 1,
             ]);
             $token = bin2hex(random_bytes(32));
-            $session = $this->sessions->create([
-                'tenant_id' => $tenantId, 'user_id' => $buyer->id,
-                'token_hash' => hash('sha256', $token), 'expires_at' => now()->addDays(7),
-            ]);
+            $session = $this->sessions->startSession($tenantId, (int) $buyer->id, hash('sha256', $token), now()->addDays(7));
 
             return ['token' => $token, 'expires_at' => $session->expires_at->toISOString()];
         });
@@ -68,7 +69,7 @@ class GuestShoppingService implements GuestShoppingServiceInterface
         $session = $this->resolve($token, $tenantId);
         $measurement = $this->measurementContext();
         DB::transaction(function () use ($session, $tenantId, $buyerId, $measurement): void {
-            DB::table('tenants')->where('id', $tenantId)->lockForUpdate()->firstOrFail();
+            $this->baskets->lockTenant($tenantId);
             $locked = $this->lockActiveGuest($session, $tenantId);
             $guestCart = $this->sessions->cart($tenantId, (int) $locked->user_id);
             if (! $guestCart || $guestCart->expires_at?->isPast()) {
@@ -80,15 +81,15 @@ class GuestShoppingService implements GuestShoppingServiceInterface
             $previous = request()->attributes->get('shopping_measurement.suppress_additions', false);
             request()->attributes->set('shopping_measurement.suppress_additions', true);
             try {
-                foreach ($guestCart->items as $item) {
+                foreach ($this->items->lines($guestCart) as $item) {
                     $this->carts->addItem($buyerCart, (int) $item->variant_id, (int) $item->quantity);
                 }
             } finally {
                 request()->attributes->set('shopping_measurement.suppress_additions', $previous);
             }
             // A second merge sees an empty source; purchase access is retained until expiry.
-            $guestCart->items()->delete();
-            $guestCart->forceFill(['purchase_cycle' => (string) Str::uuid(), 'basket_version' => 1])->save();
+            $this->items->clearLines($guestCart);
+            $this->baskets->setCycle($guestCart, (string) Str::uuid(), 1);
             $this->carts->recalculate($guestCart);
             $this->measureTransition($measurement, $locked, $buyerId, 'merge');
         }, 3);
@@ -111,11 +112,12 @@ class GuestShoppingService implements GuestShoppingServiceInterface
         }
         // Checkout has already locked the store in its placement transaction.
         $session = $this->lockActiveGuest($session, (int) $session->tenant_id);
-        $session->user->update([
-            'name' => trim($data['shipping_address']['first_name'].' '.$data['shipping_address']['last_name']),
-            'guest_phone' => $data['shipping_address']['phone'],
-            'guest_email' => $data['email'] ?? null,
-        ]);
+        $this->sessions->recordContact(
+            $session->user,
+            trim($data['shipping_address']['first_name'].' '.$data['shipping_address']['last_name']),
+            $data['shipping_address']['phone'],
+            $data['email'] ?? null,
+        );
     }
 
     private function lockActiveGuest(GuestShoppingSession $expected, int $tenantId): GuestShoppingSession
@@ -123,8 +125,7 @@ class GuestShoppingService implements GuestShoppingServiceInterface
         $session = $this->sessions->lockSession((int) $expected->id, $tenantId);
         abort_unless($session->expires_at->isFuture() && hash_equals($session->token_hash, $expected->token_hash)
             && (int) $session->user_id === (int) $expected->user_id, 404);
-        $user = $session->user()->where('tenant_id', $tenantId)->where('is_guest', 1)->where('is_active', 1)
-            ->where('blocked', 0)->whereNull('deleted_by_user_at')->lockForUpdate()->firstOrFail();
+        $user = $this->sessions->lockGuest($session);
 
         return $session->setRelation('user', $user);
     }
@@ -208,7 +209,7 @@ class GuestShoppingService implements GuestShoppingServiceInterface
         $measurement = $this->measurementContext();
 
         return DB::transaction(function () use ($session, $tenantId, $guestId, $data, $phone, $target, $code, $purchase, $measurement): array {
-            DB::table('tenants')->where('id', $tenantId)->lockForUpdate()->firstOrFail();
+            $this->baskets->lockTenant($tenantId);
             $locked = $this->lockActiveGuest($session, $tenantId);
             $guest = $locked->user;
             $invoice = $this->sessions->purchase($tenantId, $guestId, (int) $purchase->id, lock: true) ?? abort(404);
@@ -236,20 +237,20 @@ class GuestShoppingService implements GuestShoppingServiceInterface
                     'password' => $data['password'],
                 ];
                 if ($retainAccess) {
-                    $buyer = $this->users->create($account);
+                    $buyer = $this->users->registerCentralCustomer($account);
                 } else {
-                    $guest->update($account + ['guest_phone' => null, 'guest_email' => null]);
+                    $this->sessions->promoteGuest($guest, $account);
                     $buyer = $guest;
                 }
             }
             $buyerId = (int) $buyer->id;
-            $claimFacts = app(CohortClaimFactsRepository::class);
+            $claimFacts = app(CohortClaimFactsRepositoryInterface::class);
             $canRebindJourney = ! $retainAccess && ! $claimFacts->hasGuestClaim($tenantId, $guestId);
             $claimFacts->retain($tenantId, $guestId, $buyerId, $invoice->orders->modelKeys());
             if ($buyerId !== $guestId) {
                 $this->sessions->transferPurchase($invoice, $tenantId, $guestId, $buyerId);
             }
-            app(TenantContextInterface::class)->central(fn () => app(TenantCustomerRepository::class)
+            app(TenantContextInterface::class)->central(fn () => app(TenantCustomerRepositoryInterface::class)
                 ->ensureRelationship($tenantId, $buyerId));
             if ($canRebindJourney) {
                 $this->measureTransition($measurement, $locked, $buyerId, 'claim');

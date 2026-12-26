@@ -157,6 +157,57 @@ class CartTenantIsolationTest extends TestCase
     // always false because product->is_active was a non-existent column)
     // ---------------------------------------------------------------
 
+    public function test_checkout_persistence_contracts_are_bound(): void
+    {
+        self::assertInstanceOf(\Modules\Cart\App\Repositories\CartRepository::class, app(\Modules\Cart\App\Contracts\CartRepositoryInterface::class));
+        self::assertInstanceOf(\Modules\Cart\App\Repositories\CartRecoveryRepository::class, app(\Modules\Cart\App\Contracts\CartRecoveryRepositoryInterface::class));
+        self::assertInstanceOf(\Modules\Cart\App\Repositories\GuestShoppingRepository::class, app(\Modules\Cart\App\Contracts\GuestShoppingRepositoryInterface::class));
+        self::assertInstanceOf(\Modules\Cart\App\Repositories\CohortClaimFactsRepository::class, app(\Modules\Cart\App\Contracts\CohortClaimFactsRepositoryInterface::class));
+    }
+
+    public function test_reset_deletes_only_matching_tenant_lines_even_without_global_scope(): void
+    {
+        $cart = Cart::create([
+            'tenant_id' => $this->tenantA->id, 'user_id' => $this->userA->id, 'currency_id' => Currency::first()->id,
+            'subtotal' => 0, 'discount_total' => 0, 'tax_total' => 0, 'shipping_total' => 0, 'grand_total' => 0,
+            'expires_at' => now()->addDay(),
+        ]);
+        foreach ([$this->tenantA, $this->tenantB] as $tenant) {
+            CartItem::create([
+                'cart_id' => $cart->id, 'tenant_id' => $tenant->id, 'variant_id' => $this->createActiveVariant($tenant->id)->id,
+                'quantity' => 1, 'unit_price' => 0, 'line_total' => 0,
+            ]);
+        }
+        app(\Modules\Cart\App\Contracts\CartServiceInterface::class)->clearAfterCheckout($cart);
+        self::assertSame([$this->tenantB->id], CartItem::query()->where('cart_id', $cart->id)->pluck('tenant_id')->all());
+    }
+
+    public function test_central_snapshot_keeps_legacy_lines_without_exposing_foreign_variants_or_products(): void
+    {
+        $cart = Cart::create([
+            'tenant_id' => $this->tenantA->id, 'user_id' => $this->userA->id, 'currency_id' => Currency::first()->id,
+            'subtotal' => 0, 'discount_total' => 0, 'tax_total' => 0, 'shipping_total' => 0, 'grand_total' => 0,
+            'expires_at' => now()->addDay(),
+        ]);
+        $local = $this->createActiveVariant($this->tenantA->id);
+        $foreign = $this->createActiveVariant($this->tenantB->id);
+        $reassigned = $this->createActiveVariant($this->tenantA->id);
+        $reassigned->forceFill(['product_id' => $foreign->product_id])->save();
+        foreach ([$local, $foreign, $reassigned] as $variant) {
+            CartItem::create([
+                'cart_id' => $cart->id, 'tenant_id' => $cart->tenant_id, 'variant_id' => $variant->id,
+                'quantity' => 1, 'unit_price' => 0, 'line_total' => 0,
+            ]);
+        }
+
+        $snapshot = app(\Modules\Cart\App\Contracts\CartRepositoryInterface::class)->loadBasket($cart);
+        $lines = $snapshot->items->keyBy('variant_id');
+        self::assertCount(3, $lines);
+        self::assertSame($local->product_id, $lines[$local->id]->variant->product->id);
+        self::assertNull($lines[$foreign->id]->variant);
+        self::assertNull($lines[$reassigned->id]->variant->product);
+    }
+
     public function test_index_shows_same_tenant_item_as_available(): void
     {
         $variantA = $this->createActiveVariant($this->tenantA->id);

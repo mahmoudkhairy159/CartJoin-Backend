@@ -6,11 +6,11 @@ namespace Modules\Cart\App\Services;
 
 use App\Contracts\Tenancy\TenantContextInterface;
 use Modules\Cart\App\Contracts\CartMeasurementReadInterface;
-use Modules\Cart\App\Repositories\CartRepository;
+use Modules\Cart\App\Contracts\CartRepositoryInterface;
 
 final readonly class CartMeasurementReadService implements CartMeasurementReadInterface
 {
-    public function __construct(private CartRepository $carts, private TenantContextInterface $context) {}
+    public function __construct(private CartRepositoryInterface $carts, private TenantContextInterface $context) {}
 
     public function snapshot(int $userId, int $tenantId): ?array
     {

@@ -5,11 +5,11 @@ declare(strict_types=1);
 namespace Modules\Cart\App\Services;
 
 use Illuminate\Support\Collection;
-use Illuminate\Support\Facades\DB;
+use Modules\Cart\App\Contracts\CartItemRepositoryInterface;
 use Modules\Cart\App\Contracts\CartQuoteInterface;
+use Modules\Cart\App\Contracts\CartRepositoryInterface;
 use Modules\Cart\App\DTOs\CartQuote;
 use Modules\Cart\App\Models\Cart;
-use Modules\Cart\App\Repositories\CartRepository;
 use Modules\Coupon\App\Contracts\CouponPriceResolverInterface;
 use Modules\Coupon\App\DTOs\CouponCartContext;
 use Modules\Coupon\App\DTOs\CouponDiscountResult;
@@ -23,7 +23,8 @@ use Modules\Pricing\App\Services\Stages\TaxStage;
 final class CartQuoteService implements CartQuoteInterface
 {
     public function __construct(
-        private readonly CartRepository $carts,
+        private readonly CartRepositoryInterface $carts,
+        private readonly CartItemRepositoryInterface $items,
         private readonly PriceResolverInterface $pricing,
         private readonly TaxStage $tax,
     ) {}
@@ -40,8 +41,8 @@ final class CartQuoteService implements CartQuoteInterface
 
     public function priceLines(Cart $cart, ?Collection $items = null): array
     {
-        $items ??= $cart->items()->with('variant.product')->orderBy('id')->get();
-        $cart->loadMissing(['currency', 'user']);
+        $items ??= $this->items->lines($cart, withProducts: true);
+        $this->carts->loadPricingContext($cart);
         $currency = $cart->currency?->code ?? (string) config('cart.default_currency', 'USD');
         $catalogCurrency = $cart->currency !== null && $currency !== (string) config('cart.default_currency', 'USD')
             ? CatalogCurrency::payable($cart->currency) : null;
@@ -165,12 +166,7 @@ final class CartQuoteService implements CartQuoteInterface
         }
 
         $productIds = array_unique(array_column($prices, 'product_id'));
-        $categories = DB::table('product_category as pc')
-            ->join('products as p', 'p.id', '=', 'pc.product_id')
-            ->where('p.tenant_id', $cart->tenant_id)
-            ->whereIn('pc.product_id', $productIds)
-            ->get(['pc.product_id', 'pc.category_id'])
-            ->groupBy('product_id');
+        $categories = $this->carts->couponCategories((int) $cart->tenant_id, $productIds);
 
         $lines = [];
         $hasDiscount = false;

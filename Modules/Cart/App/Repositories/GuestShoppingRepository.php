@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace Modules\Cart\App\Repositories;
 
+use DateTimeInterface;
 use Illuminate\Support\Facades\DB;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
+use Modules\Cart\App\Contracts\GuestShoppingRepositoryInterface;
 use Modules\Cart\App\Models\Cart;
 use Modules\Cart\App\Models\GuestShoppingSession;
 use Modules\Invoice\App\Models\Invoice;
@@ -14,11 +16,35 @@ use Modules\Order\App\Models\Order;
 use Modules\Shipping\App\Models\Shipment;
 use Modules\User\App\Models\User;
 
-class GuestShoppingRepository extends CustomBaseRepository
+class GuestShoppingRepository extends CustomBaseRepository implements GuestShoppingRepositoryInterface
 {
     public function model(): string
     {
         return GuestShoppingSession::class;
+    }
+
+    public function startSession(int $tenantId, int $userId, string $tokenHash, DateTimeInterface $expiresAt): GuestShoppingSession
+    {
+        return $this->create([
+            'tenant_id' => $tenantId, 'user_id' => $userId,
+            'token_hash' => $tokenHash, 'expires_at' => $expiresAt,
+        ]);
+    }
+
+    public function lockGuest(GuestShoppingSession $session): User
+    {
+        return $session->user()->where('tenant_id', $session->tenant_id)->where('is_guest', 1)->where('is_active', 1)
+            ->where('blocked', 0)->whereNull('deleted_by_user_at')->lockForUpdate()->firstOrFail();
+    }
+
+    public function recordContact(User $guest, string $name, string $phone, ?string $email): void
+    {
+        $guest->update(['name' => $name, 'guest_phone' => $phone, 'guest_email' => $email]);
+    }
+
+    public function promoteGuest(User $guest, array $account): void
+    {
+        $guest->update($account + ['guest_phone' => null, 'guest_email' => null]);
     }
 
     public function guestOrder(int $tenantId, string $number): ?Order

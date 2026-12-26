@@ -6,11 +6,11 @@ namespace Modules\Cart\App\Services;
 
 use App\Contracts\Tenancy\TenantContextInterface;
 use Modules\Cart\App\Contracts\CohortClaimFactsReadInterface;
-use Modules\Cart\App\Repositories\CohortClaimFactsRepository;
+use Modules\Cart\App\Contracts\CohortClaimFactsRepositoryInterface;
 
 final readonly class CohortClaimFactsReadService implements CohortClaimFactsReadInterface
 {
-    public function __construct(private CohortClaimFactsRepository $repository, private TenantContextInterface $context) {}
+    public function __construct(private CohortClaimFactsRepositoryInterface $repository, private TenantContextInterface $context) {}
 
     public function owner(int $tenantId, int $orderId, string $asOf): ?array
     {

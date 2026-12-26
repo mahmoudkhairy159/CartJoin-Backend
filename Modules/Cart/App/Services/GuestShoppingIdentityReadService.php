@@ -5,11 +5,11 @@ declare(strict_types=1);
 namespace Modules\Cart\App\Services;
 
 use Modules\Cart\App\Contracts\GuestShoppingIdentityReadInterface;
-use Modules\Cart\App\Repositories\GuestShoppingRepository;
+use Modules\Cart\App\Contracts\GuestShoppingRepositoryInterface;
 
 final readonly class GuestShoppingIdentityReadService implements GuestShoppingIdentityReadInterface
 {
-    public function __construct(private GuestShoppingRepository $repository) {}
+    public function __construct(private GuestShoppingRepositoryInterface $repository) {}
 
     public function resolve(#[\SensitiveParameter] string $token, int $tenantId): ?array
     {

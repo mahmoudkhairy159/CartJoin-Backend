@@ -10,20 +10,20 @@ use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\DetectsConcurrencyErrors;
 use Illuminate\Support\Facades\DB;
+use Modules\Cart\App\Contracts\CartItemRepositoryInterface;
 use Modules\Cart\App\Contracts\CartRecoveryInterface;
+use Modules\Cart\App\Contracts\CartRecoveryRepositoryInterface;
 use Modules\Cart\App\Enums\CartRecoveryReason as Reason;
 use Modules\Cart\App\Enums\CartRecoveryStatus as Status;
 use Modules\Cart\App\Jobs\DeliverCartRecovery;
 use Modules\Cart\App\Models\Cart;
 use Modules\Cart\App\Models\CartRecoveryWork;
-use Modules\Cart\App\Repositories\CartRecoveryRepository;
 use Modules\Inventory\App\Contracts\CheckoutStockReadInterface;
 use Modules\Notification\App\Contracts\CustomerMarketingConsentInterface;
 use Modules\Notification\App\Contracts\MarketingTestTransportInterface;
 use Modules\Notification\App\Services\CustomerMarketingConsentService;
 use Modules\Order\App\Contracts\CartRecoveryPurchaseReadInterface;
 use Modules\Product\App\Contracts\VendorOfferVisibilityInterface;
-use Modules\Product\App\Models\Product;
 use Modules\Storefront\App\Contracts\StorefrontSettingsServiceInterface;
 use Modules\Subscription\App\Contracts\EntitlementServiceInterface;
 use Modules\Tenant\App\Contracts\CommercePolicyInterface;
@@ -33,9 +33,9 @@ final class CartRecoveryService implements CartRecoveryInterface
 {
     use DetectsConcurrencyErrors;
 
-    public function __construct(private readonly CartRecoveryRepository $repository, private readonly TenantContextInterface $context,
+    public function __construct(private readonly CartRecoveryRepositoryInterface $repository, private readonly TenantContextInterface $context,
         private readonly CustomerMarketingConsentInterface $consent, private readonly MarketingTestTransportInterface $transport,
-        private readonly CartRecoveryPurchaseReadInterface $purchases) {}
+        private readonly CartRecoveryPurchaseReadInterface $purchases, private readonly CartItemRepositoryInterface $items) {}
 
     private function scope(int $tenantId): void
     {
@@ -54,8 +54,7 @@ final class CartRecoveryService implements CartRecoveryInterface
             if (! $cart || (int) $cart->user_id !== $userId) {
                 return;
             }
-            $cart->forceFill(['buyer_action_revision' => (int) $cart->buyer_action_revision + 1,
-                'buyer_action_at' => now(), 'buyer_action_is_test' => (int) config('cart.recovery_source_is_test', true)])->save();
+            $this->repository->markBuyerAction($cart, (bool) config('cart.recovery_source_is_test', true));
         });
     }
 
@@ -65,7 +64,7 @@ final class CartRecoveryService implements CartRecoveryInterface
         if (! config('cart.recovery_enabled', false)) {
             return;
         }
-        $this->repository->candidates($tenantId)->chunkById(100, function ($carts) use ($tenantId): void {
+        $this->repository->chunkCandidates($tenantId, function ($carts) use ($tenantId): void {
             foreach ($carts as $candidate) {
                 DB::transaction(function () use ($tenantId, $candidate): void {
                     $this->repository->lockStore($tenantId);
@@ -84,7 +83,7 @@ final class CartRecoveryService implements CartRecoveryInterface
             }
         });
         // Durable pending rows repair broker dispatch failure. Queue payloads contain IDs only.
-        $this->repository->due($tenantId)->chunkById(100, function ($rows) use ($tenantId): void {
+        $this->repository->chunkDue($tenantId, function ($rows) use ($tenantId): void {
             foreach ($rows as $row) {
                 try {
                     DeliverCartRecovery::dispatch($tenantId, (int) $row->id)->onQueue('default');
@@ -117,7 +116,7 @@ final class CartRecoveryService implements CartRecoveryInterface
 
                 return;
             }
-            $work->increment('attempts');
+            $this->repository->startAttempt($work);
             try {
                 $reason = $this->suppression($work, $cart, $buyer, $store);
                 if ($reason) {
@@ -132,7 +131,7 @@ final class CartRecoveryService implements CartRecoveryInterface
                     if (! $this->transport->accept($tenantId, hash('sha256', 'cart-recovery:'.$tenantId.':'.$workId), $phone, $language)) {
                         throw new \RuntimeException('Test acceptance unavailable');
                     }
-                    $work->forceFill(['status' => Status::ACCEPTED_TEST->value, 'reason_code' => null, 'accepted_test_at' => now()])->save();
+                    $this->repository->acceptTest($work);
                     $this->repository->action($tenantId, $workId, 1);
                 });
             } catch (\Throwable $error) {
@@ -141,10 +140,14 @@ final class CartRecoveryService implements CartRecoveryInterface
                 if ($this->causedByConcurrencyError($error)) {
                     throw $error;
                 }
-                $work->refresh(); // A nested acceptance rollback must not leave accepted fields in memory.
+                // A nested acceptance rollback must not leave accepted fields in memory.
+                $work = $this->repository->findWork($tenantId, $workId, true);
                 $this->repository->action($tenantId, $workId, 1, error: $error::class);
-                $work->forceFill(['status' => (int) $work->attempts >= 3 ? Status::ATTENTION->value : Status::RETRY->value,
-                    'reason_code' => Reason::ATTEMPT_FAILED->value, 'available_at' => now()->addMinutes(5 * (int) $work->attempts)])->save();
+                $this->repository->recordFailure(
+                    $work,
+                    (int) $work->attempts >= 3 ? Status::ATTENTION : Status::RETRY,
+                    now()->addMinutes(5 * (int) $work->attempts),
+                );
             }
         }, 3);
     }
@@ -170,17 +173,17 @@ final class CartRecoveryService implements CartRecoveryInterface
         if ((int) $cart->buyer_action_revision !== (int) $work->action_revision || $this->repository->fingerprint($cart) !== $work->cart_fingerprint) {
             return Reason::CART_CHANGED;
         }
-        if (! $cart->items()->exists()) {
+        $items = $this->items->lines($cart, withProducts: true);
+        if ($items->isEmpty()) {
             return Reason::CART_EMPTY;
         }
         if ($cart->isExpired()) {
             return Reason::CART_EXPIRED;
         }
-        $items = $cart->items()->with('variant.product')->get();
         if (app()->bound(VendorOfferVisibilityInterface::class)) {
             $productIds = $items->pluck('variant.product_id')->filter()->unique()->values();
-            $products = Product::query()->where('products.tenant_id', $work->tenant_id)->whereKey($productIds->all());
-            if (app(VendorOfferVisibilityInterface::class)->apply($products)->count() !== $productIds->count()) {
+            $visible = $this->items->visibleProductIds((int) $work->tenant_id, $productIds->all(), app(VendorOfferVisibilityInterface::class));
+            if (count($visible) !== $productIds->count()) {
                 return Reason::CART_UNAVAILABLE;
             }
         }
@@ -237,7 +240,7 @@ final class CartRecoveryService implements CartRecoveryInterface
 
     private function finish(CartRecoveryWork $work, Status $status, Reason $reason): void
     {
-        $work->forceFill(['status' => $status->value, 'reason_code' => $reason->value])->save();
+        $this->repository->markOutcome($work, $status, $reason);
     }
 
     public function retry(int $tenantId, int $workId, int $actorId, string $reason): void
@@ -249,7 +252,7 @@ final class CartRecoveryService implements CartRecoveryInterface
             $work = $this->repository->findWork($tenantId, $workId, true);
             abort_unless((int) $work->status === Status::RETRY->value && (int) $work->attempts < 3 && $work->deadline_at->isFuture(), 409);
             $this->repository->action($tenantId, $workId, 2, $actorId, $reason);
-            $work->forceFill(['available_at' => now()])->save();
+            $this->repository->retryNow($work);
         });
         // Dispatcher repair occurs in the scheduled scan as well.
         try {

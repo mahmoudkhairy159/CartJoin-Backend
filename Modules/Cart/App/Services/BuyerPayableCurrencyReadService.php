@@ -4,12 +4,12 @@ declare(strict_types=1);
 
 namespace Modules\Cart\App\Services;
 
-use Modules\Cart\App\Repositories\CartRepository;
+use Modules\Cart\App\Contracts\CartRepositoryInterface;
 use Modules\Pricing\App\Contracts\BuyerPayableCurrencyInterface;
 
 final readonly class BuyerPayableCurrencyReadService implements BuyerPayableCurrencyInterface
 {
-    public function __construct(private CartRepository $carts) {}
+    public function __construct(private CartRepositoryInterface $carts) {}
 
     public function activeCurrency(int $tenantId, int $buyerId): ?array
     {
