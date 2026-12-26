@@ -4,20 +4,19 @@ declare(strict_types=1);
 
 namespace Modules\RecommendationEngine\App\Services;
 
-use App\Support\ApiPagination;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
-use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\App;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Redis;
-use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\BaseModule\App\Services\BaseService;
 use Modules\Core\App\Services\ReferenceDataCache;
-use Modules\Order\App\Enums\OrderStatusCode;
-use Modules\Order\App\Enums\PaymentStatusCode;
 use Modules\Product\App\Models\Product;
+use Modules\RecommendationEngine\App\Contracts\ProductRelationRepositoryInterface;
+use Modules\RecommendationEngine\App\Contracts\RecommendationCatalogRepositoryInterface;
+use Modules\RecommendationEngine\App\Contracts\RecommendationExclusionRepositoryInterface;
+use Modules\RecommendationEngine\App\Contracts\RecommendationRankingRepositoryInterface;
 use Modules\RecommendationEngine\App\Contracts\RecommendationServiceInterface;
 use Modules\RecommendationEngine\App\Enums\ProductRelationType;
 use Modules\RecommendationEngine\App\Enums\RecommendationExclusionScope;
@@ -26,12 +25,9 @@ use Modules\RecommendationEngine\App\Enums\RecommendationRail;
 use Modules\RecommendationEngine\App\Jobs\RecordRecommendationImpressionJob;
 use Modules\RecommendationEngine\App\Models\ProductRelation;
 use Modules\RecommendationEngine\App\Models\RecommendationExclusion;
-use Modules\RecommendationEngine\App\Repositories\ProductRelationRepository;
-use Modules\RecommendationEngine\App\Repositories\RecommendationExclusionRepository;
-use Modules\RecommendationEngine\App\Repositories\RecommendationRankingRepository;
 
 /**
- * Serves the seven recommendation rails, all routed through the same
+ * Serves recommendation rails through a shared
  * serve-time re-validation core (RecommendationEligibilityChecker —
  * REQ-070-001). Caching stores candidate ids; re-validation runs on every
  * serve (cache hit or miss), so correctness never depends on cache freshness.
@@ -45,25 +41,16 @@ use Modules\RecommendationEngine\App\Repositories\RecommendationRankingRepositor
  */
 class RecommendationService extends BaseService implements RecommendationServiceInterface
 {
-    protected RecommendationEligibilityChecker $eligibility;
-
     public function __construct(
-        protected ProductRelationRepository $productRelationRepository,
-        protected RecommendationExclusionRepository $exclusionRepository,
-        protected RecommendationRankingRepository $rankingRepository,
-        protected ReferenceDataCache $referenceCache,
-    ) {
-        $this->eligibility = App::make(RecommendationEligibilityChecker::class);
-    }
+        private readonly ProductRelationRepositoryInterface $productRelationRepository,
+        private readonly RecommendationExclusionRepositoryInterface $exclusionRepository,
+        private readonly RecommendationRankingRepositoryInterface $rankingRepository,
+        private readonly RecommendationCatalogRepositoryInterface $catalog,
+        private readonly RecommendationEligibilityChecker $eligibility,
+        private readonly ReferenceDataCache $referenceCache,
+    ) {}
 
-    /**
-     * Required by BaseService; not used for the rail-specific reads here.
-     *
-     * Declares the CustomBaseRepository return type so the method stays
-     * LSP-compatible with BaseService::getRepository() — ProductRelationRepository
-     * extends CustomBaseRepository, so the narrower concrete type is valid.
-     */
-    protected function getRepository(): CustomBaseRepository
+    protected function getRepository(): ProductRelationRepositoryInterface
     {
         return $this->productRelationRepository;
     }
@@ -86,32 +73,11 @@ class RecommendationService extends BaseService implements RecommendationService
         $scope = "p{$productId}:pl".($placement?->value ?? 'any').":buffer{$buffer}";
 
         $scores = $this->rememberCandidates('related', $tenantId, $scope, function () use ($productId, $tenantId, $placement, $buffer) {
-            // Curated pins first (placement-specific or any-placement).
-            $pinnedRows = ProductRelation::where('tenant_id', $tenantId)
-                ->where('product_id', $productId)
-                ->where('type', ProductRelationType::CURATED)
-                ->where(function ($q) use ($placement) {
-                    if ($placement) {
-                        $q->where('placement', $placement->value)->orWhereNull('placement');
-                    }
-                })
-                ->orderBy('sort_order')
-                ->orderByDesc('score')
-                ->orderBy('related_product_id')
-                ->limit($buffer)
-                ->get(['related_product_id', 'score', 'sort_order']);
+            $pins = $this->productRelationRepository->scores($tenantId, $productId, ProductRelationType::CURATED, $buffer, $placement);
+            $similar = $this->productRelationRepository->scores($tenantId, $productId, ProductRelationType::SIMILAR, $buffer);
 
-            $computedRows = ProductRelation::where('tenant_id', $tenantId)
-                ->where('product_id', $productId)
-                ->where('type', ProductRelationType::SIMILAR)
-                ->orderByDesc('score')
-                ->orderBy('related_product_id')
-                ->limit($buffer)
-                ->get(['related_product_id', 'score']);
-
-            // Pins first, then computed (deduped), preserving order.
-            return $pinnedRows->pluck('score', 'related_product_id')
-                ->union($computedRows->pluck('score', 'related_product_id'));
+            // The pinned score and position win on duplicate product IDs.
+            return $pins->union($similar);
         });
 
         return $this->eligibleProducts($scores, $tenantId, RecommendationExclusionScope::SIMILAR, $limit);
@@ -125,15 +91,8 @@ class RecommendationService extends BaseService implements RecommendationService
         abort_unless($this->isPublicProduct($productId, $tenantId), 404);
         $limit ??= (int) config('recommendationengine.recommendations.limits.frequently_bought', 5);
         $buffer = $limit * (int) config('recommendationengine.recommendations.cache.candidate_buffer', 3);
-        $scores = $this->rememberCandidates('frequently_bought', $tenantId, "p{$productId}:buffer{$buffer}", function () use ($productId, $tenantId, $buffer) {
-            return ProductRelation::where('tenant_id', $tenantId)
-                ->where('product_id', $productId)
-                ->where('type', ProductRelationType::FREQUENTLY_BOUGHT)
-                ->orderByDesc('score')
-                ->orderBy('related_product_id')
-                ->limit($buffer)
-                ->pluck('score', 'related_product_id');
-        });
+        $scores = $this->rememberCandidates('frequently_bought', $tenantId, "p{$productId}:buffer{$buffer}",
+            fn () => $this->productRelationRepository->scores($tenantId, $productId, ProductRelationType::FREQUENTLY_BOUGHT, $buffer));
 
         return $this->eligibleProducts($scores, $tenantId, RecommendationExclusionScope::FBT, $limit);
     }
@@ -151,15 +110,8 @@ class RecommendationService extends BaseService implements RecommendationService
 
     private function trendingScores(int $tenantId, int $buffer): Collection
     {
-        return $this->rememberCandidates('trending', $tenantId, "buffer{$buffer}", function () use ($tenantId, $buffer) {
-            return DB::table('recommendation_rankings')
-                ->where('tenant_id', $tenantId)
-                ->where('rail', RecommendationRail::TRENDING->value)
-                ->whereNull('scope_key')
-                ->orderBy('rank')
-                ->limit($buffer)
-                ->pluck('score', 'product_id');
-        });
+        return $this->rememberCandidates('trending', $tenantId, "buffer{$buffer}",
+            fn () => $this->rankingRepository->trending($tenantId, $buffer));
     }
 
     /**
@@ -198,40 +150,17 @@ class RecommendationService extends BaseService implements RecommendationService
         $limit ??= (int) config('recommendationengine.recommendations.limits.personalized', 10);
         $buffer = $limit * (int) config('recommendationengine.recommendations.cache.candidate_buffer', 3);
         $historyDays = (int) config('recommendationengine.recommendations.windows.personalized_history', 365);
-        $purchasedProductIds = $this->userPurchasedProductIds($userId, $tenantId, $historyDays);
-
-        // Taste profile: categories the user has bought into.
-        $categoryIds = DB::table('product_category as pc')
-            ->join('products as p', 'p.id', '=', 'pc.product_id')
-            ->where('p.tenant_id', $tenantId)
-            ->whereIn('pc.product_id', $purchasedProductIds)
-            ->pluck('pc.category_id')
-            ->unique()
-            ->values();
+        $purchasedProductIds = $this->catalog->userPurchasedProductIds($userId, $tenantId, $historyDays);
+        $categoryIds = $this->catalog->categoryIds($tenantId, $purchasedProductIds);
 
         if ($categoryIds->isEmpty()) {
             // Cold start → bestsellers in recently-viewed categories, else trending.
             return $this->personalizedColdStart($userId, $tenantId, $limit, $buffer);
         }
 
-        $candidateRows = Product::published()
-            ->join('product_category as pc', 'pc.product_id', '=', 'products.id')
-            ->where('products.tenant_id', $tenantId)
-            ->whereIn('pc.category_id', $categoryIds)
-            ->whereNotIn('products.id', $purchasedProductIds)
-            ->select('products.id')->selectRaw('COUNT(DISTINCT pc.category_id) AS score')
-            ->groupBy('products.id')
-            ->orderByDesc('score')->orderBy('products.id')
-            ->limit($buffer)
-            ->get();
+        $scores = $this->catalog->personalizedScores($tenantId, $categoryIds, $purchasedProductIds, $buffer);
 
-        $eligibleIds = $this->eligibility->filter(
-            $candidateRows->pluck('id'),
-            $tenantId,
-            RecommendationExclusionScope::PERSONALIZED,
-        )->take($limit);
-
-        return $this->hydrateProducts($eligibleIds, $tenantId, $candidateRows->pluck('score', 'id'));
+        return $this->eligibleProducts($scores, $tenantId, RecommendationExclusionScope::PERSONALIZED, $limit);
     }
 
     /**
@@ -239,17 +168,14 @@ class RecommendationService extends BaseService implements RecommendationService
      */
     public function bestsellersForCategory(int $tenantId, int $categoryId, ?int $limit = null): Collection
     {
+        if (! $this->catalog->ownsCategory($tenantId, $categoryId)) {
+            return collect();
+        }
+
         $limit ??= (int) config('recommendationengine.recommendations.limits.bestseller', 10);
         $buffer = $limit * (int) config('recommendationengine.recommendations.cache.candidate_buffer', 3);
-        $scores = $this->rememberCandidates('bestseller', $tenantId, "c{$categoryId}:buffer{$buffer}", function () use ($tenantId, $categoryId, $buffer) {
-            return DB::table('recommendation_rankings')
-                ->where('tenant_id', $tenantId)
-                ->where('rail', RecommendationRail::BESTSELLER->value)
-                ->where('scope_key', (string) $categoryId)
-                ->orderBy('rank')
-                ->limit($buffer)
-                ->pluck('score', 'product_id');
-        });
+        $scores = $this->rememberCandidates('bestseller', $tenantId, "c{$categoryId}:buffer{$buffer}",
+            fn () => $this->rankingRepository->bestsellers($tenantId, [$categoryId], $buffer));
 
         return $this->eligibleProducts($scores, $tenantId, RecommendationExclusionScope::ALL, $limit);
     }
@@ -297,21 +223,8 @@ class RecommendationService extends BaseService implements RecommendationService
     public function pin(int $productId, int $relatedProductId, int $tenantId, ?RecommendationPlacement $placement = null, int $sortOrder = 0): ProductRelation
     {
         $this->requireProductsInTenant($tenantId, [$productId, $relatedProductId]);
-        $relation = DB::transaction(function () use ($productId, $relatedProductId, $tenantId, $placement, $sortOrder) {
-            return ProductRelation::updateOrCreate(
-                [
-                    'tenant_id' => $tenantId,
-                    'product_id' => $productId,
-                    'related_product_id' => $relatedProductId,
-                    'type' => ProductRelationType::CURATED,
-                ],
-                [
-                    'placement' => $placement?->value,
-                    'sort_order' => $sortOrder,
-                    'score' => 1.0,
-                ],
-            );
-        });
+        $relation = DB::transaction(fn () => $this->productRelationRepository
+            ->savePin($tenantId, $productId, $relatedProductId, $placement, $sortOrder));
 
         $this->flushForTenant($tenantId);
 
@@ -321,14 +234,7 @@ class RecommendationService extends BaseService implements RecommendationService
     public function unpin(int $productId, int $relatedProductId, int $tenantId, ?RecommendationPlacement $placement = null): void
     {
         $this->requireProductsInTenant($tenantId, [$productId, $relatedProductId]);
-        DB::transaction(function () use ($productId, $relatedProductId, $tenantId, $placement) {
-            ProductRelation::where('tenant_id', $tenantId)
-                ->where('product_id', $productId)
-                ->where('related_product_id', $relatedProductId)
-                ->where('type', ProductRelationType::CURATED)
-                ->when($placement, fn ($q) => $q->where('placement', $placement->value))
-                ->delete();
-        });
+        DB::transaction(fn () => $this->productRelationRepository->removePin($tenantId, $productId, $relatedProductId, $placement));
 
         $this->flushForTenant($tenantId);
     }
@@ -336,15 +242,7 @@ class RecommendationService extends BaseService implements RecommendationService
     public function exclude(int $productId, RecommendationExclusionScope $scope, int $tenantId): RecommendationExclusion
     {
         $this->requireProductsInTenant($tenantId, [$productId]);
-        $exclusion = DB::transaction(function () use ($productId, $scope, $tenantId) {
-            return RecommendationExclusion::updateOrCreate(
-                [
-                    'tenant_id' => $tenantId,
-                    'product_id' => $productId,
-                    'scope' => $scope->value,
-                ],
-            );
-        });
+        $exclusion = DB::transaction(fn () => $this->exclusionRepository->saveExclusion($tenantId, $productId, $scope));
 
         $this->flushForTenant($tenantId);
 
@@ -354,45 +252,29 @@ class RecommendationService extends BaseService implements RecommendationService
     public function removeExclusion(int $productId, RecommendationExclusionScope $scope, int $tenantId): void
     {
         $this->requireProductsInTenant($tenantId, [$productId]);
-        DB::transaction(function () use ($productId, $scope, $tenantId) {
-            RecommendationExclusion::where('tenant_id', $tenantId)
-                ->where('product_id', $productId)
-                ->where('scope', $scope->value)
-                ->delete();
-        });
+        DB::transaction(fn () => $this->exclusionRepository->removeExclusion($tenantId, $productId, $scope));
 
         $this->flushForTenant($tenantId);
     }
 
     public function listExclusions(int $tenantId, int $perPage): LengthAwarePaginator
     {
-        return RecommendationExclusion::where('tenant_id', $tenantId)
-            ->whereHas('product', fn ($product) => $product->where('products.tenant_id', $tenantId))
-            ->with(['product' => fn ($product) => $product->where('products.tenant_id', $tenantId)
-                ->select('products.id')->with('translations:id,product_id,locale,name')])
-            ->orderBy('id')
-            ->paginate($perPage, ['id', 'product_id', 'scope']);
+        return $this->exclusionRepository->listExclusions($tenantId, $perPage);
     }
 
     public function listPins(int $tenantId, int $perPage): LengthAwarePaginator
     {
-        $inTenant = fn ($product) => $product->where('products.tenant_id', $tenantId);
-
-        return ProductRelation::query()->where('tenant_id', $tenantId)->where('type', ProductRelationType::CURATED)
-            ->whereHas('product', $inTenant)->whereHas('relatedProduct', $inTenant)
-            ->with(['product' => fn ($product) => $inTenant($product)->with('translations'),
-                'relatedProduct' => fn ($product) => $inTenant($product)->with('translations')])
-            ->orderBy('sort_order')->orderBy('id')->paginate(ApiPagination::limit($perPage));
+        return $this->productRelationRepository->listPins($tenantId, $perPage);
     }
 
     private function requireProductsInTenant(int $tenantId, array $productIds): void
     {
-        abort_unless(Product::query()->where('products.tenant_id', $tenantId)->whereKey($productIds)->count() === count($productIds), 404);
+        abort_unless($this->catalog->ownsProducts($tenantId, $productIds), 404);
     }
 
     public function isPublicProduct(int $productId, int $tenantId): bool
     {
-        return Product::published()->where('products.tenant_id', $tenantId)->whereKey($productId)->exists();
+        return $this->catalog->isPublicProduct($productId, $tenantId);
     }
 
     /**
@@ -403,41 +285,11 @@ class RecommendationService extends BaseService implements RecommendationService
     {
         $days ??= 30;
 
-        $rows = DB::table('recommendation_metrics')
-            ->where('tenant_id', $tenantId)
-            ->when($rail, fn ($q) => $q->where('rail', $rail->value))
-            ->where('day', '>=', now()->subDays($days)->toDateString())
-            ->select('rail', 'day', DB::raw('SUM(impressions) as impressions'), DB::raw('SUM(clicks) as clicks'))
-            ->groupBy('rail', 'day')
-            ->orderBy('day')
-            ->get();
-
         return [
             'days' => $days,
             'rail' => $rail,
-            'rows' => $rows,
+            'rows' => $this->rankingRepository->dailyMetrics($tenantId, $rail, $days),
         ];
-    }
-
-    // ---------------------------------------------------------------------
-    // BaseServiceInterface — generic CRUD delegates (for resource-style
-    // controllers that want list/find on the relation entity).
-    // ---------------------------------------------------------------------
-
-    public function getAll(array $filters = [], array $with = [], array $selected = [], ?string $sortBy = null, string $sortDirection = 'desc', $perPage = 15, array $withCount = []): LengthAwarePaginator
-    {
-        return $this->productRelationRepository->getAll($filters, $with, $selected, $sortBy, $sortDirection, $withCount)
-            ->paginate(ApiPagination::limit($perPage));
-    }
-
-    public function createOne(array $data): Model
-    {
-        return ProductRelation::create($data);
-    }
-
-    public function findOneById(int $id, array $with = [], array $selected = [], array $withCount = []): Model
-    {
-        return ProductRelation::with($with)->findOrFail($id);
     }
 
     // ---------------------------------------------------------------------
@@ -455,15 +307,7 @@ class RecommendationService extends BaseService implements RecommendationService
         }
 
         $locale = App::getLocale();
-        $products = Product::with([
-            'translations' => fn ($query) => $query->where('locale', $locale)
-                ->select('id', 'product_id', 'locale', 'name', 'slug'),
-            'variants:id,product_id,is_active,price',
-        ])
-            ->where('tenant_id', $tenantId)
-            ->whereIn('id', $eligibleIds)
-            ->get(['id', 'slug', 'image', 'image_variants'])
-            ->keyBy('id');
+        $products = $this->catalog->cards($eligibleIds, $tenantId, $locale);
 
         return $eligibleIds
             ->map(fn (int $id) => $products->get($id))
@@ -473,21 +317,11 @@ class RecommendationService extends BaseService implements RecommendationService
                 'id' => $p->id,
                 'name' => $p->translate($locale)?->name,
                 'slug' => $p->translate($locale)?->slug ?? $p->slug,
-                'price' => $this->minActivePrice($p),
+                'price' => $p->recommendation_price,
                 'image' => $p->image_url ?? $p->image,
                 'image_variants' => $p->imageVariantUrls(),
                 'score' => $scores->has($p->id) ? (float) $scores->get($p->id) : null,
             ]);
-    }
-
-    /**
-     * Cheapest active variant price for display, or null.
-     */
-    protected function minActivePrice(Product $product): ?string
-    {
-        $variant = $product->variants->first(fn ($v) => $v->is_active && $v->price > 0);
-
-        return $variant?->price;
     }
 
     private function eligibleProducts(Collection $scores, int $tenantId, RecommendationExclusionScope $scope, int $limit): Collection
@@ -567,27 +401,6 @@ class RecommendationService extends BaseService implements RecommendationService
     }
 
     /**
-     * Product ids the user has actually purchased in this tenant within the
-     * history window. Used to both build the taste profile and exclude
-     * already-owned products. Tenant-scoped (own orders only — Principle I).
-     */
-    protected function userPurchasedProductIds(int $userId, int $tenantId, int $historyDays): Collection
-    {
-        return DB::table('order_items as oi')
-            ->join('orders as o', 'o.id', '=', 'oi.order_id')
-            ->where('o.tenant_id', $tenantId)
-            ->where('oi.tenant_id', $tenantId)
-            ->where('o.user_id', $userId)
-            ->where('o.payment_status', PaymentStatusCode::PAID->value)
-            ->where('o.status', '!=', OrderStatusCode::CANCELLED->value)
-            ->where('o.created_at', '>=', now()->subDays($historyDays))
-            ->whereNotNull('oi.product_id')
-            ->pluck('oi.product_id')
-            ->unique()
-            ->values();
-    }
-
-    /**
      * Cold-start personalization: bestsellers in recently-viewed categories,
      * else tenant trending.
      */
@@ -598,27 +411,12 @@ class RecommendationService extends BaseService implements RecommendationService
         $recentProductIds = collect($this->recentlyViewedIds($rvKey, $buffer))
             ->map(fn ($v) => (int) $v);
 
-        $categoryIds = DB::table('product_category as pc')
-            ->join('products as p', 'p.id', '=', 'pc.product_id')
-            ->where('p.tenant_id', $tenantId)
-            ->whereIn('pc.product_id', $recentProductIds)
-            ->pluck('pc.category_id')
-            ->unique()
-            ->values();
+        $categoryIds = $this->catalog->categoryIds($tenantId, $recentProductIds);
 
         if ($categoryIds->isNotEmpty()) {
-            $rows = DB::table('recommendation_rankings')
-                ->where('tenant_id', $tenantId)
-                ->where('rail', RecommendationRail::BESTSELLER->value)
-                ->whereIn('scope_key', $categoryIds->map(fn ($c) => (string) $c))
-                ->orderBy('rank')
-                ->limit($buffer)
-                ->get(['product_id', 'score']);
-
-            if ($rows->isNotEmpty()) {
-                $eligibleIds = $this->eligibility->filter($rows->pluck('product_id'), $tenantId, RecommendationExclusionScope::PERSONALIZED)->take($limit);
-
-                return $this->hydrateProducts($eligibleIds, $tenantId, $rows->pluck('score', 'product_id'));
+            $scores = $this->rankingRepository->bestsellers($tenantId, $categoryIds->all(), $buffer);
+            if ($scores->isNotEmpty()) {
+                return $this->eligibleProducts($scores, $tenantId, RecommendationExclusionScope::PERSONALIZED, $limit);
             }
         }
 

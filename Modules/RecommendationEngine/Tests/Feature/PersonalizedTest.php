@@ -4,16 +4,15 @@ declare(strict_types=1);
 
 namespace Modules\RecommendationEngine\Tests\Feature;
 
-use Modules\Order\App\Enums\ShippingStatusCode;
-use Modules\Order\App\Enums\PaymentStatusCode;
-use Modules\Order\App\Enums\OrderStatusCode;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Modules\Inventory\App\Contracts\InventoryServiceInterface;
-use Modules\Order\App\Enums\OrderStatus;
-use Modules\Order\App\Enums\PaymentStatus;
+use Modules\Order\App\Enums\OrderStatusCode;
+use Modules\Order\App\Enums\PaymentStatusCode;
+use Modules\Order\App\Enums\ShippingStatusCode;
 use Modules\Product\App\Enums\ProductStatus;
 use Modules\Product\App\Models\Product;
+use Modules\RecommendationEngine\App\Enums\RecommendationRail;
 use Modules\RecommendationEngine\App\Services\RecommendationService;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\User\App\Models\User;
@@ -22,8 +21,6 @@ use Tests\TestCase;
 /**
  * US7 — personalized (content-based, single-tenant). Covers taste-profile
  * building from the buyer's own order history and the no-cross-tenant rule.
- *
- * Per project policy, tests are written but NOT executed without confirmation.
  */
 final class PersonalizedTest extends TestCase
 {
@@ -34,17 +31,17 @@ final class PersonalizedTest extends TestCase
         $tenant = Tenant::factory()->create();
         $user = User::factory()->create(['tenant_id' => $tenant->id]);
 
-        // Category 10, products purchased by the user.
+        $category = DB::table('categories')->insertGetId(['tenant_id' => $tenant->id]);
         $bought = $this->publishedProduct($tenant->id);
-        $this->attachCategory($bought->id, 10);
+        $this->attachCategory($bought->id, $category);
 
         // A candidate in the same category, not yet purchased.
         $candidate = $this->publishedProduct($tenant->id);
-        $this->attachCategory($candidate->id, 10);
+        $this->attachCategory($candidate->id, $category);
 
         // A product in a different category — should not surface for this taste profile.
         $other = $this->publishedProduct($tenant->id);
-        $this->attachCategory($other->id, 99);
+        $this->attachCategory($other->id, DB::table('categories')->insertGetId(['tenant_id' => $tenant->id]));
 
         $this->createPaidOrder($tenant->id, $user->id, [$bought->id]);
 
@@ -56,18 +53,44 @@ final class PersonalizedTest extends TestCase
         $this->assertNotContains($other->id, $ids);
     }
 
+    public function test_foreign_category_cannot_supply_personalized_scores_or_a_bestseller_rail(): void
+    {
+        $tenant = Tenant::factory()->create();
+        $user = User::factory()->create(['tenant_id' => $tenant->id]);
+        $category = DB::table('categories')->insertGetId(['tenant_id' => Tenant::factory()->create()->id]);
+        $bought = $this->publishedProduct($tenant->id);
+        $candidate = $this->publishedProduct($tenant->id);
+        $this->attachCategory($bought->id, $category);
+        $this->attachCategory($candidate->id, $category);
+        $this->createPaidOrder($tenant->id, $user->id, [$bought->id]);
+        DB::table('recommendation_rankings')->insert([
+            'tenant_id' => $tenant->id, 'product_id' => $candidate->id, 'scope_key' => (string) $category,
+            'rail' => RecommendationRail::BESTSELLER->value, 'rank' => 1, 'score' => 2, 'generated_at' => now(),
+        ]);
+
+        $service = app(RecommendationService::class);
+        self::assertSame([], $service->personalized($user->id, $tenant->id)->pluck('id')->all());
+        self::assertSame([], $service->bestsellersForCategory($tenant->id, $category)->pluck('id')->all());
+
+        $local = DB::table('categories')->insertGetId(['tenant_id' => $tenant->id]);
+        $this->attachCategory($candidate->id, $local);
+        DB::table('recommendation_rankings')->where('tenant_id', $tenant->id)->update(['scope_key' => (string) $local]);
+        self::assertSame([$candidate->id], $service->bestsellersForCategory($tenant->id, $local)->pluck('id')->all());
+    }
+
     public function test_no_cross_tenant_signal_leakage(): void
     {
         $tenantA = Tenant::factory()->create();
         $tenantB = Tenant::factory()->create();
         $userA = User::factory()->create(['tenant_id' => $tenantA->id]);
 
+        $category = DB::table('categories')->insertGetId(['tenant_id' => $tenantA->id]);
         $boughtInA = $this->publishedProduct($tenantA->id);
-        $this->attachCategory($boughtInA->id, 10);
+        $this->attachCategory($boughtInA->id, $category);
 
         // Product exists only in tenant B.
         $productB = $this->publishedProduct($tenantB->id);
-        $this->attachCategory($productB->id, 10);
+        $this->attachCategory($productB->id, $category);
 
         $this->createPaidOrder($tenantA->id, $userA->id, [$boughtInA->id]);
 

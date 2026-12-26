@@ -8,6 +8,10 @@ use App\Jobs\Tenancy\FanOutTenantsJob;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Database\Eloquent\Model;
 use Modules\Core\App\Services\ReferenceDataCache;
+use Modules\RecommendationEngine\App\Contracts\ProductRelationRepositoryInterface;
+use Modules\RecommendationEngine\App\Contracts\RecommendationCatalogRepositoryInterface;
+use Modules\RecommendationEngine\App\Contracts\RecommendationExclusionRepositoryInterface;
+use Modules\RecommendationEngine\App\Contracts\RecommendationRankingRepositoryInterface;
 use Modules\RecommendationEngine\App\Contracts\RecommendationServiceInterface;
 use Modules\RecommendationEngine\App\Jobs\BestsellersJob;
 use Modules\RecommendationEngine\App\Jobs\FrequentlyBoughtTogetherJob;
@@ -16,6 +20,10 @@ use Modules\RecommendationEngine\App\Jobs\RelatedProductsJob;
 use Modules\RecommendationEngine\App\Jobs\TrendingJob;
 use Modules\RecommendationEngine\App\Models\ProductRelation;
 use Modules\RecommendationEngine\App\Models\RecommendationRanking;
+use Modules\RecommendationEngine\App\Repositories\ProductRelationRepository;
+use Modules\RecommendationEngine\App\Repositories\RecommendationCatalogRepository;
+use Modules\RecommendationEngine\App\Repositories\RecommendationExclusionRepository;
+use Modules\RecommendationEngine\App\Repositories\RecommendationRankingRepository;
 use Modules\RecommendationEngine\App\Services\RecommendationService;
 use Nwidart\Modules\Support\ModuleServiceProvider;
 
@@ -81,6 +89,10 @@ class RecommendationEngineServiceProvider extends ModuleServiceProvider
      */
     protected function registerServices(): void
     {
+        $this->app->bind(ProductRelationRepositoryInterface::class, ProductRelationRepository::class);
+        $this->app->bind(RecommendationCatalogRepositoryInterface::class, RecommendationCatalogRepository::class);
+        $this->app->bind(RecommendationExclusionRepositoryInterface::class, RecommendationExclusionRepository::class);
+        $this->app->bind(RecommendationRankingRepositoryInterface::class, RecommendationRankingRepository::class);
         $this->app->bind(RecommendationServiceInterface::class, RecommendationService::class);
     }
 

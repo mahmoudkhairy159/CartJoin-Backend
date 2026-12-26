@@ -4,13 +4,11 @@ declare(strict_types=1);
 
 namespace Modules\RecommendationEngine\App\Services;
 
-use Illuminate\Contracts\Container\BindingResolutionException;
 use Illuminate\Support\Collection;
-use Illuminate\Support\Facades\DB;
-use Modules\Product\App\Models\Product;
+use Modules\RecommendationEngine\App\Contracts\RecommendationCatalogRepositoryInterface;
+use Modules\RecommendationEngine\App\Contracts\RecommendationExclusionRepositoryInterface;
 use Modules\RecommendationEngine\App\Contracts\StockResolverInterface;
 use Modules\RecommendationEngine\App\Enums\RecommendationExclusionScope;
-use Modules\Vendor\App\Enums\TenantVendorStatus;
 
 /**
  * REQ-070-001 — the central correctness core.
@@ -33,19 +31,11 @@ use Modules\Vendor\App\Enums\TenantVendorStatus;
  */
 class RecommendationEligibilityChecker
 {
-    protected ?StockResolverInterface $stockResolver = null;
-
-    public function __construct()
-    {
-        // Optional port — skipped silently when Inventory does not bind it
-        // (research.md R7). Resolved lazily so a missing binding can't crash
-        // the whole serve path.
-        try {
-            $this->stockResolver = app(StockResolverInterface::class);
-        } catch (BindingResolutionException) {
-            $this->stockResolver = null;
-        }
-    }
+    public function __construct(
+        private readonly RecommendationCatalogRepositoryInterface $catalog,
+        private readonly RecommendationExclusionRepositoryInterface $exclusions,
+        private readonly ?StockResolverInterface $stockResolver = null,
+    ) {}
 
     /**
      * Filter a candidate product-id collection down to the live-eligible
@@ -72,7 +62,7 @@ class RecommendationEligibilityChecker
         //    engine never drifts from the catalog's definition of "visible"
         //    (Principle II). Reads: status=ACTIVE AND published_at<=now AND
         //    an active variant with price>0.
-        $publishableIds = $this->publishableIds($ids, $tenantId);
+        $publishableIds = $this->catalog->publishableIds($ids, $tenantId);
 
         if ($publishableIds->isEmpty()) {
             return collect();
@@ -81,10 +71,11 @@ class RecommendationEligibilityChecker
         // 2. Two-layer vendor gating: vendors.is_active=1 AND a
         //    tenant_vendors row for (tenant, vendor) with status=APPROVED.
         //    Vendor-less products (tenants selling their own catalog) pass.
-        $vendorApprovedIds = $this->vendorApprovedIds($publishableIds, $tenantId);
+        $vendorApprovedIds = $this->catalog->vendorApprovedIds($publishableIds, $tenantId);
 
         // 3. Exclusions — scope-specific OR ALL overrides everything.
-        $allowedIds = $this->withoutExcluded($vendorApprovedIds, $tenantId, $scope);
+        $excluded = $this->exclusions->excludedIds($tenantId, $vendorApprovedIds, $scope);
+        $allowedIds = $vendorApprovedIds->diff($excluded)->values();
 
         // 4. A bound resolver can add backorder support. Otherwise, reuse
         //    the catalog's default checkout-location stock predicate.
@@ -93,66 +84,11 @@ class RecommendationEligibilityChecker
                 ->filter(fn (int $id) => $this->isStockAvailable($id, $tenantId))
                 ->values();
         } elseif ($allowedIds->isNotEmpty()) {
-            $allowedIds = Product::query()->where('products.tenant_id', $tenantId)->whereKey($allowedIds->all())
-                ->whereHas('variants', fn ($variants) => $variants->where('product_variants.tenant_id', $tenantId)->matchingShopOptions(['inStock' => true]))
-                ->pluck('products.id')->map(fn ($id): int => (int) $id);
+            $allowedIds = $this->catalog->stockedIds($allowedIds, $tenantId);
         }
 
         // Preserve the original candidate ordering (highest-score-first).
         return $ids->intersect($allowedIds->all())->values();
-    }
-
-    /**
-     * Candidate ids that satisfy Product::published in this tenant.
-     */
-    protected function publishableIds(Collection $ids, int $tenantId): Collection
-    {
-        return Product::published()
-            ->where('tenant_id', $tenantId)
-            ->whereIn('id', $ids)
-            ->pluck('id');
-    }
-
-    /**
-     * Two-layer vendor gating (research.md R6).
-     *
-     * A product passes when it has no vendor (tenant's own catalog), or its
-     * vendor is globally active (vendors.is_active=1) AND approved in this
-     * tenant (tenant_vendors.status = APPROVED for the (tenant, vendor) pair).
-     */
-    protected function vendorApprovedIds(Collection $ids, int $tenantId): Collection
-    {
-        return DB::table('products as p')
-            ->leftJoin('vendors as v', 'v.id', '=', 'p.vendor_id')
-            ->leftJoin('tenant_vendors as tv', function ($join) use ($tenantId) {
-                $join->on('tv.vendor_id', '=', 'v.id')
-                    ->where('tv.tenant_id', '=', $tenantId);
-            })
-            ->where('p.tenant_id', $tenantId)
-            ->whereIn('p.id', $ids)
-            ->where(fn ($query) => $query->whereNull('p.vendor_id')->orWhere(
-                fn ($vendor) => $vendor->where('v.is_active', 1)->where('tv.status', TenantVendorStatus::APPROVED->value),
-            ))
-            ->pluck('p.id')
-            ->map(static fn ($id) => (int) $id);
-    }
-
-    /**
-     * Remove products excluded for this scope (or ALL).
-     */
-    protected function withoutExcluded(
-        Collection $ids,
-        int $tenantId,
-        RecommendationExclusionScope $scope,
-    ): Collection {
-        $excluded = DB::table('recommendation_exclusions')
-            ->where('tenant_id', $tenantId)
-            ->whereIn('scope', [RecommendationExclusionScope::ALL->value, $scope->value])
-            ->whereIn('product_id', $ids)
-            ->pluck('product_id')
-            ->all();
-
-        return $ids->reject(fn (int $id) => in_array($id, $excluded, true))->values();
     }
 
     /**
