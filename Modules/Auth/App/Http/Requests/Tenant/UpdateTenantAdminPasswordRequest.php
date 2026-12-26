@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Auth\App\Http\Requests\Tenant;
 
+use Modules\Auth\App\Rules\StrongPasswordRule;
 use Modules\BaseModule\App\Http\Requests\BaseFormRequest;
 
 class UpdateTenantAdminPasswordRequest extends BaseFormRequest
@@ -12,21 +13,7 @@ class UpdateTenantAdminPasswordRequest extends BaseFormRequest
     {
         return [
             'old_password' => ['required', 'string'],
-            'password' => [
-                'required',
-                'min:8',
-                'confirmed',
-                function ($attribute, $value, $fail) {
-                    if (
-                        ! preg_match('/[A-Z]/', $value) ||
-                        ! preg_match('/[a-z]/', $value) ||
-                        ! preg_match('/[0-9]/', $value) ||
-                        ! preg_match('/[\W_]/', $value)
-                    ) {
-                        $fail(__('driver::validation.password.complexity'));
-                    }
-                },
-            ],
+            'password' => ['bail', 'required', 'string', 'min:8', 'confirmed', new StrongPasswordRule],
         ];
     }
 }

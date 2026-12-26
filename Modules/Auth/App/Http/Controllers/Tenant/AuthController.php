@@ -103,7 +103,7 @@ class AuthController extends Controller
         try {
             $this->authService->updatePassword(
                 $this->authService->getAuthenticatedTenantAdmin(),
-                $request->all()
+                $request->validated()
             );
 
             return $this->successResponse([], __('auth::app.tenant.password.updated'));

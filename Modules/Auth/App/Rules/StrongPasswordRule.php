@@ -17,9 +17,8 @@ class StrongPasswordRule implements ValidationRule
 {
     public function validate(string $attribute, mixed $value, Closure $fail): void
     {
-        $value = (string) $value;
-
         if (
+            ! is_string($value) ||
             ! preg_match('/[A-Z]/', $value) ||
             ! preg_match('/[a-z]/', $value) ||
             ! preg_match('/[0-9]/', $value) ||

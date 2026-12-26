@@ -91,6 +91,28 @@ class TenantAuthTest extends TestCase
         ])->assertNotFound();
     }
 
+    public function test_change_password_rejects_structured_input_and_localizes_complexity_errors(): void
+    {
+        $token = $this->postJson('/api/tenant/v1/auth/login', [
+            'identity' => $this->tenantAdmin->email,
+            'password' => self::VALID_PASSWORD,
+        ])->assertOk()->json('data.token');
+        $this->withToken($token);
+        foreach (['ar', 'en'] as $locale) {
+            foreach ([array_fill(0, 8, 'x'), 'lowercase'] as $invalid) {
+                $response = $this->postJson('/api/tenant/v1/change-password', [
+                    'old_password' => self::VALID_PASSWORD,
+                    'password' => $invalid,
+                    'password_confirmation' => $invalid,
+                ], ['Accept-Language' => $locale])->assertUnprocessable()
+                    ->assertJsonValidationErrors('password');
+                if (is_string($invalid)) {
+                    $response->assertJsonPath('errors.password.0', __('auth::customer.password_complexity', [], $locale));
+                }
+            }
+        }
+    }
+
     public function test_own_profile_reads_the_assigned_role_and_update_returns_the_same_store(): void
     {
         $role = TenantRole::create([
