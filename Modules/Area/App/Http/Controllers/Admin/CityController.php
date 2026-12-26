@@ -22,15 +22,12 @@ class CityController extends BaseController
 {
     protected string $guard;
 
-    protected array $_config;
-
     public function __construct(
         protected CityServiceInterface $cityService
     ) {
         $this->guard = 'admin-api';
 
         Auth::setDefaultDriver($this->guard);
-        $this->_config = request('_config') ?? [];
 
         $this->middleware('auth:'.$this->guard);
         $this->middleware(['permission:cities.show'])->only(['index', 'show', 'listDropdown', 'getByCountryId', 'getByStateId']);

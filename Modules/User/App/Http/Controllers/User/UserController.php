@@ -22,8 +22,6 @@ class UserController extends Controller
 
     protected $userService;
 
-    protected $_config;
-
     protected $guard;
 
     public function __construct(UserServiceInterface $userService)
@@ -36,7 +34,6 @@ class UserController extends Controller
 
         Auth::setDefaultDriver($this->guard);
 
-        $this->_config = request('_config');
         $this->userService = $userService;
         $this->middleware('auth:'.$this->guard);
     }

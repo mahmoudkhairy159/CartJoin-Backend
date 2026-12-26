@@ -29,15 +29,12 @@ class TenantRoleController extends Controller
 
     protected string $guard;
 
-    protected array $_config;
-
     public function __construct(
         protected TenantRoleServiceInterface $tenantRoleService
     ) {
         $this->guard = 'tenant-api';
 
         Auth::setDefaultDriver($this->guard);
-        $this->_config = request('_config') ?? [];
         $this->middleware('auth:'.$this->guard);
         $this->middleware(['tenantPermission:tenant-roles.show'])->only(['index', 'listDropdown', 'getAllWithoutPagination', 'show']);
         // GAP-001: Tenant Owner/Admin can create and manage their own roles.

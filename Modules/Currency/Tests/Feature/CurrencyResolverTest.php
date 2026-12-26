@@ -48,6 +48,18 @@ class CurrencyResolverTest extends TestCase
         ]);
     }
 
+    public function test_public_currency_list_ignores_untrusted_controller_configuration(): void
+    {
+        $active = $this->insertCurrency('AED');
+        $this->insertCurrency('EUR', 0);
+
+        foreach (['', '?_config=invalid'] as $suffix) {
+            $this->getJson('/api/user/v1/currencies'.$suffix)
+                ->assertOk()->assertJsonCount(1, 'data.data')
+                ->assertJsonPath('data.data.0.id', $active);
+        }
+    }
+
     public function test_interface_is_bound(): void
     {
         $this->assertInstanceOf(

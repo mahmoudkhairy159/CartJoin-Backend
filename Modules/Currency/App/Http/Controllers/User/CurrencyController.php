@@ -24,15 +24,12 @@ class CurrencyController extends BaseController
 {
     protected string $guard;
 
-    protected array $_config;
-
     public function __construct(
         protected CurrencyServiceInterface $currencyService
     ) {
         $this->guard = 'user-api';
 
         Auth::setDefaultDriver($this->guard);
-        $this->_config = request('_config') ?? [];
 
         // Public read-only reference data: the header currency picker needs
         // the list before sign-in (guests browse the storefront).

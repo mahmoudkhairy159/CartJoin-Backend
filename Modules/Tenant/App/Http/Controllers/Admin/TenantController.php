@@ -37,8 +37,6 @@ class TenantController extends BaseController
 {
     protected $guard;
 
-    protected $_config;
-
     /**
      * Constructor for TenantController
      *
@@ -52,7 +50,6 @@ class TenantController extends BaseController
         $this->guard = 'admin-api';
 
         Auth::setDefaultDriver($this->guard);
-        $this->_config = request('_config');
         // permissions
         $this->middleware('auth:'.$this->guard);
         $this->middleware(['permission:tenants.show'])->only(['index', 'show', 'listDropdown', 'lifecycleState']);

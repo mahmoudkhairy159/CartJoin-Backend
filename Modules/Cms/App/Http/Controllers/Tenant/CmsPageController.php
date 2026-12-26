@@ -33,15 +33,12 @@ class CmsPageController extends BaseController
 
     protected string $guard;
 
-    protected array $_config;
-
     public function __construct(
         protected CmsPageServiceInterface $cmsPageService
     ) {
         $this->guard = 'tenant-api';
 
         Auth::setDefaultDriver($this->guard);
-        $this->_config = request('_config') ?? [];
 
         $this->middleware('auth:'.$this->guard);
         $this->middleware(['tenantPermission:cms-pages.show'])->only(['index', 'show', 'preview', 'revisions', 'media']);

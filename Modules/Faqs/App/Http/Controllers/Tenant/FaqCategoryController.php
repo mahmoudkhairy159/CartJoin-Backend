@@ -22,15 +22,12 @@ class FaqCategoryController extends BaseController
 {
     protected string $guard;
 
-    protected array $_config;
-
     public function __construct(
         protected FaqCategoryServiceInterface $faqCategoryService
     ) {
         $this->guard = 'tenant-api';
 
         Auth::setDefaultDriver($this->guard);
-        $this->_config = request('_config') ?? [];
 
         $this->middleware('auth:'.$this->guard);
         $this->middleware(['tenantPermission:faq-categories.show'])->only(['index', 'show', 'listDropdown']);

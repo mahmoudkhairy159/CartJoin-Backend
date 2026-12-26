@@ -26,13 +26,10 @@ class CoreConfigController extends Controller
 
     protected $guard;
 
-    protected array $_config;
-
     public function __construct(CoreConfigServiceInterface $coreConfigService)
     {
         $this->guard = 'vendor-api';
         Auth::setDefaultDriver($this->guard);
-        $this->_config = request('_config') ?? [];
         $this->coreConfigService = $coreConfigService;
 
         $this->middleware('auth:'.$this->guard);

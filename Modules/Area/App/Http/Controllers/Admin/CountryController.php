@@ -22,15 +22,12 @@ class CountryController extends BaseController
 {
     protected string $guard;
 
-    protected array $_config;
-
     public function __construct(
         protected CountryServiceInterface $countryService
     ) {
         $this->guard = 'admin-api';
 
         Auth::setDefaultDriver($this->guard);
-        $this->_config = request('_config') ?? [];
 
         $this->middleware('auth:'.$this->guard);
         $this->middleware(['permission:countries.show'])->only(['index', 'show', 'listDropdown']);
@@ -135,7 +132,6 @@ class CountryController extends BaseController
 
     public function destroy(int $id): JsonResponse
     {
-
         return $this->handleDestroy($id);
     }
 

@@ -25,15 +25,12 @@ class RoleController extends BaseController
 {
     protected string $guard;
 
-    protected array $_config;
-
     public function __construct(
         protected RoleServiceInterface $roleService
     ) {
         $this->guard = 'admin-api';
 
         Auth::setDefaultDriver($this->guard);
-        $this->_config = request('_config') ?? [];
 
         // permissions
         $this->middleware('auth:'.$this->guard);

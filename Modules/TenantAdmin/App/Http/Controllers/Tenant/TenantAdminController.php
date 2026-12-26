@@ -26,8 +26,6 @@ class TenantAdminController extends BaseController
 
     protected string $guard;
 
-    protected array $_config;
-
     /**
      * Authenticated tenant admin's tenant_id. Derived from the resolved auth
      * context, never the request body (Constitution Principle I).
@@ -38,7 +36,6 @@ class TenantAdminController extends BaseController
         $this->guard = 'tenant-api';
 
         Auth::setDefaultDriver($this->guard);
-        $this->_config = request('_config') ?? [];
 
         $this->middleware('auth:'.$this->guard);
         $this->middleware(['tenantPermission:tenant-admins.show'])->only(['index', 'show']);

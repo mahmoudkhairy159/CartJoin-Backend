@@ -16,15 +16,12 @@ class CoreConfigController extends Controller
 
     protected $coreConfigService;
 
-    protected $_config;
-
     protected $guard;
 
     public function __construct(CoreConfigServiceInterface $coreConfigService)
     {
         $this->guard = 'user-api';
         Auth::setDefaultDriver($this->guard);
-        $this->_config = request('_config');
         $this->coreConfigService = $coreConfigService;
     }
 
@@ -33,7 +30,6 @@ class CoreConfigController extends Controller
      */
     public function index()
     {
-
         try {
             $data = $this->coreConfigService->getAllClientConfigs();
 

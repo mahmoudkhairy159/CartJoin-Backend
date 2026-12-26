@@ -30,18 +30,14 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 class TenantBranchController extends BaseController
 {
     use HandlesTenantBranchLifecycle;
-    protected $_config;
-
     protected $guard;
 
     public function __construct(
         protected TenantBranchServiceInterface $branchService,
     ) {
-
         $this->guard = 'admin-api';
 
         Auth::setDefaultDriver($this->guard);
-        $this->_config = request('_config');
         // permissions — REQ-027-006: branch endpoints use their own
         // tenant-branches.* keys, distinct from tenants.* so branch management
         // can be granted independently of tenant management.

@@ -15,18 +15,14 @@ use Modules\Tenant\App\resources\User\TenantBranch\TenantBranchResource;
 
 class TenantBranchController extends BaseController
 {
-    protected $_config;
-
     protected $guard;
 
     public function __construct(
         protected TenantBranchServiceInterface $branchService,
     ) {
-
         $this->guard = 'user-api';
 
         Auth::setDefaultDriver($this->guard);
-        $this->_config = request('_config');
         // BUG-001: this is a public storefront surface (store discovery /
         // pickup-location browsing). It must not require authentication —
         // guests resolve their tenant the same way logged-in customers do,

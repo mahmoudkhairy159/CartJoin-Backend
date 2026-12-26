@@ -16,15 +16,12 @@ class CoreConfigController extends Controller
 
     protected $coreConfigService;
 
-    protected $_config;
-
     protected $guard;
 
     public function __construct(CoreConfigServiceInterface $coreConfigService)
     {
         $this->guard = 'tenant-api';
         Auth::setDefaultDriver($this->guard);
-        $this->_config = request('_config');
         $this->coreConfigService = $coreConfigService;
         $this->middleware('auth:'.$this->guard);
         $this->middleware(['tenantPermission:configs.show'])->only([
@@ -41,7 +38,6 @@ class CoreConfigController extends Controller
      */
     public function index()
     {
-
         try {
             $data = $this->coreConfigService->getAllTenantConfigs();
 

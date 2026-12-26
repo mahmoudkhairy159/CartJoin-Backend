@@ -17,8 +17,6 @@ use Modules\Tenant\App\resources\Tenant\Tenant\TenantResource;
 
 class TenantController extends BaseController
 {
-    protected $_config;
-
     protected $guard;
 
     /**
@@ -33,7 +31,6 @@ class TenantController extends BaseController
         $this->guard = 'tenant-api';
 
         Auth::setDefaultDriver($this->guard);
-        $this->_config = request('_config');
         // permissions
         $this->middleware('auth:'.$this->guard);
         $this->middleware(['tenantPermission:my-tenant-management.show'])->only(['show', 'suspensionState']);

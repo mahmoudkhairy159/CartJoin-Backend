@@ -25,18 +25,14 @@ use Modules\User\App\resources\Admin\User\UserResource;
 
 class UserController extends BaseController
 {
-    protected $_config;
-
     protected $guard;
 
     public function __construct(
         protected UserServiceInterface $userService,
     ) {
-
         $this->guard = 'admin-api';
 
         Auth::setDefaultDriver($this->guard);
-        $this->_config = request('_config');
         // permissions
         $this->middleware('auth:'.$this->guard);
         $this->middleware(['permission:users.show'])->only(['index', 'indexTenantUsers', 'show']);

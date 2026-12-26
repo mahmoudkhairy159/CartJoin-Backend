@@ -23,18 +23,14 @@ class TenantBranchController extends BaseController
 {
     use HandlesTenantBranchLifecycle;
 
-    protected $_config;
-
     protected $guard;
 
     public function __construct(
         protected TenantBranchServiceInterface $branchService,
         private readonly TenantContextInterface $tenantContext,
     ) {
-
         $this->guard = 'tenant-api';
         Auth::setDefaultDriver($this->guard);
-        $this->_config = request('_config');
 
         // permissions
         $this->middleware('auth:'.$this->guard);

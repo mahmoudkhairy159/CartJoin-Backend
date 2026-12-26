@@ -14,8 +14,6 @@ use Modules\Tenant\App\resources\User\Tenant\TenantResource;
 
 class TenantController extends BaseController
 {
-    protected $_config;
-
     protected $guard;
 
     /**
@@ -28,7 +26,6 @@ class TenantController extends BaseController
         $this->guard = 'user-api';
 
         Auth::setDefaultDriver($this->guard);
-        $this->_config = request('_config');
         // permissions
         $this->middleware('auth:'.$this->guard);
     }

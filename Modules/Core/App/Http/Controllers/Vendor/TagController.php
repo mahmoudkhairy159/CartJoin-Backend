@@ -24,15 +24,12 @@ class TagController extends BaseController
 {
     protected string $guard;
 
-    protected array $_config;
-
     public function __construct(
         protected TagServiceInterface $tagService
     ) {
         $this->guard = 'vendor-api';
 
         Auth::setDefaultDriver($this->guard);
-        $this->_config = request('_config') ?? [];
 
         $this->middleware('auth:'.$this->guard);
         $this->middleware(['vendorPermission:vendor.tags.show'])->only(['index']);
