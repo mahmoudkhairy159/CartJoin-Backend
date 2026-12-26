@@ -13,23 +13,25 @@ use Illuminate\Validation\ValidationException;
 use Modules\Payment\App\Gateways\PaymobGateway;
 use Modules\Payment\App\Models\PaymentGateway;
 use Modules\Subscription\App\Contracts\LiveSubscriptionPaymentInterface;
+use Modules\Subscription\App\Contracts\SubscriptionBillingRepositoryInterface;
+use Modules\Subscription\App\Contracts\SubscriptionFinanceRepositoryInterface;
+use Modules\Subscription\App\Contracts\SubscriptionPaymentSessionRepositoryInterface;
 use Modules\Subscription\App\Contracts\SubscriptionServiceInterface;
 use Modules\Subscription\App\Enums\BillingInvoiceStatus;
 use Modules\Subscription\App\Enums\HostedPaymentSessionStatus;
 use Modules\Subscription\App\Jobs\ProcessSubscriptionProviderObservation;
+use Modules\Subscription\App\Models\SubscriptionInvoice;
 use Modules\Subscription\App\Models\SubscriptionPaymentSession;
 use Modules\Subscription\App\Models\SubscriptionProviderObservation;
-use Modules\Subscription\App\Models\SubscriptionInvoice;
-use Modules\Subscription\App\Repositories\SubscriptionPaymentSessionRepository;
-use Modules\Subscription\App\Repositories\SubscriptionRepository;
 use Modules\Subscription\App\Support\BillingEnvironment;
 use Modules\TenantAdmin\App\Models\TenantAdmin;
 
 final readonly class PaymobSubscriptionPayment implements LiveSubscriptionPaymentInterface
 {
     public function __construct(
-        private SubscriptionRepository $billing,
-        private SubscriptionPaymentSessionRepository $sessions,
+        private SubscriptionBillingRepositoryInterface $billing,
+        private SubscriptionPaymentSessionRepositoryInterface $sessions,
+        private SubscriptionFinanceRepositoryInterface $finance,
         private SubscriptionServiceInterface $subscriptions,
         private PaymobGateway $paymob,
         private TenantContextInterface $context,
@@ -40,8 +42,7 @@ final readonly class PaymobSubscriptionPayment implements LiveSubscriptionPaymen
     {
         [$invoice, $session, $created, $payer] = DB::transaction(function () use ($tenantId, $invoiceId, $actor): array {
             $this->billing->lockTenant($tenantId);
-            $payer = TenantAdmin::query()->where('tenant_id', $tenantId)->where('is_active', 1)->where('blocked', 0)
-                ->where('branch_access_restricted', 0)->whereNull('deleted_by_user_at')->findOrFail($actor->id);
+            $payer = $this->billing->billingPayer($tenantId, (int) $actor->id) ?? abort(404);
             abort_unless($payer->hasPermission('subscriptions.manage'), 404);
             $invoice = $this->billing->invoice($tenantId, $invoiceId, true);
             abort_unless($this->billing->tenantActive($tenantId)
@@ -78,7 +79,7 @@ final readonly class PaymobSubscriptionPayment implements LiveSubscriptionPaymen
             if ($invoice->status === BillingInvoiceStatus::FAILED) {
                 $invoice->update(['status' => BillingInvoiceStatus::PENDING, 'failure_code' => null]);
             }
-            $session = SubscriptionPaymentSession::create(['tenant_id' => $tenantId, 'invoice_id' => $invoiceId,
+            $session = $this->sessions->startAttempt($tenantId, $invoiceId, [
                 'public_id' => (string) Str::uuid(), 'status' => HostedPaymentSessionStatus::STARTING,
                 'expires_at' => $expiresAt, 'payer_id' => $payer->id, 'integration_id' => (int) config('subscription.paymob.integration_id')]);
 
@@ -128,8 +129,7 @@ final readonly class PaymobSubscriptionPayment implements LiveSubscriptionPaymen
         $object = $request->json('obj', []);
         abort_unless(is_array($object) && (int) ($object['integration_id'] ?? 0) > 0
             && ($this->allowedIntegration((int) $object['integration_id'])
-                || SubscriptionPaymentSession::query()->where('provider_order_id', (string) data_get($object, 'order.id'))
-                    ->where('integration_id', (int) $object['integration_id'])->exists()), 403);
+                || $this->sessions->hasProviderIntegration((string) data_get($object, 'order.id'), (int) $object['integration_id'])), 403);
 
         $event = $this->observation($object, retainNonTerminal: true);
         if ($event === null) {
@@ -142,16 +142,15 @@ final readonly class PaymobSubscriptionPayment implements LiveSubscriptionPaymen
 
     public function retryObservations(): void
     {
-        SubscriptionProviderObservation::query()->whereNull('processed_at')->where('retry_at', '<=', now())
-            ->orderBy('id')->limit(100)->pluck('id')->each(
-                fn (int $id) => ProcessSubscriptionProviderObservation::dispatch($id)
-            );
+        foreach ($this->finance->retryableObservationIds() as $id) {
+            ProcessSubscriptionProviderObservation::dispatch((int) $id);
+        }
     }
 
     public function processObservation(int $id): void
     {
         $this->context->central(function () use ($id): void {
-            $observation = SubscriptionProviderObservation::query()->findOrFail($id);
+            $observation = $this->finance->observation($id);
             if ($observation->processed_at !== null) {
                 return;
             }
@@ -212,10 +211,7 @@ final readonly class PaymobSubscriptionPayment implements LiveSubscriptionPaymen
         $occurredAt = is_string($date) && preg_match('/^\d{4}-\d{2}-\d{2}T/', $date) === 1
             ? rescue(fn () => Carbon::parse($date, 'UTC'), null, false) : null;
 
-        return SubscriptionProviderObservation::query()->firstOrCreate([
-            'provider_transaction_id' => $event['provider_event_id'],
-            'event_type' => $event['event_type'],
-        ], [
+        return $this->finance->retainObservation((string) $event['provider_event_id'], $event['event_type'], [
             'provider_order_id' => $event['provider_intent_id'],
             'integration_id' => (int) $object['integration_id'],
             'currency_code' => $event['currency'],
@@ -230,7 +226,7 @@ final readonly class PaymobSubscriptionPayment implements LiveSubscriptionPaymen
     {
         DB::transaction(function () use ($session, $observation): void {
             $this->billing->lockTenant((int) $session->tenant_id);
-            $observation = SubscriptionProviderObservation::query()->lockForUpdate()->findOrFail($observation->id);
+            $observation = $this->finance->observation((int) $observation->id, true);
             if ($observation->processed_at !== null) {
                 return;
             }
@@ -284,7 +280,7 @@ final readonly class PaymobSubscriptionPayment implements LiveSubscriptionPaymen
             return null;
         }
 
-        $workspace = DB::table('tenants')->where('id', $tenantId)->value('code');
+        $workspace = $this->billing->workspaceCode($tenantId);
 
         return $origin.'/subscription?'.http_build_query(['payment_return' => $reference, 'workspace' => $workspace]);
     }

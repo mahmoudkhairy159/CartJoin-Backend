@@ -8,8 +8,10 @@ use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Support\Collection as SupportCollection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Modules\Subscription\App\Contracts\SubscriptionBillingRepositoryInterface;
 use Modules\Subscription\App\Enums\BillingInvoiceStatus;
 use Modules\Subscription\App\Enums\SubscriptionStatus;
 use Modules\Subscription\App\Exceptions\OfferUnavailableException;
@@ -21,9 +23,10 @@ use Modules\Subscription\App\Models\SubscriptionPlan;
 use Modules\Subscription\App\Models\SubscriptionQuote;
 use Modules\Subscription\App\Models\TenantSubscription;
 use Modules\Subscription\App\Support\PackageFeatureCatalog;
+use Modules\TenantAdmin\App\Models\TenantAdmin;
 use Prettus\Repository\Eloquent\BaseRepository;
 
-final class SubscriptionRepository extends BaseRepository
+final class SubscriptionRepository extends BaseRepository implements SubscriptionBillingRepositoryInterface
 {
     public function model(): string
     {
@@ -99,6 +102,42 @@ final class SubscriptionRepository extends BaseRepository
     {
         return SubscriptionPlan::query()->with('translations')->acquirable()->sharedLock()->find($id)
             ?? throw new OfferUnavailableException(__('subscription::billing.offer_unavailable'));
+    }
+
+    public function publishedCapacity(): array
+    {
+        return DB::table('subscription_capacity_packs')->where('is_published', 1)
+            ->orderBy('resource')->orderBy('price')->get()->all();
+    }
+
+    public function publishedCapacityById(array $ids): SupportCollection
+    {
+        return DB::table('subscription_capacity_packs')->where('is_published', 1)->whereIn('id', $ids)->get()->keyBy('id');
+    }
+
+    public function lockCapacityVersions(string $slug): int
+    {
+        return (int) DB::table('subscription_capacity_packs')->where('slug', $slug)->lockForUpdate()->pluck('version')->max();
+    }
+
+    public function insertCapacityVersion(array $data): int
+    {
+        if ($data['is_published']) {
+            DB::table('subscription_capacity_packs')->where('slug', $data['slug'])->update(['is_published' => 0, 'updated_at' => now()]);
+        }
+
+        return DB::table('subscription_capacity_packs')->insertGetId($data + ['created_at' => now(), 'updated_at' => now()]);
+    }
+
+    public function workspaceCode(int $tenantId): ?string
+    {
+        return DB::table('tenants')->where('id', $tenantId)->value('code');
+    }
+
+    public function billingPayer(int $tenantId, int $actorId): ?TenantAdmin
+    {
+        return TenantAdmin::query()->where('tenant_id', $tenantId)->where('is_active', 1)->where('blocked', 0)
+            ->where('branch_access_restricted', 0)->whereNull('deleted_by_user_at')->find($actorId);
     }
 
     /** @return array{SubscriptionPlan, Collection<int, SubscriptionPlan>} */

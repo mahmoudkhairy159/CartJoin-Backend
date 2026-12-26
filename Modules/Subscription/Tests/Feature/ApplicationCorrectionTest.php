@@ -6,15 +6,56 @@ namespace Modules\Subscription\Tests\Feature;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Modules\Admin\App\Models\Admin;
 use Modules\Auth\App\Support\OtpHash;
+use Modules\Subscription\App\Contracts\MerchantApplicationDocumentRepositoryInterface;
 use Modules\Subscription\App\Contracts\MerchantOnboardingServiceInterface;
 use Modules\Subscription\App\Enums\ApplicationStatus;
+use Modules\Subscription\App\Services\MerchantApplicationDocuments;
 use Tests\TestCase;
 
 final class ApplicationCorrectionTest extends TestCase
 {
     use RefreshDatabase;
+
+    public function test_retention_rechecks_a_document_hold_and_preserves_redacted_reviewer_history(): void
+    {
+        Storage::fake('local');
+        $admin = Admin::factory()->create();
+        $application = app(MerchantOnboardingServiceInterface::class)->submit([
+            'business_name' => 'Held documents', 'owner_name' => 'Example Owner',
+            'phone' => '+201012345678', 'email' => null, 'requested_mode' => 2,
+            'idempotency_key' => (string) Str::uuid(),
+        ]);
+        $application->forceFill(['reviewer_id' => $admin->id, 'status' => ApplicationStatus::UNDER_REVIEW])->saveOrFail();
+        $repository = app(MerchantApplicationDocumentRepositoryInterface::class);
+        $documents = app(MerchantApplicationDocuments::class);
+        $reference = (string) Str::uuid();
+        $repository->requestDocument($application->id, $reference, 'registration');
+        $repository->requestDocument($application->id, (string) Str::uuid(), 'registration');
+        $key = 'fixture/registration';
+        Storage::disk('local')->put($key, 'fixture');
+        $repository->recordUpload($application->id, $reference, $key, hash('sha256', 'fixture'));
+        self::assertNull($repository->document($application->id + 1, $reference));
+        $entries = $documents->review($application->id, $admin->id, $reference);
+        self::assertCount(1, $entries);
+        self::assertNotNull($entries[0]->verified_at);
+        self::assertObjectNotHasProperty('storage_key', $entries[0]);
+        self::assertObjectNotHasProperty('sha256', $entries[0]);
+        config(['subscription.documents.retention_days' => 1]);
+        $documents->finish($application->id, true);
+        $this->travel(2)->days();
+        $documents->updateHold($application->id, $admin->id, $reference, true);
+        $documents->purgeExpired();
+        Storage::disk('local')->assertExists($key);
+        $documents->updateHold($application->id, $admin->id, $reference, false);
+        $documents->purgeExpired();
+        Storage::disk('local')->assertMissing($key);
+        $this->assertDatabaseHas('merchant_application_documents', ['reference' => $reference, 'storage_key' => null, 'sha256' => null]);
+        $this->assertDatabaseCount('merchant_application_document_access', 3);
+    }
 
     public function test_missing_upload_preserves_the_challenge_until_all_requested_documents_arrive(): void
     {

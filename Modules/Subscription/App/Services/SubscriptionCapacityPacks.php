@@ -6,14 +6,14 @@ namespace Modules\Subscription\App\Services;
 
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Modules\Subscription\App\Contracts\SubscriptionBillingRepositoryInterface;
 use Modules\Subscription\App\Enums\SubscriptionStatus;
 use Modules\Subscription\App\Models\SubscriptionPlan;
-use Modules\Subscription\App\Repositories\SubscriptionRepository;
 use Modules\Subscription\App\Support\BillingEnvironment;
 
 final readonly class SubscriptionCapacityPacks
 {
-    public function __construct(private SubscriptionRepository $billing) {}
+    public function __construct(private SubscriptionBillingRepositoryInterface $billing) {}
 
     public function offers(): array
     {
@@ -21,8 +21,7 @@ final readonly class SubscriptionCapacityPacks
             return [];
         }
 
-        return DB::table('subscription_capacity_packs')->where('is_published', 1)
-            ->orderBy('resource')->orderBy('price')->get()->all();
+        return $this->billing->publishedCapacity();
     }
 
     public function dashboard(int $tenantId): array
@@ -43,14 +42,10 @@ final readonly class SubscriptionCapacityPacks
                 || ! BillingEnvironment::livePaymentsAvailable($data['currency_code']))) {
                 throw ValidationException::withMessages(['currency_code' => __('subscription::billing.live_unavailable')]);
             }
-            $versions = DB::table('subscription_capacity_packs')->where('slug', $data['slug'])->lockForUpdate()->get();
-            if ($versions->max('version') >= $data['version']) {
+            if ($this->billing->lockCapacityVersions($data['slug']) >= $data['version']) {
                 throw ValidationException::withMessages(['version' => __('subscription::billing.higher_version_required')]);
             }
-            if ($data['is_published']) {
-                DB::table('subscription_capacity_packs')->where('slug', $data['slug'])->update(['is_published' => 0, 'updated_at' => now()]);
-            }
-            $id = DB::table('subscription_capacity_packs')->insertGetId($data + ['created_at' => now(), 'updated_at' => now()]);
+            $id = $this->billing->insertCapacityVersion($data);
 
             return ['id' => $id, ...$data];
         }, 3);
@@ -66,7 +61,7 @@ final readonly class SubscriptionCapacityPacks
                 && $subscription->prepaid_invoice_id === null && ! $subscription->cancel_at_period_end, 409);
             $plan = $subscription->pendingPlan ?? $subscription->plan;
             $current = collect($subscription->capacity_packs ?? [])->keyBy('id');
-            $rows = DB::table('subscription_capacity_packs')->where('is_published', 1)->whereIn('id', $ids)->get()->keyBy('id');
+            $rows = $this->billing->publishedCapacityById($ids);
             $packs = [];
             foreach ($ids as $id) {
                 $pack = $current->get($id) ?? (config('subscription.capacity_packs_enabled') ? (array) $rows->get($id) : []);

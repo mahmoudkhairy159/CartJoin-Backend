@@ -16,3 +16,21 @@ scope comes from the Admin tenant route or the authenticated Tenant workspace.
 Invalid supported filters return HTTP 422 after access checks.
 
 See `Tests/Feature/SubscriptionApiAndOnboardingTest.php` for HTTP coverage.
+
+## Document retention and billing persistence
+
+The application repository scopes document reads and changes by application
+and reference. Reviewer lists omit file keys and digests. The service checks
+reviewer assignment or applicant proof and rechecks each locked retention
+candidate before deleting its private file. A legal hold prevents deletion.
+
+The billing repository locks the tenant before subscription changes and the
+capacity pack family before publishing a higher version. Payment sessions and
+renewal mandates share the session repository. Revocation clears the saved
+token and increments its revision so an older charge cannot be authorized.
+
+The finance repository keeps the central provider inbox separate from
+tenant-scoped refund reviews. A capture must match both the tenant and invoice.
+The service verifies the second reviewer and processor evidence before locking
+and approving the review. A replay returns the recorded approval. A partial
+refund preserves any existing review flag on the original capture.

@@ -6,9 +6,12 @@ namespace Modules\Subscription\App\Repositories;
 
 use Illuminate\Support\Facades\DB;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
+use Modules\Subscription\App\Contracts\SubscriptionPaymentSessionRepositoryInterface;
+use Modules\Subscription\App\Enums\BillingInvoiceStatus;
 use Modules\Subscription\App\Models\SubscriptionPaymentSession;
+use stdClass;
 
-final class SubscriptionPaymentSessionRepository extends CustomBaseRepository
+final class SubscriptionPaymentSessionRepository extends CustomBaseRepository implements SubscriptionPaymentSessionRepositoryInterface
 {
     public function model(): string
     {
@@ -49,5 +52,68 @@ final class SubscriptionPaymentSessionRepository extends CustomBaseRepository
     public function findForProviderOrder(string $id): ?SubscriptionPaymentSession
     {
         return SubscriptionPaymentSession::query()->where('provider_order_id', $id)->first();
+    }
+
+    public function startAttempt(int $tenantId, int $invoiceId, array $attributes): SubscriptionPaymentSession
+    {
+        return $this->model->newQuery()->create(['tenant_id' => $tenantId, 'invoice_id' => $invoiceId] + $attributes);
+    }
+
+    public function automaticAttemptCount(int $tenantId, int $invoiceId): int
+    {
+        return $this->model->newQuery()->where('tenant_id', $tenantId)->where('invoice_id', $invoiceId)
+            ->where('is_automatic', 1)->count();
+    }
+
+    public function hasProviderIntegration(string $orderId, int $integrationId): bool
+    {
+        return $this->model->newQuery()->where('provider_order_id', $orderId)->where('integration_id', $integrationId)->exists();
+    }
+
+    public function mandateState(int $tenantId): ?stdClass
+    {
+        return DB::table('subscription_renewal_mandates')->where('tenant_id', $tenantId)->first(['accepted_at', 'revoked_at']);
+    }
+
+    public function revokeMandate(int $tenantId): bool
+    {
+        return DB::table('subscription_renewal_mandates')->where('tenant_id', $tenantId)->whereNull('revoked_at')
+            ->increment('revision', 1, ['provider_token' => null, 'revoked_at' => now(), 'updated_at' => now()]) > 0;
+    }
+
+    public function authorizeMandate(int $tenantId, int $actorId, int $invoiceId, string $encryptedToken): void
+    {
+        $old = DB::table('subscription_renewal_mandates')->where('tenant_id', $tenantId)->first(['revision', 'created_at']);
+        DB::table('subscription_renewal_mandates')->updateOrInsert(['tenant_id' => $tenantId], [
+            'payer_id' => $actorId, 'invoice_id' => $invoiceId, 'provider_token' => $encryptedToken,
+            'revision' => ($old->revision ?? 0) + 1, 'accepted_at' => now(), 'revoked_at' => null,
+            'created_at' => $old->created_at ?? now(), 'updated_at' => now(),
+        ]);
+    }
+
+    public function activeMandate(int $tenantId): ?stdClass
+    {
+        return DB::table('subscription_renewal_mandates')->where('tenant_id', $tenantId)->whereNull('revoked_at')
+            ->first(['payer_id', 'invoice_id', 'revision', 'provider_token']);
+    }
+
+    public function mandateAuthorized(int $tenantId, int $revision): bool
+    {
+        return DB::table('subscription_renewal_mandates')->where('tenant_id', $tenantId)
+            ->where('revision', $revision)->whereNull('revoked_at')->exists();
+    }
+
+    public function dueAutomaticInvoices(): iterable
+    {
+        return DB::table('subscription_invoices as invoices')
+            ->join('subscription_renewal_mandates as mandates', 'invoices.tenant_id', '=', 'mandates.tenant_id')
+            ->join('tenant_subscriptions as terms', fn ($join) => $join->on('invoices.subscription_id', '=', 'terms.id')
+                ->on('invoices.tenant_id', '=', 'terms.tenant_id'))
+            ->join('tenants', 'invoices.tenant_id', '=', 'tenants.id')->where('tenants.is_active', 1)
+            ->whereNull('mandates.revoked_at')->whereNotNull('mandates.provider_token')
+            ->where('terms.cancel_at_period_end', 0)->where('terms.paid_grace_ends_at', '>', now())
+            ->whereColumn('terms.period_ends_at', 'invoices.period_starts_at')->where('invoices.due_at', '<=', now())
+            ->whereIn('invoices.status', [BillingInvoiceStatus::PENDING->value, BillingInvoiceStatus::FAILED->value])
+            ->select(['invoices.id', 'invoices.tenant_id'])->lazyById(100, 'invoices.id', 'id');
     }
 }

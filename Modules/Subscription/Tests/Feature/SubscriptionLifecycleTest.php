@@ -10,14 +10,20 @@ use App\Enums\Tenancy\Surface;
 use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use Modules\Admin\App\Models\Admin;
 use Modules\Payment\App\Gateways\PaymobGateway;
 use Modules\Product\App\Models\Product;
 use Modules\Settings\App\Contracts\TenantSettingServiceInterface;
 use Modules\Subscription\App\Contracts\EntitlementServiceInterface;
 use Modules\Subscription\App\Contracts\LiveSubscriptionPaymentInterface;
+use Modules\Subscription\App\Contracts\MerchantApplicationDocumentRepositoryInterface;
+use Modules\Subscription\App\Contracts\SubscriptionBillingRepositoryInterface;
+use Modules\Subscription\App\Contracts\SubscriptionFinanceRepositoryInterface;
+use Modules\Subscription\App\Contracts\SubscriptionPaymentSessionRepositoryInterface;
 use Modules\Subscription\App\Contracts\SubscriptionServiceInterface;
 use Modules\Subscription\App\Enums\BillingInvoiceStatus;
 use Modules\Subscription\App\Enums\HostedPaymentSessionStatus;
@@ -29,12 +35,20 @@ use Modules\Subscription\App\Models\SubscriptionPaymentEvent;
 use Modules\Subscription\App\Models\SubscriptionPaymentSession;
 use Modules\Subscription\App\Models\SubscriptionProviderObservation;
 use Modules\Subscription\App\Models\SubscriptionPlan;
+use Modules\Subscription\App\Repositories\MerchantApplicationRepository;
+use Modules\Subscription\App\Repositories\SubscriptionFinanceRepository;
+use Modules\Subscription\App\Repositories\SubscriptionPaymentSessionRepository;
+use Modules\Subscription\App\Repositories\SubscriptionRepository;
+use Modules\Subscription\App\Services\AutomaticSubscriptionRenewal;
+use Modules\Subscription\App\Services\SubscriptionCapacityPacks;
+use Modules\Subscription\App\Services\SubscriptionFinanceReview;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\TenantAdmin\App\Contracts\TenantAdminServiceInterface;
 use Modules\TenantAdmin\App\Models\TenantAdmin;
 use Modules\TenantAdmin\App\Models\TenantRole;
 use Modules\Vendor\App\Models\TenantVendor;
 use Modules\Vendor\App\Models\Vendor;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 use Tests\TestCase;
 
 final class SubscriptionLifecycleTest extends TestCase
@@ -64,6 +78,111 @@ final class SubscriptionLifecycleTest extends TestCase
         $change = $this->billing->requestChange((int) $tenant->id, $quote['quote_id'], (string) Str::uuid());
 
         return $this->billing->testPayment((int) $tenant->id, $change['invoice_id'], (string) Str::uuid(), true);
+    }
+
+    public function test_subscription_repository_contracts_resolve_to_their_domain_repositories(): void
+    {
+        self::assertInstanceOf(MerchantApplicationRepository::class, app(MerchantApplicationDocumentRepositoryInterface::class));
+        self::assertInstanceOf(SubscriptionRepository::class, app(SubscriptionBillingRepositoryInterface::class));
+        self::assertInstanceOf(SubscriptionPaymentSessionRepository::class, app(SubscriptionPaymentSessionRepositoryInterface::class));
+        self::assertInstanceOf(SubscriptionFinanceRepository::class, app(SubscriptionFinanceRepositoryInterface::class));
+    }
+
+    public function test_renewal_authorization_revision_is_invalidated_once_without_exposing_the_token(): void
+    {
+        $tenant = Tenant::factory()->create();
+        $invoice = $this->activate($tenant, $this->plan());
+        $role = TenantRole::create(['tenant_id' => $tenant->id, 'permission_type' => TenantRole::PERMISSION_TYPE_ALL]);
+        $payer = TenantAdmin::factory()->owner()->create(['tenant_id' => $tenant->id, 'role_id' => $role->id]);
+        $sessions = app(SubscriptionPaymentSessionRepositoryInterface::class);
+        $renewal = app(AutomaticSubscriptionRenewal::class);
+        $sessions->authorizeMandate($tenant->id, $payer->id, $invoice->id, 'opaque-test-value');
+        self::assertTrue($sessions->mandateAuthorized($tenant->id, 1));
+        self::assertFalse($sessions->mandateAuthorized(Tenant::factory()->create()->id, 1));
+        self::assertTrue($renewal->state($tenant->id)['enabled']);
+        self::assertArrayNotHasKey('provider_token', $renewal->state($tenant->id));
+        $this->travelTo($invoice->paid_at->copy()->addMonthNoOverflow());
+        $this->billing->processCycle($tenant->id);
+        $pending = SubscriptionInvoice::query()->where('tenant_id', $tenant->id)->where('status', BillingInvoiceStatus::PENDING->value)->sole();
+        $due = collect($sessions->dueAutomaticInvoices())->sole();
+        self::assertSame([$tenant->id, $pending->id], [$due->tenant_id, $due->id]);
+        self::assertFalse($renewal->update($tenant->id, $payer->id, false, null)['enabled']);
+        $renewal->update($tenant->id, $payer->id, false, null);
+        self::assertFalse($sessions->mandateAuthorized($tenant->id, 1));
+        self::assertNull($sessions->activeMandate($tenant->id));
+        self::assertCount(0, collect($sessions->dueAutomaticInvoices()));
+        $this->assertDatabaseHas('subscription_renewal_mandates', ['tenant_id' => $tenant->id, 'revision' => 2, 'provider_token' => null]);
+        $sessions->authorizeMandate($tenant->id, $payer->id, $invoice->id, 'rotated-test-value');
+        self::assertFalse($sessions->mandateAuthorized($tenant->id, 1));
+        self::assertTrue($sessions->mandateAuthorized($tenant->id, 3));
+    }
+
+    public function test_capacity_versions_preserve_the_published_offer_until_a_new_version_is_published(): void
+    {
+        config(['subscription.capacity_packs_enabled' => true]);
+        $repository = app(SubscriptionBillingRepositoryInterface::class);
+        $packs = app(SubscriptionCapacityPacks::class);
+        $data = ['slug' => 'extra-staff', 'version' => 1, 'resource' => 'staff', 'units' => 3,
+            'billing_cycle' => 1, 'price' => '20.00', 'currency_code' => 'EGP', 'is_published' => 1];
+        $original = $repository->insertCapacityVersion($data);
+        $other = $repository->insertCapacityVersion(['slug' => 'other'] + $data);
+        $draft = ['version' => 2, 'is_published' => 0] + $data;
+        $packs->create($draft);
+        self::assertSame([$original], $repository->publishedCapacityById([$original])->keys()->all());
+        $replacement = $repository->insertCapacityVersion(['version' => 3] + $data);
+        self::assertEqualsCanonicalizing([$replacement, $other], array_column($packs->offers(), 'id'));
+        $this->expectException(ValidationException::class);
+        $packs->create($draft);
+    }
+
+    public function test_refund_review_keeps_the_capture_and_requester_scoped_to_the_owning_invoice(): void
+    {
+        $tenant = Tenant::factory()->create();
+        $other = Tenant::factory()->create();
+        $invoice = $this->activate($tenant, $this->plan());
+        $admin = Admin::factory()->create();
+        SubscriptionPaymentSession::create(['tenant_id' => $tenant->id, 'invoice_id' => $invoice->id,
+            'public_id' => (string) Str::uuid(), 'provider_order_id' => 'sample-order',
+            'integration_id' => 123, 'status' => HostedPaymentSessionStatus::STARTING]);
+        $capture = SubscriptionProviderObservation::create(['provider_order_id' => 'sample-order', 'provider_transaction_id' => 'capture',
+            'integration_id' => 123, 'event_type' => 'payment.succeeded', 'currency_code' => 'EGP', 'amount' => '100.00',
+            'retry_at' => now(), 'review_reason' => 'check_funding']);
+        $refund = SubscriptionProviderObservation::create(['provider_order_id' => 'sample-order', 'provider_transaction_id' => 'reviewed-refund',
+            'integration_id' => 123, 'event_type' => 'payment.refunded', 'currency_code' => 'EGP', 'amount' => '10.00',
+            'retry_at' => now(), 'review_reason' => 'refund_observed']);
+        $this->mock(PaymobGateway::class, function ($gateway): void {
+            $gateway->shouldReceive('lookupTransaction')->once()->andReturn(['parent_transaction' => 'capture', 'integration_id' => 123]);
+            $gateway->shouldReceive('handleWebhook')->once()->andReturn([
+                'event_type' => 'payment.refunded', 'provider_refund_id' => 'reviewed-refund', 'amount' => '10.00', 'currency' => 'EGP',
+            ]);
+        });
+        $finance = app(SubscriptionFinanceRepositoryInterface::class);
+        self::assertNull($finance->capture($other->id, $invoice->id, 'capture'));
+        self::assertNull($finance->capture($tenant->id, $invoice->id + 1, 'capture'));
+        $finance->clearReviewedEvent($other->id, $invoice->id, 'reviewed-refund', 'payment.refunded');
+        self::assertSame('refund_observed', $refund->fresh()->review_reason);
+        $service = app(SubscriptionFinanceReview::class);
+        $review = $service->requestRefundReview($tenant->id, $invoice->id, $admin->id, [
+            'capture_reference' => 'capture', 'refund_reference' => 'reviewed-refund', 'amount' => '10.00', 'reason' => 'Duplicate',
+            'tenant_id' => $other->id, 'requested_by' => 0,
+        ]);
+        self::assertNull($finance->refundReview($other->id, $review['id']));
+        $this->assertDatabaseHas('subscription_refund_reviews', ['tenant_id' => $tenant->id, 'id' => $review['id'], 'requested_by' => $admin->id]);
+        self::assertSame($review['id'], $service->queue()['refund_reviews']->sole()->id);
+        try {
+            $service->approveRefundReview($tenant->id, $review['id'], $admin->id);
+            self::fail('The requester cannot approve their own refund.');
+        } catch (HttpException $exception) {
+            self::assertSame(403, $exception->getStatusCode());
+        }
+        $reviewer = Admin::factory()->create();
+        $outcome = $service->approveRefundReview($tenant->id, $review['id'], $reviewer->id);
+        self::assertTrue($outcome['approved']);
+        self::assertSame($outcome, $service->approveRefundReview($tenant->id, $review['id'], $reviewer->id));
+        self::assertSame(0, bccomp('10.00', $finance->approvedRefundTotal($tenant->id, 'capture'), 2));
+        self::assertNull($refund->fresh()->review_reason);
+        self::assertSame('check_funding', $capture->fresh()->review_reason);
+        self::assertCount(0, $service->queue()['refund_reviews']);
     }
 
     public function test_payment_return_only_reads_the_authenticated_tenants_invoice(): void

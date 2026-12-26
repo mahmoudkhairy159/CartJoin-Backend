@@ -18,6 +18,7 @@ use Modules\Settings\App\Contracts\FeaturePolicyServiceInterface;
 use Modules\Settings\App\Contracts\TenantSettingServiceInterface;
 use Modules\Subscription\App\Contracts\BillingPaymentAdapterInterface;
 use Modules\Subscription\App\Contracts\MerchantBillingLifecycleWriteInterface;
+use Modules\Subscription\App\Contracts\SubscriptionPaymentSessionRepositoryInterface;
 use Modules\Subscription\App\Contracts\SubscriptionServiceInterface;
 use Modules\Subscription\App\Enums\BillingCycle;
 use Modules\Subscription\App\Enums\BillingInvoiceStatus;
@@ -26,7 +27,6 @@ use Modules\Subscription\App\Exceptions\SubscriptionRuleViolation;
 use Modules\Subscription\App\Models\SubscriptionInvoice;
 use Modules\Subscription\App\Models\SubscriptionPlan;
 use Modules\Subscription\App\Models\TenantSubscription;
-use Modules\Subscription\App\Repositories\SubscriptionPaymentSessionRepository;
 use Modules\Subscription\App\Repositories\SubscriptionRepository;
 use Modules\Subscription\App\Support\BillingEnvironment;
 use Modules\Subscription\App\Support\PackageFeatureCatalog;
@@ -41,7 +41,7 @@ final readonly class SubscriptionService implements SubscriptionServiceInterface
     private const string INVOICE_SUPERSEDED = 'invoice_superseded';
 
     public function __construct(
-        private SubscriptionPaymentSessionRepository $sessions,
+        private SubscriptionPaymentSessionRepositoryInterface $sessions,
         private SubscriptionRepository $repository,
         private CommercePolicyInterface $commerce,
         private BillingPaymentAdapterInterface $payment,
