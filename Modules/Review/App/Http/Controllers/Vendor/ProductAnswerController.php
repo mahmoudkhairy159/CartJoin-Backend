@@ -9,6 +9,7 @@ use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Modules\Review\App\Contracts\ReviewServiceInterface;
+use Modules\Review\App\Http\Requests\Vendor\Review\ListVendorQuestionsRequest;
 use Modules\Review\App\Http\Requests\Vendor\Review\VendorAnswerQuestionRequest;
 use Modules\Review\App\Http\Resources\Vendor\Review\ProductQuestionCollection;
 use Modules\Review\App\Http\Resources\Vendor\Review\ProductQuestionResource;
@@ -29,13 +30,13 @@ class ProductAnswerController
     /**
      * Questions that touch this vendor's products, within the active workspace.
      */
-    public function index(Request $request): JsonResponse
+    public function index(ListVendorQuestionsRequest $request): JsonResponse
     {
         $paginator = $this->reviewService->listQuestionsForVendor(
             $this->resolveVendorId(),
             $this->resolveTenantId($request),
-            $request->query(),
-            (int) $request->get('per_page', 15),
+            $request->safe()->except(['page', 'per_page']),
+            (int) ($request->validated('per_page') ?? 15),
         );
 
         return $this->successResponse(

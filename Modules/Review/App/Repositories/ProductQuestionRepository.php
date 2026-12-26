@@ -7,9 +7,11 @@ namespace Modules\Review\App\Repositories;
 use App\Support\ApiPagination;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Arr;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\Review\App\Contracts\ProductQuestionRepositoryInterface;
 use Modules\Review\App\Enums\ProductQuestionStatus;
+use Modules\Review\App\Filters\VendorProductQuestionFilter;
 use Modules\Review\App\Models\ProductQuestion;
 
 class ProductQuestionRepository extends CustomBaseRepository implements ProductQuestionRepositoryInterface
@@ -101,11 +103,9 @@ class ProductQuestionRepository extends CustomBaseRepository implements ProductQ
     public function listForVendor(int $vendorId, int $tenantId, array $filters = [], int $perPage = 15): LengthAwarePaginator
     {
         return $this->whereOwnedByVendor($vendorId, $tenantId)
-            // `answers` drives the answered / awaiting-answer state the vendor
-            // works this queue by; `product` names the row. One extra query
-            // each for the whole page.
-            ->with(['answers', 'product'])
-            ->filter($filters)
+            // Load answer state and translated product names for the whole page.
+            ->with(['answers', 'product.translations'])
+            ->filter(Arr::only($filters, ['search', 'status', 'productId', 'hasAnswer']), VendorProductQuestionFilter::class)
             ->latest()
             ->paginate(ApiPagination::limit($perPage));
     }

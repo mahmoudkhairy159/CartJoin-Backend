@@ -6,11 +6,13 @@ namespace Modules\OrderReturn\Tests\Feature;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
 use Modules\Order\App\Models\Order;
 use Modules\OrderReturn\App\Contracts\ReturnServiceInterface;
 use Modules\OrderReturn\App\Enums\ReturnItemCondition;
 use Modules\OrderReturn\App\Enums\ReturnStatus;
 use Modules\OrderReturn\App\Enums\VendorReturnRecommendation;
+use Modules\OrderReturn\App\Http\Requests\Vendor\OrderReturn\ListVendorReturnsRequest;
 use Modules\OrderReturn\App\Http\Resources\Vendor\OrderReturn\ReturnRequestResource;
 use Modules\OrderReturn\App\Models\ReturnRequest;
 use Modules\OrderReturn\Tests\Feature\Concerns\BuildsReturnFixtures;
@@ -212,6 +214,43 @@ class VendorReturnScopingTest extends TestCase
 
         $this->assertSame(ReturnStatus::PENDING, $ctx['return']->fresh()->status);
         $this->assertSame(1, $ctx['return']->statusHistory()->count());
+    }
+
+    public function test_vendor_return_filters_limit_fields_and_validate_date_order(): void
+    {
+        $request = new ListVendorReturnsRequest;
+        $validate = static fn (array $values) => Validator::make($values, $request->rules())->after($request->after());
+        $filters = ['orderId' => '42', 'dateRange' => ['2026-04-06 12:00:00', '2026-04-06']];
+        self::assertSame($filters, $validate($filters + ['userId' => 8, 'refundMethod' => 2])->validated());
+        self::assertTrue($validate(['dateRange' => ['2026-04-07', '2026-04-06']])->errors()->has('dateRange.1'));
+        $invalid = $validate(['search' => ['bad'], 'status' => 'wrong', 'orderId' => 0, 'per_page' => -1]);
+        self::assertTrue($invalid->errors()->has(['search', 'status', 'orderId', 'per_page']));
+    }
+
+    public function test_vendor_return_search_only_matches_visible_references(): void
+    {
+        $ctx = $this->makeReturnsAfterCatalogOwnershipChange();
+        $return = $ctx['return'];
+        DB::table('users')->where('id', $return->user_id)->update([
+            'name' => 'PrivateBuyer', 'email' => 'private@example.test', 'phone' => '+201012345678',
+        ]);
+        DB::table('return_requests')->where('id', $return->id)->update([
+            'reason' => 'HiddenReason', 'notes' => 'ConfidentialNotes',
+        ]);
+        $list = fn (array $filters) => $this->returns
+            ->listForVendor((int) $ctx['vendorA']->id, $this->tenantId, $filters)->pluck('id')->all();
+
+        foreach (['PrivateBuyer', 'private@example.test', '201012345678', 'HiddenReason', 'ConfidentialNotes'] as $term) {
+            self::assertSame([], $list(['search' => $term]), $term);
+        }
+        self::assertSame([$return->id], $list(['search' => $return->return_number, 'status' => $return->status->value]));
+        self::assertSame([$return->id], $list(['search' => $return->order->order_number, 'orderId' => $return->order_id]));
+        self::assertSame([], $list(['orderId' => $return->order_id + 100]));
+        $day = $return->created_at->toDateString();
+        self::assertSame([$return->id], $list(['dateRange' => [$day, $day]]));
+        self::assertSame([], $list(['dateRange' => ['2000-01-01', '2000-01-01']]));
+        self::assertSame([$return->id], $list(['userId' => 999999, 'refundMethod' => 999999]));
+        self::assertSame([$return->id], $this->returns->listForTenant($this->tenantId, ['search' => 'HiddenReason'])->pluck('id')->all());
     }
 
     public function test_listing_is_scoped_to_returns_touching_the_vendors_lines(): void
