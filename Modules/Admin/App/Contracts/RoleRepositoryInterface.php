@@ -10,4 +10,6 @@ use Modules\BaseModule\App\Contracts\CrudRepositoryInterface;
 interface RoleRepositoryInterface extends CrudRepositoryInterface
 {
     public function assignmentCount(Role $role): int;
+
+    public function requireRole(int $id): Role;
 }

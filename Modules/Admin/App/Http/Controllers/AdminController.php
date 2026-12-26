@@ -10,6 +10,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Storage;
 use Modules\Admin\App\Contracts\AdminServiceInterface;
+use Modules\Admin\App\Enums\AdminExportJobType;
 use Modules\Admin\App\Exceptions\AdminPrivilegeDeniedException;
 use Modules\Admin\App\Http\Requests\Admin\ExportAdminsRequest;
 use Modules\Admin\App\Http\Requests\Admin\ImportAdminsRequest;
@@ -312,7 +313,7 @@ class AdminController extends BaseController
     public function importPreviewStatus(string $job): JsonResponse
     {
         return $this->handleImportResult(
-            $this->adminService->showExportJob($job, $this->authId())
+            $this->adminService->showExportJob($job, $this->authId(), AdminExportJobType::IMPORT_PREVIEW)
         );
     }
 

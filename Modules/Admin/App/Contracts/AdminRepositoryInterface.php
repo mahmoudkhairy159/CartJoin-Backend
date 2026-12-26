@@ -30,4 +30,6 @@ interface AdminRepositoryInterface extends CrudRepositoryInterface
     public function setFcmToken(array $data): bool;
 
     public function getFcmToken(): array;
+
+    public function hasOtherActivePrivilegedAdmin(int $exceptId): bool;
 }

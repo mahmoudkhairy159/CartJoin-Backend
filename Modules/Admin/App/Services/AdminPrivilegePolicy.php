@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Modules\Admin\App\Services;
 
+use Modules\Admin\App\Contracts\AdminRepositoryInterface;
+use Modules\Admin\App\Contracts\RoleRepositoryInterface;
 use Modules\Admin\App\Enums\RolePermissionType;
 use Modules\Admin\App\Exceptions\AdminPrivilegeDeniedException;
 use Modules\Admin\App\Models\Admin;
@@ -17,6 +19,10 @@ use Modules\Admin\App\Models\Role;
  */
 final class AdminPrivilegePolicy
 {
+    public function __construct(
+        private readonly AdminRepositoryInterface $admins,
+        private readonly RoleRepositoryInterface $roles) {}
+
     public function assertCanAssignRole(?Admin $actor, Role $role): void
     {
         $this->requireActor($actor);
@@ -115,7 +121,7 @@ final class AdminPrivilegePolicy
         }
 
         if ($changingRole) {
-            $role = Role::query()->find((int) $data['role_id']);
+            $role = $this->roles->getOneById((int) $data['role_id']);
             if ($role === null) {
                 throw new AdminPrivilegeDeniedException(__('admin::app.admins.cannot-assign-privileged-role'));
             }
@@ -149,18 +155,7 @@ final class AdminPrivilegePolicy
             return;
         }
 
-        $remaining = Admin::query()
-            ->where('id', '!=', $target->id)
-            ->where('is_active', 1)
-            ->where(function ($query): void {
-                $query->where('blocked', 0)->orWhereNull('blocked');
-            })
-            ->whereHas('role', function ($query): void {
-                $query->where('permission_type', RolePermissionType::ALL->value);
-            })
-            ->count();
-
-        if ($remaining === 0) {
+        if (! $this->admins->hasOtherActivePrivilegedAdmin((int) $target->id)) {
             throw new AdminPrivilegeDeniedException(__('admin::app.admins.cannot-disable-last-privileged-admin'));
         }
     }

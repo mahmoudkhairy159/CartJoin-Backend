@@ -11,14 +11,14 @@ use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
-use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Maatwebsite\Excel\Facades\Excel;
 use Modules\Admin\App\Enums\AdminExportJobStatus;
+use Modules\Admin\App\Enums\AdminExportJobType;
 use Modules\Admin\App\Imports\AdminsImportPreview;
 use Modules\Admin\App\Models\AdminExportJob;
+use Modules\BaseModule\App\Jobs\Concerns\ProcessesSpreadsheetRequests;
 use RuntimeException;
 use Throwable;
 
@@ -28,7 +28,7 @@ use Throwable;
  */
 final class GenerateAdminsImportPreviewJob implements RunsWithoutTenancy, ShouldQueue
 {
-    use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
+    use Dispatchable, InteractsWithQueue, ProcessesSpreadsheetRequests, Queueable, SerializesModels;
 
     public int $timeout = 900;
 
@@ -39,55 +39,28 @@ final class GenerateAdminsImportPreviewJob implements RunsWithoutTenancy, Should
         private readonly string $filePath,
         private readonly int $chunkSize,
         private readonly bool $override,
-        private readonly ?int $actorAdminId = null,
     ) {
         $this->onQueue((string) config('admin.queues.imports', 'imports'));
     }
 
-    public function handle(): void
-    {
-        $lock = Cache::lock(static::class.':'.$this->publicId, $this->timeout + 30);
-        if (! $lock->get()) {
-            return;
-        }
-
-        try {
-            $this->generate();
-        } finally {
-            $lock->release();
-        }
-    }
-
     private function generate(): void
     {
-        $job = DB::transaction(function (): ?AdminExportJob {
-            $locked = AdminExportJob::query()
-                ->where('public_id', $this->publicId)
-                ->lockForUpdate()
-                ->first();
-
-            if ($locked === null || $locked->status->isTerminal()) {
-                return null;
-            }
-
-            $locked->update(['status' => AdminExportJobStatus::PROCESSING->value, 'started_at' => now()]);
-
-            return $locked;
-        });
+        $job = $this->claimSpreadsheet(AdminExportJob::class, AdminExportJobType::IMPORT_PREVIEW, AdminExportJobStatus::PROCESSING);
 
         if ($job === null) {
             return;
         }
 
         try {
+            $this->requireAdminPermission($job->requester_id, 'admins.import');
             if (! Storage::disk('local')->exists($this->filePath)) {
                 throw new RuntimeException("Import file not found: {$this->filePath}");
             }
 
-            $import = new AdminsImportPreview($this->chunkSize, $this->override, $this->actorAdminId);
+            $import = new AdminsImportPreview($this->chunkSize, $this->override, $job->requester_id);
             Excel::import($import, $this->filePath, 'local');
 
-            $job->update([
+            $this->recordProgress($job, [
                 'status' => AdminExportJobStatus::COMPLETED->value,
                 'stats_snapshot' => ImportPreviewResponse::fromImportStats($import->getStats()),
                 'completed_at' => now(),
@@ -107,8 +80,8 @@ final class GenerateAdminsImportPreviewJob implements RunsWithoutTenancy, Should
 
     public function failed(Throwable $exception): void
     {
-        AdminExportJob::query()
-            ->where('public_id', $this->publicId)
+        $failed = AdminExportJob::query()
+            ->where('public_id', $this->publicId)->where('type', AdminExportJobType::IMPORT_PREVIEW)
             ->whereIn('status', [AdminExportJobStatus::QUEUED->value, AdminExportJobStatus::PROCESSING->value])
             ->update([
                 'status' => AdminExportJobStatus::FAILED->value,
@@ -116,6 +89,8 @@ final class GenerateAdminsImportPreviewJob implements RunsWithoutTenancy, Should
                 'error_message' => null,
             ]);
 
-        Storage::disk('local')->delete($this->filePath);
+        if ($failed) {
+            Storage::disk('local')->delete($this->filePath);
+        }
     }
 }

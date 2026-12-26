@@ -10,14 +10,15 @@ use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
-use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Storage;
 use Maatwebsite\Excel\Facades\Excel;
 use Modules\Admin\App\Enums\AdminExportJobStatus;
+use Modules\Admin\App\Enums\AdminExportJobType;
 use Modules\Admin\App\Exports\AdminsExport;
 use Modules\Admin\App\Models\AdminExportJob;
 use Modules\Admin\App\Repositories\AdminRepository;
+use Modules\BaseModule\App\Jobs\Concerns\ProcessesSpreadsheetRequests;
 use Throwable;
 
 /**
@@ -26,7 +27,7 @@ use Throwable;
  */
 final class GenerateAdminsExportJob implements RunsWithoutTenancy, ShouldQueue
 {
-    use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
+    use Dispatchable, InteractsWithQueue, ProcessesSpreadsheetRequests, Queueable, SerializesModels;
 
     public int $timeout = 900;
 
@@ -38,42 +39,16 @@ final class GenerateAdminsExportJob implements RunsWithoutTenancy, ShouldQueue
         $this->onQueue((string) config('admin.queues.exports', 'exports'));
     }
 
-    public function handle(): void
-    {
-        $lock = Cache::lock('admin-export:'.$this->publicId, $this->timeout + 30);
-        if (! $lock->get()) {
-            return;
-        }
-
-        try {
-            $this->generate();
-        } finally {
-            $lock->release();
-        }
-    }
-
     private function generate(): void
     {
-        $job = DB::transaction(function (): ?AdminExportJob {
-            $locked = AdminExportJob::query()
-                ->where('public_id', $this->publicId)
-                ->lockForUpdate()
-                ->first();
-
-            if ($locked === null || $locked->status->isTerminal()) {
-                return null;
-            }
-
-            $locked->update(['status' => AdminExportJobStatus::PROCESSING->value, 'started_at' => now()]);
-
-            return $locked;
-        });
+        $job = $this->claimSpreadsheet(AdminExportJob::class, AdminExportJobType::EXPORT, AdminExportJobStatus::PROCESSING);
 
         if ($job === null) {
             return;
         }
 
         try {
+            $this->requireAdminPermission($job->requester_id, 'admins.export');
             $filters = $job->filters_snapshot ?? [];
             $export = new AdminsExport($filters, 1000);
             $disk = (string) config('admin.export_disk', 'local');
@@ -85,7 +60,7 @@ final class GenerateAdminsExportJob implements RunsWithoutTenancy, ShouldQueue
 
             $rowCount = app(AdminRepository::class)->getAdminsCountForExport($filters);
 
-            $job->update([
+            $this->recordProgress($job, [
                 'status' => AdminExportJobStatus::COMPLETED->value,
                 'storage_disk' => $disk,
                 'file_path' => $path,
@@ -94,6 +69,9 @@ final class GenerateAdminsExportJob implements RunsWithoutTenancy, ShouldQueue
                 'expires_at' => now()->addHours((int) config('admin.export_job_expiry_hours', 24)),
             ]);
         } catch (Throwable $e) {
+            if (isset($disk, $path)) {
+                Storage::disk($disk)->delete($path);
+            }
             Log::error('Admin export generation failed.', [
                 'public_id' => $job->public_id,
                 'exception_type' => $e::class,
@@ -106,7 +84,7 @@ final class GenerateAdminsExportJob implements RunsWithoutTenancy, ShouldQueue
     public function failed(Throwable $exception): void
     {
         AdminExportJob::query()
-            ->where('public_id', $this->publicId)
+            ->where('public_id', $this->publicId)->where('type', AdminExportJobType::EXPORT)
             ->whereIn('status', [AdminExportJobStatus::QUEUED->value, AdminExportJobStatus::PROCESSING->value])
             ->update([
                 'status' => AdminExportJobStatus::FAILED->value,

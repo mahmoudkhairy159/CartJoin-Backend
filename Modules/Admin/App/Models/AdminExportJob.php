@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace Modules\Admin\App\Models;
 
-use Illuminate\Database\Eloquent\Model;
 use Modules\Admin\App\Enums\AdminExportJobStatus;
 use Modules\Admin\App\Enums\AdminExportJobType;
+use Modules\BaseModule\App\Models\PlatformSpreadsheetJob;
 
 /**
  * Queued export/import-preview job lifecycle for the Admin module (PERF-001).
@@ -14,7 +14,7 @@ use Modules\Admin\App\Enums\AdminExportJobType;
  * Tracks Excel export generation and import-preview parsing so both run on
  * the named `exports`/`imports` queues instead of inside the API request.
  */
-class AdminExportJob extends Model
+class AdminExportJob extends PlatformSpreadsheetJob
 {
     protected $table = 'admin_export_jobs';
 
@@ -48,17 +48,4 @@ class AdminExportJob extends Model
         'completed_at' => 'datetime',
         'expires_at' => 'datetime',
     ];
-
-    /**
-     * True when the requesting platform admin created this job.
-     */
-    public function belongsToRequester(?int $requesterId): bool
-    {
-        return (int) $this->requester_id === (int) $requesterId;
-    }
-
-    public function isExpired(): bool
-    {
-        return $this->expires_at !== null && $this->expires_at->isPast();
-    }
 }

@@ -22,4 +22,9 @@ class RoleRepository extends CustomBaseRepository implements RoleRepositoryInter
     {
         return Role::class;
     }
+
+    public function requireRole(int $id): Role
+    {
+        return Role::query()->findOrFail($id);
+    }
 }

@@ -14,6 +14,7 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Modules\Admin\App\Contracts\AdminRepositoryInterface;
 use Modules\Admin\App\Contracts\AdminServiceInterface;
+use Modules\Admin\App\Contracts\RoleRepositoryInterface;
 use Modules\Admin\App\Enums\AdminExportJobStatus;
 use Modules\Admin\App\Enums\AdminExportJobType;
 use Modules\Admin\App\Exceptions\AdminPrivilegeDeniedException;
@@ -22,7 +23,7 @@ use Modules\Admin\App\Jobs\GenerateAdminsImportPreviewJob;
 use Modules\Admin\App\Jobs\ImportAdminsJob;
 use Modules\Admin\App\Models\Admin;
 use Modules\Admin\App\Models\AdminExportJob;
-use Modules\Admin\App\Models\Role;
+use Modules\BaseModule\App\Contracts\PlatformSpreadsheetJobRepositoryInterface;
 use Modules\BaseModule\App\Services\BaseService;
 
 class AdminService extends BaseService implements AdminServiceInterface
@@ -31,6 +32,10 @@ class AdminService extends BaseService implements AdminServiceInterface
     use UploadFileTrait;
 
     public function __construct(
+        private readonly RoleRepositoryInterface $roles,
+
+        private readonly PlatformSpreadsheetJobRepositoryInterface $spreadsheets,
+
         private readonly AdminRepositoryInterface $adminRepository,
         private readonly AdminPrivilegePolicy $privilegePolicy,
     ) {}
@@ -49,7 +54,7 @@ class AdminService extends BaseService implements AdminServiceInterface
 
     public function createOne(array $data): Model
     {
-        $role = Role::query()->findOrFail((int) $data['role_id']);
+        $role = $this->roles->requireRole((int) $data['role_id']);
         $this->privilegePolicy->assertCanAssignRole($this->actor(), $role);
 
         return parent::createOne($data);
@@ -189,7 +194,7 @@ class AdminService extends BaseService implements AdminServiceInterface
                 ];
             }
 
-            $job = AdminExportJob::create([
+            $job = new AdminExportJob([
                 'public_id' => Str::uuid()->toString(),
                 'type' => AdminExportJobType::EXPORT->value,
                 'status' => AdminExportJobStatus::QUEUED->value,
@@ -197,6 +202,7 @@ class AdminService extends BaseService implements AdminServiceInterface
                 'filters_snapshot' => $filters,
                 'requested_at' => now(),
             ]);
+            $this->spreadsheets->enqueue($job);
 
             GenerateAdminsExportJob::dispatch($job->public_id);
 
@@ -223,10 +229,10 @@ class AdminService extends BaseService implements AdminServiceInterface
      * previously queued export/import-preview job. Scoped to the requesting
      * platform admin so no other admin can read a job that is not theirs.
      */
-    public function showExportJob(string $publicId, ?int $requesterId): array
+    public function showExportJob(string $publicId, ?int $requesterId, AdminExportJobType $expectedType = AdminExportJobType::EXPORT): array
     {
-        $job = $this->findOwnedExportJob($publicId, $requesterId);
-        if ($job === null) {
+        $job = $this->spreadsheets->owned(AdminExportJob::class, $publicId, $requesterId);
+        if ($job === null || $job->type !== $expectedType) {
             return [
                 'success' => false,
                 'message' => __('basemodule::app.not-found'),
@@ -274,7 +280,7 @@ class AdminService extends BaseService implements AdminServiceInterface
      */
     public function downloadExportJob(string $publicId, ?int $requesterId): array
     {
-        $job = $this->findOwnedExportJob($publicId, $requesterId);
+        $job = $this->spreadsheets->owned(AdminExportJob::class, $publicId, $requesterId);
         if ($job === null || $job->type !== AdminExportJobType::EXPORT) {
             return [
                 'success' => false,
@@ -306,16 +312,6 @@ class AdminService extends BaseService implements AdminServiceInterface
             'path' => $job->file_path,
             'file_name' => 'admins_export_'.$job->public_id.'.xlsx',
         ];
-    }
-
-    private function findOwnedExportJob(string $publicId, ?int $requesterId): ?AdminExportJob
-    {
-        $job = AdminExportJob::query()->where('public_id', $publicId)->first();
-        if ($job === null || ! $job->belongsToRequester($requesterId)) {
-            return null;
-        }
-
-        return $job;
     }
 
     public function import(UploadedFile $file, int $chunkSize = 500, ?int $tenantId = null, bool $override = true): array
@@ -367,15 +363,16 @@ class AdminService extends BaseService implements AdminServiceInterface
 
             $filePath = $uploadResult['file_path'];
 
-            $job = AdminExportJob::create([
+            $job = new AdminExportJob([
                 'public_id' => Str::uuid()->toString(),
                 'type' => AdminExportJobType::IMPORT_PREVIEW->value,
                 'status' => AdminExportJobStatus::QUEUED->value,
                 'requester_id' => $requesterId,
                 'requested_at' => now(),
             ]);
+            $this->spreadsheets->enqueue($job);
 
-            GenerateAdminsImportPreviewJob::dispatch($job->public_id, $filePath, $chunkSize, $override, $requesterId);
+            GenerateAdminsImportPreviewJob::dispatch($job->public_id, $filePath, $chunkSize, $override);
 
             return [
                 'success' => true,
@@ -388,6 +385,10 @@ class AdminService extends BaseService implements AdminServiceInterface
                 ],
             ];
         } catch (Exception $e) {
+            if (isset($filePath) && ! ($job->exists ?? false)) {
+                Storage::disk('local')->delete($filePath);
+            }
+
             return [
                 'success' => false,
                 'message' => __('admin::app.import.failed_to_start'),

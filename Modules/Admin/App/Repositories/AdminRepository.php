@@ -9,6 +9,7 @@ use App\Traits\UploadFileTrait;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Modules\Admin\App\Contracts\AdminRepositoryInterface;
+use Modules\Admin\App\Enums\RolePermissionType;
 use Modules\Admin\App\Models\Admin;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\Notification\App\Contracts\NotificationPushEndpointRepositoryInterface;
@@ -173,5 +174,19 @@ class AdminRepository extends CustomBaseRepository implements AdminRepositoryInt
         $admin = $this->model->findOrFail(Auth::guard('admin-api')->id());
 
         return app(NotificationPushEndpointRepositoryInterface::class)->active($admin)->pluck('token')->all();
+    }
+
+    public function hasOtherActivePrivilegedAdmin(int $exceptId): bool
+    {
+        return Admin::query()
+            ->where('id', '!=', $exceptId)
+            ->where('is_active', 1)
+            ->where(function ($query): void {
+                $query->where('blocked', 0)->orWhereNull('blocked');
+            })
+            ->whereHas('role', function ($query): void {
+                $query->where('permission_type', RolePermissionType::ALL->value);
+            })
+            ->exists();
     }
 }

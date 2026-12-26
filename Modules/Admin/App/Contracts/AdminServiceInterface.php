@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Admin\App\Contracts;
 
+use Modules\Admin\App\Enums\AdminExportJobType;
 use Modules\Admin\App\Models\Admin;
 use Modules\BaseModule\App\Contracts\BaseServiceInterface;
 
@@ -35,7 +36,7 @@ interface AdminServiceInterface extends BaseServiceInterface
     public function toggleIsActive(int $adminId): array;
 
     // Export / import-preview job polling (PERF-001)
-    public function showExportJob(string $publicId, ?int $requesterId): array;
+    public function showExportJob(string $publicId, ?int $requesterId, AdminExportJobType $expectedType = AdminExportJobType::EXPORT): array;
 
     public function downloadExportJob(string $publicId, ?int $requesterId): array;
 }
