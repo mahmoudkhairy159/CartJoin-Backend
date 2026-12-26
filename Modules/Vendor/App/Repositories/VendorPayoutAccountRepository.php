@@ -271,4 +271,11 @@ class VendorPayoutAccountRepository extends CustomBaseRepository implements Vend
             ->when(! empty($with), fn ($q) => $q->with($with))
             ->first();
     }
+
+    public function persistAccount(VendorPayoutAccount $account): void
+    {
+        if (! $account->save()) {
+            throw new RuntimeException(__('basemodule::app.update-failed'));
+        }
+    }
 }

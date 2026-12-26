@@ -56,4 +56,6 @@ interface VendorPayoutAccountRepositoryInterface extends CrudRepositoryInterface
     ): Builder;
 
     public function findOneByTenantId(int $tenantId, int $id, array $with = []): ?VendorPayoutAccount;
+
+    public function persistAccount(VendorPayoutAccount $account): void;
 }

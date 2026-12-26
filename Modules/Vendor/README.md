@@ -41,3 +41,11 @@ The list returns an empty page for a valid seller ID with no visible addresses. 
 `GET /api/vendor/v1/vendors/me/commerce?page=2` requires an approved workspace and `my-vendor.show`. The active tenant and authenticated vendor determine the link. The response combines `fulfillment` with `placements.records` (20 per page, newest first) and `placements.last_page`. Missing or null hours mean always open. An empty hours array means closed. Weekly windows use ISO days 1–7 in the configured timezone and may run overnight.
 
 `Tests/Feature/SellerCommercePersistenceTest.php` checks review replay, branch replacement query count, cross-store and cross-seller access, placement pagination, verification and cancellation. `VendorFulfillmentRulesTest.php` covers overnight hours and restricted warehouse access.
+
+## Workspace and payout account access
+
+Approved workspace lists and direct selection require an active vendor and
+an active, unarchived store. A disabled store also hides its payment terms.
+Changing an account destination invalidates the previous verification in the
+same transaction. [Workspace tests](Tests/Feature/TenantWorkspacesEndpointTest.php)
+cover a disabled or archived store alongside an active control.

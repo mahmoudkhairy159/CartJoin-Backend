@@ -209,9 +209,7 @@ class VendorPayoutAccountService extends BaseService implements VendorPayoutAcco
             $account = $this->vendorPayoutAccountRepository->lockById($id);
             if ($account->getRawOriginal('is_verified')) {
                 $this->invalidateVerification($account);
-                if (! $account->save()) {
-                    throw new Exception(__('basemodule::app.update-failed'));
-                }
+                $this->vendorPayoutAccountRepository->persistAccount($account);
             }
 
             return $account;
@@ -355,9 +353,7 @@ class VendorPayoutAccountService extends BaseService implements VendorPayoutAcco
         }
         $this->invalidateVerification($account);
 
-        if (! $account->save()) {
-            throw new Exception(__('basemodule::app.update-failed'));
-        }
+        $this->vendorPayoutAccountRepository->persistAccount($account);
 
         return true;
     }
