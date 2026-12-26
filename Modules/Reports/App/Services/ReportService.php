@@ -237,7 +237,7 @@ class ReportService implements ReportServiceInterface
                 $this->exports->cancel($row);
                 $result = $this->describeOperation($row);
             } else {
-                abort_unless($action === 'retry' && $this->describeOperation($row)['status'] === 'failed', 409);
+                abort_unless($action === 'retry' && in_array($this->operationStatus($row), ['failed', 'cancelled'], true), 409);
                 if ($existing = $this->exports->retryFor($scope, $id)) {
                     return $this->describeOperation($existing);
                 }
@@ -270,21 +270,24 @@ class ReportService implements ReportServiceInterface
         );
     }
 
-    private function describeOperation(ReportExportFile $row): array
+    private function operationStatus(ReportExportFile $row): string
     {
-        $status = match (true) {
+        return match (true) {
             $row->failure_reason === 'cancelled' => 'cancelled',
             $row->expires_at->isPast() => 'expired',
             $row->status === CohortWorkStatus::READY->value && ! ReportDefinitions::current($row) => 'failed',
             $row->status === CohortWorkStatus::PROCESSING->value && $row->cancel_requested_at !== null => 'cancelling',
             default => strtolower(CohortWorkStatus::from($row->status)->name),
         };
+    }
 
+    private function describeOperation(ReportExportFile $row): array
+    {
         return [
             'id' => $row->public_id,
             'kind' => $row->report_type,
             'queue' => 'exports',
-            'status' => $status,
+            'status' => $this->operationStatus($row),
             'attempts' => $row->attempts,
             'retry_of' => $row->retry_of,
             'created_at' => $row->created_at?->toIso8601String(),

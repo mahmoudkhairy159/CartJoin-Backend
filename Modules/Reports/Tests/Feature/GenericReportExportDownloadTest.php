@@ -73,6 +73,24 @@ final class GenericReportExportDownloadTest extends TestCase
         self::assertSame($page, $back);
     }
 
+    public function test_a_cancelled_operation_can_be_retried_once_and_replayed_without_duplicate_work(): void
+    {
+        $this->operator(Tenant::factory()->create());
+        Queue::fake([ExportTenantReportJob::class]);
+        $id = $this->postJson(self::BASE.'/orders/export', ['period' => 'daily', 'from' => '2026-11-18', 'to' => '2026-11-18'])
+            ->assertOk()->json('data.job_id');
+        $operation = self::BASE.'/export-operations/'.$id;
+        $this->postJson($operation.'/retry')->assertConflict();
+        $this->postJson($operation.'/cancel')->assertOk()->assertJsonPath('data.status', 'cancelled');
+        $this->getJson(self::BASE.'/export-operations?status=cancelled')->assertOk()->assertJsonPath('data.data.0.id', $id);
+        $retry = $this->postJson($operation.'/retry')->assertOk()->assertJsonPath('data.status', 'queued')
+            ->assertJsonPath('data.retry_of', $id)->json('data.id');
+        self::assertNotSame($id, $retry);
+        $this->postJson($operation.'/retry')->assertOk()->assertJsonPath('data.id', $retry);
+        self::assertSame(1, ReportExportFile::where('retry_of', $id)->count());
+        Queue::assertPushed(ExportTenantReportJob::class, 2);
+    }
+
     public function test_download_streams_private_artifact_to_the_owning_actor_only(): void
     {
         [$tenant, $operator] = $this->operator(Tenant::factory()->create());

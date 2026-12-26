@@ -8,7 +8,9 @@ Customer cohorts, merchant lifecycle, order operations and shopping funnel use t
 
 Tenant and platform revenue use captured payments. Seller revenue uses the seller's captured orders for both headline totals and currency rows. Seller provider totals and payment counts include direct payments and frozen allocations that match the payment, intent, tenant, invoice, currency and order. Shared legacy payments without an attributable share contribute no provider amount. Wallet and gift card amounts reduce the external balance. Checkout version 4 onward also deducts loyalty discounts. Earlier order totals already include those discounts. Only external refunds reduce the external balance.
 
-Seller revenue definition 2 excludes older currency breakdowns from reads and downloads. Regenerate the affected period or request a new export. The operations list marks outdated revenue and profit exports as failed and permits a retry while the record remains unexpired. Generic activity reports count events from the first local midnight through the last day, ending immediately before the next local midnight. Customer registration in a store follows the tenant membership timestamp.
+Seller revenue definition 2 excludes older currency breakdowns from reads and downloads. Regenerate the affected period or request a new export. The operations list marks outdated revenue and profit exports as failed. Failed and cancelled operations allow a retry until expiry. Repeating a retry returns the same child operation.
+
+Generic activity reports count events from the first local midnight through the last day, ending immediately before the next local midnight. Customer registration in a store follows the tenant membership timestamp.
 
 ## Persistence and worker recovery
 
