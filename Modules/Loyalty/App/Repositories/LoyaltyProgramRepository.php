@@ -125,4 +125,20 @@ final class LoyaltyProgramRepository extends TenantScopedRepository implements L
     {
         $this->persist($record->fill($values));
     }
+
+    public function saveTierTranslations(LoyaltyTier $tier, array $translations): void
+    {
+        $existing = $tier->translations()->where('tenant_id', $tier->tenant_id)
+            ->lockForUpdate()->get()->keyBy('locale');
+
+        foreach ($translations as $data) {
+            $locale = $data['locale'];
+            $translation = $existing->get($locale) ?? $tier->translations()->make([
+                'tenant_id' => $tier->tenant_id,
+                'locale' => $locale,
+            ]);
+            $this->persist($translation->fill(array_intersect_key($data, ['name' => true, 'description' => true])));
+            $existing->put($locale, $translation);
+        }
+    }
 }

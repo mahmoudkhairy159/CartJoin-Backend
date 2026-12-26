@@ -12,6 +12,7 @@ use Modules\Loyalty\App\Enums\LoyaltyProgramVersionStatus;
 use Modules\Loyalty\App\Enums\LoyaltyQualificationMetric;
 use Modules\Loyalty\App\Exceptions\LoyaltyStateConflictException;
 use Modules\Loyalty\App\Models\LoyaltyProgramVersion;
+use Modules\Loyalty\App\Models\LoyaltyTierTranslation;
 use Modules\Loyalty\Tests\CreatesLoyaltyFixtures;
 use Tests\TestCase;
 
@@ -109,5 +110,39 @@ final class LoyaltyGovernanceApiTest extends TestCase
         $this->assertSame(30, $tier['grace_period_days']);
         $this->assertCount(2, $tier['translations']);
         $this->assertNotNull($tier['effective_from']);
+    }
+
+    public function test_tier_translations_keep_the_verified_tenant_and_tier(): void
+    {
+        [$tenant] = $this->loyaltyFixture();
+        $service = app(LoyaltyProgramServiceInterface::class);
+        $tier = $service->createTier($tenant->id, 1, [
+            'code' => 'BRONZE', 'threshold_value' => 1500,
+            'translations' => [['locale' => 'en', 'name' => 'Bronze', 'tenant_id' => $tenant->id + 300]],
+        ]);
+        $row = LoyaltyTierTranslation::where('name', 'Bronze')->sole();
+        self::assertSame((int) $tenant->id, (int) $row->tenant_id);
+        $service->updateTier($tenant->id, 1, $tier['public_id'], [
+            'translations' => [['locale' => 'en', 'name' => 'Metal', 'tenant_id' => 7800, 'loyalty_tier_id' => 7800]],
+        ]);
+        self::assertSame((int) $tenant->id, (int) $row->fresh()->tenant_id);
+        self::assertSame((int) $row->loyalty_tier_id, (int) $row->fresh()->loyalty_tier_id);
+        self::assertSame('Metal', $row->fresh()->name);
+    }
+
+    public function test_rejected_translation_rolls_back_the_tier(): void
+    {
+        [$tenant] = $this->loyaltyFixture();
+        LoyaltyTierTranslation::creating(static fn () => false);
+        try {
+            app(LoyaltyProgramServiceInterface::class)->createTier($tenant->id, 1, [
+                'code' => 'BRONZE', 'threshold_value' => 1500,
+                'translations' => [['locale' => 'en', 'name' => 'Bronze']],
+            ]);
+            self::fail('Could not create a tier with a rejected translation.');
+        } catch (\RuntimeException $e) {
+            self::assertSame('Loyalty record could not be persisted.', $e->getMessage());
+        }
+        $this->assertDatabaseMissing('loyalty_tiers', ['tenant_id' => $tenant->id, 'code' => 'BRONZE']);
     }
 }

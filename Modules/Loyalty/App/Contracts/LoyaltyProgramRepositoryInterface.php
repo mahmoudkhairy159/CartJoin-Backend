@@ -38,4 +38,6 @@ interface LoyaltyProgramRepositoryInterface
     public function updateProgramVersion(LoyaltyProgramVersion $record, array $values): void;
 
     public function updateTier(LoyaltyTier $record, array $values): void;
+
+    public function saveTierTranslations(LoyaltyTier $tier, array $translations): void;
 }

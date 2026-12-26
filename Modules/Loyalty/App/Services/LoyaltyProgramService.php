@@ -342,9 +342,7 @@ final class LoyaltyProgramService implements LoyaltyProgramServiceInterface
                 'effective_from' => $data['effective_from'] ?? now(),
                 'effective_to' => $data['effective_to'] ?? null,
             ]);
-            foreach ($data['translations'] as $translation) {
-                $tier->translations()->create($translation + ['tenant_id' => $tenantId]);
-            }
+            $this->programs->saveTierTranslations($tier, $data['translations']);
             $this->assertMonotonicThresholds($tenantId, $program->id);
             $this->audit->record(
                 $tenantId,
@@ -375,12 +373,7 @@ final class LoyaltyProgramService implements LoyaltyProgramServiceInterface
             unset($data['translations']);
             $this->programs->updateTier($tier, $data);
             if ($translations !== null) {
-                foreach ($translations as $translation) {
-                    $tier->translations()->updateOrCreate(
-                        ['locale' => $translation['locale']],
-                        $translation + ['tenant_id' => $tenantId],
-                    );
-                }
+                $this->programs->saveTierTranslations($tier, $translations);
             }
             $this->assertMonotonicThresholds($tenantId, $tier->loyalty_program_id);
             $this->audit->record(
