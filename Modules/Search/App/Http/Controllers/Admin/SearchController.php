@@ -8,10 +8,10 @@ use App\Http\Controllers\Controller;
 use App\Traits\ApiResponseTrait;
 use Exception;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Modules\Reports\App\Contracts\ReportServiceInterface;
 use Modules\Search\App\Contracts\SearchServiceInterface;
+use Modules\Search\App\Http\Requests\Admin\ListQueryLogRequest;
 use Modules\Search\App\Http\Requests\SearchAnalyticsRequest;
 use Modules\Search\App\resources\Admin\SearchQueryLog\SearchQueryLogCollection;
 
@@ -65,30 +65,12 @@ class SearchController extends Controller
         return $this->successResponse(['job_id' => $id], statusCode: 202)->header('Cache-Control', 'private, no-store');
     }
 
-    public function queryLog(Request $request): JsonResponse
+    public function queryLog(ListQueryLogRequest $request): JsonResponse
     {
         try {
-            $filters = [];
-
-            if ($request->filled('search')) {
-                $filters['search'] = (string) $request->input('search');
-            }
-
-            if ($request->filled('tenantId')) {
-                $filters['tenantId'] = (int) $request->input('tenantId');
-            }
-
-            if ($request->boolean('zeroResultsOnly')) {
-                $filters['zeroResultsOnly'] = true;
-            }
-
-            if ($request->filled('dateRange') && is_array($request->input('dateRange'))) {
-                $filters['dateRange'] = $request->input('dateRange');
-            }
-
             $data = $this->searchService->getQueryLog(
-                filters: $filters,
-                perPage: (int) $request->get('per_page', 15),
+                filters: $request->filters(),
+                perPage: (int) $request->validated('per_page', 15),
             );
 
             return $this->successResponse(new SearchQueryLogCollection($data))->header('Cache-Control', 'private, no-store');

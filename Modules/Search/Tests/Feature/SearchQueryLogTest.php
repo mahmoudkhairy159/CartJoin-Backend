@@ -177,6 +177,45 @@ class SearchQueryLogTest extends TestCase
 
     // ─── Tenant surface (REQ-037-005) ─────────────────────────────────────
 
+    public function test_query_log_filters_keep_tenant_scope_before_validation_and_include_end_day(): void
+    {
+        $url = '/api/tenant/v1/search/query-log';
+        $this->getJson($url.'?page=0')->assertUnauthorized();
+        $this->seedLog($this->tenantA, 'end day', 0)->forceFill(['created_at' => '2025-06-12 23:59:59'])->save();
+        $this->seedLog($this->tenantA, 'following day', 0)->forceFill(['created_at' => '2025-06-13 00:00:00'])->save();
+        $this->seedLog($this->tenantA, 'with results')->forceFill(['created_at' => '2025-06-12 16:00:00'])->save();
+        $this->seedLog($this->tenantB, 'foreign', 0)->forceFill(['created_at' => '2025-06-12 19:00:00'])->save();
+        $this->actingAs($this->tenantAdminA, 'tenant-api');
+        $this->getJson($url.'?tenant_id='.$this->tenantB->id.'&page=0')->assertNotFound();
+        $this->getJson($url.'?tenantId='.$this->tenantA->id.'&tenant_id='.$this->tenantB->id)->assertNotFound();
+        $this->getJson($url.'?page=0&zeroResultsOnly=unknown&per_page[]=1&search[]=abc')
+            ->assertUnprocessable()->assertJsonPath('success', false)
+            ->assertJsonValidationErrors(['page', 'zeroResultsOnly', 'per_page', 'search']);
+        $this->getJson($url.'?dateRange[]=2025-06-13&dateRange[]=2025-06-12')
+            ->assertUnprocessable()->assertJsonValidationErrors('dateRange.1');
+        $result = $this->getJson($url.'?date_range[]=2025-06-12&date_range[]=2025-06-12&zero_results_only=yes&perPage=3')
+            ->assertOk()->assertJsonPath('data.pagination.per_page', 3);
+        $this->assertSame(['end day'], $this->queries($result));
+    }
+
+    public function test_admin_log_validates_scope_and_normalizes_false_without_narrowing_results(): void
+    {
+        $this->seedLog($this->tenantA, 'first');
+        $this->seedLog($this->tenantB, 'selected');
+        $url = '/api/admin/v1/search/query-log';
+        $this->actingAs($this->platformAdmin, 'admin-api');
+        $this->getJson($url.'?tenantId[]=1&date_range=oops&zero_results_only[]=1')->assertUnprocessable()
+            ->assertJsonValidationErrors(['tenantId', 'dateRange', 'zeroResultsOnly']);
+        foreach (['tenantId=&tenant_id='.$this->tenantB->id, 'tenant_id=&tenantId='.$this->tenantB->id, 'tenantId='.$this->tenantA->id.'&tenant_id='.$this->tenantB->id] as $query) {
+            $this->getJson($url.'?'.$query)->assertUnprocessable()->assertJsonValidationErrors('tenantId');
+        }
+        $this->assertCount(2, $this->queries($this->getJson($url.'?tenantId=')->assertOk()));
+        $this->assertCount(2, $this->queries($this->getJson($url.'?tenant_id=')->assertOk()));
+        $response = $this->getJson($url.'?tenant_id='.$this->tenantB->id.'&zeroResultsOnly=false&perPage=101')
+            ->assertOk()->assertJsonPath('data.pagination.per_page', 100);
+        $this->assertSame(['selected'], $this->queries($response));
+    }
+
     public function test_tenant_admin_sees_only_their_own_logs(): void
     {
         $this->seedLog($this->tenantA, 'laptop');
