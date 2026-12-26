@@ -124,6 +124,13 @@ class CurrencyServiceProvider extends ServiceProvider
                     $this->merge_config_from($file->getPathname(), $key);
 
                     // Currency RBAC permission grouping merged into the global ACL tree.
+                    if ($config === 'tenant_acl.php') {
+                        $this->mergeConfigFrom(
+                            module_path($this->name, 'config/tenant_acl.php'),
+                            'tenant-acl'
+                        );
+                    }
+
                     if ($config === 'acl.php') {
                         $this->mergeConfigFrom(
                             module_path($this->name, 'config/acl.php'),

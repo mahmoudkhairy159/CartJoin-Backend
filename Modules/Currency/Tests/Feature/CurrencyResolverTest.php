@@ -8,6 +8,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Modules\Currency\App\Contracts\CurrencyServiceInterface;
 use Modules\Currency\App\Models\Currency;
+use Modules\TenantAdmin\App\Repositories\TenantPermissionRepository;
 use Tests\TestCase;
 
 /**
@@ -26,6 +27,14 @@ use Tests\TestCase;
 class CurrencyResolverTest extends TestCase
 {
     use RefreshDatabase;
+
+    public function test_only_read_access_to_platform_currencies_is_grantable_to_tenant_staff(): void
+    {
+        $permissions = app(TenantPermissionRepository::class)->getValidPermissionKeys();
+        $this->assertSame(['currencies.show'], array_values(array_filter(
+            $permissions, static fn (string $key): bool => str_starts_with($key, 'currencies.'),
+        )));
+    }
 
     private function insertCurrency(string $code, int $isActive = 1): int
     {
