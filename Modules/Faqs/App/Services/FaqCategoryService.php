@@ -70,7 +70,7 @@ class FaqCategoryService extends BaseService implements FaqCategoryServiceInterf
             if ($category->is_general) {
                 $this->conflict(__('faqs::app.publication.general-must-stay-active'));
             }
-            if (DB::table('faqs')->where('faq_category_id', $category->id)->exists()) {
+            if ($this->faqCategoryRepository->isReferenced((int) $category->id)) {
                 $this->conflict(__('faqs::app.publication.category-in-use'));
             }
 

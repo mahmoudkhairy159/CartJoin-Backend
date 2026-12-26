@@ -125,4 +125,9 @@ class FaqCategoryRepository extends CustomBaseRepository implements FaqCategoryR
             $perPage
         );
     }
+
+    public function isReferenced(int $categoryId): bool
+    {
+        return DB::table('faqs')->where('faq_category_id', $categoryId)->exists();
+    }
 }
