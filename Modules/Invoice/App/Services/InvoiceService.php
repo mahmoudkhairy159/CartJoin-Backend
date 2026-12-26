@@ -568,6 +568,11 @@ class InvoiceService implements InvoiceServiceInterface
         return $this->invoiceRepository->listGlobal($filters, $perPage);
     }
 
+    public function findOrderForBuyer(Invoice $invoice, int $orderId): ?Order
+    {
+        return $this->invoiceRepository->findOrderForBuyer($invoice, $orderId);
+    }
+
     public function findForUser(int $userId, int $tenantId, int $invoiceId): ?Invoice
     {
         return $this->invoiceRepository->findForUser($userId, $tenantId, $invoiceId);

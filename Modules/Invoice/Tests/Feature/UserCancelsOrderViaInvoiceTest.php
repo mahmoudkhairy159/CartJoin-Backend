@@ -52,6 +52,19 @@ class UserCancelsOrderViaInvoiceTest extends TestCase
         config(['tenancy.enabled' => true]);
     }
 
+    public function test_an_order_with_an_inconsistent_buyer_cannot_be_cancelled_through_the_invoice(): void
+    {
+        [$invoice, $orders] = $this->issuedInvoiceWithOrders(['30.00', '45.00']);
+        $other = User::factory()->create(['tenant_id' => $this->tenantId]);
+        $target = $orders[0];
+        $target->forceFill(['user_id' => $other->id])->save();
+        $this->actingAs($this->buyer, 'user-api')
+            ->withHeader('X-Tenant-ID', (string) $this->tenantId)
+            ->postJson("/api/user/v1/invoices/{$invoice->id}/orders/{$target->id}/cancel", ['reason' => 'Changed my mind'])
+            ->assertNotFound();
+        $this->assertSame($target->status, $target->fresh()->status);
+    }
+
     public function test_cancelling_one_order_leaves_its_siblings_and_the_invoice_untouched(): void
     {
         [$invoice, $orders] = $this->issuedInvoiceWithOrders(['30.00', '45.00', '25.00']);

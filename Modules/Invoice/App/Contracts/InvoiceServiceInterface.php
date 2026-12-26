@@ -74,6 +74,8 @@ interface InvoiceServiceInterface
      */
     public function listGlobal(array $filters = [], int $perPage = 15): LengthAwarePaginator;
 
+    public function findOrderForBuyer(Invoice $invoice, int $orderId): ?Order;
+
     public function findForUser(int $userId, int $tenantId, int $invoiceId): ?Invoice;
 
     /**

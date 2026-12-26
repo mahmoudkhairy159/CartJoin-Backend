@@ -110,7 +110,7 @@ class InvoiceController extends Controller
             abort(404, __('invoice::app.errors.not-found'));
         }
 
-        $foundOrder = $foundInvoice->orders()->where('id', $order)->first();
+        $foundOrder = $this->invoiceService->findOrderForBuyer($foundInvoice, $order);
 
         if (! $foundOrder) {
             abort(404, __('order::app.errors.not-found'));

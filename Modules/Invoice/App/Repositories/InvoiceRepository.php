@@ -9,6 +9,7 @@ use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\Invoice\App\Models\Invoice;
+use Modules\Order\App\Models\Order;
 
 class InvoiceRepository extends CustomBaseRepository
 {
@@ -109,6 +110,15 @@ class InvoiceRepository extends CustomBaseRepository
             ->orderByDesc('issued_at')
             ->orderByDesc('id')
             ->paginate(ApiPagination::limit($perPage));
+    }
+
+    public function findOrderForBuyer(Invoice $invoice, int $orderId): ?Order
+    {
+        return $invoice->orders()
+            ->where('tenant_id', $invoice->tenant_id)
+            ->where('user_id', $invoice->user_id)
+            ->whereKey($orderId)
+            ->first();
     }
 
     public function findForUser(int $userId, int $tenantId, int $invoiceId): ?Invoice
