@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Refund\Tests\Feature;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Modules\Order\App\Enums\OrderStatus;
 use Modules\Payment\App\Enums\PaymentGatewayProvider;
 use Modules\Payment\App\Enums\PaymentStatus;
 use Modules\Refund\App\Contracts\RefundServiceInterface;
@@ -34,6 +35,28 @@ class InvoicePaymentRefundTest extends TestCase
         parent::setUp();
         $this->setUpRefundFixtures();
         $this->refunds = app(RefundServiceInterface::class);
+    }
+
+    public function test_unsettled_gift_card_cancellation_refunds_only_the_external_capture_once(): void
+    {
+        $order = $this->createOrder('50.00');
+        $this->createOrderItems($order, [['line_total' => '50.00']]);
+        $payment = $this->createPaidPayment($order, '30.00');
+        $order->forceFill([
+            'status' => OrderStatus::CANCELLED,
+            'gift_card_total' => '20.00',
+            'gift_card_settlement_error' => 'purchase_failed',
+            'external_payment_due' => '30.00',
+            'settlement_completed_at' => null,
+            'internal_tenders_committed_at' => null,
+        ])->save();
+
+        $this->refunds->refundForCancellation($order);
+        $this->refunds->refundForCancellation($order);
+        $leg = Refund::query()->where('order_id', $order->id)->sole();
+        self::assertSame((int) $payment->id, (int) $leg->payment_id);
+        self::assertSame('30.00', $leg->amount);
+        self::assertSame(RefundStatus::MANUAL_PENDING, $leg->status);
     }
 
     public function test_full_refund_of_one_order_on_invoice_payment_leaves_sibling_headroom_intact(): void

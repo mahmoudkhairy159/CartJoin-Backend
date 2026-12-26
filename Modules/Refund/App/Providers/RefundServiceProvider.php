@@ -10,14 +10,20 @@ use Modules\Refund\App\Contracts\RefundCommissionClawbackReplayInterface;
 use Modules\Refund\App\Contracts\RefundCommissionClawbackReplayRepositoryInterface;
 use Modules\Refund\App\Contracts\RefundDetailReadInterface;
 use Modules\Refund\App\Contracts\RefundDetailRepositoryInterface;
+use Modules\Refund\App\Contracts\RefundFundingRepositoryInterface;
+use Modules\Refund\App\Contracts\RefundReconciliationRepositoryInterface;
 use Modules\Refund\App\Contracts\RefundRepositoryInterface;
 use Modules\Refund\App\Contracts\RefundServiceInterface;
+use Modules\Refund\App\Contracts\RefundSettlementRepositoryInterface;
 use Modules\Refund\App\Contracts\SettledRefundLinesReadInterface;
 use Modules\Refund\App\Contracts\SettledRefundLinesRepositoryInterface;
 use Modules\Refund\App\Contracts\TestRefundConfirmationReadInterface;
 use Modules\Refund\App\Jobs\ReconcileRefundWork;
 use Modules\Refund\App\Repositories\RefundCommissionClawbackReplayRepository;
+use Modules\Refund\App\Repositories\RefundFundingRepository;
+use Modules\Refund\App\Repositories\RefundReconciliationRepository;
 use Modules\Refund\App\Repositories\RefundRepository;
+use Modules\Refund\App\Repositories\RefundSettlementRepository;
 use Modules\Refund\App\Repositories\SettledRefundLinesRepository;
 use Modules\Refund\App\Services\RefundCommissionClawbackReplayService;
 use Modules\Refund\App\Services\RefundDetailReadService;
@@ -64,6 +70,9 @@ class RefundServiceProvider extends ModuleServiceProvider
 
     protected function registerServices(): void
     {
+        $this->app->bind(RefundSettlementRepositoryInterface::class, RefundSettlementRepository::class);
+        $this->app->bind(RefundFundingRepositoryInterface::class, RefundFundingRepository::class);
+        $this->app->bind(RefundReconciliationRepositoryInterface::class, RefundReconciliationRepository::class);
         $this->app->bind(RefundRepositoryInterface::class, RefundRepository::class);
         $this->app->bind(RefundDetailRepositoryInterface::class, RefundRepositoryInterface::class);
         $this->app->bind(RefundDetailReadInterface::class, RefundDetailReadService::class);

@@ -14,7 +14,10 @@ use Modules\Payment\App\Enums\GatewayKind;
 use Modules\Payment\App\Enums\PaymentGatewayProvider;
 use Modules\Payment\App\Models\Payment;
 use Modules\Payment\App\Models\PaymentGateway;
+use Modules\Refund\App\Contracts\RefundFundingRepositoryInterface;
+use Modules\Refund\App\Contracts\RefundRepositoryInterface;
 use Modules\Refund\App\Contracts\RefundServiceInterface;
+use Modules\Refund\App\Contracts\RefundSettlementRepositoryInterface;
 use Modules\Refund\App\Enums\RefundDestination;
 use Modules\Refund\App\Enums\RefundStatus;
 use Modules\Refund\App\Events\RefundSucceeded;
@@ -22,7 +25,6 @@ use Modules\Refund\App\Exceptions\RefundAmountExceededException;
 use Modules\Refund\App\Models\Refund;
 use Modules\Refund\App\Models\RefundCommand;
 use Modules\Refund\App\Models\RefundItem;
-use Modules\Refund\App\Repositories\RefundRepository;
 use Modules\Refund\App\Services\RefundService;
 use Modules\Refund\Tests\Feature\Concerns\BuildsRefundFixtures;
 use Tests\TestCase;
@@ -125,7 +127,12 @@ class RefundConcurrencyTest extends TestCase
         $payment = $this->createPaidPayment($order, '40.00', PaymentGatewayProvider::PAYMOB);
         $seeded = $this->seedPendingCommand($order, $payment, $items, 'race-key');
 
-        $service = new class($this->app->make(RefundRepository::class), $this->app) extends RefundService
+        $service = new class(
+            $this->app->make(RefundRepositoryInterface::class),
+            $this->app,
+            $this->app->make(RefundFundingRepositoryInterface::class),
+            $this->app->make(RefundSettlementRepositoryInterface::class),
+        ) extends RefundService
         {
             private int $lookups = 0;
 

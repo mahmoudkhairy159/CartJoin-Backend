@@ -9,10 +9,12 @@ use Illuminate\Support\Facades\DB;
 use Modules\Commission\App\Contracts\CommissionClawbackPortInterface;
 use Modules\Refund\App\Contracts\RefundCommissionClawbackReplayInterface;
 use Modules\Refund\App\Contracts\RefundCommissionClawbackReplayRepositoryInterface;
+use Modules\Refund\App\Contracts\RefundSettlementRepositoryInterface;
 
 final readonly class RefundCommissionClawbackReplayService implements RefundCommissionClawbackReplayInterface
 {
     public function __construct(private RefundCommissionClawbackReplayRepositoryInterface $repository,
+        private RefundSettlementRepositoryInterface $settlement,
         private CommissionClawbackPortInterface $clawback, private TenantContextInterface $context) {}
 
     public function replayForOrderItems(int $tenantId, array $originalItemIds, ?array $refundIds = null): void
@@ -25,7 +27,7 @@ final readonly class RefundCommissionClawbackReplayService implements RefundComm
             return;
         }
         DB::transaction(function () use ($tenantId, $originalItemIds, $refundIds): void {
-            abort_if(DB::table('tenants')->where('id', $tenantId)->lockForUpdate()->first() === null, 404);
+            $this->settlement->lockFinanceScope($tenantId);
             $afterId = 0;
             do {
                 $page = $this->repository->page($tenantId, $originalItemIds, $afterId, $refundIds);

@@ -41,11 +41,11 @@ interface RefundRepositoryInterface extends RefundDetailRepositoryInterface
 
     public function findForUser(int $userId, int $tenantId, int $refundId): ?Refund;
 
-    public function reservedHeadroom(int $paymentId): string;
+    public function reservedHeadroom(int $tenantId, int $paymentId): string;
 
     public function hasHeadroomReservingForOrder(int $tenantId, int $orderId): bool;
 
-    public function reservedForOrder(int $orderId): string;
+    public function reservedForOrder(int $tenantId, int $orderId): string;
 
     public function settledTotalForOrder(int $tenantId, int $orderId): string;
 

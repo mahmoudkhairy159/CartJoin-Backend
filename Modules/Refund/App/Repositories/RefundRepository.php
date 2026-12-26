@@ -140,7 +140,12 @@ class RefundRepository extends CustomBaseRepository implements RefundRepositoryI
 
     public function create(array $data): Refund
     {
-        return parent::createOne($data);
+        $refund = parent::createOne($data);
+        if (! $refund instanceof Refund || ! $refund->exists) {
+            throw new \RuntimeException('Failed to persist Refund.');
+        }
+
+        return $refund;
     }
 
     /**
@@ -163,7 +168,7 @@ class RefundRepository extends CustomBaseRepository implements RefundRepositoryI
             throw new \RuntimeException('Failed to update Refund ['.$id.'].');
         }
 
-        return Refund::findOrFail((int) $id);
+        return $this->applyTenantPredicate(Refund::query())->findOrFail((int) $id);
     }
 
     /**
@@ -379,9 +384,9 @@ class RefundRepository extends CustomBaseRepository implements RefundRepositoryI
      * can precede the money actually moving). bcmath-accumulated so callers
      * never touch a float; returns '0.00' when nothing reserves.
      */
-    public function reservedHeadroom(int $paymentId): string
+    public function reservedHeadroom(int $tenantId, int $paymentId): string
     {
-        $amounts = Refund::where('payment_id', $paymentId)
+        $amounts = Refund::query()->where('tenant_id', $tenantId)->where('payment_id', $paymentId)
             ->holdsHeadroom()
             ->pluck('amount');
 
@@ -412,9 +417,9 @@ class RefundRepository extends CustomBaseRepository implements RefundRepositoryI
             ->holdsHeadroom()->lockForUpdate()->first(['id']) !== null;
     }
 
-    public function reservedForOrder(int $orderId): string
+    public function reservedForOrder(int $tenantId, int $orderId): string
     {
-        $amounts = Refund::where('order_id', $orderId)
+        $amounts = Refund::query()->where('tenant_id', $tenantId)->where('order_id', $orderId)
             ->holdsHeadroom()
             ->pluck('amount');
 
