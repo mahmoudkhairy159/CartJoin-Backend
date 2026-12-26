@@ -145,6 +145,29 @@ class FaqVendorPermissionTest extends TestCase
      * VendorRole::PERMISSION_TYPE_ALL grants every vendorPermission: key,
      * so this isolates the dual-scope concern from RBAC.
      */
+    public function test_reference_query_faq_filters_validate_inside_the_selected_workspace(): void
+    {
+        $this->approve($this->tenantA->id);
+        $url = '/api/vendor/v1/faqs?faq_category_id[]=1&search[]=bad&per_page=0';
+        $this->actingAs($this->vendorAdmin, 'vendor-api')->getJson($url)->assertNotFound();
+        $this->withHeader('X-Tenant-ID', (string) $this->tenantA->id);
+        $this->getJson($url)->assertUnprocessable()->assertJsonValidationErrors(['faqCategoryId', 'search', 'per_page']);
+        $this->getJson('/api/vendor/v1/faq-categories?search[]=x&page=0')->assertUnprocessable()
+            ->assertJsonValidationErrors(['search', 'page']);
+        $this->getJson('/api/vendor/v1/faqs?search='.str_repeat('x', 160).'&perPage=5')
+            ->assertOk()->assertJsonPath('data.pagination.per_page', 5);
+    }
+
+    public function test_reference_query_public_faq_uses_customer_category_key_and_page_aliases(): void
+    {
+        $this->withHeader('X-Tenant-ID', (string) $this->tenantA->id);
+        $this->getJson('/api/user/v1/faqs?categoryId[]=2&search[]=x&per_page=0')->assertUnprocessable()
+            ->assertJsonValidationErrors(['category_id', 'search', 'per_page']);
+        $this->getJson('/api/user/v1/faq-categories?page=0')->assertUnprocessable()->assertJsonValidationErrors('page');
+        $this->getJson('/api/user/v1/faqs?search='.str_repeat('x', 160).'&perPage=7')->assertOk()
+            ->assertJsonPath('data.pagination.per_page', 7);
+    }
+
     public function test_approved_workspace_with_all_permissions_returns_200(): void
     {
         $this->approve($this->tenantA->id);

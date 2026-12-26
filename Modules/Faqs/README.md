@@ -13,6 +13,10 @@ Admin and Tenant APIs manage store help content. Vendor staff with FAQ permissio
 
 ## Storefront reads and helpfulness
 
+Customer FAQ search uses `category_id`. Vendor FAQ search uses `faqCategoryId` in the approved workspace. Both accept camelCase and snake_case spellings. Zero clears the category filter. Search preserves the existing 150-character display limit. Customer category lists accept pagination only, and Vendor category lists also support search.
+
+Use positive `page` and `per_page` values. Page size is capped at 100. Admin category dropdowns default to 10 rows and support `search`, `isActive` and `tenantId`. Invalid query inputs return 422 after access checks. See [query and permission tests](Tests/Feature/FaqVendorPermissionTest.php).
+
 Use `GET /api/user/v1/faqs` for a paginated list. It accepts `category_id` and `search`, which searches the selected locale. Use `GET /api/user/v1/faqs/{id}` for a shareable article detail. Use `Accept-Language` for locale selection. `?locale=en` and `?locale=ar` are accepted when that header is absent.
 
 `PUT /api/user/v1/faqs/{id}/helpfulness` accepts `{ "helpful": 0 }` or `{ "helpful": 1 }`. A signed-in customer uses their account. A guest supplies `X-Session-Id`. The API stores a tenant-scoped hash of the viewer identity and one vote per viewer and article. A retry keeps one vote, and a changed vote replaces the previous choice. The response and article detail include `helpful_count`, `not_helpful_count`, and `viewer_vote`, which is `null` until that viewer votes.

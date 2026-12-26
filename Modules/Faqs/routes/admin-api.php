@@ -20,9 +20,9 @@ Route::prefix('v1')->name('admin-api.')->group(function () {
         Route::patch('/{id}/publication', 'setPublication')->whereNumber('id')->name('publication');
         Route::put('/reorder', 'reorder')->name('reorder');
         Route::get('/export', 'exportFaqs')->name('export');
-        Route::patch('/{id}/toggle-is-active', 'toggleIsActive')->name('toggleIsActive');
+        Route::patch('/{id}/toggle-is-active', 'toggleIsActive')->whereNumber('id')->name('toggleIsActive');
     });
-    Route::apiResource('faqs', FaqController::class)->only(['index', 'show', 'store', 'update', 'destroy'])->names([
+    Route::apiResource('faqs', FaqController::class)->whereNumber('faq')->only(['index', 'show', 'store', 'update', 'destroy'])->names([
         'index' => 'admin-api.faqs.index',
         'store' => 'admin-api.faqs.store',
         'show' => 'admin-api.faqs.show',
@@ -36,9 +36,9 @@ Route::prefix('v1')->name('admin-api.')->group(function () {
         Route::patch('/{id}/publication', 'setPublication')->whereNumber('id')->name('publication');
         Route::get('/list-dropdown', 'listDropdown')->name('listDropdown');
         Route::get('/export', 'exportFaqCategories')->name('export');
-        Route::patch('/{id}/toggle-is-active', 'toggleIsActive')->name('toggleIsActive');
+        Route::patch('/{id}/toggle-is-active', 'toggleIsActive')->whereNumber('id')->name('toggleIsActive');
     });
-    Route::apiResource('faq-categories', FaqCategoryController::class)->only(['index', 'show', 'store', 'update', 'destroy'])->names([
+    Route::apiResource('faq-categories', FaqCategoryController::class)->whereNumber('faq_category')->only(['index', 'show', 'store', 'update', 'destroy'])->names([
         'index' => 'admin-api.faq-categories.index',
         'store' => 'admin-api.faq-categories.store',
         'show' => 'admin-api.faq-categories.show',

@@ -14,6 +14,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Modules\Faqs\App\Contracts\FaqServiceInterface;
 use Modules\Faqs\App\Http\Requests\SaveFaqHelpfulnessRequest;
+use Modules\Faqs\App\Http\Requests\User\ListFaqsRequest;
 use Modules\Faqs\App\resources\User\Faq\FaqCollection;
 use Modules\Faqs\App\resources\User\Faq\FaqResource;
 
@@ -48,16 +49,16 @@ class FaqController extends Controller
         return $tenantId;
     }
 
-    public function index(Request $request): JsonResponse
+    public function index(ListFaqsRequest $request): JsonResponse
     {
         try {
             $data = $this->faqService->publicList(
                 $this->resolvedTenantId(),
                 [
-                    'faqCategoryId' => $request->integer('category_id') ?: null,
-                    'localizedSearch' => $request->string('search')->trim()->limit(150, '')->toString(),
+                    'faqCategoryId' => (int) $request->validated('category_id') ?: null,
+                    'localizedSearch' => $request->validated('search'),
                 ],
-                (int) $request->get('per_page', config('app.pagination.per_page')),
+                (int) $request->validated('per_page', config('app.pagination.per_page')),
             );
 
             return $this->successResponse(new FaqCollection($data));

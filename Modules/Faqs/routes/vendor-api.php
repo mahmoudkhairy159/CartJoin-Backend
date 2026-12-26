@@ -20,13 +20,13 @@ Route::prefix('v1')->name('vendor-api.')->group(function () {
     // FAQs routes
     Route::controller(FaqController::class)->prefix('faqs')->name('faqs.')->group(function () {
         Route::get('/', 'index')->name('index');
-        Route::get('/{id}', 'show')->name('show');
+        Route::get('/{id}', 'show')->whereNumber('id')->name('show');
     });
 
     // FAQ Categories routes
     Route::controller(FaqCategoryController::class)->prefix('faq-categories')->name('faq-categories.')->group(function () {
         Route::get('/', 'index')->name('index');
-        Route::get('/{id}', 'show')->name('show');
+        Route::get('/{id}', 'show')->whereNumber('id')->name('show');
     });
 
 });

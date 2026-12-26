@@ -10,9 +10,9 @@ use App\Http\Controllers\Controller;
 use App\Traits\ApiResponseTrait;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Modules\Faqs\App\Contracts\FaqCategoryServiceInterface;
+use Modules\Faqs\App\Http\Requests\User\ListFaqCategoriesRequest;
 use Modules\Faqs\App\resources\User\FaqCategory\FaqCategoryCollection;
 use Modules\Faqs\App\resources\User\FaqCategory\FaqCategoryResource;
 
@@ -44,12 +44,12 @@ class FaqCategoryController extends Controller
         return $tenantId;
     }
 
-    public function index(Request $request): JsonResponse
+    public function index(ListFaqCategoriesRequest $request): JsonResponse
     {
         try {
             $data = $this->faqCategoryService->publicList(
                 $this->resolvedTenantId(),
-                (int) $request->get('per_page', config('app.pagination.per_page')),
+                (int) $request->validated('per_page', config('app.pagination.per_page')),
             );
 
             return $this->successResponse(new FaqCategoryCollection($data));
