@@ -9,20 +9,19 @@ use Exception;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Auth;
 use Maatwebsite\Excel\Facades\Excel;
-use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\BaseModule\App\Services\BaseService;
+use Modules\Brand\App\Contracts\BrandRepositoryInterface;
 use Modules\Brand\App\Contracts\BrandServiceInterface;
 use Modules\Brand\App\Exports\BrandsExport;
-use Modules\Brand\App\Repositories\BrandRepository;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 class BrandService extends BaseService implements BrandServiceInterface
 {
     public function __construct(
-        protected BrandRepository $brandRepository
+        protected BrandRepositoryInterface $brandRepository
     ) {}
 
-    protected function getRepository(): CustomBaseRepository
+    protected function getRepository(): BrandRepositoryInterface
     {
         return $this->brandRepository;
     }

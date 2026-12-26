@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace Modules\Brand\App\Providers;
 
+use Modules\Brand\App\Contracts\BrandRepositoryInterface;
 use Modules\Brand\App\Contracts\BrandServiceInterface;
+use Modules\Brand\App\Repositories\BrandRepository;
 use Modules\Brand\App\Services\BrandService;
 use Nwidart\Modules\Support\ModuleServiceProvider;
 
@@ -52,6 +54,7 @@ class BrandServiceProvider extends ModuleServiceProvider
      */
     protected function registerServices(): void
     {
+        $this->app->bind(BrandRepositoryInterface::class, BrandRepository::class);
         $this->app->bind(BrandServiceInterface::class, BrandService::class);
     }
 

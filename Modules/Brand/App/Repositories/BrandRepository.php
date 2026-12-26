@@ -5,9 +5,10 @@ declare(strict_types=1);
 namespace Modules\Brand\App\Repositories;
 
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
+use Modules\Brand\App\Contracts\BrandRepositoryInterface;
 use Modules\Brand\App\Models\Brand;
 
-class BrandRepository extends CustomBaseRepository
+class BrandRepository extends CustomBaseRepository implements BrandRepositoryInterface
 {
     public function model(): string
     {
