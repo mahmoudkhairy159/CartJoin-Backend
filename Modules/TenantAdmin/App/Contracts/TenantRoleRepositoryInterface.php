@@ -9,6 +9,8 @@ use Modules\TenantAdmin\App\Models\TenantRole;
 
 interface TenantRoleRepositoryInterface extends CrudRepositoryInterface
 {
+    public function detailForTenant(int $tenantId, int $roleId): TenantRole;
+
     public function usesName(int $tenantId, string $locale, string $name, ?int $exceptId = null): bool;
 
     public function lockForTenant(int $tenantId, int $roleId): TenantRole;

@@ -23,6 +23,15 @@ class TenantRoleRepository extends CustomBaseRepository implements TenantRoleRep
             ->exists();
     }
 
+    public function detailForTenant(int $tenantId, int $roleId): TenantRole
+    {
+        return TenantRole::query()
+            ->where('tenant_id', $tenantId)
+            ->with('translations')
+            ->withCount(['tenantAdmins' => fn ($query) => $query->where('tenant_id', $tenantId)])
+            ->findOrFail($roleId);
+    }
+
     public function lockForTenant(int $tenantId, int $roleId): TenantRole
     {
         return TenantRole::query()->where('tenant_id', $tenantId)->lockForUpdate()->findOrFail($roleId);

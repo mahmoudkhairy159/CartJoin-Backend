@@ -11,6 +11,8 @@ use Modules\TenantAdmin\App\Models\TenantRole;
 
 interface TenantRoleServiceInterface extends BaseServiceInterface
 {
+    public function detailForTenant(int $tenantId, int $roleId): TenantRole;
+
     public function getAllWithoutPagination(
         array $filters = [],
         array $with = [],

@@ -6,6 +6,7 @@ namespace Modules\TenantAdmin\App\Services;
 
 use Exception;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -78,13 +79,18 @@ class TenantRoleService extends BaseService implements TenantRoleServiceInterfac
         });
     }
 
-    /** @throws Exception */
+    public function detailForTenant(int $tenantId, int $roleId): TenantRole
+    {
+        return $this->tenantRoleRepository->detailForTenant($tenantId, $roleId);
+    }
+
+    /** @throws ModelNotFoundException */
     public function findOneById(int $id, array $with = [], array $selected = [], array $withCount = []): TenantRole
     {
         $role = $this->tenantRoleRepository->getOneById($id, $with, $selected, $withCount);
 
         if (! $role) {
-            throw new Exception(__('basemodule::app.not-found'), 404);
+            throw (new ModelNotFoundException)->setModel(TenantRole::class, [$id]);
         }
 
         return $role;
@@ -200,7 +206,7 @@ class TenantRoleService extends BaseService implements TenantRoleServiceInterfac
         $role = $this->tenantRoleRepository->getOneById($id);
 
         if (! $role || (int) $role->tenant_id !== (int) $tenantId) {
-            throw new Exception(__('basemodule::app.not-found'));
+            throw (new ModelNotFoundException)->setModel(TenantRole::class, [$id]);
         }
     }
 }

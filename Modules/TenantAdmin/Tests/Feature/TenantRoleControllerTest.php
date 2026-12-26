@@ -8,8 +8,11 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Modules\Admin\App\Models\Admin;
 use Modules\Admin\App\Models\Role;
 use Modules\Tenant\App\Models\Tenant;
+use Modules\TenantAdmin\App\Contracts\TenantRoleServiceInterface;
 use Modules\TenantAdmin\App\Models\TenantAdmin;
 use Modules\TenantAdmin\App\Models\TenantRole;
+use PHPUnit\Framework\Attributes\DataProvider;
+use RuntimeException;
 use Tests\TestCase;
 
 /**
@@ -173,7 +176,8 @@ class TenantRoleControllerTest extends TestCase
             ->getJson('/api/tenant/v1/tenant-roles/'.$this->roleA->id);
 
         $response->assertOk();
-        $response->assertJsonPath('data.id', $this->roleA->id);
+        $response->assertJsonPath('data.id', $this->roleA->id)
+            ->assertJsonPath('data.admins_count', 1);
     }
 
     /**
@@ -221,6 +225,79 @@ class TenantRoleControllerTest extends TestCase
     public function test_unauthenticated_request_is_rejected(): void
     {
         $this->getJson('/api/tenant/v1/tenant-roles')->assertUnauthorized();
+    }
+
+    public function test_inconsistent_historical_assignments_do_not_inflate_staff_counts(): void
+    {
+        $foreign = TenantAdmin::factory()->create(['tenant_id' => $this->tenantB->id, 'role_id' => $this->roleB->id]);
+        $affected = $foreign->newQueryWithoutScopes()->whereKey($foreign->id)->update(['role_id' => $this->roleA->id]);
+        $this->assertSame(1, $affected);
+        $this->assertDatabaseHas('tenant_admins', ['id' => $foreign->id, 'tenant_id' => $this->tenantB->id, 'role_id' => $this->roleA->id]);
+
+        $this->actingAs($this->adminA, 'tenant-api');
+        foreach (['', '/all'] as $suffix) {
+            $this->getJson('/api/tenant/v1/tenant-roles'.$suffix)->assertOk()->assertJsonPath('data.data.0.admins_count', 1);
+        }
+        $this->getJson('/api/tenant/v1/tenant-roles/'.$this->roleA->id)->assertOk()->assertJsonPath('data.admins_count', 1);
+    }
+
+    public function test_role_lists_validate_filters_and_ignore_supplied_ownership(): void
+    {
+        $this->actingAs($this->adminA, 'tenant-api');
+        foreach (['', '/list-dropdown', '/all'] as $suffix) {
+            $url = '/api/tenant/v1/tenant-roles'.$suffix;
+            $this->getJson($url.'?page=0&search[]=test')->assertUnprocessable();
+            $this->getJson($url.'?tenantId='.$this->tenantB->id.'&per_page=1')
+                ->assertOk()->assertJsonFragment(['id' => $this->roleA->id])
+                ->assertJsonMissing(['id' => $this->roleB->id]);
+        }
+    }
+
+    public static function operations(): array
+    {
+        return [
+            'list' => ['GET', '', 'getAll'],
+            'dropdown' => ['GET', '/list-dropdown', 'getAll'],
+            'options' => ['GET', '/all', 'getAll'],
+            'detail' => ['GET', '/1', 'detailForTenant'],
+            'create' => ['POST', '', 'createOne'],
+            'update' => ['PUT', '/1', 'updateOne'],
+            'delete' => ['DELETE', '/1', 'deleteOne'],
+        ];
+    }
+
+    #[DataProvider('operations')]
+    public function test_unexpected_failures_return_a_reference_without_internal_details(string $method, string $suffix, string $operation): void
+    {
+        $this->mock(TenantRoleServiceInterface::class)
+            ->shouldReceive($operation)->once()->andThrow(new RuntimeException('private service failure'));
+
+        $response = $this->actingAs($this->adminA, 'tenant-api')
+            ->json($method, '/api/tenant/v1/tenant-roles'.$suffix, $this->rolePayload());
+
+        $response->assertStatus(500)->assertDontSee('private service failure')->assertHeader('X-Error-Reference')
+            ->assertJsonPath('success', false)->assertJsonMissingPath('errors');
+    }
+
+    public function test_missing_and_foreign_roles_are_indistinguishable_on_reads_and_writes(): void
+    {
+        $this->actingAs($this->adminA, 'tenant-api');
+        foreach (['GET', 'PUT', 'DELETE'] as $method) {
+            foreach ([$this->roleB->id, 999999] as $id) {
+                $this->json($method, '/api/tenant/v1/tenant-roles/'.$id, $this->rolePayload())
+                    ->assertNotFound()->assertJsonPath('message', __('basemodule::app.not-found'));
+            }
+        }
+        $this->assertModelExists($this->roleB);
+    }
+
+    private function rolePayload(): array
+    {
+        return [
+            'permission_type' => 'all',
+            'en' => ['name' => 'Auditor'],
+            'ar' => ['name' => 'مراجع'],
+        ];
     }
 
     private function createRole(Tenant $tenant, string $name): TenantRole
