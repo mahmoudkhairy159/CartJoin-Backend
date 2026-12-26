@@ -5,15 +5,45 @@ on:
     branches: [master]
   pull_request:
   workflow_dispatch:
+    inputs:
+      full:
+        description: Run every suite in phpunit.xml in parallel on isolated SQLite databases
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 jobs:
-  invoice:
-    name: PHPUnit on SQLite
+  suites:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    outputs:
+      groups: ${{ steps.select.outputs.groups }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: inputs.full
+        with:
+          persist-credentials: false
+      - id: select
+        env:
+          FULL: ${{ inputs.full }}
+        run: |
+          if [ "$FULL" = true ]; then
+            groups=$(python3 .github/phpunit-matrix.py)
+            echo "groups=$groups" >> "$GITHUB_OUTPUT"
+          else
+            echo 'groups=["Invoice"]' >> "$GITHUB_OUTPUT"
+          fi
+
+  invoice:
+    needs: suites
+    name: ${{ inputs.full && format('PHPUnit on SQLite ({0})', matrix.suites) || 'PHPUnit on SQLite' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        suites: ${{ fromJSON(needs.suites.outputs.groups) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
     env:
       APP_ENV: testing
       DB_CONNECTION: sqlite
@@ -30,8 +60,10 @@ jobs:
           coverage: none
       - name: Install locked dependencies
         run: composer install --no-interaction --prefer-dist --no-plugins --no-scripts --no-progress
-      - name: Test invoice and checkout behavior
+      - name: Run selected PHPUnit suites
+        env:
+          SUITES: ${{ matrix.suites }}
         run: |
           export APP_KEY="base64:$(php -r 'echo base64_encode(random_bytes(32));')"
           export JWT_SECRET="$(php -r 'echo bin2hex(random_bytes(32));')"
-          php vendor/bin/phpunit --testsuite Invoice
+          php vendor/bin/phpunit --testsuite "$SUITES" --display-incomplete --display-skipped

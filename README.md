@@ -75,6 +75,8 @@ php vendor/bin/phpunit --testsuite Invoice
 
 To focus on the rollback and replay scenario, append `--filter CheckoutAtomicityTest` to the last command.
 
+To check the entire backend, omit `--testsuite Invoice` or select **full** when running the [Invoice tests workflow](.github/workflows/invoice.yml) manually. Pushes and pull requests keep the Invoice suite. The manual full run distributes every suite in `phpunit.xml` across up to ten clean runners. Each uses its own in-memory database. Inspect incomplete and skipped tests separately, including database-specific cases that require the MySQL workflow.
+
 ## Domain modules
 
 | Domain | What's inside |
