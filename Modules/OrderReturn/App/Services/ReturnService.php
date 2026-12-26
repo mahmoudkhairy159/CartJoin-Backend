@@ -1147,6 +1147,11 @@ class ReturnService implements ReturnServiceInterface
         return $this->returnRequestRepository->list($tenantId, $filters, $perPage);
     }
 
+    public function updateNotes(ReturnRequest $return, ?string $notes): ReturnRequest
+    {
+        return $this->returnRequestRepository->update(['notes' => $notes], (int) $return->id);
+    }
+
     public function findForTenant(int $tenantId, int $returnId): ?ReturnRequest
     {
         return $this->returnRequestRepository->findById($returnId, $tenantId);

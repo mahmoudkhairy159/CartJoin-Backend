@@ -27,7 +27,6 @@ use Modules\OrderReturn\App\Http\Requests\Tenant\OrderReturn\RestockReturnReques
 use Modules\OrderReturn\App\Http\Requests\Tenant\OrderReturn\UpdateReturnRequest;
 use Modules\OrderReturn\App\Http\Resources\Tenant\OrderReturn\ReturnRequestCollection;
 use Modules\OrderReturn\App\Http\Resources\Tenant\OrderReturn\ReturnRequestResource;
-use Modules\OrderReturn\App\Repositories\ReturnRequestRepository;
 
 /**
  * The tenant admin holds the only authority that moves a return
@@ -37,15 +36,9 @@ class OrderReturnController extends Controller
 {
     use ApiResponseTrait;
 
-    /**
-     * The repository is injected only for the notes-only update — the one
-     * write on this surface that is not a state transition and therefore
-     * has no business going through ReturnService.
-     */
     public function __construct(
         protected readonly ReturnServiceInterface $returnService,
         protected readonly ReturnPolicyServiceInterface $policyService,
-        protected readonly ReturnRequestRepository $returnRequestRepository,
     ) {
         Auth::setDefaultDriver('tenant-api');
 
@@ -111,10 +104,7 @@ class OrderReturnController extends Controller
     {
         $found = $this->findOr404($return);
 
-        $updated = $this->returnRequestRepository->update(
-            ['notes' => $request->input('notes')],
-            (int) $found->id,
-        );
+        $updated = $this->returnService->updateNotes($found, $request->validated('notes'));
 
         return $this->successResponse(
             new ReturnRequestResource($updated->load(['items.orderItem', 'shipments', 'statusHistory'])),

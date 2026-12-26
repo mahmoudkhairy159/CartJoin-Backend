@@ -15,6 +15,8 @@ use Modules\OrderReturn\App\Exceptions\ReturnIneligibleException;
 use Modules\OrderReturn\App\Models\ReturnRequest;
 use Modules\OrderReturn\App\Models\ReturnStatusHistory;
 use Modules\OrderReturn\Tests\Feature\Concerns\BuildsReturnFixtures;
+use Modules\TenantAdmin\App\Models\TenantAdmin;
+use Modules\TenantAdmin\App\Models\TenantRole;
 use Tests\TestCase;
 
 /**
@@ -48,6 +50,19 @@ class ReturnStatusTransitionTest extends TestCase
             (int) $order->user_id,
             $this->tenantId,
         );
+    }
+
+    public function test_tenant_notes_update_preserves_status_and_rejects_transition_fields(): void
+    {
+        $return = $this->makePendingReturn();
+        $role = TenantRole::create(['tenant_id' => $this->tenantId, 'permission_type' => TenantRole::PERMISSION_TYPE_ALL]);
+        $this->actingAs(TenantAdmin::factory()->create(['tenant_id' => $this->tenantId, 'role_id' => $role->id]), 'tenant-api');
+        $url = "/api/tenant/v1/returns/{$return->id}";
+        $this->putJson($url, ['notes' => 'Waiting for parcel'])->assertOk();
+        $this->putJson($url, ['notes' => 'Approved', 'status' => 'approved'])->assertUnprocessable();
+        $return->refresh();
+        self::assertSame('Waiting for parcel', $return->notes);
+        self::assertSame(ReturnStatus::PENDING, $return->status);
     }
 
     public function test_create_opens_a_pending_return_with_a_number_items_and_a_history_row(): void
