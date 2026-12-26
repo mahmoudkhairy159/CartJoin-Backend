@@ -5,12 +5,13 @@ declare(strict_types=1);
 namespace Modules\ShippingProvider\App\Repositories;
 
 use App\Scopes\ActiveScope;
-use Modules\Shipping\App\Models\Shipment;
+use Modules\ShippingProvider\App\Contracts\TestCarrierRepositoryInterface;
 use Modules\ShippingProvider\App\Models\ShippingProvider;
 use Modules\ShippingProvider\App\Models\TenantShippingProvider;
+use Modules\Shipping\App\Models\Shipment;
 use Prettus\Repository\Eloquent\BaseRepository;
 
-final class TestCarrierRepository extends BaseRepository
+final class TestCarrierRepository extends BaseRepository implements TestCarrierRepositoryInterface
 {
     public function model(): string
     {

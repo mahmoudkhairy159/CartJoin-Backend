@@ -6,10 +6,11 @@ namespace Modules\ShippingProvider\App\Repositories;
 
 use Illuminate\Database\Eloquent\Builder;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
+use Modules\ShippingProvider\App\Contracts\DhlTrackingRepositoryInterface;
 use Modules\ShippingProvider\App\Models\ShipmentLabel;
 use Modules\ShippingProvider\App\Models\TenantShippingProvider;
 
-final class DhlTrackingRepository extends CustomBaseRepository
+final class DhlTrackingRepository extends CustomBaseRepository implements DhlTrackingRepositoryInterface
 {
     public function model(): string
     {

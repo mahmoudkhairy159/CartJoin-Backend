@@ -10,12 +10,12 @@ use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
+use Modules\ShippingProvider\App\Contracts\BostaRemittanceRepositoryInterface;
 use Modules\ShippingProvider\App\Contracts\BostaStatementRepositoryInterface;
 use Modules\ShippingProvider\App\Contracts\BostaStatementServiceInterface;
 use Modules\ShippingProvider\App\Enums\BostaStatementEntryType as EntryType;
 use Modules\ShippingProvider\App\Enums\BostaStatementReviewReason as Reason;
 use Modules\ShippingProvider\App\Models\BostaStatementReview;
-use Modules\ShippingProvider\App\Repositories\BostaRemittanceRepository;
 use Modules\TenantAdmin\App\Models\TenantAdmin;
 
 final readonly class BostaStatementService implements BostaStatementServiceInterface
@@ -26,7 +26,7 @@ final readonly class BostaStatementService implements BostaStatementServiceInter
 
     public function __construct(
         private TenantContextInterface $context,
-        private BostaRemittanceRepository $remittances,
+        private BostaRemittanceRepositoryInterface $remittances,
         private BostaStatementRepositoryInterface $ledger,
         private BostaStatementEvidenceResolver $evidence,
     ) {}
@@ -41,7 +41,7 @@ final readonly class BostaStatementService implements BostaStatementServiceInter
         $tenantId = $this->tenantId($actor);
 
         return DB::transaction(function () use ($tenantId, $bindingId, $reference, $rows, $actor): array {
-            $this->lockTenant($tenantId);
+            $this->remittances->lockTenant($tenantId);
 
             return $this->process($tenantId, $bindingId, $reference, $rows, (int) $actor->id);
         }, 3);
@@ -52,7 +52,7 @@ final readonly class BostaStatementService implements BostaStatementServiceInter
         $tenantId = $this->tenantId($actor);
 
         return DB::transaction(function () use ($tenantId, $batchId, $actor): array {
-            $this->lockTenant($tenantId);
+            $this->remittances->lockTenant($tenantId);
             $batch = $this->ledger->findBatch($tenantId, $batchId);
             $this->ensureBinding($tenantId, (int) $batch->binding_id, lock: true);
 
@@ -62,8 +62,7 @@ final readonly class BostaStatementService implements BostaStatementServiceInter
 
     public function paginateAttention(int $tenantId, int $perPage, int $page): LengthAwarePaginator
     {
-        return $this->ledger->attentionQuery()->where('review.tenant_id', $tenantId)
-            ->orderByDesc('review.id')->paginate(min(100, max(1, $perPage)), ['*'], 'page', max(1, $page));
+        return $this->ledger->paginateAttention($tenantId, $perPage, $page);
     }
 
     private function process(int $tenantId, int $bindingId, string $reference, array $rows, ?int $actorId): array
@@ -343,13 +342,6 @@ final readonly class BostaStatementService implements BostaStatementServiceInter
     private function ensureBinding(int $tenantId, int $bindingId, bool $lock): void
     {
         if (! $this->remittances->bindingExists($tenantId, $bindingId, $lock)) {
-            throw new ModelNotFoundException;
-        }
-    }
-
-    private function lockTenant(int $tenantId): void
-    {
-        if (! DB::table('tenants')->where('id', $tenantId)->lockForUpdate()->first()) {
             throw new ModelNotFoundException;
         }
     }

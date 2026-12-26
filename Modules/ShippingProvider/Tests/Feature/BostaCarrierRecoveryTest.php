@@ -154,6 +154,36 @@ final class BostaCarrierRecoveryTest extends TestCase
         self::assertSame(BostaBookingStatus::QUEUED, $reverseQueued->fresh()->status);
     }
 
+    public function test_waybill_result_is_discarded_if_the_booking_closes_during_lookup(): void
+    {
+        config(['shippingprovider.bosta.enabled' => true]);
+        Storage::fake('local');
+        $booking = $this->booking(BostaBookingStatus::BOOKED);
+        $active = $this->booking(BostaBookingStatus::BOOKED);
+        $transport = $this->mock(BostaTransportInterface::class);
+        $transport->shouldReceive('waybill')->once()
+            ->with((int) $this->tenant->id, false, 'fixture-key', $booking->tracking_number)
+            ->andReturnUsing(function () use ($booking): string {
+                $booking->update(['status' => BostaBookingStatus::CLOSED]);
+
+                return 'late PDF';
+            });
+        $transport->shouldReceive('waybill')->once()
+            ->with((int) $this->tenant->id, false, 'fixture-key', $active->tracking_number)
+            ->andReturn('current PDF');
+
+        $service = app(BostaBookingServiceInterface::class);
+        $service->process($booking->id);
+        $service->process($active->id);
+        $service->process($active->id);
+        self::assertSame(BostaBookingStatus::CLOSED, $booking->fresh()->status);
+        self::assertNull($booking->fresh()->label_path);
+        Storage::disk('local')->assertMissing('bosta-waybills/'.$booking->tenant_id.'/'.$booking->reference.'.pdf');
+        self::assertSame('current PDF', Storage::disk('local')->get($active->fresh()->label_path));
+        self::assertSame(1, (int) $active->fresh()->label_attempts);
+        Http::assertNothingSent();
+    }
+
     public function test_outbound_callback_retains_evidence_without_updating_a_booking_closed_during_lookup(): void
     {
         config(['shippingprovider.bosta.enabled' => true]);

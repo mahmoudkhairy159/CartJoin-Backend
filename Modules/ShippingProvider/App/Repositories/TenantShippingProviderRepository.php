@@ -33,13 +33,35 @@ class TenantShippingProviderRepository extends CustomBaseRepository implements T
 
     public function createBinding(int $tenantId, ShippingProvider $provider, bool $isActive): TenantShippingProvider
     {
-        $binding = TenantShippingProvider::create([
+        $binding = new TenantShippingProvider([
             'tenant_id' => $tenantId,
             'provider_id' => $provider->id,
             'is_active' => (int) $isActive,
         ]);
+        if (! $binding->save()) {
+            throw new \RuntimeException(__('basemodule::app.create-failed'));
+        }
 
         return $binding->setRelation('provider', $provider);
+    }
+
+    public function updateBinding(TenantShippingProvider $binding, array $attributes): bool
+    {
+        $changes = array_intersect_key($attributes, array_flip(['credentials', 'is_active', 'vendor_label_purchase_enabled']));
+        if (! $binding->update($changes)) {
+            throw new \RuntimeException(__('basemodule::app.update-failed'));
+        }
+
+        return true;
+    }
+
+    public function deleteBinding(TenantShippingProvider $binding): bool
+    {
+        if (! $binding->delete()) {
+            throw new \RuntimeException(__('basemodule::app.delete-failed'));
+        }
+
+        return true;
     }
 
     public function lockTenant(int $tenantId): void

@@ -24,6 +24,7 @@ class ShippingProviderService extends BaseService implements ShippingProviderSer
     public function __construct(
         private readonly ShippingProviderRepositoryInterface $providerRepository,
         private readonly TenantShippingProviderRepositoryInterface $tenantProviderRepository,
+        private readonly AuditLogServiceInterface $audit,
     ) {}
 
     protected function getRepository(): CustomBaseRepository
@@ -140,9 +141,7 @@ class ShippingProviderService extends BaseService implements ShippingProviderSer
     {
         $binding = $this->resolveTenantBinding($tenantId, $providerId);
 
-        return DB::transaction(function () use ($binding, $credentials) {
-            return $binding->update(['credentials' => $credentials]);
-        });
+        return DB::transaction(fn () => $this->tenantProviderRepository->updateBinding($binding, ['credentials' => $credentials]));
     }
 
     public function updateVendorLabelPolicy(int $tenantId, int $providerId, bool $enabled): void
@@ -153,9 +152,9 @@ class ShippingProviderService extends BaseService implements ShippingProviderSer
             if ($old === (int) $enabled) {
                 return;
             }
-            $binding->update(['vendor_label_purchase_enabled' => (int) $enabled]);
+            $this->tenantProviderRepository->updateBinding($binding, ['vendor_label_purchase_enabled' => (int) $enabled]);
             $actor = Auth::guard('tenant-api')->user();
-            DB::afterCommit(fn () => app(AuditLogServiceInterface::class)->record(
+            DB::afterCommit(fn () => $this->audit->record(
                 'shipping.vendor-label-policy', $binding,
                 ['old' => $old, 'new' => (int) $enabled, 'provider_id' => $providerId], $actor,
             ));
@@ -166,9 +165,7 @@ class ShippingProviderService extends BaseService implements ShippingProviderSer
     {
         $binding = $this->resolveTenantBinding($tenantId, $providerId);
 
-        return DB::transaction(function () use ($binding, $active) {
-            return $binding->update(['is_active' => $active]);
-        });
+        return DB::transaction(fn () => $this->tenantProviderRepository->updateBinding($binding, ['is_active' => $active]));
     }
 
     public function detachFromTenant(int $tenantId, int $providerId): bool
@@ -182,7 +179,7 @@ class ShippingProviderService extends BaseService implements ShippingProviderSer
                 ]);
             }
 
-            return (bool) $binding->delete();
+            return $this->tenantProviderRepository->deleteBinding($binding);
         }, 3);
     }
 

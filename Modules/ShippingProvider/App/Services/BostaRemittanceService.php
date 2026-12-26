@@ -11,24 +11,26 @@ use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
-use Modules\Order\App\Repositories\OrderRepository;
+use Modules\Order\App\Contracts\OrderRepositoryInterface;
+use Modules\Payment\App\Contracts\PaymentRepositoryInterface;
 use Modules\Payment\App\Enums\PaymentGatewayProvider;
 use Modules\Payment\App\Enums\PaymentStatus;
-use Modules\Payment\App\Repositories\PaymentRepository;
+use Modules\ShippingProvider\App\Contracts\BostaCollectionRepositoryInterface;
+use Modules\ShippingProvider\App\Contracts\BostaRemittanceRepositoryInterface;
 use Modules\ShippingProvider\App\Contracts\BostaRemittanceServiceInterface;
 use Modules\ShippingProvider\App\Enums\BostaRemittanceReason;
 use Modules\ShippingProvider\App\Enums\BostaRemittanceStatus;
 use Modules\ShippingProvider\App\Models\BostaRemittanceLine;
-use Modules\ShippingProvider\App\Repositories\BostaRemittanceRepository;
 use Modules\TenantAdmin\App\Models\TenantAdmin;
 
 final readonly class BostaRemittanceService implements BostaRemittanceServiceInterface
 {
     public function __construct(
         private TenantContextInterface $context,
-        private BostaRemittanceRepository $statements,
-        private OrderRepository $orders,
-        private PaymentRepository $payments,
+        private BostaRemittanceRepositoryInterface $statements,
+        private BostaCollectionRepositoryInterface $collections,
+        private OrderRepositoryInterface $orders,
+        private PaymentRepositoryInterface $payments,
     ) {}
 
     public function list(TenantAdmin $actor, int $perPage, ?int $lineId = null): LengthAwarePaginator
@@ -62,7 +64,7 @@ final readonly class BostaRemittanceService implements BostaRemittanceServiceInt
         }
 
         return DB::transaction(function () use ($tenantId, $bindingId, $normalized, $actor): array {
-            $this->lockTenant($tenantId);
+            $this->statements->lockTenant($tenantId);
             if (! $this->statements->bindingExists($tenantId, $bindingId, lock: true)) {
                 throw new ModelNotFoundException;
             }
@@ -92,7 +94,7 @@ final readonly class BostaRemittanceService implements BostaRemittanceServiceInt
         $tenantId = $this->tenantId($actor);
 
         return DB::transaction(function () use ($tenantId, $actor, $id): BostaRemittanceLine {
-            $this->lockTenant($tenantId);
+            $this->statements->lockTenant($tenantId);
             $line = $this->statements->lockedLine($tenantId, $id);
 
             return $line->status === BostaRemittanceStatus::MATCHED ? $line : $this->check($line, (int) $actor->id);
@@ -111,22 +113,25 @@ final readonly class BostaRemittanceService implements BostaRemittanceServiceInt
             return $this->attention($line, BostaRemittanceReason::BOOKING_NOT_FOUND);
         }
         $tenantId = (int) $line->tenant_id;
-        $orderId = DB::table('shipments')->where('tenant_id', $tenantId)->where('id', $booking->shipment_id)->value('order_id');
-        if ($orderId === null) {
+        $shipment = $this->collections->shipment($tenantId, (int) $booking->shipment_id);
+        if ($shipment?->order_id === null || $shipment->voided_at !== null) {
             return $this->attention($line, BostaRemittanceReason::BOOKING_NOT_FOUND);
         }
-        $order = $this->orders->lockedForMutation($tenantId, (int) $orderId);
+        $order = $this->orders->lockedForMutation($tenantId, (int) $shipment->order_id);
+        if ((int) $order->vendor_id !== (int) $shipment->vendor_id) {
+            return $this->attention($line, BostaRemittanceReason::BOOKING_NOT_FOUND);
+        }
         $line->order_id = $order->id;
         if ($this->statements->existingMatch($tenantId, (int) $booking->id)
             || $this->statements->existingStatementAllocation($tenantId, (int) $line->binding_id, (int) $booking->id)) {
             return $this->attention($line, BostaRemittanceReason::ALREADY_REMITTED);
         }
-        $currency = DB::table('currencies')->where('id', $order->currency_id)->value('code');
+        $currency = $this->collections->currencyCode((int) $order->currency_id);
         if (bccomp((string) $booking->cod_due, $line->collected_amount, 2) !== 0 || $currency !== 'EGP') {
             return $this->attention($line, BostaRemittanceReason::CHARGE_MISMATCH);
         }
-        $delivery = $this->statements->latestDelivery($booking);
-        if (! $delivery || $delivery->cod_collected === null
+        $delivery = $this->collections->latestDelivery($tenantId, (int) $booking->id);
+        if (! $delivery || ! $delivery->corroborated || $delivery->cod_collected === null
             || bccomp((string) $delivery->cod_collected, $line->collected_amount, 2) !== 0) {
             return $this->attention($line, BostaRemittanceReason::COLLECTION_UNVERIFIED);
         }
@@ -146,16 +151,16 @@ final readonly class BostaRemittanceService implements BostaRemittanceServiceInt
         $line->fill([
             'status' => BostaRemittanceStatus::MATCHED, 'review_reason' => null,
             'matched_booking_id' => $booking->id, 'payment_id' => $payment->id, 'observation_id' => $delivery->id,
-        ])->save();
+        ]);
 
-        return $line;
+        return $this->statements->saveLine($line);
     }
 
     private function attention(BostaRemittanceLine $line, BostaRemittanceReason $reason): BostaRemittanceLine
     {
-        $line->fill(['status' => BostaRemittanceStatus::ATTENTION, 'review_reason' => $reason])->save();
+        $line->fill(['status' => BostaRemittanceStatus::ATTENTION, 'review_reason' => $reason]);
 
-        return $line;
+        return $this->statements->saveLine($line);
     }
 
     private function tenantId(TenantAdmin $actor): int
@@ -169,12 +174,5 @@ final readonly class BostaRemittanceService implements BostaRemittanceServiceInt
         }
 
         return $tenantId;
-    }
-
-    private function lockTenant(int $tenantId): void
-    {
-        if (! DB::table('tenants')->where('id', $tenantId)->lockForUpdate()->first()) {
-            throw new ModelNotFoundException;
-        }
     }
 }

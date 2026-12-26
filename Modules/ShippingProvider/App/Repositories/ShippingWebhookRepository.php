@@ -5,12 +5,13 @@ declare(strict_types=1);
 namespace Modules\ShippingProvider\App\Repositories;
 
 use Illuminate\Support\Facades\DB;
-use Modules\Shipping\App\Models\Shipment;
+use Modules\ShippingProvider\App\Contracts\ShippingWebhookRepositoryInterface;
 use Modules\ShippingProvider\App\Models\ShippingProvider;
 use Modules\ShippingProvider\App\Models\ShippingWebhookReceipt;
+use Modules\Shipping\App\Models\Shipment;
 use Prettus\Repository\Eloquent\BaseRepository;
 
-final class ShippingWebhookRepository extends BaseRepository
+final class ShippingWebhookRepository extends BaseRepository implements ShippingWebhookRepositoryInterface
 {
     public function model(): string
     {
@@ -57,7 +58,14 @@ final class ShippingWebhookRepository extends BaseRepository
 
     public function record(Shipment $shipment, int $providerId, string $key, string $hash, array $event): ShippingWebhookReceipt
     {
-        return $this->model->create(['tenant_id' => $shipment->tenant_id, 'shipment_id' => $shipment->id, 'provider_id' => $providerId,
-            'event_key' => $key, 'payload_hash' => $hash, 'status' => $event['status'], 'occurred_at' => $event['occurred_at']]);
+        $receipt = new ShippingWebhookReceipt([
+            'tenant_id' => $shipment->tenant_id, 'shipment_id' => $shipment->id, 'provider_id' => $providerId,
+            'event_key' => $key, 'payload_hash' => $hash, 'status' => $event['status'], 'occurred_at' => $event['occurred_at'],
+        ]);
+        if (! $receipt->save()) {
+            throw new \RuntimeException('Shipping webhook receipt could not be recorded.');
+        }
+
+        return $receipt;
     }
 }

@@ -6,17 +6,20 @@ namespace Modules\ShippingProvider\App\Repositories;
 
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
+use Modules\ShippingProvider\App\Contracts\BostaRemittanceRepositoryInterface;
 use Modules\ShippingProvider\App\Enums\BostaBookingStatus;
 use Modules\ShippingProvider\App\Enums\BostaRemittanceStatus;
 use Modules\ShippingProvider\App\Models\BostaBooking;
 use Modules\ShippingProvider\App\Models\BostaRemittanceLine;
 use Modules\ShippingProvider\App\Models\BostaStatementAllocation;
 use Prettus\Repository\Eloquent\BaseRepository;
+use RuntimeException;
 use stdClass;
 
-final class BostaRemittanceRepository extends BaseRepository
+final class BostaRemittanceRepository extends BaseRepository implements BostaRemittanceRepositoryInterface
 {
     public function model(): string
     {
@@ -77,11 +80,20 @@ final class BostaRemittanceRepository extends BaseRepository
             ->whereNotNull('delivery_id')->limit(2)->get();
     }
 
-    public function latestDelivery(BostaBooking $booking): ?stdClass
+    public function lockTenant(int $tenantId): void
     {
-        return DB::table('bosta_booking_observations')->where('tenant_id', $booking->tenant_id)
-            ->where('bosta_booking_id', $booking->id)->where('carrier_state', 45)
-            ->orderByDesc('occurred_at')->orderByDesc('id')->first();
+        if (! DB::table('tenants')->where('id', $tenantId)->lockForUpdate()->first()) {
+            throw new ModelNotFoundException;
+        }
+    }
+
+    public function saveLine(BostaRemittanceLine $line): BostaRemittanceLine
+    {
+        if (! $line->save()) {
+            throw new RuntimeException('Bosta remittance line could not be saved.');
+        }
+
+        return $line;
     }
 
     public function existingMatch(int $tenantId, int $bookingId): bool

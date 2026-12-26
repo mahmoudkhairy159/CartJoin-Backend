@@ -5,21 +5,21 @@ declare(strict_types=1);
 namespace Modules\ShippingProvider\App\Services;
 
 use Carbon\CarbonImmutable;
-use Illuminate\Support\Facades\DB;
-use Modules\Order\App\Models\Order;
+use Modules\Payment\App\Contracts\PaymentRepositoryInterface;
 use Modules\Payment\App\Enums\PaymentGatewayProvider;
 use Modules\Payment\App\Enums\PaymentStatus;
-use Modules\Payment\App\Repositories\PaymentRepository;
-use Modules\Shipping\App\Contracts\PackingManifestRepositoryInterface;
+use Modules\ShippingProvider\App\Contracts\BostaCollectionRepositoryInterface;
+use Modules\ShippingProvider\App\Contracts\BostaRemittanceRepositoryInterface;
 use Modules\ShippingProvider\App\Enums\BostaStatementReviewReason as Reason;
-use Modules\ShippingProvider\App\Repositories\BostaRemittanceRepository;
+use Modules\Shipping\App\Contracts\PackingManifestRepositoryInterface;
 use Modules\TenantAdmin\App\Models\TenantAdmin;
 
 final readonly class BostaStatementEvidenceResolver
 {
     public function __construct(
-        private BostaRemittanceRepository $remittances,
-        private PaymentRepository $payments,
+        private BostaRemittanceRepositoryInterface $remittances,
+        private BostaCollectionRepositoryInterface $collections,
+        private PaymentRepositoryInterface $payments,
         private PackingManifestRepositoryInterface $packing,
     ) {}
 
@@ -38,10 +38,8 @@ final readonly class BostaStatementEvidenceResolver
             return [...$evidence, 'reason' => Reason::BOOKING_NOT_FOUND];
         }
 
-        $shipment = DB::table('shipments')->where('tenant_id', $tenantId)->where('id', $booking->shipment_id)
-            ->first(['id', 'order_id', 'vendor_id']);
-        $order = $shipment === null ? null : Order::where('tenant_id', $tenantId)->whereKey($shipment->order_id)
-            ->when($lock, fn ($query) => $query->lockForUpdate())->first();
+        $shipment = $this->collections->shipment($tenantId, (int) $booking->shipment_id);
+        $order = $shipment === null ? null : $this->collections->statementOrder($tenantId, (int) $shipment->order_id, $lock);
         if ($order === null || (int) $order->vendor_id !== (int) $shipment->vendor_id) {
             return [...$evidence, 'reason' => Reason::BOOKING_NOT_FOUND];
         }
@@ -51,16 +49,15 @@ final readonly class BostaStatementEvidenceResolver
             return [...$evidence, 'reason' => Reason::ALREADY_REMITTED];
         }
         $parcels = $this->packing->parcels($order, $lock)->whereNull('voided_at');
-        $invoiceHasOtherOrders = $order->invoice_id !== null && Order::where('tenant_id', $tenantId)
-            ->where('invoice_id', $order->invoice_id)->whereKeyNot($order->id)->exists();
+        $invoiceHasOtherOrders = $this->collections->invoiceHasOtherOrders($order);
         if ($parcels->count() !== 1 || (int) $parcels->first()->id !== (int) $shipment->id || $invoiceHasOtherOrders) {
             return [...$evidence, 'reason' => Reason::CHARGE_MISMATCH];
         }
-        $currency = DB::table('currencies')->where('id', $order->currency_id)->value('code');
+        $currency = $this->collections->currencyCode((int) $order->currency_id);
         if ($currency !== 'EGP' || bccomp($booking->cod_due, '0', 2) <= 0) {
             return [...$evidence, 'reason' => Reason::CHARGE_MISMATCH];
         }
-        $delivery = $this->remittances->latestDelivery($booking);
+        $delivery = $this->collections->latestDelivery($tenantId, (int) $booking->id);
         if ($delivery === null || ! $delivery->corroborated || $delivery->cod_collected === null
             || bccomp((string) $delivery->cod_collected, $booking->cod_due, 2) !== 0) {
             return [...$evidence, 'reason' => Reason::COLLECTION_UNVERIFIED];

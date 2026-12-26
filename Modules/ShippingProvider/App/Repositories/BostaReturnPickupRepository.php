@@ -9,15 +9,78 @@ use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\OrderReturn\App\Contracts\ReturnPickupWorkReadInterface;
+use Modules\OrderReturn\App\Models\ReturnRequest;
+use Modules\OrderReturn\App\Models\ReturnShipment;
+use Modules\ShippingProvider\App\Contracts\BostaReturnPickupRepositoryInterface;
 use Modules\ShippingProvider\App\Enums\BostaBookingStatus;
 use Modules\ShippingProvider\App\Models\BostaBooking;
 use Modules\ShippingProvider\App\Models\BostaReturnPickup;
+use Modules\Tenant\App\Models\Tenant;
+use RuntimeException;
 
-final class BostaReturnPickupRepository extends CustomBaseRepository implements ReturnPickupWorkReadInterface
+final class BostaReturnPickupRepository extends CustomBaseRepository implements ReturnPickupWorkReadInterface, BostaReturnPickupRepositoryInterface
 {
     public function model(): string
     {
         return BostaReturnPickup::class;
+    }
+
+    public function pickup(int $tenantId, int $pickupId): ?BostaReturnPickup
+    {
+        return BostaReturnPickup::where('tenant_id', $tenantId)->whereKey($pickupId)->first();
+    }
+
+    public function callbackTenant(int $tenantId): Tenant
+    {
+        return Tenant::withoutActiveScope()->findOrFail($tenantId);
+    }
+
+    public function returnRequest(int $tenantId, int $returnId): ReturnRequest
+    {
+        return ReturnRequest::where('tenant_id', $tenantId)->findOrFail($returnId);
+    }
+
+    public function lockReturn(int $tenantId, int $orderId, int $returnId): ReturnRequest
+    {
+        return ReturnRequest::where('tenant_id', $tenantId)->where('order_id', $orderId)
+            ->whereKey($returnId)->lockForUpdate()->firstOrFail();
+    }
+
+    public function hasShipment(ReturnRequest $return): bool
+    {
+        return $return->shipments()->exists();
+    }
+
+    public function requestedQuantity(ReturnRequest $return): int
+    {
+        return (int) $return->items()->sum('quantity_requested');
+    }
+
+    public function createShipment(ReturnRequest $return, string $tracking): ReturnShipment
+    {
+        $shipment = $return->shipments()->make(['carrier' => 'Bosta', 'tracking_number' => $tracking]);
+        if (! $shipment->save()) {
+            throw new RuntimeException('Bosta return shipment could not be saved.');
+        }
+
+        return $shipment;
+    }
+
+    public function savePickup(BostaReturnPickup $pickup, array $attributes): BostaReturnPickup
+    {
+        if (! $pickup->fill($attributes)->save()) {
+            throw new RuntimeException('Bosta return pickup could not be saved.');
+        }
+
+        return $pickup;
+    }
+
+    public function markUncertain(BostaReturnPickup $pickup): void
+    {
+        BostaReturnPickup::where('tenant_id', $pickup->tenant_id)->whereKey($pickup->id)
+            ->where('reference', $pickup->reference)
+            ->whereIn('status', [BostaBookingStatus::QUEUED->value, BostaBookingStatus::SUBMITTING->value])
+            ->increment('receipt_revision', 1, ['status' => BostaBookingStatus::REVIEW->value]);
     }
 
     public function hasUnresolvedPickup(int $tenantId, int $returnId): bool

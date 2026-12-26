@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 use Modules\Currency\App\Models\Currency;
 use Modules\Order\App\Models\Order;
+use Modules\Payment\App\Contracts\CodCollectionEvidenceInterface;
 use Modules\Payment\App\Enums\PaymentGatewayProvider;
 use Modules\Payment\App\Enums\PaymentStatus;
 use Modules\Payment\App\Models\Payment;
@@ -19,6 +20,8 @@ use Modules\ShippingProvider\App\Contracts\BostaStatementServiceInterface;
 use Modules\ShippingProvider\App\Enums\BostaBookingStatus;
 use Modules\ShippingProvider\App\Enums\BostaStatementReviewReason;
 use Modules\ShippingProvider\App\Models\BostaBooking;
+use Modules\ShippingProvider\App\Models\BostaRemittanceLine;
+use Modules\ShippingProvider\App\Models\BostaStatementAllocation;
 use Modules\ShippingProvider\App\Models\BostaStatementEntry;
 use Modules\ShippingProvider\App\Models\ShippingProvider;
 use Modules\ShippingProvider\App\Models\TenantShippingProvider;
@@ -26,6 +29,7 @@ use Modules\Tenant\App\Models\Tenant;
 use Modules\TenantAdmin\App\Models\TenantAdmin;
 use Modules\TenantAdmin\App\Models\TenantRole;
 use Modules\User\App\Models\User;
+use Modules\Vendor\App\Models\Vendor;
 use Tests\TestCase;
 
 final class BostaStatementReconciliationTest extends TestCase
@@ -286,6 +290,100 @@ final class BostaStatementReconciliationTest extends TestCase
         $this->assertDatabaseHas('payments', ['id' => $unapproved->id, 'paid_at' => null, 'confirmed_by_id' => null]);
         $this->assertDatabaseCount('bosta_statement_allocations', 0);
         Http::assertNothingSent();
+    }
+
+    public function test_legacy_match_requires_the_order_seller_and_corroborated_collection(): void
+    {
+        $tenant = Tenant::factory()->create();
+        $staff = $this->staff($tenant);
+        $binding = $this->binding($tenant);
+        [$mismatch] = $this->fulfillment($binding, $staff, 'WRONG-SELLER');
+        Shipment::findOrFail($mismatch->shipment_id)->forceFill(['vendor_id' => Vendor::factory()->create()->id])->save();
+        [$unverified] = $this->fulfillment($binding, $staff, 'UNVERIFIED');
+        DB::table('bosta_booking_observations')->where('bosta_booking_id', $unverified->id)->update(['corroborated' => 0]);
+        $this->actingAs($staff, 'tenant-api')->postJson('/api/tenant/v1/shipping-providers/bosta/remittances', [
+            'binding_id' => $binding->id,
+            'rows' => array_map(fn (string $tracking) => [
+                'tracking_number' => $tracking, 'transfer_reference' => 'LEGACY-'.$tracking,
+                'collected_amount' => '50.50', 'fee_amount' => '2.30', 'net_amount' => '48.20', 'transferred_at' => '2025-02-11',
+            ], ['WRONG-SELLER', 'UNVERIFIED']),
+        ])->assertOk()->assertJsonPath('data.0.review_reason', 'booking_not_found')
+            ->assertJsonPath('data.0.order_id', null)->assertJsonPath('data.1.review_reason', 'collection_unverified');
+        $this->assertDatabaseCount('bosta_remittance_lines', 2);
+        self::assertFalse(BostaRemittanceLine::whereNotNull('matched_booking_id')->exists());
+    }
+
+    public function test_cash_capture_checks_the_latest_delivery_even_if_an_older_one_was_verified(): void
+    {
+        $tenant = Tenant::factory()->create();
+        [$booking, $order] = $this->fulfillment($this->binding($tenant), $this->staff($tenant));
+        $evidence = app(CodCollectionEvidenceInterface::class);
+        $evidence->assertForCodCapture($tenant->id, $order->currency_id, [$order->id => '50.50']);
+        DB::table('bosta_booking_observations')->insert([
+            'tenant_id' => $tenant->id, 'bosta_booking_id' => $booking->id, 'event_key' => hash('sha256', 'later'),
+            'carrier_state' => 45, 'corroborated' => 0, 'cod_collected' => '50.50', 'occurred_at' => '2025-02-09 23:00:00',
+        ]);
+
+        $this->expectException(\InvalidArgumentException::class);
+        $evidence->assertForCodCapture($tenant->id, $order->currency_id, [$order->id => '50.50']);
+    }
+
+    public function test_cash_capture_rejects_a_shipment_from_another_seller_on_the_same_store(): void
+    {
+        $tenant = Tenant::factory()->create();
+        [$booking, $order] = $this->fulfillment($this->binding($tenant), $this->staff($tenant));
+        Shipment::findOrFail($booking->shipment_id)->forceFill(['vendor_id' => Vendor::factory()->create()->id])->save();
+
+        $this->expectException(\InvalidArgumentException::class);
+        app(CodCollectionEvidenceInterface::class)->assertForCodCapture($tenant->id, $order->currency_id, [$order->id => '50.50']);
+    }
+
+    public function test_voided_shipment_cannot_confirm_a_remittance_or_cash_capture(): void
+    {
+        $tenant = Tenant::factory()->create();
+        $staff = $this->staff($tenant);
+        $binding = $this->binding($tenant);
+        [$booking, $order] = $this->fulfillment($binding, $staff);
+        Shipment::findOrFail($booking->shipment_id)->forceFill(['voided_at' => now(), 'voided_reason' => 'Test void'])->save();
+        $this->actingAs($staff, 'tenant-api')->postJson('/api/tenant/v1/shipping-providers/bosta/remittances', [
+            'binding_id' => $binding->id,
+            'rows' => [['tracking_number' => $booking->tracking_number, 'transfer_reference' => 'VOIDED',
+                'collected_amount' => '50.50', 'fee_amount' => '2.30', 'net_amount' => '48.20', 'transferred_at' => '2025-02-11']],
+        ])->assertOk()->assertJsonPath('data.0.review_reason', 'booking_not_found')
+            ->assertJsonPath('data.0.order_id', null);
+
+        $this->expectException(\InvalidArgumentException::class);
+        app(CodCollectionEvidenceInterface::class)->assertForCodCapture($tenant->id, $order->currency_id, [$order->id => '50.50']);
+    }
+
+    public function test_a_vetoed_statement_allocation_rolls_back_the_entire_receipt(): void
+    {
+        $tenant = Tenant::factory()->create();
+        $staff = $this->staff($tenant);
+        $binding = $this->binding($tenant);
+        $this->fulfillment($binding, $staff);
+        BostaStatementAllocation::saving(static fn (): bool => false);
+        $this->actingAs($staff, 'tenant-api')->postJson(self::ENDPOINT, $this->statement($binding))->assertServerError();
+        $this->assertDatabaseCount('bosta_statement_batches', 0);
+        $this->assertDatabaseCount('bosta_statement_entries', 0);
+        $this->assertDatabaseCount('bosta_statement_allocations', 0);
+    }
+
+    public function test_a_vetoed_remittance_write_rolls_back_the_whole_import(): void
+    {
+        $tenant = Tenant::factory()->create();
+        $staff = $this->staff($tenant);
+        $binding = $this->binding($tenant);
+        [$booking] = $this->fulfillment($binding, $staff);
+        BostaRemittanceLine::saving(fn (BostaRemittanceLine $line) => $line->tracking_number !== 'VETO');
+        $this->actingAs($staff, 'tenant-api')->postJson('/api/tenant/v1/shipping-providers/bosta/remittances', [
+            'binding_id' => $binding->id,
+            'rows' => array_map(fn (string $tracking) => [
+                'tracking_number' => $tracking, 'transfer_reference' => 'LEGACY-'.$tracking,
+                'collected_amount' => '50.50', 'fee_amount' => '2.30', 'net_amount' => '48.20', 'transferred_at' => '2025-02-11',
+            ], [$booking->tracking_number, 'VETO']),
+        ])->assertServerError();
+        $this->assertDatabaseCount('bosta_remittance_lines', 0);
     }
 
     private function staff(Tenant $tenant): TenantAdmin

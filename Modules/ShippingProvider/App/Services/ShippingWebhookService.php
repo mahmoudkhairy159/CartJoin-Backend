@@ -8,16 +8,16 @@ use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
+use Modules\ShippingProvider\App\Contracts\CarrierInterface;
+use Modules\ShippingProvider\App\Contracts\ShippingWebhookRepositoryInterface;
+use Modules\ShippingProvider\App\Contracts\ShippingWebhookServiceInterface;
 use Modules\Shipping\App\Contracts\CarrierObservationInterface;
 use Modules\Shipping\App\DTOs\VerifiedCarrierObservation;
 use Modules\Shipping\App\Enums\ShipmentStatus;
-use Modules\ShippingProvider\App\Contracts\CarrierInterface;
-use Modules\ShippingProvider\App\Contracts\ShippingWebhookServiceInterface;
-use Modules\ShippingProvider\App\Repositories\ShippingWebhookRepository;
 
 final class ShippingWebhookService implements ShippingWebhookServiceInterface
 {
-    public function __construct(private readonly CarrierInterface $defaultCarrier, private readonly ShippingWebhookRepository $repository,
+    public function __construct(private readonly CarrierInterface $defaultCarrier, private readonly ShippingWebhookRepositoryInterface $repository,
         private readonly CarrierObservationInterface $observations) {}
 
     public function ingest(string $providerCode, string $rawBody, array $headers): array

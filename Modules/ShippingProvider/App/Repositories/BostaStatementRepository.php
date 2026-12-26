@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Modules\ShippingProvider\App\Repositories;
 
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
@@ -85,32 +87,46 @@ final class BostaStatementRepository implements BostaStatementRepositoryInterfac
 
     public function createBatch(array $attributes): BostaStatementBatch
     {
-        return BostaStatementBatch::create($attributes);
+        return $this->append(new BostaStatementBatch($attributes));
     }
 
     public function createEntry(array $attributes): BostaStatementEntry
     {
-        return BostaStatementEntry::create($attributes);
+        return $this->append(new BostaStatementEntry($attributes));
     }
 
     public function attach(int $tenantId, int $batchId, int $entryId, int $position): void
     {
-        BostaStatementBatchEntry::create([
+        $this->append(new BostaStatementBatchEntry([
             'tenant_id' => $tenantId, 'batch_id' => $batchId, 'entry_id' => $entryId, 'position' => $position,
-        ]);
+        ]));
     }
 
     public function allocate(array $attributes): void
     {
-        BostaStatementAllocation::create($attributes);
+        $this->append(new BostaStatementAllocation($attributes));
     }
 
     public function review(array $attributes): void
     {
-        BostaStatementReview::create($attributes);
+        $this->append(new BostaStatementReview($attributes));
     }
 
-    public function attentionQuery(): Builder
+    /**
+     * @template T of Model
+     * @param T $record
+     * @return T
+     */
+    private function append(Model $record): Model
+    {
+        if (! $record->save()) {
+            throw new \RuntimeException('Bosta statement evidence could not be recorded.');
+        }
+
+        return $record;
+    }
+
+    public function paginateAttention(int $tenantId, int $perPage, int $page): LengthAwarePaginator
     {
         return DB::table('bosta_statement_reviews as review')
             ->join('bosta_statement_batches as batch', function ($join): void {
@@ -118,6 +134,7 @@ final class BostaStatementRepository implements BostaStatementRepositoryInterfac
                     ->on('batch.tenant_id', '=', 'review.tenant_id')
                     ->on('batch.binding_id', '=', 'review.binding_id');
             })
+            ->where('review.tenant_id', $tenantId)
             ->whereNotNull('review.reason')
             ->whereNotExists(function (Builder $later): void {
                 $later->selectRaw('1')->from('bosta_statement_reviews as later')
@@ -132,6 +149,7 @@ final class BostaStatementRepository implements BostaStatementRepositoryInterfac
                             });
                     });
             })
-            ->select('review.*', 'batch.statement_reference');
+            ->select('review.*', 'batch.statement_reference')
+            ->orderByDesc('review.id')->paginate(min(100, max(1, $perPage)), ['*'], 'page', max(1, $page));
     }
 }

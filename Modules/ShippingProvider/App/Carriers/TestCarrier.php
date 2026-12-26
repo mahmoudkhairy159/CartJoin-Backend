@@ -9,13 +9,13 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
-use Modules\Shipping\App\Enums\ShipmentStatus;
+use Modules\ShippingProvider\App\Contracts\TestCarrierRepositoryInterface;
 use Modules\ShippingProvider\App\Models\ShipmentLabel;
-use Modules\ShippingProvider\App\Repositories\TestCarrierRepository;
+use Modules\Shipping\App\Enums\ShipmentStatus;
 
 final class TestCarrier extends ManualCarrier
 {
-    public function __construct(private readonly TestCarrierRepository $repository) {}
+    public function __construct(private readonly TestCarrierRepositoryInterface $repository) {}
 
     private function available(): bool
     {

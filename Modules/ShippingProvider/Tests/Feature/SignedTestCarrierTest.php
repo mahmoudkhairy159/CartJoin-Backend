@@ -217,6 +217,22 @@ final class SignedTestCarrierTest extends TestCase
         self::assertSame(0, ShipmentFulfillmentEvidence::count());
     }
 
+    public function test_a_vetoed_producer_receipt_stops_tracking_before_observation(): void
+    {
+        [$tenant, $shipment] = $this->fixture();
+        ShippingWebhookReceipt::saving(static fn (): bool => false);
+        $this->mock(CarrierObservationInterface::class)->shouldNotReceive('recordCarrier');
+        $this->withoutExceptionHandling();
+        try {
+            $this->send($this->event($tenant, $shipment));
+            self::fail('A rejected receipt cannot become a carrier observation.');
+        } catch (\RuntimeException $error) {
+            self::assertSame('Shipping webhook receipt could not be recorded.', $error->getMessage());
+        }
+        self::assertSame(0, ShippingWebhookReceipt::count());
+        self::assertSame(0, ShipmentFulfillmentEvidence::count());
+    }
+
     public function test_evidence_write_failure_rolls_back_legacy_tracking_and_producer_receipt(): void
     {
         [$tenant, $shipment] = $this->fixture();

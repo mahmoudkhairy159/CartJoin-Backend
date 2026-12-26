@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\ShippingProvider\App\Contracts;
 
-use Illuminate\Database\Query\Builder;
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Modules\ShippingProvider\App\Models\BostaStatementBatch;
 use Modules\ShippingProvider\App\Models\BostaStatementEntry;
 use Modules\ShippingProvider\App\Models\BostaStatementReview;
@@ -37,5 +37,5 @@ interface BostaStatementRepositoryInterface
 
     public function review(array $attributes): void;
 
-    public function attentionQuery(): Builder;
+    public function paginateAttention(int $tenantId, int $perPage, int $page): LengthAwarePaginator;
 }

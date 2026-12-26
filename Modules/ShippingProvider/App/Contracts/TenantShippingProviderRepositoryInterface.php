@@ -16,6 +16,10 @@ interface TenantShippingProviderRepositoryInterface
 
     public function createBinding(int $tenantId, ShippingProvider $provider, bool $isActive): TenantShippingProvider;
 
+    public function updateBinding(TenantShippingProvider $binding, array $attributes): bool;
+
+    public function deleteBinding(TenantShippingProvider $binding): bool;
+
     public function lockTenant(int $tenantId): void;
 
     public function lockProviderBindings(int $providerId): void;

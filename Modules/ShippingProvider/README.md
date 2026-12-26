@@ -15,3 +15,24 @@ The provider picker lists active providers without an existing store binding. Di
 Vendor `GET /api/vendor/v1/shipments/{shipmentId}/labels` returns the unpaginated labels for one owned shipment in an approved workspace. It accepts no list filters. Missing or foreign shipments return 404. Signed webhook routes keep their original payload handling.
 
 See `TenantAvailableShippingProviderTest` and `VendorShipmentLabelTest` for the HTTP contracts.
+
+## Bosta booking and reconciliation
+
+The booking job resolves its internal booking ID before entering the owning
+store context. Submission recovery checks the store, binding, reference and
+expected state. A waybill claim also checks the attempt number. The carrier
+request runs outside the transaction. A worker rechecks its claim under lock
+before storing the PDF, so a closed booking or a newer attempt wins.
+
+Return pickups lock the owning order before the return and pickup rows.
+Reconciliation locks the tenant before the binding or remittance line.
+Statement previews use read-only evidence. Imports and rechecks retain the
+order, parcel and payment lock sequence. A rejected write rolls back the
+entire receipt, including allocations and review entries.
+
+Cash collection and remittance checks reject voided shipments, compare the shipment seller against
+the order seller and require the latest delivery to be corroborated. A stale
+or unverified observation cannot authorize collection. The store and binding
+scope also apply to statement replay and attention pagination.
+
+See `BostaCarrierRecoveryTest` and `BostaStatementReconciliationTest` for the fake-carrier and reconciliation regressions.

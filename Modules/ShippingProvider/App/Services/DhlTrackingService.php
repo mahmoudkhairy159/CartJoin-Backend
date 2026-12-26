@@ -8,13 +8,13 @@ use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Support\Facades\Cache;
 use Modules\ShippingProvider\App\Carriers\DhlTrackingClient;
 use Modules\ShippingProvider\App\Carriers\DhlTrackingPolicy;
+use Modules\ShippingProvider\App\Contracts\DhlTrackingRepositoryInterface;
 use Modules\ShippingProvider\App\Contracts\DhlTrackingServiceInterface;
 use Modules\ShippingProvider\App\Exceptions\DhlTrackingException;
-use Modules\ShippingProvider\App\Repositories\DhlTrackingRepository;
 
 final readonly class DhlTrackingService implements DhlTrackingServiceInterface
 {
-    public function __construct(private DhlTrackingRepository $tracking, private DhlTrackingClient $client) {}
+    public function __construct(private DhlTrackingRepositoryInterface $tracking, private DhlTrackingClient $client) {}
 
     public function trackingForLabel(int $tenantId, int $shipmentId, int $labelId): array
     {
