@@ -173,6 +173,24 @@ class CategoryTreeTest extends TestCase
 
     // ─── Tree Endpoint ───────────────────────────────────────────────────
 
+    public function test_reference_query_category_trees_validate_pagination_after_parent_scope(): void
+    {
+        $url = '/api/user/v1/category/categories';
+        $this->withHeader('X-Tenant-ID', (string) $this->tenant->id);
+        $this->getJson($url.'?search[]=x&parent_id=abc&page=0')->assertUnprocessable()
+            ->assertJsonValidationErrors(['search', 'parentId', 'page']);
+        $this->getJson($url.'/tree?parent_id=999999&page=0')->assertNotFound();
+        $this->getJson($url.'/tree?parentId[]=1&perPage=0')->assertUnprocessable()
+            ->assertJsonValidationErrors(['parent_id', 'per_page']);
+        $this->getJson($url.'/tree?parent_id=0&perPage=2')->assertOk()->assertJsonPath('data.pagination.per_page', 2);
+        $this->actingAs($this->platformAdmin, 'admin-api');
+        $url = '/api/admin/v1/category/categories';
+        $this->getJson($url.'/tree?tenant_id='.$this->tenant->id.'&per_page=0&parent_id[]=1')->assertUnprocessable()
+            ->assertJsonValidationErrors(['parent_id', 'per_page']);
+        $this->getJson($url.'/list-dropdown?excludeSubtreeId[]=1&perPage=0')->assertUnprocessable()
+            ->assertJsonValidationErrors(['excludeSubtreeId', 'per_page']);
+    }
+
     public function test_admin_tree_requires_an_existing_tenant(): void
     {
         $url = '/api/admin/v1/category/categories/tree';
@@ -238,6 +256,9 @@ class CategoryTreeTest extends TestCase
         $this->assertContains($l1->id, $ids);
         $this->assertNotContains($otherRoot->id, $ids);
         $this->getJson("/api/tenant/v1/category/categories/tree?parent_id={$otherRoot->id}")->assertNotFound();
+        $this->getJson("/api/tenant/v1/category/categories/tree?parent_id={$otherRoot->id}&page=0")->assertNotFound();
+        $this->getJson("/api/tenant/v1/category/categories/tree?parent_id={$l1->id}&page=0")->assertUnprocessable()
+            ->assertJsonValidationErrors('page');
     }
 
     // ─── Helpers ─────────────────────────────────────────────────────────

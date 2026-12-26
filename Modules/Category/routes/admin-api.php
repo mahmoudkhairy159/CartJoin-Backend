@@ -18,9 +18,9 @@ Route::prefix('v1')->name('admin-api.')->group(function () {
         Route::get('/list-dropdown', 'listDropdown')->name('listDropdown');
         Route::get('/export', 'exportCategories')->name('export');
         Route::get('/tree', 'tree')->name('tree');
-        Route::patch('/{id}/toggle-is-active', 'toggleIsActive')->name('toggleIsActive');
+        Route::patch('/{id}/toggle-is-active', 'toggleIsActive')->whereNumber('id')->name('toggleIsActive');
     });
-    Route::apiResource('category/categories', CategoryController::class)->only(['index', 'show', 'store', 'update', 'destroy'])->names([
+    Route::apiResource('category/categories', CategoryController::class)->whereNumber('category')->only(['index', 'show', 'store', 'update', 'destroy'])->names([
         'index' => 'admin-api.categories.index',
         'store' => 'admin-api.categories.store',
         'show' => 'admin-api.categories.show',

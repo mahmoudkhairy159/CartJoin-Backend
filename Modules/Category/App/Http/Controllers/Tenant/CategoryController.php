@@ -6,13 +6,14 @@ namespace Modules\Category\App\Http\Controllers\Tenant;
 
 use App\Contracts\Tenancy\TenantContextInterface;
 use App\Exceptions\Tenancy\TenantContextMissing;
-use App\Support\AdminDropdown;
+use App\Support\ApiPagination;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Modules\BaseModule\App\Http\Controllers\BaseController;
 use Modules\BaseModule\App\Http\Requests\Tenant\TenantResourceIndexRequest;
 use Modules\Category\App\Contracts\CategoryServiceInterface;
+use Modules\Category\App\Http\Requests\CategoryTreeQueryRequest;
 use Modules\Category\App\Http\Requests\Tenant\Category\StoreCategoryRequest;
 use Modules\Category\App\Http\Requests\Tenant\Category\UpdateCategoryRequest;
 use Modules\Category\App\resources\Tenant\Category\CategoryCollection;
@@ -178,16 +179,16 @@ class CategoryController extends BaseController
         }
     }
 
-    public function listDropdown(): JsonResponse
+    public function listDropdown(TenantResourceIndexRequest $request): JsonResponse
     {
         try {
             $filters = array_merge(
-                request()->only(['search', 'isActive', 'parentId', 'excludeSubtreeId']),
+                $request->safe()->only(['search', 'isActive', 'parentId', 'excludeSubtreeId']),
                 ['tenantId' => $this->resolvedTenantId()],
             );
             $data = $this->categoryService->listForDropdown(
                 $filters,
-                AdminDropdown::perPageFromRequestDefault(10),
+                ApiPagination::limit($request->validated('per_page'), 10),
             );
 
             return $this->successResponse(new CategoryDropdownCollection($data));
@@ -213,14 +214,14 @@ class CategoryController extends BaseController
         }
     }
 
-    public function tree(): JsonResponse
+    public function tree(CategoryTreeQueryRequest $request): JsonResponse
     {
         try {
             $tree = $this->categoryService->getTree(
                 $this->resolvedTenantId(),
                 activeOnly: false,
-                parentId: request()->integer('parent_id') ?: null,
-                perPage: request()->integer('per_page', 20),
+                parentId: $request->parentId(),
+                perPage: (int) $request->validated('per_page', 20),
             );
 
             return $this->successResponse(CategoryResource::collection($tree));

@@ -20,7 +20,7 @@ Route::prefix('v1')->name('user-api.')->group(function () {
     Route::controller(CategoryController::class)->prefix('category/categories')->name('categories.')->group(function () {
         Route::get('/', 'index')->name('index');
         Route::get('/tree', 'tree')->name('tree');
-        Route::get('/{id}', 'show')->name('show');
+        Route::get('/{id}', 'show')->whereNumber('id')->name('show');
     });
 
 });

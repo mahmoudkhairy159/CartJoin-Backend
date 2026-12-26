@@ -4,13 +4,14 @@ declare(strict_types=1);
 
 namespace Modules\Category\App\Http\Requests\Admin\Category;
 
-use Illuminate\Foundation\Http\FormRequest;
+use Modules\Category\App\Http\Requests\CategoryTreeQueryRequest;
 
-final class CategoryTreeRequest extends FormRequest
+final class CategoryTreeRequest extends CategoryTreeQueryRequest
 {
     public function rules(): array
     {
         return [
+            ...parent::rules(),
             'tenant_id' => ['required', 'integer', 'exists:tenants,id'],
         ];
     }

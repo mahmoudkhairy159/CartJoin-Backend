@@ -9,9 +9,10 @@ use App\Exceptions\Tenancy\TenantContextMissing;
 use App\Http\Controllers\Controller;
 use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Modules\Category\App\Contracts\CategoryServiceInterface;
+use Modules\Category\App\Http\Requests\CategoryTreeQueryRequest;
+use Modules\Category\App\Http\Requests\ListCategoriesRequest;
 use Modules\Category\App\resources\User\Category\CategoryCollection;
 use Modules\Category\App\resources\User\Category\CategoryResource;
 
@@ -46,11 +47,11 @@ class CategoryController extends Controller
         return $tenantId;
     }
 
-    public function index(Request $request): JsonResponse
+    public function index(ListCategoriesRequest $request): JsonResponse
     {
         try {
             $filters = array_merge(
-                $request->only(['search', 'parentId']),
+                $request->filters(),
                 ['isActive' => 1, 'tenantId' => $this->resolvedTenantId()],
             );
 
@@ -58,7 +59,7 @@ class CategoryController extends Controller
                 $filters,
                 with: ['translations'],
                 selected: ['id', 'parent_id', 'image', 'icon', 'sort_order', 'is_active'],
-                perPage: (int) $request->get('per_page', config('app.pagination.per_page'))
+                perPage: (int) $request->validated('per_page', config('app.pagination.per_page'))
             );
 
             return $this->successResponse(new CategoryCollection($data));
@@ -87,14 +88,14 @@ class CategoryController extends Controller
     /**
      * Nested category tree for the authenticated customer's tenant storefront navigation.
      */
-    public function tree(): JsonResponse
+    public function tree(CategoryTreeQueryRequest $request): JsonResponse
     {
         try {
             $tree = $this->categoryService->getTree(
                 $this->resolvedTenantId(),
                 activeOnly: true,
-                parentId: request()->integer('parent_id') ?: null,
-                perPage: request()->integer('per_page', 20),
+                parentId: $request->parentId(),
+                perPage: (int) $request->validated('per_page', 20),
             );
 
             return $this->successResponse(CategoryResource::collection($tree));

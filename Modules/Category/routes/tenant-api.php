@@ -22,9 +22,9 @@ Route::prefix('v1')->name('tenant-api.')->group(function () {
     Route::controller(CategoryController::class)->prefix('category/categories')->name('categories.')->group(function () {
         Route::get('/list-dropdown', 'listDropdown')->name('listDropdown');
         Route::get('/tree', 'tree')->name('tree');
-        Route::patch('/{id}/toggle-is-active', 'toggleIsActive')->name('toggleIsActive');
+        Route::patch('/{id}/toggle-is-active', 'toggleIsActive')->whereNumber('id')->name('toggleIsActive');
     });
-    Route::apiResource('category/categories', CategoryController::class)->only(['index', 'show', 'store', 'update', 'destroy'])->names([
+    Route::apiResource('category/categories', CategoryController::class)->whereNumber('category')->only(['index', 'show', 'store', 'update', 'destroy'])->names([
         'index' => 'tenant-api.categories.index',
         'store' => 'tenant-api.categories.store',
         'show' => 'tenant-api.categories.show',

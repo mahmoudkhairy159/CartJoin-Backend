@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Category\App\Http\Controllers\Admin;
 
-use App\Support\AdminDropdown;
+use App\Support\ApiPagination;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Auth;
@@ -96,13 +96,13 @@ class CategoryController extends BaseController
         return $this->handleIndex($request);
     }
 
-    public function listDropdown(): JsonResponse
+    public function listDropdown(AdminResourceIndexRequest $request): JsonResponse
     {
         try {
-            $filters = request()->only(['search', 'isActive', 'tenantId', 'parentId', 'excludeSubtreeId']);
+            $filters = $request->safe()->only(['search', 'isActive', 'tenantId', 'parentId', 'excludeSubtreeId']);
             $data = $this->categoryService->listForDropdown(
                 $filters,
-                AdminDropdown::perPageFromRequestDefault(10),
+                ApiPagination::limit($request->validated('per_page'), 10),
             );
 
             return $this->successResponse(new CategoryDropdownCollection($data));
@@ -155,8 +155,8 @@ class CategoryController extends BaseController
             $tree = $this->categoryService->getTree(
                 $request->tenantId(),
                 activeOnly: false,
-                parentId: $request->integer('parent_id') ?: null,
-                perPage: $request->integer('per_page', 20),
+                parentId: $request->parentId(),
+                perPage: (int) $request->validated('per_page', 20),
             );
 
             return $this->successResponse(CategoryResource::collection($tree));
