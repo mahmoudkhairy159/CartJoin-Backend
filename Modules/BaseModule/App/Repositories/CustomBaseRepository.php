@@ -14,9 +14,10 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Modules\BaseModule\App\Contracts\CrudRepositoryInterface;
 use Prettus\Repository\Eloquent\BaseRepository;
 
-abstract class CustomBaseRepository extends BaseRepository
+abstract class CustomBaseRepository extends BaseRepository implements CrudRepositoryInterface
 {
     use UploadFileTrait;
 
@@ -58,7 +59,7 @@ abstract class CustomBaseRepository extends BaseRepository
     /**
      * Get one record by ID with optional relationships and field selection.
      */
-    public function getOneById(int $id, array $with = [], array $selected = [], array $withCount = [])
+    public function getOneById(int $id, array $with = [], array $selected = [], array $withCount = []): ?Model
     {
         $query = $this->applyTenantPredicate($this->model->newQuery())->where('id', $id);
         $this->applyQueryOptions($query, $with, $selected, $withCount);
@@ -72,7 +73,7 @@ abstract class CustomBaseRepository extends BaseRepository
      * the stored paths are persisted to the database.
      * Returns the created model, or false on failure.
      */
-    public function createOne(array $data)
+    public function createOne(array $data): Model|false
     {
         try {
             DB::beginTransaction();
@@ -115,7 +116,7 @@ abstract class CustomBaseRepository extends BaseRepository
      * Store replacements before the write and remove old files after commit.
      * Returns bool, or false on failure.
      */
-    public function updateOne(array $data, $id)
+    public function updateOne(array $data, $id): bool
     {
         try {
             DB::beginTransaction();
@@ -164,7 +165,7 @@ abstract class CustomBaseRepository extends BaseRepository
      * to clean up every associated file, not just the default 'image'.
      * Returns bool, or false on failure.
      */
-    public function deleteOne($id)
+    public function deleteOne($id): ?bool
     {
         try {
             DB::beginTransaction();

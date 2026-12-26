@@ -10,7 +10,7 @@ use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\UploadedFile;
 use Modules\BaseModule\App\Contracts\BaseServiceInterface;
-use Modules\BaseModule\App\Repositories\CustomBaseRepository;
+use Modules\BaseModule\App\Contracts\CrudRepositoryInterface;
 
 abstract class BaseService implements BaseServiceInterface
 {
@@ -18,7 +18,7 @@ abstract class BaseService implements BaseServiceInterface
      * Return the repository used by the default CRUD implementations.
      * Override this in subclasses, or override the individual CRUD methods directly.
      */
-    protected function getRepository(): CustomBaseRepository
+    protected function getRepository(): CrudRepositoryInterface
     {
         throw new \BadMethodCallException(
             sprintf('%s must implement getRepository() or override all CRUD methods directly.', static::class)

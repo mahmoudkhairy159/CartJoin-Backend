@@ -137,16 +137,7 @@ class AdminRepository extends CustomBaseRepository
         return ['image' => 'image'];
     }
 
-    /**
-     * Delegate to the base implementation: it wraps in a transaction and
-     * resolves the image upload declared in fileFields() before creating.
-     */
-    public function createOne(array $data)
-    {
-        return parent::createOne($data);
-    }
-
-    public function updateOne(array $data, $id)
+    public function updateOne(array $data, $id): bool
     {
         // Normalize admin-specific fields before the base handles files + update.
         // The password mutator (Hash::make) runs on the model, so we must NOT
@@ -161,15 +152,6 @@ class AdminRepository extends CustomBaseRepository
         }
 
         return parent::updateOne($data, $id);
-    }
-
-    /**
-     * Delegate to the base implementation: it wraps in a transaction and
-     * deletes any file declared in fileFields() before removing the record.
-     */
-    public function deleteOne($id)
-    {
-        return parent::deleteOne($id);
     }
 
     public function setFcmToken(array $data)
