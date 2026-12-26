@@ -6,8 +6,10 @@ namespace Modules\Pricing\App\Providers;
 
 use Modules\Pricing\App\Contracts\BuyerPriceQuoteServiceInterface;
 use Modules\Pricing\App\Contracts\PriceResolverInterface;
+use Modules\Pricing\App\Contracts\ProductPriceScopeRepositoryInterface;
 use Modules\Pricing\App\Contracts\ProductPriceServiceInterface;
 use Modules\Pricing\App\Contracts\StaffPriceListPreviewInterface;
+use Modules\Pricing\App\Repositories\ProductPriceScopeRepository;
 use Modules\Pricing\App\Services\BuyerPriceQuoteService;
 use Modules\Pricing\App\Services\PriceResolver;
 use Modules\Pricing\App\Services\ProductPriceService;
@@ -56,6 +58,7 @@ class PricingServiceProvider extends ModuleServiceProvider
     protected function registerServices(): void
     {
         $this->app->bind(ProductPriceServiceInterface::class, ProductPriceService::class);
+        $this->app->bind(ProductPriceScopeRepositoryInterface::class, ProductPriceScopeRepository::class);
         $this->app->bind(PriceResolverInterface::class, PriceResolver::class);
         $this->app->bind(BuyerPriceQuoteServiceInterface::class, BuyerPriceQuoteService::class);
         $this->app->bind(StaffPriceListPreviewInterface::class, StaffPriceListPreviewService::class);

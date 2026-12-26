@@ -12,7 +12,7 @@ class UpdateProductPriceRequest extends BaseFormRequest
     public function rules(): array
     {
         return [
-            'variant_id' => ['sometimes', 'exists:product_variants,id'],
+            'variant_id' => ['sometimes', 'required', 'integer', 'min:1'],
             'type' => ['sometimes', 'in:'.implode(',', ProductPriceType::values())],
             'price' => ['sometimes', 'numeric', 'min:0', 'decimal:0,2'],
             'min_quantity' => ['sometimes', 'integer', 'min:1'],

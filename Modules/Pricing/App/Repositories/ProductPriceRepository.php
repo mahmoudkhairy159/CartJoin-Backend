@@ -6,21 +6,12 @@ namespace Modules\Pricing\App\Repositories;
 
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\Pricing\App\Models\ProductPrice;
-use Modules\Product\App\Models\ProductVariant;
 
 class ProductPriceRepository extends CustomBaseRepository
 {
     public function model(): string
     {
         return ProductPrice::class;
-    }
-
-    public function hasTenantVariant(int $tenantId, int $variantId): bool
-    {
-        return ProductVariant::query()
-            ->where('tenant_id', $tenantId)
-            ->whereKey($variantId)
-            ->exists();
     }
 
     /**
