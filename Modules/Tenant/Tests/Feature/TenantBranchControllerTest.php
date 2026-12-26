@@ -173,6 +173,20 @@ class TenantBranchControllerTest extends TestCase
     // Tenant surface — own-tenant branch CRUD (scoped to acting tenant)
     // ------------------------------------------------------------------
 
+    public function test_tenant_branch_index_uses_the_session_scope_and_validates_filters(): void
+    {
+        [$ownTenant, $otherTenant] = $this->twoTenants();
+        $branch = $this->createBranch($ownTenant, 'Local');
+        $this->createBranch($otherTenant, 'Other');
+        $url = '/api/tenant/v1/tenant-branches';
+        $this->getJson($url.'?status=-1')->assertUnauthorized();
+        $this->actingAs($this->tenantAdminFor($ownTenant), 'tenant-api');
+        $this->getJson($url.'?status=-1&search[]=a')->assertUnprocessable()
+            ->assertJsonValidationErrors(['status', 'search'])->assertJsonPath('statusCode', 422);
+        $this->getJson($url.'?tenant_id='.$otherTenant->id)->assertOk()
+            ->assertJsonCount(1, 'data.data')->assertJsonPath('data.data.0.id', $branch->id);
+    }
+
     public function test_tenant_branch_show_scoped_to_own_tenant(): void
     {
         [$ownTenant, $otherTenant] = $this->twoTenants();

@@ -7,15 +7,13 @@ namespace Modules\Tenant\App\Http\Controllers\Tenant;
 use App\Contracts\Tenancy\TenantContextInterface;
 use App\Support\ApiPagination;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Modules\BaseModule\App\Http\Controllers\BaseController;
 use Modules\Tenant\App\Contracts\TenantBranchServiceInterface;
-use Modules\Tenant\App\Enums\TenantBranchStatus;
 use Modules\Tenant\App\Exceptions\BranchLifecycleConflict;
 use Modules\Tenant\App\Http\Controllers\Concerns\HandlesTenantBranchLifecycle;
+use Modules\Tenant\App\Http\Requests\Tenant\TenantBranch\ListTenantBranchesRequest;
 use Modules\Tenant\App\Http\Requests\Tenant\TenantBranch\StoreTenantBranchRequest;
 use Modules\Tenant\App\Http\Requests\Tenant\TenantBranch\UpdateTenantBranchRequest;
 use Modules\Tenant\App\resources\Tenant\TenantBranch\TenantBranchCollection;
@@ -24,6 +22,7 @@ use Modules\Tenant\App\resources\Tenant\TenantBranch\TenantBranchResource;
 class TenantBranchController extends BaseController
 {
     use HandlesTenantBranchLifecycle;
+
     protected $_config;
 
     protected $guard;
@@ -137,18 +136,6 @@ class TenantBranchController extends BaseController
         return [];
     }
 
-    /**
-     * Force the tenant scope on the index filter set: only the acting
-     * tenant's branches are ever returned.
-     */
-    protected function indexFilters(Request $request): array
-    {
-        return array_merge($request->only(['search', 'createdBetween', 'createdBy', 'updatedBy']),
-            $request->validate(['status' => ['sometimes', 'integer', Rule::enum(TenantBranchStatus::class)]]), [
-            'tenant_id' => $this->tenantId(),
-        ]);
-    }
-
     protected function createdMessage(): string
     {
         return __('tenant::app.tenant.tenant_branches.created-successfully');
@@ -167,12 +154,12 @@ class TenantBranchController extends BaseController
     /**
      * Display a listing of the resource (acting tenant's branches only).
      */
-    public function index(Request $request): JsonResponse
+    public function index(ListTenantBranchesRequest $request): JsonResponse
     {
-        $branches = $this->branchService->getByTenantId($this->tenantId(), $this->indexFilters($request),
+        $branches = $this->branchService->getByTenantId($this->tenantId(), $request->filters(),
             $this->indexWith(), $this->indexSelected(),
             sortBy: $this->indexSortBy($request), sortDirection: $this->indexSortDirection($request),
-            perPage: ApiPagination::limit($request->query('per_page'), 10));
+            perPage: ApiPagination::limit($request->validated('per_page'), 10));
 
         return $this->successResponse(new TenantBranchCollection($branches));
     }
