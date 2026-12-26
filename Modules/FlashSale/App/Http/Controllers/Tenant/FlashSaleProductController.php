@@ -8,10 +8,10 @@ use App\Contracts\Tenancy\TenantContextInterface;
 use App\Http\Controllers\Controller;
 use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Modules\FlashSale\App\Contracts\FlashSaleProductServiceInterface;
 use Modules\FlashSale\App\Contracts\FlashSaleServiceInterface;
+use Modules\FlashSale\App\Http\Requests\Tenant\FlashSaleProduct\ListFlashSaleProductsRequest;
 use Modules\FlashSale\App\Http\Requests\Tenant\FlashSaleProduct\StoreFlashSaleProductRequest;
 use Modules\FlashSale\App\Http\Requests\Tenant\FlashSaleProduct\StoreFlashSaleProductsRequest;
 use Modules\FlashSale\App\Http\Requests\Tenant\FlashSaleProduct\UpdateFlashSaleProductRequest;
@@ -34,14 +34,13 @@ class FlashSaleProductController extends Controller
         $this->middleware('tenantPermission:flash-sales.update')->only(['store', 'bulk', 'update', 'destroy']);
     }
 
-    public function index(Request $request, int $flashSaleId): JsonResponse
+    public function index(ListFlashSaleProductsRequest $request, int $flashSaleId): JsonResponse
     {
-        $this->requireTenantOwnership($flashSaleId);
         $products = $this->flashSaleProductService->getProductsByFlashSale(
             $flashSaleId,
-            $request->only(['search', 'variantId', 'isActive']),
+            $request->filters(),
             with: ['variant.product.translations'],
-            perPage: max(1, min(100, $request->integer('per_page', 10))),
+            perPage: (int) $request->validated('per_page', 10),
         );
 
         return $this->successResponse(new FlashSaleProductCollection($products));
@@ -58,7 +57,7 @@ class FlashSaleProductController extends Controller
     public function bulk(StoreFlashSaleProductsRequest $request, int $flashSaleId): JsonResponse
     {
         $sale = $this->requireTenantOwnership($flashSaleId);
-        $preview = $request->boolean('preview');
+        $preview = (bool) $request->validated('preview', false);
         $rows = $this->flashSaleProductService->addProducts($sale, $request->validated('products'), $preview);
 
         return $this->successResponse(FlashSaleProductResource::collection($rows), statusCode: $preview ? 200 : 201);

@@ -1,5 +1,7 @@
 # Flash sales
 
+The tenant product list checks access to the sale before validating `search`, `variantId`, `isActive` and positive pagination. Snake case and camel case are accepted. `isActive=false` selects inactive rows. The default page size is 10, capped at 100.
+
 ## Storefront and proposal pagination
 
 Active and upcoming sales use a positive page number and default to 10 rows, capped at 30.

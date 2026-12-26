@@ -107,6 +107,51 @@ class FlashSaleTenantScopingTest extends TestCase
 
     // ─── Enrollment scoping ─────────────────────────────────────────────
 
+    public function test_management_routes_reject_malformed_campaign_ids_before_validation(): void
+    {
+        foreach (['admin' => $this->platformAdmin, 'tenant' => $this->tenantAdminA] as $guard => $actor) {
+            $this->actingAs($actor, $guard.'-api');
+            $url = '/api/'.$guard.'/v1/flash-sales/bad-id';
+            $this->getJson($url)->assertNotFound();
+            $this->putJson($url, [])->assertNotFound();
+            if ($guard === 'tenant') {
+                $this->deleteJson($url)->assertNotFound();
+                foreach (['activate', 'end', 'cancel'] as $action) {
+                    $this->postJson($url.'/'.$action)->assertNotFound();
+                }
+            }
+        }
+    }
+
+    public function test_sale_products_check_ownership_before_validating_and_keep_false_filters(): void
+    {
+        $sale = $this->createFlashSale($this->tenantA->id);
+        $foreign = $this->createFlashSale($this->tenantB->id);
+        $base = '/api/tenant/v1/flash-sales/';
+        $url = $base.$sale->id.'/products';
+        $invalid = '?page=0&per_page[]=1&search[]=bad&variant_id[]=3&is_active=invalid';
+        $this->getJson($url.$invalid)->assertUnauthorized();
+        $this->actingAs($this->tenantAdminA, 'tenant-api');
+        foreach ([$foreign->id, 9999, 'invalid'] as $id) {
+            $this->getJson($base.$id.'/products'.$invalid)->assertNotFound();
+        }
+        $this->getJson($url.$invalid)->assertUnprocessable()->assertJsonValidationErrors(['page', 'per_page', 'search', 'variantId', 'isActive']);
+        $this->getJson($url.'?isActive[]=0')->assertUnprocessable()->assertJsonValidationErrors('isActive');
+        $this->deleteJson($url.'/invalid')->assertNotFound();
+
+        $this->createProductVariant($this->tenantA->id, 1003);
+        $this->createProductVariant($this->tenantA->id, 1004);
+        $this->postJson($url.'/bulk', ['products' => [
+            ['variant_id' => 1003, 'sale_price' => '50.00', 'is_active' => false],
+            ['variant_id' => 1004, 'sale_price' => '90.00', 'is_active' => true],
+        ]])->assertCreated();
+        $this->getJson($url.'?isActive=false')->assertOk()->assertJsonPath('data.pagination.per_page', 10)
+            ->assertJsonCount(1, 'data.data')->assertJsonPath('data.data.0.variant_id', 1003);
+        $this->getJson($url.'?is_active=1&variant_id=1004&perPage=110&search=VARIANT-1004')->assertOk()
+            ->assertJsonPath('data.pagination.per_page', 100)->assertJsonCount(1, 'data.data')->assertJsonPath('data.data.0.variant_id', 1004);
+        $this->getJson($url.'?variantId=1004&is_active=0')->assertOk()->assertJsonCount(0, 'data.data');
+    }
+
     public function test_enroll_own_tenant_variant_succeeds(): void
     {
         $this->createProductVariant($this->tenantA->id, 1001);
