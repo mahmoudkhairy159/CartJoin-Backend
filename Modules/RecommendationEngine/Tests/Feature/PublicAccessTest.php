@@ -12,6 +12,8 @@ use Modules\Product\App\Models\Product;
 use Modules\RecommendationEngine\App\Enums\RecommendationRail;
 use Modules\RecommendationEngine\App\Jobs\RecordRecommendationImpressionJob;
 use Modules\Tenant\App\Models\Tenant;
+use Modules\TenantAdmin\App\Models\TenantAdmin;
+use Modules\TenantAdmin\App\Models\TenantRole;
 use Modules\User\App\Models\User;
 use Tests\TestCase;
 
@@ -38,6 +40,45 @@ final class PublicAccessTest extends TestCase
         $this->withHeader('X-Tenant-ID', (string) $tenant->id)
             ->getJson('/api/user/v1/recommendations/trending')
             ->assertOk();
+    }
+
+    public function test_recommendation_filters_keep_visibility_and_auth_ahead_of_query_validation(): void
+    {
+        $tenant = Tenant::factory()->create();
+        $own = $this->publishedProduct($tenant->id);
+        $foreign = $this->publishedProduct(Tenant::factory()->create()->id);
+        $this->withHeader('X-Tenant-ID', (string) $tenant->id);
+        $base = '/api/user/v1/';
+        $this->getJson($base.'recommendations/personalized?limit[]=1')->assertUnauthorized();
+        foreach (['related', 'frequently-bought-together'] as $suffix) {
+            $this->getJson($base.'products/not-a-number/'.$suffix)->assertNotFound();
+            $this->getJson($base.'products/not-a-number/'.$suffix.'?limit=0')->assertNotFound();
+            $this->getJson($base.'products/'.$foreign->id.'/'.$suffix.'?limit=0')->assertNotFound();
+            $this->getJson($base.'products/'.$own->id.'/'.$suffix.'?limit=0')
+                ->assertUnprocessable()->assertJsonValidationErrors('limit');
+        }
+        $this->getJson($base.'products/'.$own->id.'/related?placement=999')
+            ->assertUnprocessable()->assertJsonValidationErrors('placement');
+        $this->getJson($base.'products/'.$own->id.'/related?placement=1&limit=99')->assertOk();
+        foreach (['trending', 'recently-viewed'] as $rail) {
+            $this->getJson($base.'recommendations/'.$rail.'?limit[]=1')->assertUnprocessable()
+                ->assertJsonValidationErrors('limit');
+        }
+    }
+
+    public function test_tenant_recommendation_queries_validate_pages_and_performance_filters(): void
+    {
+        $tenant = Tenant::factory()->create();
+        $role = TenantRole::create(['tenant_id' => $tenant->id, 'permission_type' => TenantRole::PERMISSION_TYPE_ALL]);
+        $this->actingAs(TenantAdmin::factory()->create(['tenant_id' => $tenant->id, 'role_id' => $role->id]), 'tenant-api');
+        $base = '/api/tenant/v1/recommendations/';
+        foreach (['pins', 'exclusions'] as $list) {
+            $this->getJson($base.$list.'?page=0&perPage[]=1')->assertUnprocessable()->assertJsonValidationErrors(['page', 'per_page']);
+            $this->getJson($base.$list.'?perPage=101')->assertOk()->assertJsonPath('data.pagination.per_page', 100);
+        }
+        $this->getJson($base.'performance?rail=99&days=-1')->assertUnprocessable()->assertJsonValidationErrors(['rail', 'days']);
+        $this->getJson($base.'performance?rail=5&days=7')->assertOk()->assertJsonPath('data.days', 7)->assertJsonPath('data.rail', 5);
+        $this->getJson($base.'performance')->assertOk()->assertJsonPath('data.days', 30);
     }
 
     public function test_personalized_requires_authentication(): void

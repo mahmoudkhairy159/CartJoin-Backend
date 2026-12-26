@@ -11,8 +11,9 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Modules\RecommendationEngine\App\Contracts\RecommendationServiceInterface;
-use Modules\RecommendationEngine\App\Enums\RecommendationPlacement;
 use Modules\RecommendationEngine\App\Enums\RecommendationRail;
+use Modules\RecommendationEngine\App\Http\Requests\User\Recommendation\BrowseRailRequest;
+use Modules\RecommendationEngine\App\Http\Requests\User\Recommendation\RelatedProductsRequest;
 use Modules\RecommendationEngine\App\Http\Requests\User\Recommendation\TrackRecommendationRequest;
 use Modules\RecommendationEngine\App\Http\Resources\User\Recommendation\RecommendationRailResource;
 
@@ -49,13 +50,11 @@ class RecommendationEngineController extends Controller
         return $user?->id;
     }
 
-    public function related(int $id, Request $request): JsonResponse
+    public function related(int $id, RelatedProductsRequest $request): JsonResponse
     {
         $tenantId = $this->resolveTenantId($request);
-        $limit = $this->requestedLimit($request);
-        $placement = $request->filled('placement')
-            ? RecommendationPlacement::tryFrom($request->integer('placement'))
-            : null;
+        $limit = $request->limit();
+        $placement = $request->placement();
 
         $rail = $this->recommendationService->forProduct($id, (int) $tenantId, $placement, $limit);
 
@@ -66,10 +65,10 @@ class RecommendationEngineController extends Controller
         );
     }
 
-    public function frequentlyBoughtTogether(int $id, Request $request): JsonResponse
+    public function frequentlyBoughtTogether(int $id, BrowseRailRequest $request): JsonResponse
     {
         $tenantId = $this->resolveTenantId($request);
-        $limit = $this->requestedLimit($request);
+        $limit = $request->limit();
 
         $rail = $this->recommendationService->frequentlyBoughtTogether($id, (int) $tenantId, $limit);
 
@@ -80,10 +79,10 @@ class RecommendationEngineController extends Controller
         );
     }
 
-    public function trending(Request $request): JsonResponse
+    public function trending(BrowseRailRequest $request): JsonResponse
     {
         $tenantId = $this->resolveTenantId($request);
-        $limit = $this->requestedLimit($request);
+        $limit = $request->limit();
 
         $rail = $this->recommendationService->trending((int) $tenantId, $limit);
 
@@ -94,12 +93,12 @@ class RecommendationEngineController extends Controller
         );
     }
 
-    public function recentlyViewed(Request $request): JsonResponse
+    public function recentlyViewed(BrowseRailRequest $request): JsonResponse
     {
         $tenantId = $this->resolveTenantId($request);
         $userId = $this->resolveUserId();
         $sessionId = $request->header('X-Session-Id');
-        $limit = $this->requestedLimit($request);
+        $limit = $request->limit();
 
         $rail = $this->recommendationService->recentlyViewed((int) $tenantId, $userId, $sessionId, $limit);
 
@@ -110,11 +109,11 @@ class RecommendationEngineController extends Controller
         )->header('Cache-Control', 'private, no-store');
     }
 
-    public function personalized(Request $request): JsonResponse
+    public function personalized(BrowseRailRequest $request): JsonResponse
     {
         $tenantId = $this->resolveTenantId($request);
         $userId = $this->resolveUserId();
-        $limit = $this->requestedLimit($request);
+        $limit = $request->limit();
 
         $rail = $this->recommendationService->personalized((int) $userId, (int) $tenantId, $limit);
 
@@ -150,10 +149,5 @@ class RecommendationEngineController extends Controller
         );
 
         return $this->messageResponse(__('recommendationengine::app.tracking.accepted'), true, 202);
-    }
-
-    private function requestedLimit(Request $request): ?int
-    {
-        return $request->filled('limit') ? min(48, max(1, $request->integer('limit'))) : null;
     }
 }

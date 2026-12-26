@@ -22,8 +22,8 @@ Route::prefix('v1')->name('user-api.')->middleware(MaintenanceModeMiddleware::cl
 
     // ---- Public browse + telemetry (no auth) ----
     Route::controller(RecommendationEngineController::class)->group(function () {
-        Route::get('products/{id}/related', 'related')->name('products.related');
-        Route::get('products/{id}/frequently-bought-together', 'frequentlyBoughtTogether')->name('products.fbt');
+        Route::get('products/{id}/related', 'related')->whereNumber('id')->name('products.related');
+        Route::get('products/{id}/frequently-bought-together', 'frequentlyBoughtTogether')->whereNumber('id')->name('products.fbt');
         Route::get('recommendations/trending', 'trending')->name('recommendations.trending');
         Route::get('recommendations/recently-viewed', 'recentlyViewed')->name('recommendations.recently-viewed');
 

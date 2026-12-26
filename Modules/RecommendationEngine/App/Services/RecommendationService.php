@@ -390,7 +390,7 @@ class RecommendationService extends BaseService implements RecommendationService
         abort_unless(Product::query()->where('products.tenant_id', $tenantId)->whereKey($productIds)->count() === count($productIds), 404);
     }
 
-    private function isPublicProduct(int $productId, int $tenantId): bool
+    public function isPublicProduct(int $productId, int $tenantId): bool
     {
         return Product::published()->where('products.tenant_id', $tenantId)->whereKey($productId)->exists();
     }

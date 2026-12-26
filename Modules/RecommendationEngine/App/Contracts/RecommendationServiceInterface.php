@@ -15,6 +15,8 @@ use Modules\RecommendationEngine\App\Models\RecommendationExclusion;
 
 interface RecommendationServiceInterface extends BaseServiceInterface
 {
+    public function isPublicProduct(int $productId, int $tenantId): bool;
+
     /**
      * Browse rails — all live-filtered (REQ-070-001) + exclusion-applied.
      *

@@ -10,14 +10,14 @@ use App\Http\Controllers\Controller;
 use App\Support\ApiPagination;
 use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Modules\RecommendationEngine\App\Contracts\RecommendationServiceInterface;
 use Modules\RecommendationEngine\App\Enums\RecommendationExclusionScope;
 use Modules\RecommendationEngine\App\Enums\RecommendationPlacement;
-use Modules\RecommendationEngine\App\Enums\RecommendationRail;
 use Modules\RecommendationEngine\App\Http\Requests\Tenant\Recommendation\DestroyExclusionRequest;
 use Modules\RecommendationEngine\App\Http\Requests\Tenant\Recommendation\DestroyPinRequest;
+use Modules\RecommendationEngine\App\Http\Requests\Tenant\Recommendation\ListCurationRequest;
+use Modules\RecommendationEngine\App\Http\Requests\Tenant\Recommendation\PerformanceRequest;
 use Modules\RecommendationEngine\App\Http\Requests\Tenant\Recommendation\StoreExclusionRequest;
 use Modules\RecommendationEngine\App\Http\Requests\Tenant\Recommendation\StorePinRequest;
 
@@ -51,11 +51,11 @@ class RecommendationController extends Controller
         return $tenantId;
     }
 
-    public function listExclusions(Request $request): JsonResponse
+    public function listExclusions(ListCurationRequest $request): JsonResponse
     {
         $exclusions = $this->recommendationService->listExclusions(
             $this->resolvedTenantId(),
-            ApiPagination::limit($request->query('per_page')),
+            ApiPagination::limit($request->validated('per_page')),
         );
 
         return $this->successResponse(
@@ -117,9 +117,9 @@ class RecommendationController extends Controller
         );
     }
 
-    public function listPins(Request $request): JsonResponse
+    public function listPins(ListCurationRequest $request): JsonResponse
     {
-        $pins = $this->recommendationService->listPins($this->resolvedTenantId(), ApiPagination::limit($request->query('per_page')));
+        $pins = $this->recommendationService->listPins($this->resolvedTenantId(), ApiPagination::limit($request->validated('per_page')));
 
         return $this->successResponse([
             'pins' => $pins->getCollection()->map(fn ($pin) => [
@@ -148,14 +148,11 @@ class RecommendationController extends Controller
         return $this->messageResponse(__('recommendationengine::app.pins.removed'), true, 200);
     }
 
-    public function performance(Request $request): JsonResponse
+    public function performance(PerformanceRequest $request): JsonResponse
     {
-        $rail = $request->input('rail') !== null
-            ? (RecommendationRail::tryFrom((int) $request->input('rail')) ?? null)
-            : null;
-        $days = $request->integer('days') ?: 30;
-
-        $report = $this->recommendationService->performance($this->resolvedTenantId(), $rail, $days);
+        $report = $this->recommendationService->performance(
+            $this->resolvedTenantId(), $request->rail(), (int) $request->validated('days', 30),
+        );
 
         return $this->successResponse($report, '', 200);
     }
