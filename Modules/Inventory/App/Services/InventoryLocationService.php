@@ -7,19 +7,19 @@ namespace Modules\Inventory\App\Services;
 use App\Contracts\Tenancy\TenantContextInterface;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
-use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\BaseModule\App\Services\BaseService;
+use Modules\Inventory\App\Contracts\InventoryLocationRepositoryInterface;
 use Modules\Inventory\App\Contracts\InventoryLocationServiceInterface;
 use Modules\Inventory\App\Exceptions\InventoryLocationRetained;
-use Modules\Inventory\App\Repositories\InventoryLocationRepository;
 
 class InventoryLocationService extends BaseService implements InventoryLocationServiceInterface
 {
     public function __construct(
-        private readonly InventoryLocationRepository $repository,
+        private readonly InventoryLocationRepositoryInterface $repository,
+        private readonly TenantContextInterface $context,
     ) {}
 
-    protected function getRepository(): CustomBaseRepository
+    protected function getRepository(): InventoryLocationRepositoryInterface
     {
         return $this->repository;
     }
@@ -63,11 +63,11 @@ class InventoryLocationService extends BaseService implements InventoryLocationS
     public function deleteOne(int $id): bool
     {
         return DB::transaction(function () use ($id): bool {
-            $location = $this->repository->findOrFail($id);
+            $location = $this->repository->findForDeletion($id);
             $tenantId = (int) $location->tenant_id;
-            $context = app(TenantContextInterface::class)->id();
+            $context = $this->context->id();
             abort_if($context !== null && $context !== $tenantId, 404);
-            DB::table('tenants')->where('id', $tenantId)->lockForUpdate()->firstOrFail();
+            $this->repository->lockTenant($tenantId);
             if ($this->repository->hasHistory($tenantId, $id)) {
                 throw new InventoryLocationRetained(__('inventory::transfer.location_retained'));
             }

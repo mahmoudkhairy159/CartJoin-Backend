@@ -10,14 +10,18 @@ use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Facades\DB;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\Inventory\App\Contracts\InventoryAdjustmentRepositoryInterface;
+use Modules\Inventory\App\Enums\InventoryAdjustmentStatus;
 use Modules\Inventory\App\Models\InventoryAdjustment;
+use Modules\Inventory\App\Models\InventoryAdjustmentItem;
 use Modules\Inventory\App\Models\InventoryLocation;
+use Modules\Inventory\App\Repositories\Concerns\LocksInventoryTenant;
 use Modules\Inventory\App\Repositories\Concerns\ScopesVendorInventory;
+use Modules\Vendor\App\Contracts\VendorFulfillmentInterface;
 use Modules\Vendor\App\Enums\TenantVendorStatus;
-use Modules\Vendor\App\Services\VendorFulfillment;
 
 final class InventoryAdjustmentRepository extends CustomBaseRepository implements InventoryAdjustmentRepositoryInterface
 {
+    use LocksInventoryTenant;
     use ScopesVendorInventory;
 
     public function model(): string
@@ -70,7 +74,7 @@ final class InventoryAdjustmentRepository extends CustomBaseRepository implement
     public function lockVariants(int $tenantId, ?int $vendorId, array $variantIds): bool
     {
         // Fulfillment assignments are edited under the same tenant then link locks.
-        DB::table('tenants')->where('id', $tenantId)->lockForUpdate()->firstOrFail();
+        $this->lockTenant($tenantId);
         if ($vendorId !== null) {
             DB::table('tenant_vendors')->where('tenant_id', $tenantId)->where('vendor_id', $vendorId)
                 ->where('status', TenantVendorStatus::APPROVED->value)->lockForUpdate()->firstOrFail();
@@ -91,7 +95,7 @@ final class InventoryAdjustmentRepository extends CustomBaseRepository implement
         $locations = InventoryLocation::query()->where('inventory_locations.tenant_id', $tenantId)
             ->availableForCheckout()->inCheckoutOrder()->select('inventory_locations.*');
 
-        return app(VendorFulfillment::class)->scopeLocations($locations, $vendorId, stock: true)->firstOrFail();
+        return app(VendorFulfillmentInterface::class)->scopeLocations($locations, $vendorId, stock: true)->firstOrFail();
     }
 
     public function createWithItems(array $attributes, array $items): InventoryAdjustment
@@ -110,5 +114,21 @@ final class InventoryAdjustmentRepository extends CustomBaseRepository implement
     public function appliedForVendor(int $tenantId, int $vendorId, int $id): InventoryAdjustment
     {
         return $this->vendorAdjustments($tenantId, $vendorId)->findOrFail($id);
+    }
+
+    public function lockWithItems(int $tenantId, int $id): InventoryAdjustment
+    {
+        return InventoryAdjustment::query()->where('tenant_id', $tenantId)
+            ->with('items')->lockForUpdate()->findOrFail($id);
+    }
+
+    public function recordQuantities(InventoryAdjustmentItem $item, int $before, int $after): void
+    {
+        $item->update(['quantity_before' => $before, 'quantity_after' => $after]);
+    }
+
+    public function markApplied(InventoryAdjustment $adjustment): void
+    {
+        $adjustment->update(['status' => InventoryAdjustmentStatus::APPLIED]);
     }
 }

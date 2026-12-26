@@ -6,12 +6,15 @@ namespace Modules\Inventory\App\Models;
 
 use App\Models\Concerns\BelongsToCurrentTenant;
 use EloquentFilter\Filterable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Facades\DB;
 use Modules\Inventory\App\Filters\InventoryBalanceFilter;
 use Modules\Product\App\Models\ProductVariant;
 use Modules\Tenant\App\Models\Tenant;
+use Modules\Vendor\App\Contracts\VendorFulfillmentInterface;
 
 class InventoryBalance extends Model
 {
@@ -54,18 +57,18 @@ class InventoryBalance extends Model
             && $this->available <= $this->low_stock_threshold;
     }
 
-    public function scopeAtCheckoutLocation(\Illuminate\Database\Eloquent\Builder $query): \Illuminate\Database\Eloquent\Builder
+    public function scopeAtCheckoutLocation(Builder $query): Builder
     {
         $location = InventoryLocation::query()->select('inventory_locations.id')
             ->whereColumn('inventory_locations.tenant_id', 'inventory_balances.tenant_id')
             ->availableForCheckout()->inCheckoutOrder()->limit(1);
 
-        $vendor = \Illuminate\Support\Facades\DB::table('product_variants as variant')
+        $vendor = DB::table('product_variants as variant')
             ->join('products as product', fn ($join) => $join->on('product.id', '=', 'variant.product_id')
                 ->on('product.tenant_id', '=', 'variant.tenant_id'))
             ->whereColumn('variant.id', 'inventory_balances.variant_id')
             ->whereColumn('variant.tenant_id', 'inventory_balances.tenant_id')->select('product.vendor_id');
-        app(\Modules\Vendor\App\Services\VendorFulfillment::class)->scopeLocations($location, $vendor);
+        app(VendorFulfillmentInterface::class)->scopeLocations($location, $vendor);
 
         return $query->where('inventory_balances.location_id', $location->toBase());
     }

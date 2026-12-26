@@ -3,6 +3,8 @@
 declare(strict_types=1);
 
 return [
+    'location-code-taken' => 'رمز الموقع مستخدم بالفعل في هذا المتجر.',
+    'branch-outside-store' => 'الفرع المحدد لا يتبع هذا المتجر.',
     'release_attention' => ['physical_obligation' => 'لم يُلغَ حجز المخزون لأن المتجر يحتاج إلى مراجعة إثبات التسليم للشحن.'],
     'variants-retrieved' => 'تم جلب خيارات المنتجات المسجلة في المخزون.',
     'not-found' => 'سجل المخزون غير موجود.',

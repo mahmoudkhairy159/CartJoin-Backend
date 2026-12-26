@@ -129,6 +129,53 @@ final class InventoryWorkspaceEndpointsTest extends TestCase
             ->assertUnprocessable()->assertJsonValidationErrors(['dateRange', 'productId']);
     }
 
+    public function test_transfer_replays_once_and_never_moves_held_stock_or_another_stores_stock(): void
+    {
+        $stock = $this->stock($this->tenant);
+        $foreign = $this->stock(Tenant::factory()->create());
+        $destination = InventoryLocation::create([
+            'tenant_id' => $this->tenant->id, 'code' => 'DEST',
+            'type' => InventoryLocationType::WAREHOUSE, 'is_active' => 1,
+        ]);
+        $actor = $this->asStaff();
+        $url = '/api/tenant/v1/inventory/transfers';
+        $request = [
+            'idempotency_key' => fake()->uuid(),
+            'variant_id' => $stock->variant_id,
+            'from_location_id' => $stock->location_id,
+            'to_location_id' => $destination->id,
+            'quantity' => 3,
+        ];
+
+        $this->postJson($url, ['to_location_id' => $foreign->location_id] + $request)->assertNotFound();
+        $this->postJson($url, ['variant_id' => $foreign->variant_id] + $request)->assertNotFound();
+        $this->postJson($url, ['quantity' => 10] + $request)->assertConflict();
+        $this->assertDatabaseCount('inventory_transfer_requests', 0);
+        $this->assertDatabaseCount('inventory_movements', 0);
+
+        $id = $this->postJson($url, $request)->assertOk()->json('data.id');
+        self::assertNotNull($id);
+        $this->postJson($url, $request)->assertOk()->assertJsonPath('data.id', $id);
+        $this->postJson($url, ['quantity' => 2] + $request)->assertConflict();
+
+        // Authorization must be rechecked before even a successful replay.
+        $actor->forceFill(['branch_access_restricted' => true])->save();
+        $this->postJson($url, $request)->assertForbidden();
+
+        $this->assertDatabaseCount('inventory_transfer_requests', 1);
+        self::assertSame(7, $stock->fresh()->on_hand);
+        self::assertSame(1, $stock->fresh()->reserved);
+        self::assertSame(10, $foreign->fresh()->on_hand);
+        $this->assertDatabaseHas('inventory_balances', [
+            'tenant_id' => $this->tenant->id,
+            'variant_id' => $stock->variant_id,
+            'location_id' => $destination->id,
+            'on_hand' => 3,
+            'reserved' => 0,
+        ]);
+        self::assertSame([-3, 3], InventoryMovement::query()->orderBy('id')->pluck('quantity')->all());
+    }
+
     public function test_tenant_adjustment_persists_before_and_after_values_and_scoped_movement(): void
     {
         $stock = $this->stock($this->tenant);
@@ -197,6 +244,43 @@ final class InventoryWorkspaceEndpointsTest extends TestCase
         $this->assertDatabaseHas('inventory_locations', [
             'tenant_id' => $this->tenant->id, 'tenant_branch_id' => $branch->id, 'code' => $payload['code'],
         ]);
+    }
+
+    public function test_non_integer_inventory_paths_cannot_resolve_or_change_records(): void
+    {
+        $stock = $this->stock($this->tenant);
+        $this->asStaff();
+        $path = self::LOCATIONS.'/'.$stock->location_id.'e0';
+        $this->getJson($path)->assertNotFound();
+        $this->putJson($path, ['code' => 'CHANGED'])->assertNotFound();
+        $this->deleteJson($path)->assertNotFound();
+        $this->getJson(self::BALANCES.'/not-a-number')->assertNotFound();
+        $this->getJson(self::TENANT_ADJUSTMENTS.'/not-a-number')->assertNotFound();
+        $this->assertDatabaseHas('inventory_locations', [
+            'id' => $stock->location_id, 'code' => 'WH-'.$stock->variant_id,
+        ]);
+    }
+
+    public function test_location_validation_is_localized_and_scoped_to_the_acting_store(): void
+    {
+        $this->asStaff();
+        $foreign = Tenant::factory()->create();
+        $branch = TenantBranch::forceCreate(['tenant_id' => $foreign->id, 'status' => TenantBranchStatus::ACTIVE]);
+        $payload = [
+            'code' => 'SHOP',
+            'name' => ['en' => 'Shop'],
+            'type' => InventoryLocationType::WAREHOUSE->value,
+            'is_active' => 1,
+        ];
+        InventoryLocation::create(['tenant_id' => $foreign->id, 'code' => 'SHOP', 'type' => $payload['type']]);
+
+        $id = $this->postJson(self::LOCATIONS, $payload)->assertOk()->json('data.id');
+        $this->postJson(self::LOCATIONS, $payload, ['Accept-Language' => 'ar'])
+            ->assertUnprocessable()->assertJsonValidationErrors('code')->assertJsonPath('errors.code.0', 'رمز الموقع مستخدم بالفعل في هذا المتجر.');
+        $this->putJson(self::LOCATIONS.'/'.$id, ['code' => 'SHOP'])->assertOk();
+        $this->putJson(self::LOCATIONS.'/'.$id, ['tenant_branch_id' => $branch->id], ['Accept-Language' => 'ar'])
+            ->assertUnprocessable()->assertJsonValidationErrors('tenant_branch_id')
+            ->assertJsonPath('errors.tenant_branch_id.0', 'الفرع المحدد لا يتبع هذا المتجر.');
     }
 
     public function test_tenant_location_names_round_trip_and_explicitly_cleared_arabic_is_distinct_from_omission(): void

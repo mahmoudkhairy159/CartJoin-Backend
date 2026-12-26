@@ -6,6 +6,7 @@ namespace Modules\Inventory\App\Contracts;
 
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Modules\Inventory\App\Models\InventoryAdjustment;
+use Modules\Inventory\App\Models\InventoryAdjustmentItem;
 use Modules\Inventory\App\Models\InventoryLocation;
 
 interface InventoryAdjustmentRepositoryInterface
@@ -25,4 +26,10 @@ interface InventoryAdjustmentRepositoryInterface
     public function createWithItems(array $attributes, array $items): InventoryAdjustment;
 
     public function appliedForVendor(int $tenantId, int $vendorId, int $id): InventoryAdjustment;
+
+    public function lockWithItems(int $tenantId, int $id): InventoryAdjustment;
+
+    public function recordQuantities(InventoryAdjustmentItem $item, int $before, int $after): void;
+
+    public function markApplied(InventoryAdjustment $adjustment): void;
 }

@@ -13,7 +13,7 @@ use Modules\Inventory\App\Contracts\InventoryAdjustmentServiceInterface;
 use Modules\Inventory\App\Contracts\InventoryServiceInterface;
 use Modules\Inventory\App\Models\InventoryAdjustment;
 use Modules\TenantAdmin\App\Models\TenantAdmin;
-use Modules\Vendor\App\Services\VendorFulfillment;
+use Modules\Vendor\App\Contracts\VendorFulfillmentInterface;
 use Modules\VendorAdmin\App\Models\VendorAdmin;
 
 final readonly class InventoryAdjustmentService implements InventoryAdjustmentServiceInterface
@@ -21,7 +21,7 @@ final readonly class InventoryAdjustmentService implements InventoryAdjustmentSe
     public function __construct(
         private InventoryAdjustmentRepositoryInterface $repository,
         private InventoryServiceInterface $inventory,
-        private VendorFulfillment $fulfillment,
+        private VendorFulfillmentInterface $fulfillment,
     ) {}
 
     public function listForTenant(int $tenantId, array $query): LengthAwarePaginator

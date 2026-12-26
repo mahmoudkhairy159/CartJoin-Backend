@@ -8,21 +8,21 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
 use Modules\AuditLog\App\Contracts\AuditLogServiceInterface;
 use Modules\Inventory\App\Contracts\InventoryServiceInterface;
+use Modules\Inventory\App\Contracts\InventoryTransferRepositoryInterface;
 use Modules\Inventory\App\Contracts\InventoryTransferServiceInterface;
 use Modules\Inventory\App\Models\InventoryTransferRequest;
-use Modules\Inventory\App\Repositories\InventoryTransferRepository;
 use Modules\TenantAdmin\App\Models\TenantAdmin;
 
 final readonly class InventoryTransferService implements InventoryTransferServiceInterface
 {
-    public function __construct(private InventoryServiceInterface $inventory, private InventoryTransferRepository $repository, private AuditLogServiceInterface $audit) {}
+    public function __construct(private InventoryServiceInterface $inventory, private InventoryTransferRepositoryInterface $repository, private AuditLogServiceInterface $audit) {}
 
     public function move(int $tenantId, array $input, Model $actor): InventoryTransferRequest
     {
         return DB::transaction(function () use ($tenantId, $input, $actor): InventoryTransferRequest {
             $this->repository->lockTenant($tenantId);
-            $actor = TenantAdmin::query()->where('tenant_id', $tenantId)->where('branch_access_restricted', 0)
-                ->eligible()->findOrFail($actor->id);
+            abort_unless($actor instanceof TenantAdmin && (int) $actor->tenant_id === $tenantId, 404);
+            $actor = $this->repository->eligibleActor($tenantId, (int) $actor->id);
             abort_unless($actor->hasPermission('inventory.transfers.create'), 403);
             $key = $input['idempotency_key'];
             $payload = ['variant_id' => (int) $input['variant_id'], 'from_location_id' => (int) $input['from_location_id'],

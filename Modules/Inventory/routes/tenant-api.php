@@ -18,22 +18,22 @@ Route::prefix('v1')->name('tenant-api.')->group(function () {
     Route::controller(InventoryLocationController::class)->name('inventory.locations.')->prefix('/inventory/locations')->group(function () {
         Route::get('/', 'index')->name('index');
         Route::post('/', 'store')->name('store');
-        Route::get('/{id}', 'show')->name('show');
-        Route::put('/{id}', 'update')->name('update');
-        Route::delete('/{id}', 'destroy')->name('destroy');
+        Route::get('/{id}', 'show')->whereNumber('id')->name('show');
+        Route::put('/{id}', 'update')->whereNumber('id')->name('update');
+        Route::delete('/{id}', 'destroy')->whereNumber('id')->name('destroy');
     });
 
     // Balances
     Route::controller(InventoryBalanceController::class)->name('inventory.balances.')->prefix('/inventory/balances')->group(function () {
         Route::get('/', 'index')->name('index');
-        Route::get('/{variantId}', 'show')->name('show');
+        Route::get('/{variantId}', 'show')->whereNumber('variantId')->name('show');
     });
 
     // Adjustments
     Route::controller(InventoryAdjustmentController::class)->name('inventory.adjustments.')->prefix('/inventory/adjustments')->group(function () {
         Route::get('/', 'index')->name('index');
         Route::post('/', 'store')->name('store');
-        Route::get('/{id}', 'show')->name('show');
+        Route::get('/{id}', 'show')->whereNumber('id')->name('show');
     });
 
     // Movements

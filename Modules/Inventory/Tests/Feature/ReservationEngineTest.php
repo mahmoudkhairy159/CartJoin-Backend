@@ -8,7 +8,9 @@ use App\Contracts\Tenancy\TenantContextInterface;
 use App\Enums\Tenancy\Origin;
 use App\Enums\Tenancy\Surface;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Event;
 use Modules\Cart\App\Models\Cart;
 use Modules\Inventory\App\Contracts\InventoryServiceInterface;
 use Modules\Inventory\App\Enums\InventoryAdjustmentStatus;
@@ -16,6 +18,7 @@ use Modules\Inventory\App\Enums\InventoryLocationType;
 use Modules\Inventory\App\Enums\InventoryMovementType;
 use Modules\Inventory\App\Enums\InventoryReleaseBlockReason;
 use Modules\Inventory\App\Enums\InventoryReservationStatus;
+use Modules\Inventory\App\Events\StockAdjusted;
 use Modules\Inventory\App\Exceptions\InsufficientStockException;
 use Modules\Inventory\App\Models\InventoryAdjustment;
 use Modules\Inventory\App\Models\InventoryAdjustmentItem;
@@ -29,28 +32,6 @@ use Modules\Shipping\App\Models\ShipmentFulfillmentEvidence;
 use Modules\Tenant\App\Models\Tenant;
 use Tests\TestCase;
 
-/**
- * REQ-049-003 (MEDIUM) — Inventory reservation engine correctness.
- *
- * The Inventory module implements the platform's core anti-oversell logic:
- * a single-statement atomic UPDATE in reserve(), paired on_hand/reserved
- * decrements in confirmReservation(), zero-floored released in
- * releaseReservation(), and idempotent adjustments in applyAdjustment().
- *
- * Before this audit, the module had zero test coverage. This spec write tests
- * for the four core paths (reservation race, confirm, release, adjustment),
- * re-reading each assertion against the implementation to ensure the tests
- * would catch regressions.
- *
- * Tests are WRITTEN ONLY (hard override); not executed. The assertions verify:
- *   1. A reservation race when stock is insufficient for both requests —
- *      exactly one succeeds, the other throws InsufficientStockException.
- *   2. confirmReservation() decrements both on_hand and reserved (fulfillment).
- *   3. releaseReservation() floors reserved at 0 via GREATEST() (partial release).
- *   4. applyAdjustment() idempotency: a second call on an already-applied
- *      adjustment creates a duplicate movement (or is a no-op, depending on
- *      implementation — the assertion re-reads the code to match reality).
- */
 class ReservationEngineTest extends TestCase
 {
     use RefreshDatabase;
@@ -97,16 +78,113 @@ class ReservationEngineTest extends TestCase
         ]);
     }
 
-    /**
-     * Concurrent-style reservation race: when on_hand - reserved < qty for both
-     * requests, exactly one reserve() call succeeds; the other throws
-     * InsufficientStockException. The atomic UPDATE guards against oversell.
-     *
-     * Scenario:
-     *   - on_hand = 10, reserved = 0 (available = 10)
-     *   - Request 1: reserve(6) → succeeds, reserved becomes 6
-     *   - Request 2: reserve(6) → fails (on_hand - reserved = 10 - 6 = 4 < 6)
-     */
+    public function test_confirmation_and_release_require_the_reservations_own_tenant(): void
+    {
+        $reservation = $this->service->reserve(1, 4, $this->makeReferenceable(), (int) $this->tenant->id);
+        $foreign = clone $reservation;
+        $foreign->tenant_id = $this->tenant->id + 1;
+
+        foreach (['confirmReservation', 'releaseReservation'] as $action) {
+            try {
+                $this->service->{$action}($foreign);
+                self::fail("{$action} accepted a different tenant's reservation.");
+            } catch (ModelNotFoundException) {
+                self::assertSame(InventoryReservationStatus::ACTIVE, $reservation->fresh()->status);
+                self::assertSame(4, $this->balance->fresh()->reserved);
+                self::assertSame(10, $this->balance->fresh()->on_hand);
+                $this->assertDatabaseCount('inventory_movements', 0);
+            }
+        }
+    }
+
+    public function test_expiry_and_numeric_release_stay_in_the_acting_store(): void
+    {
+        $cart = new Cart;
+        $cart->id = 9001;
+        $reservation = $this->service->reserve(1, 4, $cart, (int) $this->tenant->id);
+        $reservation->update(['expires_at' => now()->subMinute()]);
+
+        $other = Tenant::create([
+            'code' => 'RESV_ALT',
+            'email' => 'reservation-alt@example.test',
+            'phone' => '+6100000054',
+            'is_active' => 1,
+        ]);
+        app(TenantContextInterface::class)->run($other, Surface::BACKGROUND_WORK, Origin::UNIT_OF_WORK, function () use ($reservation): void {
+            $this->service->releaseExpiredReservations();
+            try {
+                $this->service->releaseReservation($reservation->id);
+                self::fail('Numeric release crossed the acting store boundary.');
+            } catch (ModelNotFoundException) {
+                // Expected when the reservation belongs to a different store.
+            }
+        });
+        self::assertSame(InventoryReservationStatus::ACTIVE, $reservation->fresh()->status);
+        self::assertSame(4, $this->balance->fresh()->reserved);
+
+        $this->service->releaseReservation($reservation->id);
+        self::assertSame(InventoryReservationStatus::RELEASED, $reservation->fresh()->status);
+        self::assertSame(0, $this->balance->fresh()->reserved);
+    }
+
+    public function test_reservations_require_a_positive_quantity(): void
+    {
+        foreach ([0, -1] as $quantity) {
+            try {
+                $this->service->reserve(1, $quantity, $this->makeReferenceable(), (int) $this->tenant->id);
+                self::fail('Invalid hold quantity accepted.');
+            } catch (\InvalidArgumentException) {
+                self::assertSame(0, $this->balance->fresh()->reserved);
+                $this->assertDatabaseCount('inventory_reservations', 0);
+            }
+        }
+    }
+
+    public function test_duplicate_hold_confirmation_and_partial_compensations_reconcile_once(): void
+    {
+        $order = $this->makeReferenceable();
+        $reservation = $this->service->reserve(1, 5, $order, (int) $this->tenant->id);
+        $retry = $this->service->reserve(1, 5, $order, (int) $this->tenant->id);
+        self::assertTrue($reservation->is($retry));
+        self::assertSame(5, $this->balance->fresh()->reserved);
+
+        $this->service->confirmReservation($reservation);
+        $this->service->confirmReservation($retry);
+        self::assertSame(5, $this->balance->fresh()->on_hand);
+
+        self::assertSame(2, $this->service->compensateConfirmedReservation($reservation, 'reduction', 2));
+        self::assertSame(2, $this->service->compensateConfirmedReservation($reservation, 'reduction', 5));
+        self::assertSame(7, $this->balance->fresh()->on_hand);
+        self::assertSame(3, $this->service->compensateConfirmedReservation($reservation, 'cancellation', 5));
+        self::assertSame(0, $this->service->compensateConfirmedReservation($reservation, 'another-cancellation'));
+        self::assertSame(10, $this->balance->fresh()->on_hand);
+        self::assertSame(0, $this->balance->fresh()->reserved);
+        self::assertSame([-5, 2, 3], InventoryMovement::query()->orderBy('id')->pluck('quantity')->all());
+        $this->assertDatabaseCount('inventory_reservation_compensations', 2);
+    }
+
+    public function test_mismatched_adjustment_tenant_cannot_mutate_another_stores_ledger(): void
+    {
+        $adjustment = InventoryAdjustment::create([
+            'tenant_id' => $this->tenant->id,
+            'location_id' => $this->location->id,
+            'reason' => 'Stock recount',
+            'status' => InventoryAdjustmentStatus::PENDING,
+        ]);
+        $adjustment->items()->create(['variant_id' => $this->balance->variant_id, 'quantity_change' => 3]);
+        $foreign = clone $adjustment;
+        $foreign->tenant_id = $this->tenant->id + 1;
+
+        try {
+            $this->service->applyAdjustment($foreign);
+            self::fail('Adjustment applied across tenants.');
+        } catch (ModelNotFoundException) {
+            self::assertSame(InventoryAdjustmentStatus::PENDING, $adjustment->fresh()->status);
+            self::assertSame(10, $this->balance->fresh()->on_hand);
+            $this->assertDatabaseCount('inventory_movements', 0);
+        }
+    }
+
     public function test_expiry_retains_order_stock_with_partial_test_handoff_and_records_attention(): void
     {
         $order = $this->makeReferenceable();
@@ -280,6 +358,8 @@ class ReservationEngineTest extends TestCase
             'quantity_change' => 3,
         ]);
 
+        Event::fake([StockAdjusted::class]);
+
         // First apply.
         $this->service->applyAdjustment($adjustment);
 
@@ -307,6 +387,8 @@ class ReservationEngineTest extends TestCase
             ->where('variant_id', $this->balance->variant_id)
             ->count();
         $this->assertSame(1, $movementCount2); // Still 1, not 2
+        Event::assertDispatchedTimes(StockAdjusted::class, 1);
+        Event::assertDispatched(StockAdjusted::class, fn (StockAdjusted $event) => $event->adjustment->status === InventoryAdjustmentStatus::APPLIED);
     }
 
     /**

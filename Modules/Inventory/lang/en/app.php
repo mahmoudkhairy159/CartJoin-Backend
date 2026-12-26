@@ -3,6 +3,8 @@
 declare(strict_types=1);
 
 return [
+    'location-code-taken' => 'The code has already been taken for this tenant.',
+    'branch-outside-store' => 'The selected branch does not belong to this tenant.',
     'release_attention' => ['physical_obligation' => 'Stock hold retained: physical handoff evidence requires store review.'],
     'variants-retrieved' => 'Inventory variants retrieved successfully.',
     'not-found' => 'Inventory record not found.',
