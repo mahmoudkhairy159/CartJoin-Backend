@@ -43,6 +43,14 @@ The [checkout service](Modules/Invoice/App/Services/CheckoutService.php) commits
 | A stock failure rolls back every order. The same key works after restocking and a second replay returns the original orders. | [Rollback, retry and replay](Modules/Invoice/Tests/Feature/CheckoutAtomicityTest.php) |
 | The gateway is called once even when a successful checkout is replayed. | [Payment and idempotency](Modules/Invoice/Tests/Feature/CheckoutServiceTest.php) |
 
+### Recover an interrupted purchase
+
+The current buyer or guest can read the latest 30 sessions with `GET /api/user/v1/checkout/recover` or the corresponding `guest/checkout/recover` route. Use the original store and guest token for guest purchases. [Session history](Modules/Invoice/App/Repositories/CheckoutSessionRepository.php) limits invoices and order IDs to the buyer and tenant. Reading history never initiates a payment.
+
+For completed invoices the [payment lookup](Modules/Payment/App/Repositories/PaymentRepository.php) selects one attempt per invoice in a single query. The newest capture or refund takes priority over later failed attempts. If no capture exists, the latest attempt wins. Payable invoices still require fresh stock, funding and provider checks. Use `can_retry` to decide whether to offer another attempt. A payment under review must wait for a confirmed result.
+
+The [history regression test](Modules/Payment/Tests/Feature/InvoiceLevelPaymentTest.php) compares query counts for one and five completed purchases. It also covers mixed histories and a payment from another tenant.
+
 ### Concurrency trade-off
 
 Checkout locks the tenant row before the cart. That row exists even before the first order of a new month, so two customers cannot allocate the same next order number through this path. The trade-off is that independent checkouts in the same store can queue behind one another. The payment call happens after the lock is released.

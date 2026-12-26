@@ -15,7 +15,9 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Modules\Currency\App\Models\Currency;
+use Modules\Invoice\App\Contracts\CheckoutSessionInterface;
 use Modules\Invoice\App\Enums\InvoiceStatus;
+use Modules\Invoice\App\Models\CheckoutSession;
 use Modules\Invoice\App\Models\Invoice;
 use Modules\Notification\App\Jobs\SendNotificationJob;
 use Modules\Order\App\Contracts\OrderServiceInterface;
@@ -95,6 +97,76 @@ class InvoiceLevelPaymentTest extends TestCase
             'tenant_id' => $this->tenantId,
             'is_active' => true,
         ]);
+    }
+
+    public function test_checkout_history_batches_terminal_payments_and_preserves_capture_priority(): void
+    {
+        $history = app(CheckoutSessionInterface::class);
+        $read = function () use ($history): array {
+            DB::flushQueryLog();
+            DB::enableQueryLog();
+            try {
+                $rows = $history->recover($this->tenantId, $this->buyer->id, null)['checkouts'];
+
+                return [$rows, count(DB::getQueryLog())];
+            } finally {
+                DB::disableQueryLog();
+            }
+        };
+
+        $expected = [];
+        foreach ([
+            [InvoiceStatus::PAID, PaymentStatus::PAID],
+            [InvoiceStatus::PARTIALLY_CREDITED, PaymentStatus::PARTIAL_REFUND],
+            [InvoiceStatus::CREDITED, PaymentStatus::REFUNDED],
+            [InvoiceStatus::CANCELLED, PaymentStatus::EXPIRED],
+            [InvoiceStatus::CANCELLED, null],
+        ] as [$status, $payment]) {
+            $order = $this->createOrder('20.00');
+            $invoice = $this->createInvoiceForOrders([$order]);
+            $session = CheckoutSession::create([
+                'tenant_id' => $this->tenantId, 'user_id' => $this->buyer->id, 'cart_id' => 1,
+                'public_id' => (string) Str::uuid(), 'purchase_cycle' => (string) Str::uuid(),
+                'basket_version' => 1, 'expires_at' => now()->addMinutes(30),
+            ]);
+            $session->forceFill(['confirmed_at' => now()])->save();
+            // Seed the historical link directly. Numbered invoices are immutable through the model.
+            DB::table('invoices')->where('id', $invoice->id)->update([
+                'status' => $status->value, 'checkout_session_id' => $session->public_id,
+            ]);
+            $attempts = Payment::factory()->state([
+                'tenant_id' => $this->tenantId, 'invoice_id' => $invoice->id, 'order_id' => null,
+                'currency_id' => $invoice->currency_id, 'amount' => '20.00',
+            ]);
+            if ($payment === PaymentStatus::EXPIRED) {
+                $attempts->create(['status' => PaymentStatus::FAILED]);
+            }
+            if ($payment !== null) {
+                $attempt = $attempts->create(['status' => $payment]);
+                if ($payment === PaymentStatus::PAID) {
+                    $attempt->replicate()->fill(['status' => PaymentStatus::FAILED])->save();
+                }
+            } else {
+                // A mismatched historical link must not contribute another tenant's capture.
+                $foreign = $attempts->create(['status' => PaymentStatus::PAID]);
+                DB::table('payments')->where('id', $foreign->id)->update(['tenant_id' => Tenant::factory()->create()->id]);
+            }
+            $expected[$invoice->id] = $payment?->value;
+            if (count($expected) === 1) {
+                [, $one] = $read();
+            }
+        }
+
+        [$rows, $many] = $read();
+        $this->assertSame(array_reverse($expected, true), array_column($rows, 'payment_status', 'invoice_id'));
+        $this->assertSame(array_fill(0, count($expected), false), array_column($rows, 'can_retry'));
+        $this->assertSame($one, $many, 'Adding completed purchases should not issue extra queries.');
+
+        $open = $this->createInvoiceForOrders([$this->createOrder('20.00')]);
+        $operations = app(PaymentOperationInterface::class);
+        $mixed = $operations->summaries($this->tenantId, [$open, $invoice->refresh()]);
+        $this->assertSame($operations->summary($open), $mixed[$open->id]);
+        $this->assertSame(['payment_status' => null, 'can_retry' => false], $mixed[$invoice->id]);
     }
 
     public function test_paying_a_three_order_invoice_creates_exactly_one_payment_for_the_full_invoice_amount(): void

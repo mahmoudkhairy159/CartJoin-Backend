@@ -30,6 +30,7 @@ use Modules\GiftCard\App\DTOs\GiftCardApplicationData;
 use Modules\Inventory\App\Contracts\InventoryServiceInterface;
 use Modules\Inventory\App\Models\InventoryLocation;
 use Modules\Invoice\App\Contracts\CheckoutServiceInterface;
+use Modules\Invoice\App\Contracts\CheckoutSessionRepositoryInterface;
 use Modules\Invoice\App\Contracts\InvoiceServiceInterface;
 use Modules\Invoice\App\Contracts\PaymentInitiatorInterface;
 use Modules\Invoice\App\DTOs\CheckoutResult;
@@ -38,7 +39,6 @@ use Modules\Invoice\App\Exceptions\CheckoutPaymentException;
 use Modules\Invoice\App\Exceptions\CheckoutValidationException;
 use Modules\Invoice\App\Models\Invoice;
 use Modules\Invoice\App\Models\OrderDraft;
-use Modules\Invoice\App\Repositories\CheckoutSessionRepository;
 use Modules\Invoice\App\Repositories\OrderDraftRepository;
 use Modules\Loyalty\App\Contracts\LoyaltyCheckoutInterface;
 use Modules\Order\App\Enums\OrderStatus;
@@ -90,7 +90,7 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
         protected readonly OrderGroupingService $orderGroupingService,
         protected readonly Container $container,
         private readonly OrderDraftRepository $drafts,
-        private readonly CheckoutSessionRepository $sessions,
+        private readonly CheckoutSessionRepositoryInterface $sessions,
     ) {}
 
     protected function getRepository(): CustomBaseRepository
@@ -142,25 +142,24 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
         }
 
         if (! isset($checkoutData['checkout_id'], $checkoutData['purchase_cycle'], $checkoutData['basket_version'])) {
-            CheckoutSessionRepository::conflict('checkout_refresh_required');
+            throw CheckoutValidationException::conflict('checkout_refresh_required');
         }
         // Persist the binding even when pricing or stock later rejects placement.
         // A retried transaction may use the same inputs, never a different intent.
         $hash = CheckoutSessionService::fingerprint($checkoutData);
         $this->sessions->transaction(function () use ($tenantId, $userId, $guest, $idempotencyKey, $checkoutData, $hash): void {
             $this->sessions->authorize($tenantId, $userId, $guest, true);
-            $prior = $this->sessions->binding($tenantId, $userId, CheckoutSessionRepository::CONFIRM, $idempotencyKey, $hash);
+            $prior = $this->sessions->binding($tenantId, $userId, CheckoutSessionRepositoryInterface::CONFIRM, $idempotencyKey, $hash);
             if ($prior) {
                 return;
             }
-            $session = $this->sessions->owned($tenantId, $userId)->where('public_id', $checkoutData['checkout_id'])
-                ->lockForUpdate()->firstOrFail();
+            $session = $this->sessions->lockById($tenantId, $userId, $checkoutData['checkout_id']);
             $existing = Invoice::query()->where('tenant_id', $tenantId)->where('user_id', $userId)
                 ->where('idempotency_key', $idempotencyKey)->lockForUpdate()->first();
             if ($existing || ($session->confirmed_at && ! hash_equals($session->confirmation_hash, $hash))) {
-                CheckoutSessionRepository::conflict('idempotency_conflict');
+                throw CheckoutValidationException::conflict('idempotency_conflict');
             }
-            $this->sessions->remember($session, CheckoutSessionRepository::CONFIRM, $idempotencyKey, $hash);
+            $this->sessions->remember($session, CheckoutSessionRepositoryInterface::CONFIRM, $idempotencyKey, $hash);
         });
 
         return $this->place($userId, $tenantId, $idempotencyKey, $checkoutData, guest: $guest);
@@ -212,11 +211,11 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
             if (! $draft) {
                 $this->sessions->authorize($tenantId, $userId, $guest, true);
                 $hash = CheckoutSessionService::fingerprint($checkoutData);
-                $session = $this->sessions->binding($tenantId, $userId, CheckoutSessionRepository::CONFIRM, $idempotencyKey, $hash);
+                $session = $this->sessions->binding($tenantId, $userId, CheckoutSessionRepositoryInterface::CONFIRM, $idempotencyKey, $hash);
                 abort_unless($session && $session->public_id === $checkoutData['checkout_id'], 404);
                 if ($session->confirmed_at) {
                     if (! hash_equals($session->confirmation_hash, $hash)) {
-                        CheckoutSessionRepository::conflict('idempotency_conflict');
+                        throw CheckoutValidationException::conflict('idempotency_conflict');
                     }
 
                     return $this->sessions->invoice($session, true);
@@ -224,10 +223,10 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
                 // An invoice may have been claimed since the confirmation key was bound.
                 if (Invoice::query()->where('tenant_id', $tenantId)->where('user_id', $userId)
                     ->where('idempotency_key', $idempotencyKey)->lockForUpdate()->first()) {
-                    CheckoutSessionRepository::conflict('idempotency_conflict');
+                    throw CheckoutValidationException::conflict('idempotency_conflict');
                 }
                 if (! $session->expires_at->isFuture()) {
-                    CheckoutSessionRepository::conflict('checkout_expired');
+                    throw CheckoutValidationException::conflict('checkout_expired');
                 }
             }
 
@@ -240,7 +239,7 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
             if ($session && ($session->purchase_cycle !== $checkoutData['purchase_cycle']
                 || $session->basket_version !== (int) $checkoutData['basket_version']
                 || $session->status($cart) !== 'open' || $cart->basket_version !== $session->basket_version)) {
-                CheckoutSessionRepository::conflict();
+                throw CheckoutValidationException::conflict();
             }
             if ($draft === null && array_key_exists('wallet_hold_public_id', $checkoutData)
                 && ($checkoutData['wallet_hold_public_id'] !== null || $this->container->bound(WalletCheckoutInterface::class))) {
@@ -309,7 +308,7 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
             if ($session && isset($checkoutData['tender_revision'])) {
                 $tenders = $this->cartService->reviewedTenders($cart, (string) $quote->totals['grand_total']);
                 if (! hash_equals($tenders['tender_revision'], $checkoutData['tender_revision'])) {
-                    CheckoutSessionRepository::conflict();
+                    throw CheckoutValidationException::conflict();
                 }
             }
             // BE-2 item 6: loyalty is a TENDER, not a post-tax discount. It

@@ -9,6 +9,7 @@ use Illuminate\Console\Scheduling\Schedule;
 use Modules\Invoice\App\Console\QueueInvoiceSequenceAudit;
 use Modules\Invoice\App\Contracts\CheckoutServiceInterface;
 use Modules\Invoice\App\Contracts\CheckoutSessionInterface;
+use Modules\Invoice\App\Contracts\CheckoutSessionRepositoryInterface;
 use Modules\Invoice\App\Contracts\CreditNoteServiceInterface;
 use Modules\Invoice\App\Contracts\InvoiceNumberGeneratorInterface;
 use Modules\Invoice\App\Contracts\InvoiceSequenceAuditInterface;
@@ -25,6 +26,7 @@ use Modules\Invoice\App\Observers\CreditNoteItemObserver;
 use Modules\Invoice\App\Observers\CreditNoteObserver;
 use Modules\Invoice\App\Observers\InvoiceItemObserver;
 use Modules\Invoice\App\Observers\InvoiceObserver;
+use Modules\Invoice\App\Repositories\CheckoutSessionRepository;
 use Modules\Invoice\App\Services\CheckoutService;
 use Modules\Invoice\App\Services\CheckoutSessionService;
 use Modules\Invoice\App\Services\CreditNoteService;
@@ -107,6 +109,7 @@ class InvoiceServiceProvider extends ModuleServiceProvider
         $this->app->bind(InvoiceServiceInterface::class, InvoiceService::class);
         $this->app->bind(CreditNoteServiceInterface::class, CreditNoteService::class);
         $this->app->bind(CheckoutSessionInterface::class, CheckoutSessionService::class);
+        $this->app->bind(CheckoutSessionRepositoryInterface::class, CheckoutSessionRepository::class);
         $this->app->bind(CheckoutServiceInterface::class, CheckoutService::class);
         $this->app->bind(OrderDraftServiceInterface::class, OrderDraftService::class);
 
