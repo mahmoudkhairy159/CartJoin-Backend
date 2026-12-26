@@ -180,7 +180,7 @@ class PromotionController extends BaseController
             $promotion = $this->promotionService->activate($id);
 
             return $this->successResponse(
-                new PromotionResource($promotion->load(['rules', 'rewards'])),
+                new PromotionResource($promotion),
                 __('promotion::app.promotions.activate-success'),
                 200,
             );

@@ -73,7 +73,7 @@ class PromotionService extends BaseService implements PromotionServiceInterface
         );
 
         if (! $promotion) {
-            throw new \RuntimeException(__('promotion::app.promotions.not-found'));
+            throw new \Illuminate\Database\Eloquent\ModelNotFoundException(__('promotion::app.promotions.not-found'));
         }
 
         return $promotion->loadMissing($with);
@@ -138,7 +138,7 @@ class PromotionService extends BaseService implements PromotionServiceInterface
             );
 
             if (! $promotion) {
-                throw new \RuntimeException(__('promotion::app.promotions.not-found'));
+                throw new \Illuminate\Database\Eloquent\ModelNotFoundException(__('promotion::app.promotions.not-found'));
             }
 
             if ($promotion->status !== PromotionStatus::DRAFT) {

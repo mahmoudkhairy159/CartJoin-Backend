@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Promotion\Tests\Feature;
 
+use Illuminate\Support\Facades\DB;
 use Modules\Promotion\App\Enums\PromotionStatus;
 
 /**
@@ -432,10 +433,22 @@ class PromotionControllerTest extends PromotionTestCase
             'is_stackable' => true,
         ]);
 
-        $this->actingAs($this->tenantAdminA, 'tenant-api')
-            ->postJson('/api/tenant/v1/promotions/'.$promotion->id.'/activate')
-            ->assertOk()
-            ->assertJsonPath('data.status', PromotionStatus::ACTIVE->value);
+        DB::enableQueryLog();
+        try {
+            $this->actingAs($this->tenantAdminA, 'tenant-api')
+                ->postJson('/api/tenant/v1/promotions/'.$promotion->id.'/activate')
+                ->assertOk()
+                ->assertJsonStructure(['data' => ['rules', 'rewards']])
+                ->assertJsonPath('data.status', PromotionStatus::ACTIVE->value);
+
+            $sql = collect(DB::getQueryLog())->pluck('query');
+            foreach (['promotion_rules', 'promotion_rewards'] as $table) {
+                $this->assertCount(1, $sql->filter(fn (string $query) => str_contains($query, $table)), $table);
+            }
+        } finally {
+            DB::disableQueryLog();
+            DB::flushQueryLog();
+        }
 
         $this->assertSame(PromotionStatus::ACTIVE, $promotion->refresh()->status);
     }
