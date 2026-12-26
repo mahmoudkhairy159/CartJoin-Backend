@@ -79,6 +79,10 @@ To check the entire backend, select **full** when running the [Invoice tests wor
 
 For local full runs, omit `--testsuite Invoice` in the command above. Use only disposable services. The dedicated MySQL fixtures use `CARTJOIN_LOCK_TEST_SCHEMA` and `CARTJOIN_ENUM_TEST_SCHEMA` with the MySQL host and credentials. Leave the default test connection on SQLite. Recently viewed tests use phpredis and random guest session IDs. Each test deletes only its own list.
 
+### Verify a purchase and its refund
+
+In the isolated test environment above, run `php vendor/bin/phpunit Modules/Refund/Tests/Feature/SamePurchaseReturnRefundTest.php`. The test follows one EGP invoice from checkout through payment, packing, delivery, restock, refund and credit note. It checks a different buyer and a second store, repeats callbacks and reconciliation, and verifies the final customer receipt. The test payment adapter, operator delivery and synchronous jobs keep the run independent of external providers.
+
 ## Domain modules
 
 | Domain | What's inside |
