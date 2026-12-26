@@ -77,6 +77,13 @@ final class SeoControllerTest extends TestCase
 
         $this->getJson('/api/tenant/v1/seo/meta/category/'.$ownCategory->id)->assertOk();
         $this->getJson('/api/tenant/v1/seo/meta/category/'.$foreignCategory->id)->assertNotFound();
+        $this->getJson('/api/tenant/v1/seo/meta/entities/unknown?per_page=0')->assertNotFound();
+        $this->getJson('/api/tenant/v1/seo/meta/category/'.$foreignCategory->id.'?locale[]=ar')->assertNotFound();
+        $this->getJson('/api/tenant/v1/seo/meta/category/'.$ownCategory->id.'?locale[]=ar')->assertUnprocessable();
+        $this->getJson('/api/tenant/v1/seo/meta/entities/category?search[]=bad&page=0&perPage=wrong')
+            ->assertUnprocessable()->assertJsonValidationErrors(['page', 'per_page', 'search']);
+        $this->getJson('/api/tenant/v1/seo/meta/entities/category?perPage=2')
+            ->assertOk()->assertJsonPath('data.pagination.per_page', 2);
         $this->putJson('/api/tenant/v1/seo/meta/category/'.$foreignCategory->id, ['title' => 'Foreign'])
             ->assertNotFound();
     }

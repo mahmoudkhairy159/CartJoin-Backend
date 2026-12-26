@@ -38,6 +38,19 @@ final class PublicRoutesTest extends TestCase
         $response->assertNotFound();
     }
 
+    public function test_redirect_query_rejects_invalid_recording_flags_only_after_tenant_resolution(): void
+    {
+        $api = '/api/user/v1/seo/redirects/resolve?path=%2Fold';
+        $this->getJson($api.'&record_miss[]=1')->assertNotFound();
+        $tenant = Tenant::factory()->create();
+        $this->withHeader('X-Tenant-ID', (string) $tenant->id);
+        $this->getJson($api.'&recordMiss[]=1')->assertUnprocessable()
+            ->assertJsonValidationErrors('record_miss')->assertHeader('Cache-Control', 'no-store, private');
+        $this->getJson($api.'&record_miss=false')->assertNotFound();
+        $this->getJson('/api/user/v1/seo/redirects/resolve?path=https://invalid.test')->assertUnprocessable();
+        $this->get('/sitemap-products.xml?v[]=bad')->assertNotFound();
+    }
+
     public function test_sitemap_xml_404s_when_not_yet_generated(): void
     {
         $tenant = Tenant::factory()->create();

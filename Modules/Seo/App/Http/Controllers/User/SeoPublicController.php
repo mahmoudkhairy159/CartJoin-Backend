@@ -9,6 +9,7 @@ use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\Response;
 use Modules\Seo\App\Contracts\SitemapGeneratorServiceInterface;
+use Modules\Seo\App\Http\Requests\User\SitemapTypeRequest;
 use Modules\Seo\App\Support\SeoTenantResolver;
 
 /**
@@ -43,12 +44,11 @@ class SeoPublicController extends Controller
     /**
      * Serve one sub-sitemap (`products` / `categories` / `pages` / `brands`).
      */
-    public function sitemapType(Request $request, string $type): mixed
+    public function sitemapType(SitemapTypeRequest $request, string $type): mixed
     {
         $tenantId = $this->resolveTenantOr404($request);
 
-        $version = $request->query('v');
-        abort_if($version !== null && ! is_string($version), 404);
+        $version = $request->validated('v');
 
         return $this->serveXml($request, $this->generator->read($tenantId, $type, $version));
     }
