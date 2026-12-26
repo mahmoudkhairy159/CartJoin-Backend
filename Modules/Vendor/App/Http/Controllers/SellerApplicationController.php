@@ -6,8 +6,9 @@ namespace Modules\Vendor\App\Http\Controllers;
 
 use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
-use Illuminate\Validation\Rules\Password;
+use Modules\Vendor\App\Http\Requests\Admin\SellerApplication\ReviewSellerApplicationRequest;
+use Modules\Vendor\App\Http\Requests\Platform\SellerApplication\SubmitSellerApplicationRequest;
+use Modules\Vendor\App\Http\Requests\Platform\SellerApplication\VerifySellerApplicationRequest;
 use Modules\Vendor\App\Services\SellerApplications;
 
 final class SellerApplicationController
@@ -16,24 +17,16 @@ final class SellerApplicationController
 
     public function __construct(private readonly SellerApplications $applications) {}
 
-    public function submit(Request $request): JsonResponse
+    public function submit(SubmitSellerApplicationRequest $request): JsonResponse
     {
-        $this->applications->submit($request->validate([
-            'email' => ['required', 'email', 'max:254'],
-            'phone' => ['required', 'regex:/^\+[1-9][0-9]{9,14}$/'],
-            'owner_name' => ['required', 'string', 'min:2', 'max:120'],
-            'name_en' => ['required', 'string', 'min:2', 'max:160'],
-            'name_ar' => ['required', 'string', 'min:2', 'max:160'],
-        ]));
+        $this->applications->submit($request->validated());
 
         return $this->successResponse(null, '', 202);
     }
 
-    public function verify(Request $request): JsonResponse
+    public function verify(VerifySellerApplicationRequest $request): JsonResponse
     {
-        $data = $request->validate(['email' => ['required', 'email', 'max:254'],
-            'code' => ['required', 'string', 'size:48'],
-            'password' => ['required', 'confirmed', 'max:72', Password::min(12)->mixedCase()->numbers()->symbols()]]);
+        $data = $request->validated();
         $this->applications->verify($data['email'], $data['code'], $data['password']);
 
         return $this->successResponse(null);
@@ -44,10 +37,9 @@ final class SellerApplicationController
         return $this->successResponse($this->applications->pending());
     }
 
-    public function review(Request $request, string $reference): JsonResponse
+    public function review(ReviewSellerApplicationRequest $request, string $reference): JsonResponse
     {
-        $data = $request->validate(['approve' => ['required', 'boolean']]);
-        $this->applications->review($reference, (bool) $data['approve']);
+        $this->applications->review($reference, $request->approved());
 
         return $this->successResponse(null);
     }
