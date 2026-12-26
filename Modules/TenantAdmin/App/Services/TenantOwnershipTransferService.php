@@ -21,20 +21,19 @@ final readonly class TenantOwnershipTransferService implements TenantOwnershipTr
 
     public function pending(int $tenantId, TenantAdmin $actor): ?array
     {
-        return $this->transfers->pending($tenantId)->where(fn ($query) => $query->where('requested_by_id', $actor->id)
-            ->orWhere('target_admin_id', $actor->id))->latest('id')->first()?->summary();
+        return $this->transfers->pendingForActor($tenantId, (int) $actor->id)?->summary();
     }
 
     public function request(int $tenantId, TenantAdmin $actor, int $targetId, string $reason, string $password): array
     {
         return DB::transaction(function () use ($tenantId, $actor, $targetId, $reason, $password): array {
-            $this->lockTenant($tenantId);
+            $this->transfers->lockActiveTenant($tenantId);
             $requester = $this->transfers->eligible($tenantId, (int) $actor->id);
             abort_unless($requester->is_owner && $requester->hasPermission('my-tenant-management.update-owners'), 403);
             $this->confirmPassword($requester, $password);
             $target = $this->transfers->eligible($tenantId, $targetId);
             abort_unless($target->role?->permission_type === TenantRolePermissionType::ALL && $requester->id !== $target->id, 409);
-            $pending = $this->transfers->pending($tenantId)->first();
+            $pending = $this->transfers->lockPending($tenantId);
             if ($pending !== null) {
                 abort_unless($pending->requested_by_id === (int) $requester->id && $pending->target_admin_id === $targetId && $pending->reason === $reason, 409);
 
@@ -51,13 +50,14 @@ final readonly class TenantOwnershipTransferService implements TenantOwnershipTr
     public function accept(int $tenantId, TenantAdmin $actor, int $id, string $password): void
     {
         DB::transaction(function () use ($tenantId, $actor, $id, $password): void {
-            $this->lockTenant($tenantId);
+            $this->transfers->lockActiveTenant($tenantId);
             $target = $this->transfers->eligible($tenantId, (int) $actor->id);
             $this->confirmPassword($target, $password);
-            $transfer = $this->transfers->pending($tenantId)->where('target_admin_id', $target->id)->findOrFail($id);
+            $transfer = $this->transfers->lockForAcceptance($tenantId, (int) $target->id, $id);
             $requester = $this->transfers->eligible($tenantId, $transfer->requested_by_id);
             $this->staff->transferOwnership($tenantId, (int) $target->id, $transfer->reason, $requester);
-            $transfer->update(['accepted_at' => now()]);
+            $transfer->accepted_at = now();
+            $this->transfers->persist($transfer);
             $this->audit->recordTransactional($tenantId, 'tenant_ownership_transfer_accepted', $transfer, ['requested_by_id' => $requester->id], $target);
         }, 3);
     }
@@ -65,16 +65,12 @@ final readonly class TenantOwnershipTransferService implements TenantOwnershipTr
     public function cancel(int $tenantId, TenantAdmin $actor, int $id): void
     {
         DB::transaction(function () use ($tenantId, $actor, $id): void {
-            $this->lockTenant($tenantId);
-            $transfer = $this->transfers->pending($tenantId)->where('requested_by_id', $actor->id)->findOrFail($id);
-            $transfer->update(['cancelled_at' => now()]);
+            $this->transfers->lockActiveTenant($tenantId);
+            $transfer = $this->transfers->lockForCancellation($tenantId, (int) $actor->id, $id);
+            $transfer->cancelled_at = now();
+            $this->transfers->persist($transfer);
             $this->audit->recordTransactional($tenantId, 'tenant_ownership_transfer_cancelled', $transfer, [], $actor);
         }, 3);
-    }
-
-    private function lockTenant(int $tenantId): void
-    {
-        DB::table('tenants')->where('id', $tenantId)->where('is_active', 1)->lockForUpdate()->firstOrFail();
     }
 
     private function confirmPassword(TenantAdmin $staff, string $password): void

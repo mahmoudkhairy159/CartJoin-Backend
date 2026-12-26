@@ -46,24 +46,6 @@ class TenantAdminExportJob extends Model
         'expires_at' => 'datetime',
     ];
 
-    /**
-     * Ownership is the (guard, id) pair: admin-api and tenant-api actor ids
-     * overlap, so the id alone cannot identify the requester.
-     */
-    public function belongsToRequester(?int $requesterId, string $requesterGuard = 'admin-api'): bool
-    {
-        return $this->requester_guard === $requesterGuard
-            && (int) $this->requester_id === (int) $requesterId;
-    }
-
-    /**
-     * Tenant-surface lookups must never see another tenant's job.
-     */
-    public function belongsToTenant(int $tenantId): bool
-    {
-        return (int) $this->tenant_id === $tenantId;
-    }
-
     public function isExpired(): bool
     {
         return $this->expires_at !== null && $this->expires_at->isPast();

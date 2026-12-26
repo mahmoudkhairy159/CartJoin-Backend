@@ -33,7 +33,7 @@ final readonly class TenantAdminInvitationService implements TenantAdminInvitati
 
     public function list(TenantAdmin $actor, int $perPage): LengthAwarePaginator
     {
-        return $this->invitations->forTenant((int) $actor->tenant_id)->latest('id')->paginate(ApiPagination::limit($perPage));
+        return $this->invitations->paginateForTenant((int) $actor->tenant_id, ApiPagination::limit($perPage));
     }
 
     public function invite(TenantAdmin $actor, array $data): TenantAdminInvitation
@@ -51,9 +51,8 @@ final readonly class TenantAdminInvitationService implements TenantAdminInvitati
             $this->assertNoPendingInvitation($tenantId, $data['email'], $data['phone']);
 
             $token = Str::random(64);
-            $invitation = $this->invitations->forTenant($tenantId)->create([
+            $invitation = $this->invitations->issue($tenantId, [
                 ...$data,
-                'tenant_id' => $tenantId,
                 'invited_by_id' => $actor->id,
                 'token_hash' => hash('sha256', $token),
                 'expires_at' => now()->addHours((int) config('tenantadmin.invite_expiry_hours', 48)),
@@ -71,7 +70,7 @@ final readonly class TenantAdminInvitationService implements TenantAdminInvitati
             $tenantId = (int) $actor->tenant_id;
             $this->policy->lockTenants($tenantId);
             $actor = $this->policy->actor($tenantId, (int) $actor->id, 'tenant-admins.create');
-            $invitation = $this->invitations->forTenant($tenantId)->findOrFail($invitationId);
+            $invitation = $this->invitations->lockInvitation($tenantId, $invitationId);
             $this->assertOpen($invitation);
             $this->policy->assertCanAssign($actor, $tenantId, (int) $invitation->role_id);
             if ($invitation->branch_ids !== null) {
@@ -81,7 +80,7 @@ final readonly class TenantAdminInvitationService implements TenantAdminInvitati
             $this->assertNoPendingInvitation($tenantId, $invitation->email, $invitation->phone, $invitationId);
 
             $token = Str::random(64);
-            $invitation->update([
+            $this->invitations->persist($invitation, [
                 'invited_by_id' => $actor->id,
                 'token_hash' => hash('sha256', $token),
                 'expires_at' => now()->addHours((int) config('tenantadmin.invite_expiry_hours', 48)),
@@ -99,7 +98,7 @@ final readonly class TenantAdminInvitationService implements TenantAdminInvitati
             $tenantId = (int) $actor->tenant_id;
             $this->policy->lockTenants($tenantId);
             $actor = $this->policy->actor($tenantId, (int) $actor->id, 'tenant-admins.destroy');
-            $invitation = $this->invitations->forTenant($tenantId)->findOrFail($invitationId);
+            $invitation = $this->invitations->lockInvitation($tenantId, $invitationId);
             if ($invitation->accepted_at !== null) {
                 throw ValidationException::withMessages(['invitation' => __('tenantadmin::app.staff.invitation-invalid')]);
             }
@@ -107,7 +106,7 @@ final readonly class TenantAdminInvitationService implements TenantAdminInvitati
                 return;
             }
             $this->policy->assertCanAssign($actor, $tenantId, $invitation->role_id);
-            $invitation->update(['revoked_at' => now()]);
+            $this->invitations->persist($invitation, ['revoked_at' => now()]);
             $this->audit->recordTransactional($tenantId, 'tenant_staff_invitation_revoked', $invitation, [], $actor);
         });
     }
@@ -117,10 +116,10 @@ final readonly class TenantAdminInvitationService implements TenantAdminInvitati
         $tenantId = (int) $tenant->id;
         DB::transaction(function () use ($tenantId, $token, $password): void {
             $this->policy->lockTenants($tenantId);
-            if (! Tenant::withoutActiveScope()->where('is_active', 1)->whereKey($tenantId)->exists()) {
+            if ($this->invitations->activeTenant($tenantId) === null) {
                 throw ValidationException::withMessages(['token' => __('tenantadmin::app.staff.invitation-invalid')]);
             }
-            $invitation = $this->invitations->forTenant($tenantId)->where('token_hash', hash('sha256', $token))->first();
+            $invitation = $this->invitations->lockByToken($tenantId, hash('sha256', $token));
             if ($invitation === null || $invitation->status() !== 'pending' || $invitation->role_id === null) {
                 throw ValidationException::withMessages(['token' => __('tenantadmin::app.staff.invitation-invalid')]);
             }
@@ -143,7 +142,7 @@ final readonly class TenantAdminInvitationService implements TenantAdminInvitati
             if ($invitation->branch_ids !== null) {
                 $this->branches->replace($tenantId, (int) $admin->id, true, $invitation->branch_ids, $actor);
             }
-            $invitation->update(['accepted_by_id' => $admin->id, 'accepted_at' => now()]);
+            $this->invitations->persist($invitation, ['accepted_by_id' => $admin->id, 'accepted_at' => now()]);
             $this->audit->recordTransactional($tenantId, 'tenant_staff_invitation_accepted', $invitation, ['admin_id' => $admin->id], $admin);
         });
     }
@@ -162,19 +161,15 @@ final readonly class TenantAdminInvitationService implements TenantAdminInvitati
 
     private function assertNoPendingInvitation(int $tenantId, string $email, string $phone, ?int $exceptId = null): void
     {
-        $pending = $this->invitations->forTenant($tenantId)->whereNull('accepted_at')->whereNull('revoked_at')
-            ->when($exceptId !== null, fn ($query) => $query->where('id', '!=', $exceptId))
-            ->where('expires_at', '>', now())
-            ->where(fn ($query) => $query->where('email', $email)->orWhere('phone', $phone))
-            ->exists();
-        if ($pending) {
+        if ($this->invitations->hasPending($tenantId, $email, $phone, $exceptId)) {
             throw ValidationException::withMessages(['email' => __('tenantadmin::app.staff.invitation-exists')]);
         }
     }
 
     private function send(TenantAdminInvitation $invitation, string $token): void
     {
-        $tenant = Tenant::query()->findOrFail($invitation->tenant_id);
+        $tenant = $this->invitations->activeTenant((int) $invitation->tenant_id);
+        abort_if($tenant === null, 404);
         $configuredUrl = Str::before((string) config('tenantadmin.invite_accept_url'), '#');
         $url = str_replace('{tenant}', rawurlencode(strtolower($tenant->code)), $configuredUrl);
         $link = url($url).(str_contains($url, '?') ? '&' : '?').http_build_query([

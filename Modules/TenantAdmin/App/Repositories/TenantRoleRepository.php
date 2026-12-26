@@ -22,4 +22,19 @@ class TenantRoleRepository extends CustomBaseRepository implements TenantRoleRep
             ->whereHas('translations', fn ($query) => $query->where('locale', $locale)->where('name', $name))
             ->exists();
     }
+
+    public function lockForTenant(int $tenantId, int $roleId): TenantRole
+    {
+        return TenantRole::query()->where('tenant_id', $tenantId)->lockForUpdate()->findOrFail($roleId);
+    }
+
+    public function assignedToOwner(TenantRole $role): bool
+    {
+        return $role->tenantAdmins()->where('tenant_id', $role->tenant_id)->where('is_owner', 1)->exists();
+    }
+
+    public function assignmentCount(TenantRole $role): int
+    {
+        return $role->tenantAdmins()->count();
+    }
 }

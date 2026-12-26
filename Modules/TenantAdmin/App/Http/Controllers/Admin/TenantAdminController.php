@@ -12,6 +12,7 @@ use Illuminate\Support\Facades\Storage;
 use Modules\BaseModule\App\Http\Controllers\BaseController;
 use Modules\BaseModule\App\Http\Requests\Admin\AdminResourceIndexRequest;
 use Modules\TenantAdmin\App\Contracts\TenantAdminServiceInterface;
+use Modules\TenantAdmin\App\Enums\TenantAdminExportJobType;
 use Modules\TenantAdmin\App\Http\Requests\Admin\ExportTenantAdminsRequest;
 use Modules\TenantAdmin\App\Http\Requests\Admin\TenantAdmin\ImportTenantAdminsRequest;
 use Modules\TenantAdmin\App\Http\Requests\Admin\TenantAdmin\StoreTenantAdminRequest;
@@ -299,7 +300,7 @@ class TenantAdminController extends BaseController
     public function importPreviewStatus(string $job): JsonResponse
     {
         return $this->handleImportResult(
-            $this->tenantAdminService->showExportJob($job, $this->authId())
+            $this->tenantAdminService->showExportJob($job, $this->authId(), type: TenantAdminExportJobType::IMPORT_PREVIEW)
         );
     }
 

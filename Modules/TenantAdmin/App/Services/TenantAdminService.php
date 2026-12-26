@@ -23,6 +23,7 @@ use Modules\AuditLog\App\Contracts\AuditLogServiceInterface;
 use Modules\BaseModule\App\Services\BaseService;
 use Modules\Core\App\Contracts\WorkingHoursServiceInterface;
 use Modules\Tenant\App\Models\Tenant;
+use Modules\TenantAdmin\App\Contracts\TenantAdminExportJobRepositoryInterface;
 use Modules\TenantAdmin\App\Contracts\TenantAdminRepositoryInterface;
 use Modules\TenantAdmin\App\Contracts\TenantAdminServiceInterface;
 use Modules\TenantAdmin\App\Enums\TenantAdminExportJobStatus;
@@ -43,6 +44,7 @@ class TenantAdminService extends BaseService implements TenantAdminServiceInterf
 
     public function __construct(
         private readonly TenantAdminRepositoryInterface $tenantAdminRepository,
+        private readonly TenantAdminExportJobRepositoryInterface $exportJobs,
         private readonly WorkingHoursServiceInterface $workingHoursService,
         private readonly TenantStaffPolicy $staffPolicy,
         private readonly AuditLogServiceInterface $audit,
@@ -128,12 +130,7 @@ class TenantAdminService extends BaseService implements TenantAdminServiceInterf
             }
 
             if ($addressData !== []) {
-                // Tenant isolation: tenant_id is copied from the owning admin,
-                // never the request body, so an address row can never escape its tenant.
-                $tenantAdmin->address()->create(array_merge(
-                    ['tenant_id' => $tenantAdmin->tenant_id],
-                    $addressData
-                ));
+                $this->tenantAdminRepository->saveAddress($tenantAdmin, $addressData);
             }
 
             if (isset($data['working_days']) && is_array($data['working_days'])) {
@@ -144,7 +141,7 @@ class TenantAdminService extends BaseService implements TenantAdminServiceInterf
                 'role_id' => $tenantAdmin->role_id,
             ], $actor ?? Auth::guard('admin-api')->user());
 
-            return $tenantAdmin->fresh(['address']);
+            return $this->tenantAdminRepository->withAddress($tenantAdmin);
         });
     }
 
@@ -184,13 +181,16 @@ class TenantAdminService extends BaseService implements TenantAdminServiceInterf
             if (empty($data['password'])) {
                 unset($data['password']);
             }
-            if (array_key_exists('email', $data) && $data['email'] !== $tenantAdmin->email) {
+            $emailChanged = array_key_exists('email', $data) && $data['email'] !== $tenantAdmin->email;
+            $phoneChanged = array_key_exists('phone', $data) && $data['phone'] !== $tenantAdmin->phone;
+            if ($emailChanged) {
                 $data['email_verified_at'] = null;
-                $tenantAdmin->otps()->delete();
             }
-            if (array_key_exists('phone', $data) && $data['phone'] !== $tenantAdmin->phone) {
+            if ($phoneChanged) {
                 $data['phone_verified_at'] = null;
-                $tenantAdmin->otps()->delete();
+            }
+            if ($emailChanged || $phoneChanged) {
+                $this->tenantAdminRepository->clearContactCodes($tenantAdmin);
             }
 
             if (request()->hasFile('image')) {
@@ -211,10 +211,7 @@ class TenantAdminService extends BaseService implements TenantAdminServiceInterf
             }
 
             if ($addressData !== []) {
-                $tenantAdmin->address()->updateOrCreate(
-                    ['admin_id' => $tenantAdmin->id],
-                    array_merge(['tenant_id' => $tenantAdmin->tenant_id], $addressData)
-                );
+                $this->tenantAdminRepository->saveAddress($tenantAdmin, $addressData);
             }
 
             $this->audit->recordTransactional((int) $tenantAdmin->tenant_id, 'tenant_staff_updated', $tenantAdmin, [
@@ -296,16 +293,14 @@ class TenantAdminService extends BaseService implements TenantAdminServiceInterf
                 }
             }
 
-            $tenant = Tenant::withoutActiveScope()->findOrFail($tenantId);
-            $newOwner = TenantAdmin::query()->where('tenant_id', $tenantId)->eligible()
-                ->where('branch_access_restricted', 0)->with('role')->find($newOwnerId);
+            $tenant = $this->tenantAdminRepository->tenantForOwnership($tenantId);
+            $newOwner = $this->tenantAdminRepository->lockWorkspaceAdmin($tenantId, $newOwnerId);
             if ($newOwner?->role?->permission_type !== TenantRolePermissionType::ALL) {
                 $field = $reason === null ? 'owner_ids' : 'admin_id';
                 throw ValidationException::withMessages([$field => __('tenantadmin::app.staff.owner-must-be-eligible')]);
             }
 
-            $previousOwners = TenantAdmin::query()->where('tenant_id', $tenantId)->where('is_owner', 1)
-                ->orderBy('id')->pluck('id')->map(fn ($id): int => (int) $id)->all();
+            $previousOwners = $this->tenantAdminRepository->lockOwnerIds($tenantId);
             if ($previousOwners === [$newOwnerId]) {
                 return;
             }
@@ -331,10 +326,10 @@ class TenantAdminService extends BaseService implements TenantAdminServiceInterf
             $admin = $this->lockedStaff($id, $tenantId);
             $actor = $this->mutationActor($tenantId, 'tenant-admins.update');
             $this->staffPolicy->assertCanManage($actor, $admin);
-            $restored = $this->tenantAdminRepository->restoreTenantAdminAccount($id);
+            $this->tenantAdminRepository->saveAccountState($admin, ['deleted_by_user_at' => null]);
             $this->audit->recordTransactional((int) $admin->tenant_id, 'tenant_staff_restored', $admin, [], $actor ?? Auth::guard('admin-api')->user());
 
-            return $restored;
+            return $admin;
         });
     }
 
@@ -343,12 +338,10 @@ class TenantAdminService extends BaseService implements TenantAdminServiceInterf
         return DB::transaction(function () use ($actor): bool {
             $admin = $this->lockedStaff((int) $actor->id, (int) $actor->tenant_id);
             $this->staffPolicy->assertOwnerCanLeave($admin);
-            $deleted = $this->tenantAdminRepository->deleteTenantAdminAccount((int) $admin->id);
-            if ($deleted) {
-                $this->audit->recordTransactional((int) $admin->tenant_id, 'tenant_staff_self_removed', $admin, [], $admin);
-            }
+            $this->tenantAdminRepository->saveAccountState($admin, ['deleted_by_user_at' => now()]);
+            $this->audit->recordTransactional((int) $admin->tenant_id, 'tenant_staff_self_removed', $admin, [], $admin);
 
-            return $deleted;
+            return true;
         });
     }
 
@@ -362,12 +355,10 @@ class TenantAdminService extends BaseService implements TenantAdminServiceInterf
             if (! $active) {
                 $this->staffPolicy->assertOwnerCanLeave($admin);
             }
-            $updated = $admin->update(['is_active' => $active]);
-            if ($updated) {
-                $this->audit->recordTransactional((int) $admin->tenant_id, $active ? 'tenant_staff_activated' : 'tenant_staff_deactivated', $admin, [], $actor ?? Auth::guard('admin-api')->user());
-            }
+            $this->tenantAdminRepository->saveAccountState($admin, ['is_active' => $active]);
+            $this->audit->recordTransactional((int) $admin->tenant_id, $active ? 'tenant_staff_activated' : 'tenant_staff_deactivated', $admin, [], $actor ?? Auth::guard('admin-api')->user());
 
-            return $updated;
+            return true;
         });
     }
 
@@ -376,7 +367,7 @@ class TenantAdminService extends BaseService implements TenantAdminServiceInterf
         $tenantId ??= (int) $this->tenantAdminRepository->workspaceId($id);
         $this->staffPolicy->lockTenants($tenantId);
 
-        return TenantAdmin::query()->where('tenant_id', $tenantId)->lockForUpdate()->findOrFail($id);
+        return $this->tenantAdminRepository->lockStaff($tenantId, $id);
     }
 
     private function mutationActor(?int $tenantId, string $permission): ?TenantAdmin
@@ -422,7 +413,7 @@ class TenantAdminService extends BaseService implements TenantAdminServiceInterf
                 ];
             }
 
-            $job = TenantAdminExportJob::create([
+            $job = $this->exportJobs->enqueue([
                 'public_id' => Str::uuid()->toString(),
                 'type' => TenantAdminExportJobType::EXPORT->value,
                 'status' => TenantAdminExportJobStatus::QUEUED->value,
@@ -458,10 +449,10 @@ class TenantAdminService extends BaseService implements TenantAdminServiceInterf
      * job must also belong to that tenant, so the tenant surface answers
      * not-found for another tenant's job (Principle I).
      */
-    public function showExportJob(string $publicId, ?int $requesterId, string $requesterGuard = 'admin-api', ?int $tenantId = null): array
+    public function showExportJob(string $publicId, ?int $requesterId, string $requesterGuard = 'admin-api', ?int $tenantId = null, TenantAdminExportJobType $type = TenantAdminExportJobType::EXPORT): array
     {
-        $job = $this->findOwnedExportJob($publicId, $requesterId, $requesterGuard, $tenantId);
-        if ($job === null) {
+        $job = $this->exportJobs->findOwned($publicId, $requesterId, $requesterGuard, $tenantId);
+        if ($job === null || $job->type !== $type) {
             return [
                 'success' => false,
                 'message' => __('basemodule::app.not-found'),
@@ -503,7 +494,7 @@ class TenantAdminService extends BaseService implements TenantAdminServiceInterf
 
     public function downloadExportJob(string $publicId, ?int $requesterId, string $requesterGuard = 'admin-api', ?int $tenantId = null): array
     {
-        $job = $this->findOwnedExportJob($publicId, $requesterId, $requesterGuard, $tenantId);
+        $job = $this->exportJobs->findOwned($publicId, $requesterId, $requesterGuard, $tenantId);
         if ($job === null || $job->type !== TenantAdminExportJobType::EXPORT) {
             return [
                 'success' => false,
@@ -550,30 +541,17 @@ class TenantAdminService extends BaseService implements TenantAdminServiceInterf
         ];
     }
 
-    private function findOwnedExportJob(string $publicId, ?int $requesterId, string $requesterGuard = 'admin-api', ?int $tenantId = null): ?TenantAdminExportJob
-    {
-        $job = TenantAdminExportJob::query()->where('public_id', $publicId)->first();
-        if ($job === null || ! $job->belongsToRequester($requesterId, $requesterGuard)) {
-            return null;
-        }
-
-        if ($tenantId !== null && ! $job->belongsToTenant($tenantId)) {
-            return null;
-        }
-
-        return $job;
-    }
-
     private function expireExportJob(TenantAdminExportJob $job): void
     {
-        if ($job->file_path !== null && $job->storage_disk !== null) {
-            Storage::disk($job->storage_disk)->delete($job->file_path);
-        }
-
-        $job->update([
+        $disk = $job->storage_disk;
+        $path = $job->file_path;
+        $this->exportJobs->persist($job, [
             'status' => TenantAdminExportJobStatus::EXPIRED->value,
             'file_path' => null,
         ]);
+        if ($path !== null && $disk !== null) {
+            Storage::disk($disk)->delete($path);
+        }
     }
 
     public function import(UploadedFile $file, int $chunkSize = 500, ?int $tenantId = null, bool $override = true): array
@@ -633,13 +611,22 @@ class TenantAdminService extends BaseService implements TenantAdminServiceInterf
             $filePath = $uploadResult['file_path'];
 
             if ($requesterId !== null) {
-                $job = TenantAdminExportJob::create([
-                    'public_id' => Str::uuid()->toString(),
-                    'type' => TenantAdminExportJobType::IMPORT_PREVIEW->value,
-                    'status' => TenantAdminExportJobStatus::QUEUED->value,
-                    'requester_id' => $requesterId,
-                    'requested_at' => now(),
-                ]);
+                try {
+                    $job = $this->exportJobs->enqueue([
+                        'public_id' => Str::uuid()->toString(),
+                        'type' => TenantAdminExportJobType::IMPORT_PREVIEW->value,
+                        'status' => TenantAdminExportJobStatus::QUEUED->value,
+                        'requester_id' => $requesterId,
+                        'requester_guard' => 'admin-api',
+                        'tenant_id' => $tenantId,
+                        'requested_at' => now(),
+                    ]);
+
+                } catch (Exception $e) {
+                    Storage::disk('local')->delete($filePath);
+
+                    throw $e;
+                }
 
                 GenerateTenantAdminsImportPreviewJob::dispatch(
                     $job->public_id,
@@ -695,7 +682,7 @@ class TenantAdminService extends BaseService implements TenantAdminServiceInterf
         $username = $baseUsername;
         $counter = 1;
 
-        while ($this->tenantAdminRepository->identityMatches($username, $tenantId)->exists()) {
+        while ($this->tenantAdminRepository->identityInUse($username, $tenantId)) {
             $suffix = '_'.$counter;
             $username = substr($baseUsername, 0, 255 - strlen($suffix)).$suffix;
             $counter++;

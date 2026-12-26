@@ -9,12 +9,15 @@ use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Modules\Tenant\App\Models\Tenant;
+use Modules\TenantAdmin\App\Contracts\TenantAdminServiceInterface;
 use Modules\TenantAdmin\App\Enums\TenantAdminExportJobStatus;
 use Modules\TenantAdmin\App\Enums\TenantAdminExportJobType;
+use Modules\TenantAdmin\App\Exports\TenantAdminsExport;
 use Modules\TenantAdmin\App\Jobs\ExportTenantAdminsJob;
 use Modules\TenantAdmin\App\Models\TenantAdmin;
 use Modules\TenantAdmin\App\Models\TenantAdminExportJob;
 use Modules\TenantAdmin\App\Models\TenantRole;
+use PhpOffice\PhpSpreadsheet\IOFactory;
 use Tests\TestCase;
 
 /**
@@ -251,5 +254,71 @@ class TenantAdminTenantExportJobTest extends TestCase
             'password' => 'Sup3rSecret!1',
             'is_active' => 1,
         ]);
+    }
+
+    public function test_export_worker_cannot_claim_or_fail_an_import_preview(): void
+    {
+        $preview = $this->createJob($this->adminA, ['type' => TenantAdminExportJobType::IMPORT_PREVIEW]);
+        $this->adminA->update(['is_active' => false]);
+        $worker = new ExportTenantAdminsJob($preview->public_id);
+        $worker->handle();
+        $worker->failed(new \RuntimeException('test'));
+        $this->assertSame(TenantAdminExportJobStatus::QUEUED, $preview->fresh()->status);
+    }
+
+    public function test_export_worker_rechecks_the_requester_before_writing_a_file(): void
+    {
+        $job = $this->createJob($this->adminA);
+        $this->adminA->update(['is_active' => false]);
+        (new ExportTenantAdminsJob($job->public_id))->handle();
+
+        $this->assertSame(TenantAdminExportJobStatus::FAILED, $job->fresh()->status);
+        $this->assertSame('authorization_changed', $job->fresh()->failure_code);
+        $this->assertNull($job->fresh()->file_path);
+    }
+
+    public function test_rejected_job_creation_does_not_queue_an_untracked_export(): void
+    {
+        Queue::fake();
+        $events = TenantAdminExportJob::getEventDispatcher();
+        TenantAdminExportJob::setEventDispatcher(clone $events);
+        try {
+            TenantAdminExportJob::creating(static fn () => false);
+            $result = app(TenantAdminServiceInterface::class)->export(['tenantId' => $this->tenantA->id], 1000, $this->adminA->id, 'tenant-api');
+            $this->assertFalse($result['success']);
+            Queue::assertNotPushed(ExportTenantAdminsJob::class);
+        } finally {
+            TenantAdminExportJob::setEventDispatcher($events);
+        }
+    }
+
+    public function test_export_never_includes_a_foreign_role_label(): void
+    {
+        $this->adminA->update(['role_id' => $this->adminB->role_id]);
+        $requester = $this->createTenantAdmin($this->tenantA, 'requester', 'all');
+        $job = $this->createJob($requester, ['status' => TenantAdminExportJobStatus::PROCESSING]);
+        $export = new TenantAdminsExport($job);
+        $row = $export->map($export->query()->findOrFail($this->adminA->id));
+        $this->assertSame('N/A', $row[11]);
+        foreach ([['search' => 'Role b'], ['roleId' => $this->adminB->role_id]] as $foreignFilter) {
+            $job->filters_snapshot = $foreignFilter;
+            $this->assertFalse($export->query()->exists());
+        }
+        $job->filters_snapshot = ['roleId' => $requester->role_id];
+        $this->assertSame([$requester->id], $export->query()->pluck('id')->all());
+        $this->assertNull($row[2]);
+    }
+
+    public function test_export_worker_writes_only_its_workspace_without_an_authenticated_http_request(): void
+    {
+        $job = $this->createJob($this->adminA, ['filters_snapshot' => ['tenantId' => $this->tenantB->id]]);
+        (new ExportTenantAdminsJob($job->public_id))->handle();
+
+        $job->refresh();
+        $this->assertSame(TenantAdminExportJobStatus::COMPLETED, $job->status);
+        $this->assertSame(1, $job->row_count);
+        $sheet = IOFactory::load(Storage::disk('local')->path($job->file_path))->getActiveSheet();
+        $this->assertSame(2, $sheet->getHighestDataRow());
+        $this->assertSame($this->adminA->email, $sheet->getCell('F2')->getValue());
     }
 }

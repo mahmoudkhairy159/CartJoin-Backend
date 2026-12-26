@@ -8,6 +8,7 @@ use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\UploadedFile;
 use Modules\BaseModule\App\Contracts\BaseServiceInterface;
+use Modules\TenantAdmin\App\Enums\TenantAdminExportJobType;
 use Modules\TenantAdmin\App\Models\TenantAdmin;
 
 interface TenantAdminServiceInterface extends BaseServiceInterface
@@ -64,7 +65,7 @@ interface TenantAdminServiceInterface extends BaseServiceInterface
      * $requesterGuard pins ownership to the (guard, id) pair; $tenantId, when
      * given, additionally requires the job to belong to that tenant.
      */
-    public function showExportJob(string $publicId, ?int $requesterId, string $requesterGuard = 'admin-api', ?int $tenantId = null): array;
+    public function showExportJob(string $publicId, ?int $requesterId, string $requesterGuard = 'admin-api', ?int $tenantId = null, TenantAdminExportJobType $type = TenantAdminExportJobType::EXPORT): array;
 
     public function downloadExportJob(string $publicId, ?int $requesterId, string $requesterGuard = 'admin-api', ?int $tenantId = null): array;
 

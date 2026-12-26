@@ -6,6 +6,7 @@ namespace Modules\TenantAdmin\App\Jobs;
 
 use App\Contracts\Tenancy\RunsWithoutTenancy;
 use App\Support\ImportPreviewResponse;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
@@ -16,9 +17,12 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Maatwebsite\Excel\Facades\Excel;
+use Modules\TenantAdmin\App\Contracts\TenantAdminExportJobRepositoryInterface;
 use Modules\TenantAdmin\App\Enums\TenantAdminExportJobStatus;
+use Modules\TenantAdmin\App\Enums\TenantAdminExportJobType;
 use Modules\TenantAdmin\App\Imports\TenantAdminsImportPreview;
 use Modules\TenantAdmin\App\Models\TenantAdminExportJob;
+use Modules\TenantAdmin\App\Services\TenantStaffPolicy;
 use RuntimeException;
 use Throwable;
 
@@ -42,7 +46,7 @@ final class GenerateTenantAdminsImportPreviewJob implements RunsWithoutTenancy, 
 
     public function handle(): void
     {
-        $lock = Cache::lock(static::class.':'.$this->publicId, $this->timeout + 30);
+        $lock = Cache::lock(self::class.':'.$this->publicId, $this->timeout + 30);
         if (! $lock->get()) {
             return;
         }
@@ -56,17 +60,14 @@ final class GenerateTenantAdminsImportPreviewJob implements RunsWithoutTenancy, 
 
     private function generate(): void
     {
-        $job = DB::transaction(function (): ?TenantAdminExportJob {
-            $locked = TenantAdminExportJob::query()
-                ->where('public_id', $this->publicId)
-                ->lockForUpdate()
-                ->first();
-
-            if ($locked === null || $locked->status->isTerminal()) {
+        $jobs = app(TenantAdminExportJobRepositoryInterface::class);
+        $job = DB::transaction(function () use ($jobs): ?TenantAdminExportJob {
+            $locked = $jobs->lockRunnable($this->publicId, TenantAdminExportJobType::IMPORT_PREVIEW);
+            if ($locked === null) {
                 return null;
             }
 
-            $locked->update([
+            $jobs->persist($locked, [
                 'status' => TenantAdminExportJobStatus::PROCESSING->value,
                 'started_at' => now(),
             ]);
@@ -79,18 +80,26 @@ final class GenerateTenantAdminsImportPreviewJob implements RunsWithoutTenancy, 
         }
 
         try {
+            $this->authorize($job);
             if (! Storage::disk('local')->exists($this->filePath)) {
                 throw new RuntimeException("Import file not found: {$this->filePath}");
             }
 
             $import = new TenantAdminsImportPreview($this->chunkSize, $this->tenantId, $this->override);
             Excel::import($import, $this->filePath, 'local');
+            $this->authorize($job);
 
-            $job->update([
+            $jobs->persist($job, [
                 'status' => TenantAdminExportJobStatus::COMPLETED->value,
                 'stats_snapshot' => ImportPreviewResponse::fromImportStats($import->getStats()),
                 'completed_at' => now(),
                 'expires_at' => now()->addHours((int) config('tenantadmin.export_job_expiry_hours', 24)),
+            ]);
+        } catch (AuthorizationException) {
+            $jobs->persist($job, [
+                'status' => TenantAdminExportJobStatus::FAILED->value,
+                'failure_code' => 'authorization_changed',
+                'error_message' => null,
             ]);
         } catch (Throwable $e) {
             Log::error('Tenant-admin import preview failed.', [
@@ -106,15 +115,17 @@ final class GenerateTenantAdminsImportPreviewJob implements RunsWithoutTenancy, 
 
     public function failed(Throwable $exception): void
     {
-        TenantAdminExportJob::query()
-            ->where('public_id', $this->publicId)
-            ->whereIn('status', [TenantAdminExportJobStatus::QUEUED->value, TenantAdminExportJobStatus::PROCESSING->value])
-            ->update([
-                'status' => TenantAdminExportJobStatus::FAILED->value,
-                'failure_code' => 'job_failed_permanently',
-                'error_message' => null,
-            ]);
+        app(TenantAdminExportJobRepositoryInterface::class)->failRunnable($this->publicId, TenantAdminExportJobType::IMPORT_PREVIEW);
 
         Storage::disk('local')->delete($this->filePath);
+    }
+
+    private function authorize(TenantAdminExportJob $job): void
+    {
+        if ($job->requester_guard !== 'admin-api' || $job->tenant_id !== $this->tenantId) {
+            throw new AuthorizationException;
+        }
+
+        app(TenantStaffPolicy::class)->platformActor((int) $job->requester_id, 'tenant-admins.import');
     }
 }

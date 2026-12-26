@@ -15,7 +15,8 @@ class TenantAdminFilter extends ModelFilter
                 ->orWhere('phone', 'LIKE', "%$search%")
                 ->orWhere('email', 'LIKE', "%$search%")
                 ->orWhereHas('role', function ($query) use ($search) {
-                    $query->whereTranslationLike('name', "%$search%");
+                    $query->whereColumn('tenant_roles.tenant_id', 'tenant_admins.tenant_id')
+                        ->whereTranslationLike('name', "%$search%");
                 });
         });
     }
@@ -29,9 +30,8 @@ class TenantAdminFilter extends ModelFilter
 
     public function roleId($roleId)
     {
-        return $this->where(function ($q) use ($roleId) {
-            return $q->where('role_id', $roleId);
-        });
+        return $this->whereHas('role', fn ($query) => $query->whereKey($roleId)
+            ->whereColumn('tenant_roles.tenant_id', 'tenant_admins.tenant_id'));
     }
 
     public function blocked($blocked)

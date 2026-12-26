@@ -8,6 +8,7 @@ use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\ServiceProvider;
 use Modules\TenantAdmin\App\Console\Commands\PruneTenantAdminExportJobsCommand;
+use Modules\TenantAdmin\App\Contracts\TenantAdminExportJobRepositoryInterface;
 use Modules\TenantAdmin\App\Contracts\TenantAdminInvitationRepositoryInterface;
 use Modules\TenantAdmin\App\Contracts\TenantAdminInvitationServiceInterface;
 use Modules\TenantAdmin\App\Contracts\TenantAdminRepositoryInterface;
@@ -20,6 +21,7 @@ use Modules\TenantAdmin\App\Contracts\TenantRoleRepositoryInterface;
 use Modules\TenantAdmin\App\Contracts\TenantRoleServiceInterface;
 use Modules\TenantAdmin\App\Models\TenantAdmin;
 use Modules\TenantAdmin\App\Observers\SubscriptionCapacityObserver;
+use Modules\TenantAdmin\App\Repositories\TenantAdminExportJobRepository;
 use Modules\TenantAdmin\App\Repositories\TenantAdminInvitationRepository;
 use Modules\TenantAdmin\App\Repositories\TenantAdminRepository;
 use Modules\TenantAdmin\App\Repositories\TenantOwnershipTransferRepository;
@@ -70,6 +72,7 @@ class TenantAdminServiceProvider extends ServiceProvider
 
     protected function registerServices(): void
     {
+        $this->app->bind(TenantAdminExportJobRepositoryInterface::class, TenantAdminExportJobRepository::class);
         $this->app->bind(TenantAdminInvitationRepositoryInterface::class, TenantAdminInvitationRepository::class);
         $this->app->bind(TenantAdminRepositoryInterface::class, TenantAdminRepository::class);
         $this->app->bind(TenantOwnershipTransferRepositoryInterface::class, TenantOwnershipTransferRepository::class);

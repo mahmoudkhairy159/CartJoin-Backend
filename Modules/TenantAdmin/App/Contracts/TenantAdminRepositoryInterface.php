@@ -6,8 +6,11 @@ namespace Modules\TenantAdmin\App\Contracts;
 
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
+use Modules\Admin\App\Models\Admin;
 use Modules\BaseModule\App\Contracts\CrudRepositoryInterface;
+use Modules\Tenant\App\Models\Tenant;
 use Modules\TenantAdmin\App\Models\TenantAdmin;
+use Modules\TenantAdmin\App\Models\TenantAdminExportJob;
 
 interface TenantAdminRepositoryInterface extends CrudRepositoryInterface
 {
@@ -31,8 +34,6 @@ interface TenantAdminRepositoryInterface extends CrudRepositoryInterface
 
     public function findByIdentity(string $identity, int $tenantId): ?TenantAdmin;
 
-    public function identityMatches(string $identity, int $tenantId): Builder;
-
     public function findByEmailAndTenant(string $email, int $tenantId): ?TenantAdmin;
 
     public function clearOwners(int $tenantId): void;
@@ -41,7 +42,27 @@ interface TenantAdminRepositoryInterface extends CrudRepositoryInterface
 
     public function updatePassword(TenantAdmin $tenantAdmin, string $password): bool;
 
-    public function deleteTenantAdminAccount(int $id): bool;
+    public function identityInUse(string $value, int $tenantId, ?int $exceptId = null): bool;
 
-    public function restoreTenantAdminAccount(int $id): TenantAdmin;
+    public function lockTenants(int ...$tenantIds): void;
+
+    public function tenantForOwnership(int $tenantId): Tenant;
+
+    public function lockWorkspaceAdmin(int $tenantId, int $adminId): ?TenantAdmin;
+
+    public function activePlatformAdmin(int $actorId): ?Admin;
+
+    public function lockStaff(int $tenantId, int $id): TenantAdmin;
+
+    public function lockOwnerIds(int $tenantId): array;
+
+    public function hasAnotherOwner(TenantAdmin $admin): bool;
+
+    public function saveAddress(TenantAdmin $admin, array $attributes): void;
+
+    public function withAddress(TenantAdmin $admin): TenantAdmin;
+
+    public function saveAccountState(TenantAdmin $admin, array $changes): void;
+
+    public function rowsForExport(TenantAdminExportJob $job): Builder;
 }

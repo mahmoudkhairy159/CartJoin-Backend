@@ -5,12 +5,19 @@ declare(strict_types=1);
 namespace Modules\TenantAdmin\App\Repositories;
 
 use App\Support\PhoneNormalizer;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Support\Facades\DB;
+use Modules\Admin\App\Models\Admin;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\Notification\App\Contracts\NotificationPushEndpointRepositoryInterface;
+use Modules\Tenant\App\Models\Tenant;
 use Modules\TenantAdmin\App\Contracts\TenantAdminRepositoryInterface;
+use Modules\TenantAdmin\App\Enums\TenantAdminExportJobStatus;
+use Modules\TenantAdmin\App\Enums\TenantAdminExportJobType;
 use Modules\TenantAdmin\App\Models\TenantAdmin;
+use Modules\TenantAdmin\App\Models\TenantAdminExportJob;
 
 class TenantAdminRepository extends CustomBaseRepository implements TenantAdminRepositoryInterface
 {
@@ -124,7 +131,7 @@ class TenantAdminRepository extends CustomBaseRepository implements TenantAdminR
         return $matches->count() === 1 ? $matches->first() : null;
     }
 
-    public function identityMatches(string $identity, int $tenantId): Builder
+    private function identityMatches(string $identity, int $tenantId): Builder
     {
         $phone = PhoneNormalizer::normalizePhone($identity);
 
@@ -147,11 +154,6 @@ class TenantAdminRepository extends CustomBaseRepository implements TenantAdminR
         return $this->model->newQuery()->where('tenant_id', $tenantId)->where('email', $email)->first();
     }
 
-    public function deactivateAdmin(int $adminId): bool
-    {
-        return $this->update(['is_active' => 0], $adminId) !== false;
-    }
-
     /**
      * Demote every admin on the tenant. Paired with {@see setOwners()} inside
      * one transaction by the owning service — never called standalone.
@@ -171,7 +173,10 @@ class TenantAdminRepository extends CustomBaseRepository implements TenantAdminR
             return;
         }
 
-        $this->model->where('tenant_id', $tenantId)->whereIn('id', $ownerIds)->update(['is_owner' => true]);
+        $affected = $this->model->where('tenant_id', $tenantId)->whereIn('id', $ownerIds)->update(['is_owner' => true]);
+        if ($affected !== count(array_unique($ownerIds))) {
+            throw new \RuntimeException('Tenant owners were not saved.');
+        }
     }
 
     public function updatePassword(TenantAdmin $tenantAdmin, string $password): bool
@@ -179,27 +184,93 @@ class TenantAdminRepository extends CustomBaseRepository implements TenantAdminR
         return $tenantAdmin->update(['password' => $password]);
     }
 
-    /**
-     * Delete tenant admin account (self-delete: sets deleted_by_user_at).
-     */
-    public function deleteTenantAdminAccount(int $id): bool
+    public function identityInUse(string $value, int $tenantId, ?int $exceptId = null): bool
     {
-        $model = $this->model->find($id);
-        if (! $model) {
-            return false;
-        }
-
-        return $model->update(['deleted_by_user_at' => now()]);
+        return $this->identityMatches($value, $tenantId)
+            ->when($exceptId !== null, fn ($query) => $query->where('id', '!=', $exceptId))->exists();
     }
 
-    /**
-     * Restore tenant admin account (clear deleted_by_user_at).
-     */
-    public function restoreTenantAdminAccount(int $id): TenantAdmin
+    public function lockTenants(int ...$tenantIds): void
     {
-        $model = $this->model->findOrFail($id);
-        $model->update(['deleted_by_user_at' => null]);
+        DB::table('tenants')->whereIn('id', $tenantIds)->orderBy('id')->lockForUpdate()->get(['id']);
+    }
 
-        return $model;
+    public function tenantForOwnership(int $tenantId): Tenant
+    {
+        return Tenant::withoutActiveScope()->findOrFail($tenantId);
+    }
+
+    public function lockWorkspaceAdmin(int $tenantId, int $adminId): ?TenantAdmin
+    {
+        return TenantAdmin::query()->where('tenant_id', $tenantId)->eligible()->where('branch_access_restricted', 0)
+            ->with(['role' => fn ($role) => $role->where('tenant_id', $tenantId)->lockForUpdate()])
+            ->lockForUpdate()->find($adminId);
+    }
+
+    public function activePlatformAdmin(int $actorId): ?Admin
+    {
+        return Admin::query()->where('is_active', 1)->where('blocked', 0)->with('role')->find($actorId);
+    }
+
+    public function lockStaff(int $tenantId, int $id): TenantAdmin
+    {
+        return TenantAdmin::query()->where('tenant_id', $tenantId)->lockForUpdate()->findOrFail($id);
+    }
+
+    public function lockOwnerIds(int $tenantId): array
+    {
+        return TenantAdmin::query()->where('tenant_id', $tenantId)->where('is_owner', 1)
+            ->orderBy('id')->lockForUpdate()->pluck('id')->map(fn ($id): int => (int) $id)->all();
+    }
+
+    public function hasAnotherOwner(TenantAdmin $admin): bool
+    {
+        return TenantAdmin::query()->where('tenant_id', $admin->tenant_id)->eligible()->where('branch_access_restricted', 0)
+            ->where('is_owner', 1)->where('id', '!=', $admin->id)->lockForUpdate()->first(['id']) !== null;
+    }
+
+    public function saveAddress(TenantAdmin $admin, array $attributes): void
+    {
+        $address = $admin->address()->where('tenant_id', $admin->tenant_id)->lockForUpdate()->firstOrNew();
+        if (! $address->fill(['tenant_id' => $admin->tenant_id, 'admin_id' => $admin->id] + $attributes)->save()) {
+            throw new \RuntimeException('Tenant staff address was not saved.');
+        }
+    }
+
+    public function withAddress(TenantAdmin $admin): TenantAdmin
+    {
+        return TenantAdmin::query()->where('tenant_id', $admin->tenant_id)
+            ->with(['address' => fn ($query) => $query->where('tenant_id', $admin->tenant_id)])
+            ->findOrFail($admin->id);
+    }
+
+    public function saveAccountState(TenantAdmin $admin, array $changes): void
+    {
+        if (! $admin->update($changes)) {
+            throw new \RuntimeException('Tenant staff account was not saved.');
+        }
+    }
+
+    public function rowsForExport(TenantAdminExportJob $job): Builder
+    {
+        if (! $job->exists || $job->type !== TenantAdminExportJobType::EXPORT
+            || $job->status !== TenantAdminExportJobStatus::PROCESSING || $job->requester_id < 1) {
+            throw new AuthorizationException;
+        }
+
+        // The worker reauthorizes before and after writing. It has no request guard.
+        $filters = $job->filters_snapshot ?? [];
+        $query = TenantAdmin::query()->with('tenant');
+        if ($job->requester_guard === 'tenant-api' && $job->tenant_id > 0) {
+            unset($filters['tenant_id'], $filters['tenantId']);
+            $query->where('tenant_id', $job->tenant_id)
+                ->with(['role' => fn ($role) => $role->where('tenant_id', $job->tenant_id)]);
+        } elseif ($job->requester_guard === 'admin-api') {
+            $query->with('role');
+        } else {
+            throw new AuthorizationException;
+        }
+
+        return $query->filter($filters)->orderByDesc('id');
     }
 }

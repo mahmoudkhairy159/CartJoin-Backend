@@ -252,4 +252,13 @@ class TenantAdminExportJobTest extends TestCase
             'is_active' => 1,
         ]);
     }
+
+    public function test_job_status_rejects_receipts_for_the_wrong_operation(): void
+    {
+        $export = $this->createJob();
+        $preview = $this->createJob(['type' => TenantAdminExportJobType::IMPORT_PREVIEW]);
+        $this->actingAs($this->platformAdmin, 'admin-api');
+        $this->getJson("/api/admin/v1/tenant-admins/export/{$preview->public_id}/status")->assertStatus(400)->assertJsonMissing(['job_id' => $preview->public_id]);
+        $this->getJson("/api/admin/v1/tenant-admins/import/validate/{$export->public_id}/status")->assertStatus(400)->assertJsonMissing(['job_id' => $export->public_id]);
+    }
 }

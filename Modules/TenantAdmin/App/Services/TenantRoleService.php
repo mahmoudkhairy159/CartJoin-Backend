@@ -104,7 +104,7 @@ class TenantRoleService extends BaseService implements TenantRoleServiceInterfac
 
         return DB::transaction(function () use ($data, $id, $actingAdmin, $tenantId): bool {
             $this->staffPolicy->lockTenants($tenantId);
-            $role = TenantRole::query()->where('tenant_id', $tenantId)->lockForUpdate()->findOrFail($id);
+            $role = $this->tenantRoleRepository->lockForTenant($tenantId, $id);
 
             if ($actingAdmin !== null) {
                 $actingAdmin = $this->staffPolicy->actor($tenantId, (int) $actingAdmin->id, 'tenant-roles.update');
@@ -113,7 +113,7 @@ class TenantRoleService extends BaseService implements TenantRoleServiceInterfac
             $permissionType = (string) ($data['permission_type'] ?? 'custom');
             $this->privilegePolicy->assertCanGrantRolePayload($actingAdmin, $permissionType, $data['permissions'] ?? null);
             if ($permissionType !== TenantRolePermissionType::ALL->label()
-                && $role->tenantAdmins()->where('tenant_id', $tenantId)->where('is_owner', 1)->exists()) {
+                && $this->tenantRoleRepository->assignedToOwner($role)) {
                 throw new TenantRoleInUseException(__('tenantadmin::app.staff.owner-role-protected'));
             }
 
@@ -143,12 +143,12 @@ class TenantRoleService extends BaseService implements TenantRoleServiceInterfac
 
         return DB::transaction(function () use ($id, $actingAdmin, $tenantId): bool {
             $this->staffPolicy->lockTenants($tenantId);
-            $role = TenantRole::query()->where('tenant_id', $tenantId)->lockForUpdate()->findOrFail($id);
+            $role = $this->tenantRoleRepository->lockForTenant($tenantId, $id);
             if ($actingAdmin !== null) {
                 $actingAdmin = $this->staffPolicy->actor($tenantId, (int) $actingAdmin->id, 'tenant-roles.destroy');
                 $this->privilegePolicy->assertCanGrantRolePayload($actingAdmin, $role->permission_type->label(), $role->permissions);
             }
-            $assignedCount = $role->tenantAdmins()->count();
+            $assignedCount = $this->tenantRoleRepository->assignmentCount($role);
             if ($assignedCount > 0) {
                 throw new TenantRoleInUseException(__('tenantadmin::app.tenant.tenant-roles.cannot-delete-in-use', ['count' => $assignedCount]));
             }

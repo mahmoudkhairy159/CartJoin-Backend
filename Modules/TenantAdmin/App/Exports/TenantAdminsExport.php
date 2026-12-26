@@ -6,19 +6,19 @@ namespace Modules\TenantAdmin\App\Exports;
 
 use Illuminate\Database\Eloquent\Builder;
 use Modules\BaseModule\App\Exports\BaseExportFile;
-use Modules\TenantAdmin\App\Repositories\TenantAdminRepository;
+use Modules\TenantAdmin\App\Contracts\TenantAdminRepositoryInterface;
+use Modules\TenantAdmin\App\Models\TenantAdminExportJob;
 
 class TenantAdminsExport extends BaseExportFile
 {
-    /**
-     * Query for the export.
-     */
+    public function __construct(private readonly TenantAdminExportJob $job)
+    {
+        parent::__construct();
+    }
+
     public function query(): Builder
     {
-        $repository = app(TenantAdminRepository::class);
-
-        return $repository->getAll($this->filters, ['tenant', 'role'])
-            ->orderBy('id', 'desc');
+        return app(TenantAdminRepositoryInterface::class)->rowsForExport($this->job);
     }
 
     /**
@@ -52,7 +52,7 @@ class TenantAdminsExport extends BaseExportFile
         return [
             $tenantAdmin->id,
             $tenantAdmin->tenant_id,
-            $tenantAdmin->role_id,
+            $tenantAdmin->assignedRole()?->id,
             $tenantAdmin->name,
             $tenantAdmin->username,
             $tenantAdmin->email,
@@ -61,7 +61,7 @@ class TenantAdminsExport extends BaseExportFile
             $tenantAdmin->blocked ? 'Yes' : 'No',
             $this->formatDate($tenantAdmin->birth_date),
             $tenantAdmin->tenant?->name ?? 'N/A',
-            $tenantAdmin->role?->name ?? 'N/A',
+            $tenantAdmin->assignedRole()?->name ?? 'N/A',
             $this->formatDateTime($tenantAdmin->created_at),
         ];
     }

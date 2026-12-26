@@ -11,17 +11,17 @@ use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Maatwebsite\Excel\Excel as ExcelFormat;
 use Maatwebsite\Excel\Facades\Excel;
-use Modules\Tenant\App\Models\Tenant;
+use Modules\TenantAdmin\App\Contracts\TenantAdminExportJobRepositoryInterface;
 use Modules\TenantAdmin\App\Enums\TenantAdminExportJobStatus;
+use Modules\TenantAdmin\App\Enums\TenantAdminExportJobType;
 use Modules\TenantAdmin\App\Exports\TenantAdminsExport;
 use Modules\TenantAdmin\App\Models\TenantAdminExportJob;
-use Modules\TenantAdmin\App\Models\TenantAdmin;
-use Modules\TenantAdmin\App\Repositories\TenantAdminRepository;
 use Modules\TenantAdmin\App\Services\TenantStaffPolicy;
 use Throwable;
 
@@ -47,17 +47,28 @@ final class ExportTenantAdminsJob implements RunsWithoutTenancy, ShouldQueue
 
     public function handle(): void
     {
-        $job = DB::transaction(function (): ?TenantAdminExportJob {
-            $locked = TenantAdminExportJob::query()
-                ->where('public_id', $this->publicId)
-                ->lockForUpdate()
-                ->first();
+        $lock = Cache::lock(self::class.':'.$this->publicId, $this->timeout + 30);
+        if (! $lock->get()) {
+            return;
+        }
 
-            if ($locked === null || $locked->status->isTerminal()) {
+        try {
+            $this->generate();
+        } finally {
+            $lock->release();
+        }
+    }
+
+    private function generate(): void
+    {
+        $jobs = app(TenantAdminExportJobRepositoryInterface::class);
+        $job = DB::transaction(function () use ($jobs): ?TenantAdminExportJob {
+            $locked = $jobs->lockRunnable($this->publicId, TenantAdminExportJobType::EXPORT);
+            if ($locked === null) {
                 return null;
             }
 
-            $locked->update([
+            $jobs->persist($locked, [
                 'status' => TenantAdminExportJobStatus::PROCESSING->value,
                 'started_at' => now(),
             ]);
@@ -78,14 +89,10 @@ final class ExportTenantAdminsJob implements RunsWithoutTenancy, ShouldQueue
                 return;
             }
 
-            $filters = $job->filters_snapshot ?? [];
-            if ($job->requester_guard === 'tenant-api') {
-                unset($filters['tenant_id']);
-                $filters['tenantId'] = (int) $job->tenant_id;
+            $export = new TenantAdminsExport($job);
+            if (! Excel::store($export, $path, $disk, ExcelFormat::XLSX)) {
+                throw new \RuntimeException('Tenant staff export could not be written.');
             }
-            $export = new TenantAdminsExport($filters, 1000);
-
-            Excel::store($export, $path, $disk, ExcelFormat::XLSX);
             if (! $this->isAuthorized($job)) {
                 Storage::disk($disk)->delete($path);
                 $this->cancelUnauthorized($job);
@@ -93,9 +100,9 @@ final class ExportTenantAdminsJob implements RunsWithoutTenancy, ShouldQueue
                 return;
             }
 
-            $rowCount = app(TenantAdminRepository::class)->getTenantAdminsCountForExport($filters);
+            $rowCount = $export->query()->count();
 
-            $job->update([
+            $jobs->persist($job, [
                 'status' => TenantAdminExportJobStatus::COMPLETED->value,
                 'storage_disk' => $disk,
                 'file_path' => $path,
@@ -110,8 +117,13 @@ final class ExportTenantAdminsJob implements RunsWithoutTenancy, ShouldQueue
             ]);
         } catch (Throwable $e) {
             Storage::disk($disk)->delete($path);
-            $job->update([
+            $jobs->persist($job, [
                 'status' => TenantAdminExportJobStatus::QUEUED->value,
+                'storage_disk' => null,
+                'file_path' => null,
+                'row_count' => null,
+                'completed_at' => null,
+                'expires_at' => null,
                 'failure_code' => 'generation_error',
                 'error_message' => null,
             ]);
@@ -127,14 +139,7 @@ final class ExportTenantAdminsJob implements RunsWithoutTenancy, ShouldQueue
 
     public function failed(Throwable $exception): void
     {
-        TenantAdminExportJob::query()
-            ->where('public_id', $this->publicId)
-            ->where('status', '!=', TenantAdminExportJobStatus::COMPLETED->value)
-            ->update([
-                'status' => TenantAdminExportJobStatus::FAILED->value,
-                'failure_code' => 'job_failed_permanently',
-                'error_message' => null,
-            ]);
+        app(TenantAdminExportJobRepositoryInterface::class)->failRunnable($this->publicId, TenantAdminExportJobType::EXPORT);
 
         Log::error('Tenant-admin export failed permanently.', [
             'job_id' => $this->publicId,
@@ -157,18 +162,14 @@ final class ExportTenantAdminsJob implements RunsWithoutTenancy, ShouldQueue
             return false;
         }
 
-        $tenantId = (int) $job->tenant_id;
-        if ($tenantId < 1 || ! Tenant::withoutActiveScope()->where('is_active', 1)->whereKey($tenantId)->exists()) {
-            return false;
-        }
-
-        return TenantAdmin::query()->where('tenant_id', $tenantId)->eligible()->where('branch_access_restricted', 0)->with('role')
-            ->find($job->requester_id)?->hasPermission('tenant-admins.export') ?? false;
+        return app(TenantAdminExportJobRepositoryInterface::class)
+            ->eligibleRequester((int) $job->tenant_id, (int) $job->requester_id)
+            ?->hasPermission('tenant-admins.export') ?? false;
     }
 
     private function cancelUnauthorized(TenantAdminExportJob $job): void
     {
-        $job->update([
+        app(TenantAdminExportJobRepositoryInterface::class)->persist($job, [
             'status' => TenantAdminExportJobStatus::FAILED->value,
             'failure_code' => 'authorization_changed',
             'error_message' => null,
