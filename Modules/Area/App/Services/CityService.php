@@ -9,20 +9,19 @@ use Exception;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Model;
 use Maatwebsite\Excel\Facades\Excel;
+use Modules\Area\App\Contracts\CityRepositoryInterface;
 use Modules\Area\App\Contracts\CityServiceInterface;
 use Modules\Area\App\Exports\CitiesExport;
-use Modules\Area\App\Repositories\CityRepository;
-use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\BaseModule\App\Services\BaseService;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 class CityService extends BaseService implements CityServiceInterface
 {
     public function __construct(
-        protected CityRepository $cityRepository
+        protected CityRepositoryInterface $cityRepository
     ) {}
 
-    protected function getRepository(): CustomBaseRepository
+    protected function getRepository(): CityRepositoryInterface
     {
         return $this->cityRepository;
     }

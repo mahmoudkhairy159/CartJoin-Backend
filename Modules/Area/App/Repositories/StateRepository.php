@@ -6,10 +6,11 @@ namespace Modules\Area\App\Repositories;
 
 use App\Support\AdminDropdown;
 use Illuminate\Database\Eloquent\Builder;
+use Modules\Area\App\Contracts\StateRepositoryInterface;
 use Modules\Area\App\Models\State;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 
-class StateRepository extends CustomBaseRepository
+class StateRepository extends CustomBaseRepository implements StateRepositoryInterface
 {
     public function model(): string
     {

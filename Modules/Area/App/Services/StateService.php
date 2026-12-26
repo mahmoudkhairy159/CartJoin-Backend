@@ -9,20 +9,19 @@ use Exception;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Model;
 use Maatwebsite\Excel\Facades\Excel;
+use Modules\Area\App\Contracts\StateRepositoryInterface;
 use Modules\Area\App\Contracts\StateServiceInterface;
 use Modules\Area\App\Exports\StatesExport;
-use Modules\Area\App\Repositories\StateRepository;
-use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\BaseModule\App\Services\BaseService;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 class StateService extends BaseService implements StateServiceInterface
 {
     public function __construct(
-        protected StateRepository $stateRepository
+        protected StateRepositoryInterface $stateRepository
     ) {}
 
-    protected function getRepository(): CustomBaseRepository
+    protected function getRepository(): StateRepositoryInterface
     {
         return $this->stateRepository;
     }

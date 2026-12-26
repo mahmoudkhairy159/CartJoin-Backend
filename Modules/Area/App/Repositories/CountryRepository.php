@@ -5,10 +5,11 @@ declare(strict_types=1);
 namespace Modules\Area\App\Repositories;
 
 use App\Support\AdminDropdown;
+use Modules\Area\App\Contracts\CountryRepositoryInterface;
 use Modules\Area\App\Models\Country;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 
-class CountryRepository extends CustomBaseRepository
+class CountryRepository extends CustomBaseRepository implements CountryRepositoryInterface
 {
     public function model(): string
     {

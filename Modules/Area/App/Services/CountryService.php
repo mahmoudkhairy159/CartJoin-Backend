@@ -7,20 +7,19 @@ namespace Modules\Area\App\Services;
 use Exception;
 use Illuminate\Database\Eloquent\Model;
 use Maatwebsite\Excel\Facades\Excel;
+use Modules\Area\App\Contracts\CountryRepositoryInterface;
 use Modules\Area\App\Contracts\CountryServiceInterface;
 use Modules\Area\App\Exports\CountriesExport;
-use Modules\Area\App\Repositories\CountryRepository;
-use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\BaseModule\App\Services\BaseService;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 class CountryService extends BaseService implements CountryServiceInterface
 {
     public function __construct(
-        protected CountryRepository $countryRepository
+        protected CountryRepositoryInterface $countryRepository
     ) {}
 
-    protected function getRepository(): CustomBaseRepository
+    protected function getRepository(): CountryRepositoryInterface
     {
         return $this->countryRepository;
     }

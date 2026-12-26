@@ -6,8 +6,11 @@ namespace Modules\Area\App\Providers;
 
 use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\ServiceProvider;
+use Modules\Area\App\Contracts\CityRepositoryInterface;
 use Modules\Area\App\Contracts\CityServiceInterface;
+use Modules\Area\App\Contracts\CountryRepositoryInterface;
 use Modules\Area\App\Contracts\CountryServiceInterface;
+use Modules\Area\App\Contracts\StateRepositoryInterface;
 use Modules\Area\App\Contracts\StateServiceInterface;
 use Modules\Area\App\Models\City;
 use Modules\Area\App\Models\CityTranslation;
@@ -15,6 +18,9 @@ use Modules\Area\App\Models\Country;
 use Modules\Area\App\Models\CountryTranslation;
 use Modules\Area\App\Models\State;
 use Modules\Area\App\Models\StateTranslation;
+use Modules\Area\App\Repositories\CityRepository;
+use Modules\Area\App\Repositories\CountryRepository;
+use Modules\Area\App\Repositories\StateRepository;
 use Modules\Area\App\Services\CityService;
 use Modules\Area\App\Services\CountryService;
 use Modules\Area\App\Services\StateService;
@@ -64,6 +70,9 @@ class AreaServiceProvider extends ServiceProvider
 
     protected function registerServices(): void
     {
+        $this->app->bind(CityRepositoryInterface::class, CityRepository::class);
+        $this->app->bind(CountryRepositoryInterface::class, CountryRepository::class);
+        $this->app->bind(StateRepositoryInterface::class, StateRepository::class);
         $this->app->bind(CountryServiceInterface::class, CountryService::class);
         $this->app->bind(StateServiceInterface::class, StateService::class);
         $this->app->bind(CityServiceInterface::class, CityService::class);

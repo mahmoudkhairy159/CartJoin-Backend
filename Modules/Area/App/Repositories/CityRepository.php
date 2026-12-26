@@ -6,10 +6,11 @@ namespace Modules\Area\App\Repositories;
 
 use App\Support\AdminDropdown;
 use Illuminate\Database\Eloquent\Builder;
+use Modules\Area\App\Contracts\CityRepositoryInterface;
 use Modules\Area\App\Models\City;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 
-class CityRepository extends CustomBaseRepository
+class CityRepository extends CustomBaseRepository implements CityRepositoryInterface
 {
     public function model(): string
     {
