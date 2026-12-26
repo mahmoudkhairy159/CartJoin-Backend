@@ -7,10 +7,10 @@ namespace Modules\ShippingProvider\App\Http\Controllers\Tenant;
 use App\Traits\ResolvesTenantContext;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Modules\BaseModule\App\Http\Controllers\BaseController;
 use Modules\ShippingProvider\App\Contracts\ProviderRateQuoteServiceInterface;
+use Modules\ShippingProvider\App\Http\Requests\Tenant\ProviderRateQuote\ListProviderRateQuotesRequest;
 use Modules\ShippingProvider\App\Http\Requests\Tenant\ProviderRateQuote\StoreProviderRateQuoteRequest;
 use Modules\ShippingProvider\App\resources\Tenant\ProviderRateQuote\ProviderRateQuoteCollection;
 use Modules\ShippingProvider\App\resources\Tenant\ProviderRateQuote\ProviderRateQuoteResource;
@@ -56,11 +56,11 @@ class ProviderRateQuoteController extends BaseController
         ];
     }
 
-    public function index(Request $request): JsonResponse
+    public function index(ListProviderRateQuotesRequest $request): JsonResponse
     {
         $data = $this->rateQuoteService->listForTenant(
             (int) $this->resolvedTenantId(),
-            $request->only(['search', 'providerId', 'isActive', 'dateRange']),
+            $request->filters(),
         );
 
         return $this->successResponse(new ProviderRateQuoteCollection($data));

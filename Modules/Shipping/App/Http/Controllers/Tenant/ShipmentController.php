@@ -7,13 +7,13 @@ namespace Modules\Shipping\App\Http\Controllers\Tenant;
 use App\Traits\ResolvesTenantContext;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Modules\BaseModule\App\Http\Controllers\BaseController;
 use Modules\Shipping\App\Contracts\ShipmentServiceInterface;
 use Modules\Shipping\App\Http\Requests\Tenant\Shipment\AddShipmentEventRequest;
 use Modules\Shipping\App\Http\Requests\Tenant\Shipment\AddTrackingRequest;
 use Modules\Shipping\App\Http\Requests\Tenant\Shipment\DeliveryExceptionCommandRequest;
+use Modules\Shipping\App\Http\Requests\Tenant\Shipment\ListShipmentsRequest;
 use Modules\Shipping\App\Http\Requests\Tenant\Shipment\StoreShipmentRequest;
 use Modules\Shipping\App\Http\Requests\Tenant\Shipment\UpdateShipmentRequest;
 use Modules\Shipping\App\resources\Tenant\Shipment\ShipmentCollection;
@@ -63,11 +63,11 @@ class ShipmentController extends BaseController
         ];
     }
 
-    public function index(Request $request): JsonResponse
+    public function index(ListShipmentsRequest $request): JsonResponse
     {
         $data = $this->shipmentService->listForTenant(
             (int) $this->resolvedTenantId(),
-            $request->only(['search', 'status', 'orderId', 'dateRange', 'attentionOnly']),
+            $request->filters(),
         );
 
         return $this->successResponse(new ShipmentCollection($data));

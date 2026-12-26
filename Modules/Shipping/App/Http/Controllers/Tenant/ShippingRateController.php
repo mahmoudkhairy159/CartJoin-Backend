@@ -4,14 +4,13 @@ declare(strict_types=1);
 
 namespace Modules\Shipping\App\Http\Controllers\Tenant;
 
-use App\Support\ApiPagination;
 use App\Traits\ResolvesTenantContext;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Modules\BaseModule\App\Http\Controllers\BaseController;
 use Modules\Shipping\App\Contracts\ShippingRateServiceInterface;
+use Modules\Shipping\App\Http\Requests\Tenant\ShippingRate\ListShippingRatesRequest;
 use Modules\Shipping\App\Http\Requests\Tenant\ShippingRate\StoreShippingRateRequest;
 use Modules\Shipping\App\Http\Requests\Tenant\ShippingRate\UpdateShippingRateRequest;
 use Modules\Shipping\App\resources\Tenant\ShippingRate\ShippingRateCollection;
@@ -59,14 +58,14 @@ class ShippingRateController extends BaseController
         ];
     }
 
-    public function index(Request $request): JsonResponse
+    public function index(ListShippingRatesRequest $request): JsonResponse
     {
         $data = $this->rateService->listForTenant(
             (int) $this->resolvedTenantId(),
-            $request->only(['search', 'shippingMethodId', 'isFree', 'amountRange', 'dateRange']),
-            ApiPagination::limit($request->query('per_page')),
-            $this->indexSortBy($request),
-            $this->indexSortDirection($request),
+            $request->filters(),
+            $request->perPage(),
+            $request->sortBy($this->indexSortableColumns()),
+            $request->sortDirection(),
         );
 
         return $this->successResponse(new ShippingRateCollection($data));

@@ -4,14 +4,13 @@ declare(strict_types=1);
 
 namespace Modules\Shipping\App\Http\Controllers\Tenant;
 
-use App\Support\ApiPagination;
 use App\Traits\ResolvesTenantContext;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Modules\BaseModule\App\Http\Controllers\BaseController;
 use Modules\Shipping\App\Contracts\ShippingMethodServiceInterface;
+use Modules\Shipping\App\Http\Requests\Tenant\ShippingMethod\ListShippingMethodsRequest;
 use Modules\Shipping\App\Http\Requests\Tenant\ShippingMethod\StoreShippingMethodRequest;
 use Modules\Shipping\App\Http\Requests\Tenant\ShippingMethod\UpdateShippingMethodRequest;
 use Modules\Shipping\App\resources\Tenant\ShippingMethod\ShippingMethodCollection;
@@ -64,14 +63,14 @@ class ShippingMethodController extends BaseController
     /**
      * List all methods for the tenant (optionally filtered by zone).
      */
-    public function index(Request $request): JsonResponse
+    public function index(ListShippingMethodsRequest $request): JsonResponse
     {
         $data = $this->methodService->listForTenant(
             (int) $this->resolvedTenantId(),
-            $request->only(['search', 'type', 'shippingZoneId', 'isActive', 'dateRange']),
-            ApiPagination::limit($request->query('per_page')),
-            $this->indexSortBy($request),
-            $this->indexSortDirection($request),
+            $request->filters(),
+            $request->perPage(),
+            $request->sortBy($this->indexSortableColumns()),
+            $request->sortDirection(),
         );
 
         return $this->successResponse(new ShippingMethodCollection($data));

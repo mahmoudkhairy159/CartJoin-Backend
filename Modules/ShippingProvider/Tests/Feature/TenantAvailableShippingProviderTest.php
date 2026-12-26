@@ -18,6 +18,51 @@ final class TenantAvailableShippingProviderTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_provider_reads_validate_query_fields_without_overriding_store_or_page_limits(): void
+    {
+        $tenant = TenantFactory::new()->create();
+        $other = TenantFactory::new()->create();
+        $role = TenantRole::create(['tenant_id' => $tenant->id, 'permission_type' => TenantRole::PERMISSION_TYPE_ALL]);
+        $admin = TenantAdminFactory::new()->forTenant($tenant->id)->create(['role_id' => $role->id]);
+        $disabled = $this->provider('disabled-binding', 1);
+        $enabled = $this->provider('enabled-binding', 1);
+        $this->provider('no-binding', 1);
+        TenantShippingProvider::create(['tenant_id' => $tenant->id, 'provider_id' => $disabled->id, 'is_active' => 0]);
+        TenantShippingProvider::create(['tenant_id' => $tenant->id, 'provider_id' => $enabled->id, 'is_active' => 1]);
+        TenantShippingProvider::create(['tenant_id' => $other->id, 'provider_id' => $enabled->id, 'is_active' => 0]);
+        $url = '/api/tenant/v1/shipping-providers';
+        $this->getJson($url.'?search[]=guess')->assertUnauthorized();
+        $this->actingAs($admin, 'tenant-api');
+        $this->getJson($url.'?search[]=guess&isActive=nope&dateRange[]=2026-11-14')->assertUnprocessable()
+            ->assertJsonPath('success', false)->assertJsonPath('statusCode', 422)->assertJsonValidationErrors(['search', 'isActive', 'dateRange']);
+        $this->getJson($url.'/available?perPage=zero&search[]=name')->assertUnprocessable()->assertJsonValidationErrors(['per_page', 'search']);
+        $this->getJson($url.'?is_active=false&perPage=4&tenantId='.$other->id)->assertOk()
+            ->assertJsonPath('data.pagination.per_page', 15)->assertJsonPath('data.pagination.total', 1)
+            ->assertJsonPath('data.data.0.provider.id', $disabled->id);
+        $this->getJson($url.'/available?perPage=3&search=%20no-binding%20')->assertOk()
+            ->assertJsonPath('data.pagination.per_page', 3)->assertJsonPath('data.pagination.total', 1);
+        $this->getJson($url.'/available?per_page=999')->assertOk()->assertJsonPath('data.pagination.per_page', 100);
+    }
+
+    public function test_provider_reads_validate_quote_filter_aliases_and_confine_results_to_the_store(): void
+    {
+        $tenant = TenantFactory::new()->create();
+        $other = TenantFactory::new()->create();
+        $role = TenantRole::create(['tenant_id' => $tenant->id, 'permission_type' => TenantRole::PERMISSION_TYPE_ALL]);
+        $admin = TenantAdminFactory::new()->forTenant($tenant->id)->create(['role_id' => $role->id]);
+        $input = ['tenant_id' => $tenant->id, 'currency_id' => Currency::factory()->create()->id, 'amount' => '12.50'];
+        $quote = ProviderRateQuote::create([...$input, 'provider_id' => $this->provider('selected', 1)->id]);
+        ProviderRateQuote::create([...$input, 'tenant_id' => $other->id, 'provider_id' => $quote->provider_id]);
+        ProviderRateQuote::create([...$input, 'provider_id' => $this->provider('ignored', 1)->id]);
+        $url = '/api/tenant/v1/shipping-rate-quotes';
+        $this->actingAs($admin, 'tenant-api');
+        $this->getJson($url.'?provider_id[]=1&search[]=name&page=bad')->assertUnprocessable()
+            ->assertJsonPath('statusCode', 422)->assertJsonValidationErrors(['providerId', 'search', 'page']);
+        $day = $quote->created_at->toDateString();
+        $this->getJson($url.'?provider_id='.$quote->provider_id.'&dateRange[]='.$day.'&dateRange[]='.$day.'&tenantId='.$other->id)
+            ->assertOk()->assertJsonPath('data.pagination.total', 1)->assertJsonPath('data.data.0.id', $quote->id);
+    }
+
     public function test_connector_only_lists_active_providers_not_already_bound_to_its_store(): void
     {
         $tenant = TenantFactory::new()->create();
@@ -46,7 +91,10 @@ final class TenantAvailableShippingProviderTest extends TestCase
         $this->actingAs($admin, 'tenant-api')
             ->getJson('/api/tenant/v1/shipping-providers/available?search=Picker')
             ->assertOk()
+            ->assertJsonPath('data.pagination.per_page', 100)
             ->assertJsonPath('data.data', [['id' => $available->id, 'name' => $available->name]]);
+
+        $this->getJson('/api/tenant/v1/shipping-providers?search[]=bad')->assertForbidden();
 
         $this->postJson('/api/tenant/v1/shipping-providers/'.$available->id.'/enable', ['is_active' => false])
             ->assertCreated()

@@ -8,12 +8,12 @@ use App\Contracts\Tenancy\TenantContextInterface;
 use App\Traits\ApiResponseTrait;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\Auth;
 use Modules\Shipping\App\Contracts\ShipmentServiceInterface;
 use Modules\Shipping\App\Http\Requests\Tenant\Shipment\AddShipmentEventRequest;
 use Modules\Shipping\App\Http\Requests\Tenant\Shipment\AddTrackingRequest;
+use Modules\Shipping\App\Http\Requests\Vendor\Shipment\ListShipmentsRequest;
 use Modules\Shipping\App\Http\Requests\Vendor\Shipment\StoreVendorShipmentRequest;
 use Modules\Shipping\App\resources\Tenant\ShipmentEvent\ShipmentEventResource;
 use Modules\Shipping\App\resources\Vendor\Shipment\ShipmentCollection;
@@ -77,7 +77,7 @@ class ShipmentController extends Controller
         return $vendorId !== null ? (int) $vendorId : null;
     }
 
-    public function index(Request $request): JsonResponse
+    public function index(ListShipmentsRequest $request): JsonResponse
     {
         $tenantId = $this->tenantId();
         $vendorId = $this->vendorId();
@@ -86,7 +86,7 @@ class ShipmentController extends Controller
             return $this->errorResponse([], __('shipping::app.errors.not-found'), 404);
         }
 
-        $data = $this->shipmentService->listForVendor($tenantId, $vendorId, $request->only(['search', 'status', 'orderId', 'dateRange', 'attentionOnly']));
+        $data = $this->shipmentService->listForVendor($tenantId, $vendorId, $request->filters());
 
         return $this->successResponse(new ShipmentCollection($data));
     }

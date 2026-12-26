@@ -8,7 +8,6 @@ use App\Contracts\Tenancy\TenantContextInterface;
 use App\Traits\ApiResponseTrait;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\Auth;
 use Modules\ShippingProvider\App\Contracts\ShipmentLabelServiceInterface;
@@ -60,7 +59,7 @@ class ShipmentLabelController extends Controller
         return $vendorId !== null ? (int) $vendorId : null;
     }
 
-    public function index(Request $request, int $shipmentId): JsonResponse
+    public function index(int $shipmentId): JsonResponse
     {
         $tenantId = $this->tenantId();
         $vendorId = $this->vendorId();

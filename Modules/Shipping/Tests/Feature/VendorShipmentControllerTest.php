@@ -155,6 +155,22 @@ class VendorShipmentControllerTest extends TestCase
 
     // ─── Approved workspace scopes index/show correctly ────────────────────
 
+    public function test_vendor_shipment_filters_require_a_workspace_before_validation_and_retain_dual_scope(): void
+    {
+        $url = '/api/vendor/v1/shipments';
+        $invalid = '?status[]=1&orderId=0&attention_only=maybe&page=0';
+        $this->actingAs($this->vendorAdmin, 'vendor-api');
+        $this->getJson($url.$invalid)->assertNotFound();
+        $this->approve($this->tenantA->id);
+        $shipment = $this->createShipment($this->tenantA->id, $this->vendor->id);
+        $this->createShipment($this->tenantA->id, $this->vendor->id);
+        $this->withHeader('X-Tenant-ID', (string) $this->tenantA->id);
+        $this->getJson($url.$invalid)->assertUnprocessable()->assertJsonPath('success', false)
+            ->assertJsonPath('statusCode', 422)->assertJsonValidationErrors(['status', 'orderId', 'attentionOnly', 'page']);
+        $this->getJson($url.'?order_id='.$shipment->order_id.'&status=1&attentionOnly=false&tenantId='.$this->tenantB->id.'&vendorId=999999')
+            ->assertOk()->assertJsonPath('data.pagination.total', 1)->assertJsonPath('data.data.0.id', $shipment->id);
+    }
+
     public function test_approved_workspace_index_returns_only_that_tenant_shipments(): void
     {
         $this->approve($this->tenantA->id);

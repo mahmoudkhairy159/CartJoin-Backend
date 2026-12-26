@@ -6,12 +6,13 @@ namespace Modules\ShippingProvider\App\Http\Controllers\Tenant;
 
 use App\Traits\ResolvesTenantContext;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\ValidationException;
 use Modules\BaseModule\App\Http\Controllers\BaseController;
 use Modules\ShippingProvider\App\Contracts\ShippingProviderServiceInterface;
 use Modules\ShippingProvider\App\Http\Requests\Tenant\ShippingProvider\EnableShippingProviderRequest;
+use Modules\ShippingProvider\App\Http\Requests\Tenant\ShippingProvider\ListAvailableShippingProvidersRequest;
+use Modules\ShippingProvider\App\Http\Requests\Tenant\ShippingProvider\ListTenantShippingProvidersRequest;
 use Modules\ShippingProvider\App\Http\Requests\Tenant\ShippingProvider\UpdateCredentialsRequest;
 use Modules\ShippingProvider\App\Http\Requests\Tenant\ShippingProvider\UpdateVendorLabelPolicyRequest;
 use Modules\ShippingProvider\App\resources\Tenant\ShippingProvider\TenantShippingProviderCollection;
@@ -62,23 +63,22 @@ class TenantShippingProviderController extends BaseController
         ];
     }
 
-    public function index(Request $request): JsonResponse
+    public function index(ListTenantShippingProvidersRequest $request): JsonResponse
     {
         $data = $this->providerService->listTenantProviders(
             (int) $this->resolvedTenantId(),
-            $request->only(['search', 'isActive', 'dateRange']),
+            $request->filters(),
         );
 
         return $this->successResponse(new TenantShippingProviderCollection($data));
     }
 
-    public function available(Request $request): JsonResponse
+    public function available(ListAvailableShippingProvidersRequest $request): JsonResponse
     {
-        $search = $request->query('search');
         $providers = $this->providerService->availableForTenant(
             (int) $this->resolvedTenantId(),
-            is_string($search) ? trim($search) : '',
-            min(1000, max(1, $request->integer('per_page', 100))),
+            $request->searchTerm(),
+            $request->perPage(),
         );
 
         return $this->successResponse([

@@ -7,10 +7,10 @@ namespace Modules\Shipping\App\Http\Controllers\Tenant;
 use App\Traits\ResolvesTenantContext;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Modules\BaseModule\App\Http\Controllers\BaseController;
 use Modules\Shipping\App\Contracts\ShippingZoneServiceInterface;
+use Modules\Shipping\App\Http\Requests\Tenant\ShippingZone\ListShippingZonesRequest;
 use Modules\Shipping\App\Http\Requests\Tenant\ShippingZone\StoreShippingZoneRequest;
 use Modules\Shipping\App\Http\Requests\Tenant\ShippingZone\UpdateShippingZoneRequest;
 use Modules\Shipping\App\resources\Tenant\ShippingZone\ShippingZoneCollection;
@@ -59,11 +59,11 @@ class ShippingZoneController extends BaseController
         ];
     }
 
-    public function index(Request $request): JsonResponse
+    public function index(ListShippingZonesRequest $request): JsonResponse
     {
         $data = $this->zoneService->listForTenant(
             (int) $this->resolvedTenantId(),
-            $request->only(['search', 'isActive', 'dateRange']),
+            $request->filters(),
         );
 
         return $this->successResponse(new ShippingZoneCollection($data));
