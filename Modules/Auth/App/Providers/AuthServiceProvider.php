@@ -12,6 +12,7 @@ use Modules\Auth\App\Console\PruneCustomerVerificationChallenges;
 use Modules\Auth\App\Console\ReadCustomerVerificationEmail;
 use Modules\Auth\App\Contracts\Admin\AuthServiceInterface as AdminAuthServiceInterface;
 use Modules\Auth\App\Contracts\Admin\PasswordResetServiceInterface as AdminPasswordResetServiceInterface;
+use Modules\Auth\App\Contracts\CustomerAuthPolicyInterface;
 use Modules\Auth\App\Contracts\LoginStateRepositoryInterface;
 use Modules\Auth\App\Contracts\StaffProfileRepositoryInterface;
 use Modules\Auth\App\Contracts\Tenant\AuthServiceInterface as TenantAuthServiceInterface;
@@ -38,6 +39,7 @@ use Modules\Auth\App\Services\Tenant\AuthService as TenantAuthService;
 use Modules\Auth\App\Services\Tenant\PasswordResetService as TenantPasswordResetService;
 use Modules\Auth\App\Services\TestOtpSender;
 use Modules\Auth\App\Services\User\AuthService as UserAuthService;
+use Modules\Auth\App\Services\User\CustomerAuthPolicy;
 use Modules\Auth\App\Services\User\CustomerRegistrationService;
 use Modules\Auth\App\Services\User\CustomerSocialLinkService;
 use Modules\Auth\App\Services\User\CustomerVerificationDelivery;
@@ -60,6 +62,7 @@ class AuthServiceProvider extends ModuleServiceProvider
 
     public function register(): void
     {
+        $this->app->bind(CustomerAuthPolicyInterface::class, CustomerAuthPolicy::class);
         $this->app->bind(VerifiedCustomerSocialLinkRepositoryInterface::class, VerifiedCustomerSocialLinkRepository::class);
         parent::register();
 

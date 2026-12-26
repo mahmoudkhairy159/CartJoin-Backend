@@ -5,9 +5,10 @@ declare(strict_types=1);
 namespace Modules\Auth\App\Services\User;
 
 use App\Support\CoreConfigValue;
+use Modules\Auth\App\Contracts\CustomerAuthPolicyInterface;
 use Modules\Auth\App\Contracts\User\CustomerVerificationDeliveryInterface;
 
-final readonly class CustomerAuthPolicy
+final readonly class CustomerAuthPolicy implements CustomerAuthPolicyInterface
 {
     public function __construct(private CustomerVerificationDeliveryInterface $delivery) {}
 
