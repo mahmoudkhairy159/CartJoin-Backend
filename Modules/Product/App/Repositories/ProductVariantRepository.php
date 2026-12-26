@@ -37,14 +37,14 @@ class ProductVariantRepository extends CustomBaseRepository
             ->findOrFail($variantId);
     }
 
-    public function getForProduct(int $productId, int $perPage): LengthAwarePaginator
+    public function getForProduct(int $productId, int $perPage, int $page = 1): LengthAwarePaginator
     {
         return $this->applyTenantPredicate($this->model->newQuery())
             ->where('product_id', $productId)
             ->with(self::RESOURCE_RELATIONS)
             ->orderBy('sort_order', 'asc')
             ->orderBy('id')
-            ->paginate($perPage);
+            ->paginate($perPage, ['*'], 'page', $page);
     }
 
     /**

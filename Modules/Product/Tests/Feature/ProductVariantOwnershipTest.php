@@ -261,6 +261,20 @@ class ProductVariantOwnershipTest extends TestCase
         $this->assertEqualsCanonicalizing(['Size', 'Color'], collect($edited->json('data.attribute_values'))->pluck('attribute.name')->all());
     }
 
+    public function test_variant_paging_is_validated_after_the_parent_is_resolved(): void
+    {
+        $this->actingAs($this->tenantAdmin, 'tenant-api');
+        $base = '/api/tenant/v1/product/products';
+        $url = "{$base}/{$this->productA->id}/variants";
+        $this->getJson("{$base}/unknown/variants?page[]=1")->assertNotFound();
+        $this->getJson("{$base}/999999/variants?page[]=1")->assertNotFound();
+        $this->getJson($url.'?page[]=1&per_page=-4')->assertUnprocessable()
+            ->assertJsonStructure(['errors' => ['page', 'per_page']]);
+        $this->getJson($url.'?page=2&perPage=500')->assertOk()
+            ->assertJsonPath('data.pagination.current_page', 2)
+            ->assertJsonPath('data.pagination.per_page', 100);
+    }
+
     public function test_scoped_generation_hides_another_stores_product(): void
     {
         $foreign = Product::create([

@@ -38,15 +38,15 @@ Route::prefix('v1')->name('tenant-api.')->group(function () {
         Route::get('/imports/{id}', 'importResult')->whereNumber('id')->name('import.result');
 
         // Variants nested under a product.
-        Route::get('/{productId}/variants', [ProductVariantController::class, 'index'])->name('variants.index');
-        Route::post('/{productId}/variants/generate', [ProductVariantController::class, 'generate'])->name('variants.generate');
-        Route::put('/{productId}/variants/{variantId}', [ProductVariantController::class, 'update'])->name('variants.update');
-        Route::delete('/{productId}/variants/{variantId}', [ProductVariantController::class, 'destroy'])->name('variants.destroy');
+        Route::get('/{productId}/variants', [ProductVariantController::class, 'index'])->whereNumber('productId')->name('variants.index');
+        Route::post('/{productId}/variants/generate', [ProductVariantController::class, 'generate'])->whereNumber('productId')->name('variants.generate');
+        Route::put('/{productId}/variants/{variantId}', [ProductVariantController::class, 'update'])->whereNumber('productId')->whereNumber('variantId')->name('variants.update');
+        Route::delete('/{productId}/variants/{variantId}', [ProductVariantController::class, 'destroy'])->whereNumber('productId')->whereNumber('variantId')->name('variants.destroy');
 
         // Images nested under a product.
-        Route::post('/{productId}/images', [ProductImageController::class, 'upload'])->name('images.upload');
-        Route::put('/{productId}/images/reorder', [ProductImageController::class, 'reorder'])->name('images.reorder');
-        Route::delete('/{productId}/images/{imageId}', [ProductImageController::class, 'delete'])->name('images.delete');
+        Route::post('/{productId}/images', [ProductImageController::class, 'upload'])->whereNumber('productId')->name('images.upload');
+        Route::put('/{productId}/images/reorder', [ProductImageController::class, 'reorder'])->whereNumber('productId')->name('images.reorder');
+        Route::delete('/{productId}/images/{imageId}', [ProductImageController::class, 'delete'])->whereNumber('productId')->whereNumber('imageId')->name('images.delete');
     });
 
     Route::apiResource('product/products', ProductController::class)->only(['index', 'show', 'store', 'update', 'destroy'])->names([

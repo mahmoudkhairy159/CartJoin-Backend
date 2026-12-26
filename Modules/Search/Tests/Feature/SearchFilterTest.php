@@ -9,10 +9,10 @@ use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Modules\Brand\App\Models\Brand;
 use Modules\Category\App\Models\Category;
+use Modules\Inventory\App\Contracts\InventoryServiceInterface;
 use Modules\Product\App\Enums\ProductStatus;
 use Modules\Product\App\Enums\ProductType;
 use Modules\Product\App\Models\Product;
-use Modules\Product\App\Models\ProductTranslation;
 use Modules\Product\App\Models\ProductVariant;
 use Modules\Tenant\App\Models\Tenant;
 use Tests\TestCase;
@@ -193,6 +193,37 @@ class SearchFilterTest extends TestCase
         $this->assertSame([$this->cheapProduct->id], $this->ids($response));
     }
 
+    public function test_price_bounds_and_cards_share_the_requested_display_currency(): void
+    {
+        config(['cart.default_currency' => 'USD']);
+        foreach (['USD' => 1, 'EGP' => 50] as $code => $rate) {
+            $id = \DB::table('currencies')->insertGetId([
+                'code' => $code, 'symbol' => $code, 'is_active' => 1,
+                'exchange_rate' => $rate, 'created_at' => now(), 'updated_at' => now(),
+            ]);
+        }
+
+        foreach (['currencyId', 'currency_id'] as $alias) {
+            $this->search("q=gadget&{$alias}={$id}&minPrice=990&maxPrice=1010")->assertOk()
+                ->assertJsonCount(1, 'data.data')
+                ->assertJsonPath('data.data.0.id', $this->cheapProduct->id)
+                ->assertJsonPath('data.data.0.currency', 'EGP')
+                ->assertJsonPath('data.data.0.price_range.min', '1000.00');
+        }
+    }
+
+    public function test_malformed_currency_and_page_are_rejected_before_search(): void
+    {
+        $this->search('q=gadget&currency_id[]=2&page[]=1')->assertUnprocessable()
+            ->assertJsonStructure(['errors' => ['currency_id', 'page']]);
+    }
+
+    public function test_unusable_price_bounds_are_not_silently_discarded(): void
+    {
+        $this->search('q=gadget&minPrice=1e2&maxPrice=12.345')->assertUnprocessable()
+            ->assertJsonStructure(['errors' => ['minPrice', 'maxPrice']]);
+    }
+
     public function test_price_range_filters_combine(): void
     {
         $response = $this->search('q=gadget&minPrice=10&maxPrice=50');
@@ -205,7 +236,7 @@ class SearchFilterTest extends TestCase
 
     public function test_in_stock_filter_excludes_variants_without_available_checkout_stock(): void
     {
-        $inventory = app(\Modules\Inventory\App\Contracts\InventoryServiceInterface::class);
+        $inventory = app(InventoryServiceInterface::class);
         $location = $inventory->getDefaultLocation($this->tenant->id);
         $variant = $this->cheapProduct->variants()->where('price', '>', 0)->firstOrFail();
         $inventory->getOrCreateBalance($variant->id, $location->id, $this->tenant->id)->update(['on_hand' => 2]);

@@ -137,9 +137,9 @@ class ProductVariantService extends BaseService implements ProductVariantService
         });
     }
 
-    public function getForProduct(int $productId, int $perPage): LengthAwarePaginator
+    public function getForProduct(int $productId, int $perPage, int $page = 1): LengthAwarePaginator
     {
-        return $this->variantRepository->getForProduct($productId, $perPage);
+        return $this->variantRepository->getForProduct($productId, $perPage, $page);
     }
 
     private function materiallyChanges(Model $variant, array $data): bool

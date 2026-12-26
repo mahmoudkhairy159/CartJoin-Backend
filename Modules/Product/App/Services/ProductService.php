@@ -8,6 +8,7 @@ use App\Contracts\Tenancy\TenantContextInterface;
 use App\Helpers\MySlugHelper;
 use Exception;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\UploadedFile;
@@ -18,6 +19,7 @@ use Illuminate\Validation\ValidationException;
 use Maatwebsite\Excel\Facades\Excel;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\BaseModule\App\Services\BaseService;
+use Modules\Currency\App\Support\CatalogCurrency;
 use Modules\Product\App\Contracts\ProductImportServiceInterface;
 use Modules\Product\App\Contracts\ProductReviewRepositoryInterface;
 use Modules\Product\App\Contracts\ProductReviewServiceInterface;
@@ -29,6 +31,7 @@ use Modules\Product\App\Models\Product;
 use Modules\Product\App\Repositories\ProductRepository;
 use Modules\Product\App\Services\ProductMedia\ProductMediaInputHandler;
 use Modules\Product\App\Support\ProductSlug;
+use Modules\Product\App\Support\StorefrontProductProjection;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 class ProductService extends BaseService implements ProductServiceInterface
@@ -52,6 +55,16 @@ class ProductService extends BaseService implements ProductServiceInterface
     public function requireVendorProduct(int $tenantId, int $vendorId, int $productId, array $with = []): Product
     {
         return $this->productRepository->requireVendorProduct($tenantId, $vendorId, $productId, $with);
+    }
+
+    public function publishedPage(int $tenantId, array $filters, CatalogCurrency $currency, int $perPage): LengthAwarePaginator
+    {
+        return $this->getAll(
+            filters: [...$currency->bounds($filters), 'tenantId' => $tenantId, 'published' => true],
+            with: StorefrontProductProjection::CARD_RELATIONS,
+            selected: StorefrontProductProjection::CARD_COLUMNS,
+            perPage: $perPage,
+        );
     }
 
     public function publishedBySlug(int $tenantId, string $slug): Product

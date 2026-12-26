@@ -6,12 +6,12 @@ namespace Modules\Product\App\Http\Controllers\Tenant;
 
 use App\Contracts\Tenancy\TenantContextInterface;
 use App\Exceptions\Tenancy\TenantContextMissing;
-use App\Support\ApiPagination;
 use Closure;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Modules\BaseModule\App\Http\Controllers\BaseController;
+use Modules\BaseModule\App\Http\Requests\Tenant\TenantPageRequest;
 use Modules\Product\App\Contracts\ProductServiceInterface;
 use Modules\Product\App\Contracts\ProductVariantServiceInterface;
 use Modules\Product\App\Http\Requests\Tenant\Product\GenerateVariantsRequest;
@@ -92,12 +92,13 @@ class ProductVariantController extends BaseController
         return $tenantId;
     }
 
-    public function index(Request $request, int $productId): JsonResponse
+    public function index(TenantPageRequest $request, int $productId): JsonResponse
     {
         try {
             $variants = $this->variantService->getForProduct(
                 $productId,
-                ApiPagination::limit($request->query('per_page')),
+                $request->pageSize(),
+                (int) $request->validated('page', 1),
             );
 
             return $this->successResponse(new ProductVariantCollection($variants));

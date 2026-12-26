@@ -152,6 +152,55 @@ class ProductStorefrontGuestAccessTest extends TestCase
 
     // ─── Guest access (happy path) ─────────────────────────────────────────
 
+    public function test_store_selection_precedes_filter_validation_and_paging_is_bounded(): void
+    {
+        $path = '/api/user/v1/product/products';
+        $malformed = '?search[]=bad&brandId[][]=1&inStock=maybe&sort[]=bad&minPrice[]=0&page[]=1&per_page=0';
+        $this->getJson($path.$malformed)->assertNotFound();
+        $headers = ['X-Tenant-ID' => (string) $this->tenantA->id];
+        $this->getJson($path.$malformed, $headers)->assertUnprocessable()
+            ->assertJsonPath('success', false)
+            ->assertJsonStructure(['errors' => ['search', 'brandId', 'inStock', 'sort', 'minPrice', 'page', 'per_page']]);
+        $this->getJson($path.'?tenantId=999999&published=0', $headers)
+            ->assertOk()->assertJsonPath('data.pagination.per_page', 12)
+            ->assertJsonCount(1, 'data.data')
+            ->assertJsonPath('data.data.0.id', $this->publishedProduct->id);
+        $this->getJson($path.'?categoryId=1,2&brandId[]=3&vendorId=4&sort=newest&inStock=off&perPage=150', $headers)
+            ->assertOk()->assertJsonPath('data.pagination.per_page', 100);
+    }
+
+    public function test_product_currency_selection_is_scalar_and_scoped(): void
+    {
+        $path = '/api/user/v1/product/products';
+        $slug = $this->publishedProduct->translations()->where('locale', 'en')->value('slug');
+        $this->getJson($path.'?currency_id[]=1')->assertNotFound();
+        $this->withHeader('X-Tenant-ID', (string) $this->tenantA->id);
+        $this->getJson($path.'?currency_id[]=1')->assertUnprocessable();
+        $this->getJson($path.'/'.$slug.'?currency_id[]=1')->assertUnprocessable();
+        $this->getJson($path.'/absent?currency_id[]=1')->assertNotFound();
+    }
+
+    public function test_display_currency_and_price_filters_use_the_same_rate(): void
+    {
+        config(['cart.default_currency' => 'USD']);
+        foreach (['USD' => 1, 'EGP' => 50] as $code => $rate) {
+            $currencyId = \DB::table('currencies')->insertGetId([
+                'code' => $code, 'symbol' => $code, 'is_active' => 1,
+                'exchange_rate' => $rate, 'created_at' => now(), 'updated_at' => now(),
+            ]);
+        }
+
+        $this->withHeader('X-Tenant-ID', (string) $this->tenantA->id);
+        foreach (['currency_id', 'currencyId'] as $alias) {
+            $path = '/api/user/v1/product/products?'.$alias.'='.$currencyId;
+            $this->getJson($path.'&minPrice=990&maxPrice=1000')->assertOk()
+                ->assertJsonCount(1, 'data.data')
+                ->assertJsonPath('data.data.0.currency', 'EGP')
+                ->assertJsonPath('data.data.0.price_range.min', '999.50');
+            $this->getJson($path.'&maxPrice=25')->assertOk()->assertJsonCount(0, 'data.data');
+        }
+    }
+
     public function test_guest_with_valid_tenant_header_sees_products(): void
     {
         $response = $this->storefrontIndex($this->tenantA->id);

@@ -11,6 +11,8 @@ use Modules\Currency\App\Models\Currency;
 /** Catalog prices originate in the cart's configured base currency. Rates are units per USD. */
 final readonly class CatalogCurrency
 {
+    public const PRICE_FORMAT = '/^\d{1,12}(\.\d{1,2})?$/D';
+
     public function __construct(public string $code, private string $baseRate, private string $displayRate) {}
 
     public static function resolve(int $currencyId): self
@@ -65,7 +67,7 @@ final readonly class CatalogCurrency
     public function bounds(array $filters): array
     {
         foreach (['minPrice', 'maxPrice'] as $key) {
-            if (isset($filters[$key]) && is_scalar($filters[$key]) && preg_match('/^\d{1,12}(\.\d{1,2})?$/D', (string) $filters[$key])) {
+            if (isset($filters[$key]) && is_scalar($filters[$key]) && preg_match(self::PRICE_FORMAT, (string) $filters[$key])) {
                 $filters[$key] = bcdiv(bcmul((string) $filters[$key], $this->baseRate, 12), $this->displayRate, 8);
             } else {
                 unset($filters[$key]);

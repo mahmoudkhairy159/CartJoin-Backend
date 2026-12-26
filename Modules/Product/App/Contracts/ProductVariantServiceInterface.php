@@ -29,5 +29,5 @@ interface ProductVariantServiceInterface extends BaseServiceInterface
      * Page through variants belonging to a product, ordered by sort_order.
      * Tenant ownership must be verified by the caller before invoking this.
      */
-    public function getForProduct(int $productId, int $perPage): LengthAwarePaginator;
+    public function getForProduct(int $productId, int $perPage, int $page = 1): LengthAwarePaginator;
 }

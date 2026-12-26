@@ -4,15 +4,15 @@ declare(strict_types=1);
 
 namespace Modules\Product\App\Http\Controllers\User;
 
-use App\Contracts\Tenancy\TenantContextInterface;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Modules\BaseModule\App\Http\Controllers\BaseController;
+use Modules\Currency\App\Support\CatalogCurrency;
 use Modules\Product\App\Contracts\ProductServiceInterface;
+use Modules\Product\App\Http\Requests\User\ListPublishedProductsRequest;
+use Modules\Product\App\Http\Requests\User\ShowPublishedProductRequest;
 use Modules\Product\App\resources\User\Product\ProductCollection;
 use Modules\Product\App\resources\User\Product\ProductResource;
-use Modules\Product\App\Support\StorefrontProductProjection;
 
 /**
  * Storefront-facing product controller. Customers and guests browse only
@@ -48,37 +48,14 @@ class ProductController extends BaseController
         return ProductCollection::class;
     }
 
-    public function index(Request $request): JsonResponse
+    public function index(ListPublishedProductsRequest $request): JsonResponse
     {
         try {
-            $tenantId = $this->resolvedTenantId();
-
-            if ($tenantId === null) {
-                return $this->errorResponse(
-                    [],
-                    __('product::app.products.not-found'),
-                    404
-                );
-            }
-
-            $filters = array_merge(
-                $request->only([
-                    'search', 'categoryId', 'brandId', 'vendorId',
-                    'minPrice', 'maxPrice', 'inStock', 'sort',
-                ]),
-                [
-                    'tenantId' => $tenantId,
-                    // Force the storefront publishability filter (REQ-017).
-                    'published' => true,
-                ],
+            $currency = CatalogCurrency::resolve((int) $request->validated('currency_id', 0));
+            $data = $this->productService->publishedPage(
+                $request->storeId(), $request->filters(), $currency, $request->perPage(),
             );
-
-            $data = $this->productService->getAll(
-                filters: $filters,
-                with: StorefrontProductProjection::CARD_RELATIONS,
-                selected: StorefrontProductProjection::CARD_COLUMNS,
-                perPage: (int) $request->get('per_page', 12),
-            );
+            request()->attributes->set('catalog_display_currency', $currency);
 
             return $this->successResponse(new ProductCollection($data));
         } catch (\Exception $e) {
@@ -86,29 +63,16 @@ class ProductController extends BaseController
         }
     }
 
-    public function show(string $slug): JsonResponse
+    public function show(ShowPublishedProductRequest $request, string $slug): JsonResponse
     {
         try {
-            $tenantId = $this->resolvedTenantId();
+            $product = $this->productService->publishedBySlug($request->storeId(), $slug);
 
-            if ($tenantId === null) {
-                return $this->errorResponse(
-                    [],
-                    __('product::app.products.not-found'),
-                    404
-                );
-            }
-
-            $product = $this->productService->publishedBySlug($tenantId, $slug);
+            request()->attributes->set('catalog_display_currency', CatalogCurrency::resolve((int) $request->validated('currency_id', 0)));
 
             return $this->successResponse(new ProductResource($product));
         } catch (\Exception $e) {
             return $this->handleNotFoundException($e);
         }
-    }
-
-    protected function resolvedTenantId(): ?int
-    {
-        return app(TenantContextInterface::class)->id();
     }
 }
