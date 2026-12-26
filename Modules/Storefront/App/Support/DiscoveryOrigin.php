@@ -20,7 +20,8 @@ final class DiscoveryOrigin
         }
         $address = trim($host, '[]');
         $isIp = filter_var($address, FILTER_VALIDATE_IP) !== false;
-        if (($isIp && filter_var($address, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) === false)
+        // Use the same public address policy as webhook subscribers on every PHP runtime.
+        if (($isIp && filter_var($address, FILTER_VALIDATE_IP, FILTER_FLAG_GLOBAL_RANGE) === false)
             || (! $isIp && preg_match('/^(?:[0-9.]+|0x[0-9a-f]+)$/i', $address))) {
             return false;
         }
