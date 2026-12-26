@@ -37,7 +37,7 @@ class StoreUserAddressRequest extends BaseFormRequest
                 'longitude' => ['nullable', 'numeric', 'between:-180,180'],
                 'postal_code' => ['nullable', 'string', 'max:20'],
             ],
-            $this->areaRules(),
+            $this->areaRules($this->only(['country_id', 'state_id'])),
         );
     }
 

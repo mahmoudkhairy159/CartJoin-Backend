@@ -16,7 +16,7 @@ use Modules\Area\App\Models\State;
  */
 trait ValidatesAddressArea
 {
-    protected function areaRules(): array
+    protected function areaRules(array $area): array
     {
         return [
             'country_id' => [
@@ -35,12 +35,12 @@ trait ValidatesAddressArea
             'state_id' => [
                 'nullable',
                 'integer',
-                function ($attribute, $value, $fail) {
+                function ($attribute, $value, $fail) use ($area) {
                     if ($value === null) {
                         return;
                     }
 
-                    $countryId = $this->input('country_id');
+                    $countryId = $area['country_id'] ?? null;
                     $state = State::query()->where('id', $value)->where('is_active', 1)->first();
 
                     if (! $state) {
@@ -57,13 +57,13 @@ trait ValidatesAddressArea
             'city_id' => [
                 'nullable',
                 'integer',
-                function ($attribute, $value, $fail) {
+                function ($attribute, $value, $fail) use ($area) {
                     if ($value === null) {
                         return;
                     }
 
-                    $countryId = $this->input('country_id');
-                    $stateId = $this->input('state_id');
+                    $countryId = $area['country_id'] ?? null;
+                    $stateId = $area['state_id'] ?? null;
                     $city = City::query()->where('id', $value)->where('is_active', 1)->first();
 
                     if (! $city) {

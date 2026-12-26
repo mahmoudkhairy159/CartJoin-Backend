@@ -11,6 +11,7 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Validation\ValidationException;
 use Modules\User\App\Contracts\UserAddressServiceInterface;
 use Modules\User\App\Http\Requests\User\UserAddress\StoreUserAddressRequest;
 use Modules\User\App\Http\Requests\User\UserAddress\UpdateUserAddressRequest;
@@ -22,6 +23,8 @@ class UserAddressController extends Controller
     use ApiResponseTrait;
 
     protected string $guard;
+
+    private const AREA_RELATIONS = ['country.translations', 'state.translations', 'city.translations'];
 
     public function __construct(
         protected UserAddressServiceInterface $userAddressService,
@@ -67,6 +70,7 @@ class UserAddressController extends Controller
             $addresses = $this->userAddressService->listForUser(
                 $this->ownerId(),
                 $request->only(['search', 'type']),
+                with: self::AREA_RELATIONS,
                 perPage: (int) $request->get('per_page', 15),
             );
 
@@ -92,7 +96,7 @@ class UserAddressController extends Controller
             );
 
             return $this->successResponse(
-                new UserAddressResource($address),
+                new UserAddressResource($address->load(self::AREA_RELATIONS)),
                 __('user::app.users.addresses.created-successfully'),
                 201,
             );
@@ -108,7 +112,7 @@ class UserAddressController extends Controller
     public function show(int $id): JsonResponse
     {
         try {
-            $address = $this->userAddressService->findOneForUser($this->ownerId(), $id);
+            $address = $this->userAddressService->findOneForUser($this->ownerId(), $id, self::AREA_RELATIONS);
 
             return $this->successResponse(new UserAddressResource($address));
         } catch (Exception $e) {
@@ -130,9 +134,11 @@ class UserAddressController extends Controller
             );
 
             return $this->successResponse(
-                new UserAddressResource($address),
+                new UserAddressResource($address->load(self::AREA_RELATIONS)),
                 __('user::app.users.addresses.updated-successfully'),
             );
+        } catch (ValidationException $e) {
+            return $this->errorResponse($e->errors(), __('basemodule::app.validation-error-message'), 422);
         } catch (Exception $e) {
             return $this->handleNotFound($e);
         }
@@ -168,7 +174,7 @@ class UserAddressController extends Controller
             $address = $this->userAddressService->setDefaultShipping($this->ownerId(), $id);
 
             return $this->successResponse(
-                new UserAddressResource($address),
+                new UserAddressResource($address->load(self::AREA_RELATIONS)),
                 __('user::app.users.addresses.default-shipping-set'),
             );
         } catch (Exception $e) {
@@ -186,7 +192,7 @@ class UserAddressController extends Controller
             $address = $this->userAddressService->setDefaultBilling($this->ownerId(), $id);
 
             return $this->successResponse(
-                new UserAddressResource($address),
+                new UserAddressResource($address->load(self::AREA_RELATIONS)),
                 __('user::app.users.addresses.default-billing-set'),
             );
         } catch (Exception $e) {

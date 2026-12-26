@@ -8,12 +8,9 @@ use App\Support\PhoneNormalizer;
 use Illuminate\Validation\Rule;
 use Modules\BaseModule\App\Http\Requests\BaseFormRequest;
 use Modules\User\App\Enums\UserAddressType;
-use Modules\User\App\Traits\ValidatesAddressArea;
 
 class UpdateUserAddressRequest extends BaseFormRequest
 {
-    use ValidatesAddressArea;
-
     /**
      * Get the validation rules that apply to the request.
      *
@@ -23,18 +20,19 @@ class UpdateUserAddressRequest extends BaseFormRequest
      */
     public function rules(): array
     {
-        return array_merge(
-            [
-                'type' => ['sometimes', 'integer', Rule::in(UserAddressType::getValues())],
-                'label' => ['nullable', 'string', 'max:100'],
-                'phone' => ['nullable', 'string', 'regex:/^\+?\d{10,15}$/'],
-                'address' => ['sometimes', 'string', 'max:500'],
-                'latitude' => ['nullable', 'numeric', 'between:-90,90'],
-                'longitude' => ['nullable', 'numeric', 'between:-180,180'],
-                'postal_code' => ['nullable', 'string', 'max:20'],
-            ],
-            $this->areaRules(),
-        );
+        return [
+            'type' => ['sometimes', 'integer', Rule::in(UserAddressType::getValues())],
+            'label' => ['nullable', 'string', 'max:100'],
+            'phone' => ['nullable', 'string', 'regex:/^\+?\d{10,15}$/'],
+            'address' => ['sometimes', 'string', 'max:500'],
+            'latitude' => ['nullable', 'numeric', 'between:-90,90'],
+            'longitude' => ['nullable', 'numeric', 'between:-180,180'],
+            'postal_code' => ['nullable', 'string', 'max:20'],
+            // The service validates the complete hierarchy against the locked address.
+            'country_id' => ['nullable', 'integer'],
+            'state_id' => ['nullable', 'integer'],
+            'city_id' => ['nullable', 'integer'],
+        ];
     }
 
     protected function passedValidation(): void

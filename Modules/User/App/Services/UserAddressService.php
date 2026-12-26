@@ -10,15 +10,19 @@ use Exception;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
 use Modules\User\App\Contracts\UserAddressServiceInterface;
 use Modules\User\App\Models\TenantCustomer;
 use Modules\User\App\Models\User;
 use Modules\User\App\Models\UserAddress;
 use Modules\User\App\Repositories\UserAddressRepository;
 use Modules\User\App\Repositories\UserRepository;
+use Modules\User\App\Traits\ValidatesAddressArea;
 
 class UserAddressService implements UserAddressServiceInterface
 {
+    use ValidatesAddressArea;
+
     public function __construct(
         protected UserAddressRepository $userAddressRepository,
         protected UserRepository $userRepository,
@@ -92,18 +96,24 @@ class UserAddressService implements UserAddressServiceInterface
      */
     public function updateForUser(int $userId, int $addressId, array $data): UserAddress
     {
-        // Re-assert ownership before mutating.
-        $address = $this->findOneForUser($userId, $addressId);
-
         unset($data['user_id'], $data['tenant_id']);
 
-        $updated = $this->userAddressRepository->updateOne($data, $addressId);
+        return DB::transaction(function () use ($userId, $addressId, $data): UserAddress {
+            $address = $this->userAddressRepository->getAll(['userId' => $userId])
+                ->whereKey($addressId)->lockForUpdate()->firstOrFail();
+            $current = $address->only(['country_id', 'state_id', 'city_id']);
+            $changes = array_intersect_key($data, $current);
+            if ($changes !== []) {
+                $area = array_replace($current, $changes);
+                Validator::make($area, $this->areaRules($area))->validate();
+            }
 
-        if (! $updated) {
-            throw new Exception(__('basemodule::app.update-failed'));
-        }
+            if (! $this->userAddressRepository->updateOne($data, $addressId)) {
+                throw new Exception(__('basemodule::app.update-failed'));
+            }
 
-        return $this->userAddressRepository->getOneById($addressId);
+            return $address->refresh();
+        });
     }
 
     /**

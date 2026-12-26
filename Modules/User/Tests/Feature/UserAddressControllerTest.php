@@ -5,6 +5,11 @@ declare(strict_types=1);
 namespace Modules\User\Tests\Feature;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Modules\Area\App\Models\City;
+use Modules\Area\App\Models\Country;
+use Modules\Area\App\Models\State;
+use Modules\Currency\App\Models\Currency;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\User\App\Enums\UserAddressType;
 use Modules\User\App\Models\TenantCustomer;
@@ -112,6 +117,108 @@ class UserAddressControllerTest extends TestCase
         $ids = collect($response->json('data.data') ?? $response->json('data') ?? [])->pluck('id');
         $this->assertContains($mine->id, $ids);
         $this->assertNotContains($this->createAddress($other, 'Hidden')->id, $ids);
+    }
+
+    public function test_checkout_area_is_localized_on_create_list_show_and_update(): void
+    {
+        [$country, $state, $city] = $this->createArea();
+        $fields = [
+            'type' => UserAddressType::HOME->value,
+            'address' => '12 Nile Street',
+            'country_id' => $country->id,
+            'state_id' => $state->id,
+            'city_id' => $city->id,
+        ];
+        $url = '/api/user/v1/me/addresses';
+        $created = $this->actingAs($this->owner, 'user-api')
+            ->postJson($url, $fields, ['Accept-Language' => 'en'])
+            ->assertCreated()
+            ->assertJsonPath('data.country.code', 'EG')
+            ->assertJsonPath('data.country.name', 'Egypt')
+            ->assertJsonPath('data.state.name', 'Cairo')
+            ->assertJsonPath('data.city.name', 'Nasr City')
+            ->assertJsonPath('data.address', $fields['address']);
+        $id = $created->json('data.id');
+        $this->getJson($url, ['Accept-Language' => 'ar'])
+            ->assertOk()
+            ->assertJsonPath('data.data.0.country_id', $country->id)
+            ->assertJsonPath('data.data.0.country.code', 'EG')
+            ->assertJsonPath('data.data.0.country.name', 'مصر')
+            ->assertJsonPath('data.data.0.state.name', 'القاهرة')
+            ->assertJsonPath('data.data.0.city.name', 'مدينة نصر');
+        $this->getJson($url.'/'.$id)->assertOk()->assertJsonPath('data.state.id', $state->id);
+        $this->putJson($url.'/'.$id, ['address' => '15 Nile Street'])
+            ->assertOk()->assertJsonPath('data.city.id', $city->id);
+
+        $other = $this->createUser('another', '+2020000004', 'another@example.test');
+        $this->actingAs($other, 'user-api')->getJson($url.'/'.$id)->assertNotFound();
+        $this->getJson($url)->assertOk()->assertJsonCount(0, 'data.data');
+    }
+
+    public function test_address_list_resolves_local_defaults_with_constant_membership_queries(): void
+    {
+        $shipping = $this->createAddress($this->owner, 'Home');
+        $billing = $this->createAddress($this->owner, 'Office');
+        $this->localDefaults()->update([
+            'default_shipping_address_id' => $shipping->id,
+            'default_billing_address_id' => $billing->id,
+        ]);
+        $this->actingAs($this->owner, 'user-api');
+        $measure = function (): int {
+            DB::flushQueryLog();
+            DB::enableQueryLog();
+            try {
+                $response = $this->getJson('/api/user/v1/me/addresses')->assertOk();
+                $rows = collect($response->json('data.data'));
+                $this->assertCount(UserAddress::query()->count(), $rows);
+                $this->assertSame(['Home'], $rows->where('is_default_shipping', true)->pluck('label')->values()->all());
+                $this->assertSame(['Office'], $rows->where('is_default_billing', true)->pluck('label')->values()->all());
+
+                return collect(DB::getQueryLog())->filter(
+                    fn (array $query) => str_contains($query['query'], 'tenant_customers')
+                )->count();
+            } finally {
+                DB::disableQueryLog();
+                DB::flushQueryLog();
+            }
+        };
+        $small = $measure();
+        foreach (range(1, 8) as $index) {
+            $this->createAddress($this->owner, 'Other '.$index);
+        }
+        $this->assertSame($small, $measure());
+    }
+
+    public function test_partial_area_updates_keep_the_not_found_envelope_for_missing_and_foreign_addresses(): void
+    {
+        $other = $this->createUser('stranger', '+2020000019', 'stranger@example.test');
+        $foreign = $this->createAddress($other, 'Other');
+        foreach ([$foreign->id, $foreign->id + 1] as $id) {
+            $this->actingAs($this->owner, 'user-api')
+                ->putJson('/api/user/v1/me/addresses/'.$id, ['city_id' => 99])
+                ->assertNotFound()
+                ->assertJsonPath('success', false)
+                ->assertJsonPath('statusCode', 404);
+        }
+    }
+
+    public function test_shipping_area_must_belong_to_the_selected_country_and_state(): void
+    {
+        [$country, $state, $city] = $this->createArea();
+        $other = State::create([
+            'country_id' => $country->id, 'code' => 'GZ', 'is_active' => 1,
+            'latitude' => 30, 'longitude' => 31, 'en' => ['name' => 'Giza'],
+        ]);
+        $fields = [
+            'type' => UserAddressType::HOME->value, 'address' => '12 Nile Street',
+            'country_id' => $country->id, 'state_id' => $state->id, 'city_id' => $city->id,
+        ];
+        $url = '/api/user/v1/me/addresses';
+        $this->actingAs($this->owner, 'user-api')->postJson($url, [...$fields, 'state_id' => $other->id])
+            ->assertUnprocessable();
+        $id = $this->postJson($url, $fields)->assertCreated()->json('data.id');
+        $this->putJson($url.'/'.$id, ['state_id' => $other->id])->assertUnprocessable();
+        $this->assertDatabaseHas('user_addresses', ['id' => $id, 'state_id' => $state->id]);
     }
 
     public function test_show_returns_an_owned_address(): void
@@ -285,6 +392,26 @@ class UserAddressControllerTest extends TestCase
             'password' => 'Secret-1!',
             'is_active' => 1,
         ]);
+    }
+
+    /** @return array{Country, State, City} */
+    private function createArea(): array
+    {
+        $area = ['is_active' => 1, 'latitude' => 30, 'longitude' => 31];
+        $country = Country::create([
+            ...$area, 'code' => 'EG', 'timezone' => 'Africa/Cairo', 'currency_id' => Currency::factory()->create()->id,
+            'en' => ['name' => 'Egypt'], 'ar' => ['name' => 'مصر'],
+        ]);
+        $state = State::create([
+            ...$area, 'country_id' => $country->id, 'code' => 'C',
+            'en' => ['name' => 'Cairo'], 'ar' => ['name' => 'القاهرة'],
+        ]);
+        $city = City::create([
+            ...$area, 'country_id' => $country->id, 'state_id' => $state->id,
+            'en' => ['name' => 'Nasr City'], 'ar' => ['name' => 'مدينة نصر'],
+        ]);
+
+        return [$country, $state, $city];
     }
 
     private function createAddress(User $user, string $label): UserAddress
