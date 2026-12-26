@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Modules\Reports\App\Contracts;
 
-use Illuminate\Database\Eloquent\Builder;
 use Modules\Reports\App\Models\CohortReportExport;
 use Modules\Reports\App\Models\CohortReportGeneration;
 use Modules\Tenant\App\Models\Tenant;
@@ -12,8 +11,6 @@ use Modules\Tenant\App\Models\Tenant;
 interface CohortReportRepositoryInterface
 {
     public function scopeKey(?int $tenantId, ?int $vendorId): string;
-
-    public function query(?int $tenantId, ?int $vendorId): Builder;
 
     public function generation(int $id, bool $lock = false): ?CohortReportGeneration;
 
@@ -48,4 +45,14 @@ interface CohortReportRepositoryInterface
     public function clearExpiredFile(int $id, string $path): void;
 
     public function acceptedFile(int $id, string $path): bool;
+
+    public function generationForScope(?int $tenantId, ?int $vendorId, string $id): CohortReportGeneration;
+
+    public function claimGeneration(int $id): ?CohortReportGeneration;
+
+    public function claimExport(int $id): ?CohortReportExport;
+
+    public function finishGeneration(CohortReportGeneration $lease): void;
+
+    public function finishExport(CohortReportExport $lease, string $path): void;
 }

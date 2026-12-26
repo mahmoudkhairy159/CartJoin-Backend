@@ -12,11 +12,14 @@ use Modules\Reports\App\Contracts\OrderOperationsReportRepositoryInterface;
 use Modules\Reports\App\Enums\CohortWorkStatus;
 use Modules\Reports\App\Models\OrderOperationsExport;
 use Modules\Reports\App\Models\OrderOperationsGeneration;
+use Modules\Reports\App\Repositories\Concerns\PersistsReportWork;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\Vendor\App\Enums\TenantVendorStatus;
 
 final class OrderOperationsReportRepository extends CustomBaseRepository implements OrderOperationsReportRepositoryInterface
 {
+    use PersistsReportWork;
+
     public function model(): string
     {
         return OrderOperationsGeneration::class;
@@ -49,7 +52,7 @@ final class OrderOperationsReportRepository extends CustomBaseRepository impleme
 
     public function createGeneration(array $identity, array $attributes): OrderOperationsGeneration
     {
-        return OrderOperationsGeneration::firstOrCreate($identity, $attributes);
+        return $this->persistedWork(OrderOperationsGeneration::firstOrCreate($identity, $attributes));
     }
 
     public function latestGeneration(?int $tenantId, ?int $vendorId, string $from, string $to): ?OrderOperationsGeneration
@@ -66,7 +69,7 @@ final class OrderOperationsReportRepository extends CustomBaseRepository impleme
     {
         $identity = array_intersect_key($attributes, array_flip(['scope_key', 'actor_type', 'actor_id', 'period_start', 'period_end', 'as_of', 'definition_version', 'request_day']));
 
-        return OrderOperationsExport::firstOrCreate($identity, $attributes);
+        return $this->persistedWork(OrderOperationsExport::firstOrCreate($identity, $attributes));
     }
 
     public function exportForScope(?int $tenantId, ?int $vendorId, string $id): OrderOperationsExport
@@ -87,7 +90,7 @@ final class OrderOperationsReportRepository extends CustomBaseRepository impleme
                 || ($export && ! $row->expires_at->isFuture())) {
                 return null;
             }
-            $row->update(['status' => CohortWorkStatus::PROCESSING->value, 'attempts' => $row->attempts + 1]);
+            $this->startAttempt($row);
 
             return $row;
         });

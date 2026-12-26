@@ -8,9 +8,8 @@ use App\Jobs\Concerns\TenantAwareJob;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
-use Illuminate\Support\Facades\DB;
+use Modules\Reports\App\Contracts\CommerceReportSnapshotRepositoryInterface;
 use Modules\Reports\App\Contracts\ReportServiceInterface;
-use Modules\Vendor\App\Enums\TenantVendorStatus;
 
 class GenerateReportsSnapshotsJob implements ShouldQueue
 {
@@ -20,7 +19,7 @@ class GenerateReportsSnapshotsJob implements ShouldQueue
 
     public function __construct(public readonly int $tenantId) {}
 
-    public function handle(ReportServiceInterface $service): void
+    public function handle(ReportServiceInterface $service, CommerceReportSnapshotRepositoryInterface $snapshots): void
     {
         $start = now()->subDay()->toDateString();
         $end = $start;
@@ -36,10 +35,7 @@ class GenerateReportsSnapshotsJob implements ShouldQueue
         // Vendor-scoped snapshots, one per approved (tenant, vendor) pair, so
         // vendor dashboards get the same daily granularity as the tenant-wide
         // surface instead of falling back to on-demand generation.
-        $vendorIds = DB::table('tenant_vendors')
-            ->where('tenant_id', $this->tenantId)
-            ->where('status', TenantVendorStatus::APPROVED->value)
-            ->pluck('vendor_id');
+        $vendorIds = $snapshots->approvedVendorIds($this->tenantId);
 
         foreach ($vendorIds as $vendorId) {
             foreach (self::REPORT_TYPES as $type) {

@@ -74,7 +74,7 @@ final class ProfitFeeAttributionTest extends TestCase
 
     private function payload(?int $vendorId = null, string $day = '2026-11-19', ?int $tenantId = null): array
     {
-        return (new DatabaseReportGenerator('profit'))->generate($tenantId ?? (int) $this->tenant->id, $vendorId, $day, $day);
+        return app()->make(DatabaseReportGenerator::class, ['reportKey' => 'profit'])->generate($tenantId ?? (int) $this->tenant->id, $vendorId, $day, $day);
     }
 
     public function test_signed_manual_vendor_balances_never_become_platform_fees_or_profit(): void

@@ -12,11 +12,14 @@ use Modules\Reports\App\Contracts\ShoppingFunnelReportRepositoryInterface;
 use Modules\Reports\App\Enums\CohortWorkStatus;
 use Modules\Reports\App\Models\ShoppingFunnelExport;
 use Modules\Reports\App\Models\ShoppingFunnelGeneration;
+use Modules\Reports\App\Repositories\Concerns\PersistsReportWork;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\Vendor\App\Enums\TenantVendorStatus;
 
 final class ShoppingFunnelReportRepository extends CustomBaseRepository implements ShoppingFunnelReportRepositoryInterface
 {
+    use PersistsReportWork;
+
     public function model(): string
     {
         return ShoppingFunnelGeneration::class;
@@ -49,7 +52,7 @@ final class ShoppingFunnelReportRepository extends CustomBaseRepository implemen
 
     public function createGeneration(array $identity, array $attributes): ShoppingFunnelGeneration
     {
-        return ShoppingFunnelGeneration::firstOrCreate($identity, $attributes);
+        return $this->persistedWork(ShoppingFunnelGeneration::firstOrCreate($identity, $attributes));
     }
 
     public function latestGeneration(?int $tenantId, ?int $vendorId, string $from, string $to): ?ShoppingFunnelGeneration
@@ -64,7 +67,7 @@ final class ShoppingFunnelReportRepository extends CustomBaseRepository implemen
 
     public function createExport(array $attributes): ShoppingFunnelExport
     {
-        return ShoppingFunnelExport::create($attributes);
+        return $this->persistedWork(ShoppingFunnelExport::create($attributes));
     }
 
     public function exportForScope(?int $tenantId, ?int $vendorId, string $id): ShoppingFunnelExport
@@ -85,7 +88,7 @@ final class ShoppingFunnelReportRepository extends CustomBaseRepository implemen
                 || ($export && ! $row->expires_at->isFuture())) {
                 return null;
             }
-            $row->update(['status' => CohortWorkStatus::PROCESSING->value, 'attempts' => $row->attempts + 1]);
+            $this->startAttempt($row);
 
             return $row;
         });

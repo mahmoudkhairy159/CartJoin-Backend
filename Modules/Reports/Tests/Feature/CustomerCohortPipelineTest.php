@@ -19,6 +19,7 @@ use Modules\Payment\App\Models\Payment;
 use Modules\Reports\App\Contracts\CohortReportServiceInterface;
 use Modules\Reports\App\Contracts\CommerceReportSnapshotRepositoryInterface;
 use Modules\Reports\App\Contracts\ReportServiceInterface;
+use Modules\Reports\App\Enums\CohortWorkStatus;
 use Modules\Reports\App\Jobs\GenerateCustomerCohortSnapshot;
 use Modules\Reports\App\Models\CohortReportExport;
 use Modules\Reports\App\Models\CohortReportGeneration;
@@ -167,6 +168,32 @@ final class CustomerCohortPipelineTest extends TestCase
         self::assertSame(0, $result['acquisition']['relationships']['count']);
         self::assertSame(1, $result['coverage']['unknown_relationships']);
         self::assertSame(0, DB::table('customer_relationship_facts')->where('tenant_id', $tenant->id)->count());
+    }
+
+    public function test_rejected_completion_cannot_publish_a_snapshot_or_orphan_a_private_export(): void
+    {
+        [$tenant, $actor] = $this->operator();
+        $service = app(CohortReportServiceInterface::class);
+        $service->generate($tenant->id, null, 'tenant-api', $actor->id, $this->period);
+        $generation = CohortReportGeneration::sole();
+        $veto = true;
+        CohortReportGeneration::saving(static function ($row) use (&$veto): bool {
+            return ! $veto || $row->status !== CohortWorkStatus::READY->value;
+        });
+        $service->process($generation->id);
+        self::assertSame(CohortWorkStatus::QUEUED->value, $generation->fresh()->status);
+        self::assertFalse($service->read($tenant->id, null, $this->period)['available']);
+
+        $veto = false;
+        $this->travel(6)->minutes();
+        $service->process($generation->id);
+        $id = $service->export($tenant->id, null, 'tenant-api', $actor->id, $this->period)['job_id'];
+        $export = CohortReportExport::where('public_id', $id)->sole();
+        CohortReportExport::saving(static fn ($row): bool => $row->status !== CohortWorkStatus::READY->value);
+        $service->processExport($export->id);
+        self::assertSame(CohortWorkStatus::QUEUED->value, $export->fresh()->status);
+        self::assertNull($export->fresh()->path);
+        Storage::disk('local')->assertMissing('cohort-reports/'.$id.'-1.json');
     }
 
     public function test_stale_export_worker_removes_only_its_unaccepted_attempt_file(): void

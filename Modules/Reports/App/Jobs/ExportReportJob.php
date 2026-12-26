@@ -14,6 +14,7 @@ use Modules\Reports\App\Contracts\ReportServiceInterface;
 use Modules\Reports\App\Exceptions\ProfitDefinitionUnavailableException;
 use Modules\Reports\App\Models\ReportExportFile;
 use Modules\Reports\App\Services\ReportService;
+use Modules\Reports\App\Support\ReportDefinitions;
 
 class ExportReportJob implements RunsWithoutTenancy, ShouldQueue
 {
@@ -48,14 +49,15 @@ class ExportReportJob implements RunsWithoutTenancy, ShouldQueue
 
                 return;
             }
-            $data = in_array($this->type, ['coupons', 'profit'], true)
+            $versioned = ReportDefinitions::version($this->type, $this->vendorId) !== null;
+            $data = ($this->type === 'coupons' || $versioned)
                 ? $service->generateSnapshot($this->type, null, $this->vendorId, $this->granularity, $this->start, $this->end)->data
                 : $service->readExportData($this->type, null, $this->vendorId, $this->granularity, $this->start, $this->end, $row?->export_filters ?? []);
             if ($this->type === 'profit' && ($data['available'] ?? false) !== true) {
                 throw new ProfitDefinitionUnavailableException(($data['reason'] ?? null) === 'definition_changed' ? 'definition_changed' : 'not_generated');
             }
             $definition = ['report_type' => $this->type];
-            if ($this->type === 'profit') {
+            if ($versioned) {
                 $definition['definition_version'] = $data['definition_version'];
             }
             $definitionVersion = isset($definition['definition_version']) ? (int) $definition['definition_version'] : null;

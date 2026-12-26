@@ -12,11 +12,14 @@ use Modules\Reports\App\Contracts\MerchantLifecycleReportRepositoryInterface;
 use Modules\Reports\App\Enums\CohortWorkStatus;
 use Modules\Reports\App\Models\MerchantLifecycleExport;
 use Modules\Reports\App\Models\MerchantLifecycleGeneration;
+use Modules\Reports\App\Repositories\Concerns\PersistsReportWork;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\Vendor\App\Enums\TenantVendorStatus;
 
 final class MerchantLifecycleReportRepository extends CustomBaseRepository implements MerchantLifecycleReportRepositoryInterface
 {
+    use PersistsReportWork;
+
     public function model(): string
     {
         return MerchantLifecycleGeneration::class;
@@ -49,7 +52,7 @@ final class MerchantLifecycleReportRepository extends CustomBaseRepository imple
 
     public function createGeneration(array $identity, array $attributes): MerchantLifecycleGeneration
     {
-        return MerchantLifecycleGeneration::firstOrCreate($identity, $attributes);
+        return $this->persistedWork(MerchantLifecycleGeneration::firstOrCreate($identity, $attributes));
     }
 
     public function latestGeneration(?int $tenantId, ?int $vendorId, string $from, string $to): ?MerchantLifecycleGeneration
@@ -66,7 +69,7 @@ final class MerchantLifecycleReportRepository extends CustomBaseRepository imple
     {
         $identity = array_intersect_key($attributes, array_flip(['scope_key', 'actor_type', 'actor_id', 'period_start', 'period_end', 'as_of', 'definition_version', 'request_day']));
 
-        return MerchantLifecycleExport::firstOrCreate($identity, $attributes);
+        return $this->persistedWork(MerchantLifecycleExport::firstOrCreate($identity, $attributes));
     }
 
     public function exportForScope(?int $tenantId, ?int $vendorId, string $id): MerchantLifecycleExport
@@ -87,7 +90,7 @@ final class MerchantLifecycleReportRepository extends CustomBaseRepository imple
                 || ($export && ! $row->expires_at->isFuture())) {
                 return null;
             }
-            $row->update(['status' => CohortWorkStatus::PROCESSING->value, 'attempts' => $row->attempts + 1]);
+            $this->startAttempt($row);
 
             return $row;
         });

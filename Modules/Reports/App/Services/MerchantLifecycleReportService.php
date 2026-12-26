@@ -61,7 +61,7 @@ final readonly class MerchantLifecycleReportService implements MerchantLifecycle
             $this->dispatch(false, (int) $row->id);
         }
 
-        return ['generation_id' => $row->public_id, 'status' => $this->label($row->fresh()->status)];
+        return ['generation_id' => $row->public_id, 'status' => $this->label($this->repository->generationForScope($tenantId, $vendorId, $row->public_id)->status)];
     }
 
     public function status(?int $tenantId, ?int $vendorId, string $id): array

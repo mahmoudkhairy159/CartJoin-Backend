@@ -21,14 +21,20 @@ use Modules\Order\App\Enums\PaymentStatus as OrderPaymentStatus;
 use Modules\Order\App\Models\Order;
 use Modules\Order\App\Models\OrderItem;
 use Modules\Payment\App\Enums\PaymentGatewayProvider;
+use Modules\Payment\App\Enums\PaymentIntentStatus;
 use Modules\Payment\App\Enums\PaymentStatus;
 use Modules\Payment\App\Models\Payment;
+use Modules\Payment\App\Models\PaymentIntent;
+use Modules\Product\App\Models\Product;
+use Modules\Product\App\Models\ProductVariant;
 use Modules\Refund\App\Enums\RefundDestination;
 use Modules\Refund\App\Enums\RefundStatus;
 use Modules\Refund\App\Models\Refund;
 use Modules\Refund\App\Models\RefundItem;
 use Modules\Reports\App\Contracts\ReportServiceInterface;
 use Modules\Tenant\App\Models\Tenant;
+use Modules\User\App\Models\TenantCustomer;
+use Modules\User\App\Models\User;
 use Modules\Vendor\App\Models\Vendor;
 use Tests\TestCase;
 
@@ -141,6 +147,97 @@ class ProfitAndRefundReportsTest extends TestCase
         $this->assertSame('0.00', $vendorB['refunded_total']);
         $this->assertSame('100.00', $vendorB['net_revenue']);
         $this->assertSame(1, $vendorB['order_count']);
+    }
+
+    public function test_vendor_currency_rows_do_not_disclose_tenant_funding_or_a_siblings_share(): void
+    {
+        $a = $this->generate('revenue', $this->vendorA->id)['by_currency'];
+        $b = $this->generate('revenue', $this->vendorB->id)['by_currency'];
+        self::assertCount(1, $a);
+        self::assertCount(1, $b);
+        self::assertSame('200.00', $a[0]['paid_total']);
+        self::assertSame('170.00', $a[0]['net_revenue']);
+        self::assertSame('100.00', $b[0]['paid_total']);
+        self::assertSame('100.00', $b[0]['net_revenue']);
+        self::assertNotContains('300.00', $a[0]['gross_by_provider']);
+        self::assertNotContains('50.00', $a[0]['gross_by_provider']);
+        self::assertSame('350.00', $this->generate('revenue')['by_currency'][0]['paid_total']);
+    }
+
+    public function test_seller_provider_breakdown_uses_only_its_frozen_share_of_a_split_charge(): void
+    {
+        $payment = Payment::where('tenant_id', $this->tenant->id)->where('provider_transaction_id', 'txn-test-1')->sole();
+        $intent = PaymentIntent::query()->create([
+            'tenant_id' => $this->tenant->id, 'invoice_id' => $payment->invoice_id,
+            'provider' => PaymentGatewayProvider::PAYMOB->value, 'status' => PaymentIntentStatus::SUCCEEDED,
+            'amount' => '300.00', 'currency_id' => 1,
+        ]);
+        foreach (Order::where('tenant_id', $this->tenant->id)->where('invoice_id', $payment->invoice_id)->get() as $order) {
+            $intent->orderAllocations()->create([
+                'tenant_id' => $this->tenant->id, 'order_id' => $order->id, 'currency_id' => 1,
+                'external_amount' => $order->grand_total, 'wallet_amount' => '0.00', 'gift_card_amount' => '0.00',
+            ]);
+        }
+        $payment->update(['payment_intent_id' => $intent->id, 'metadata' => ['has_order_allocations' => true]]);
+
+        foreach ([[$this->vendorA, '200.00'], [$this->vendorB, '100.00']] as [$seller, $amount]) {
+            $currency = $this->generate('revenue', $seller->id)['by_currency'][0];
+            self::assertSame([$amount], array_values($currency['gross_by_provider']));
+            self::assertSame(1, $currency['payment_count']);
+        }
+
+        $payment->update(['metadata' => []]);
+        self::assertSame([], $this->generate('revenue', $this->vendorA->id)['by_currency'][0]['gross_by_provider']);
+        $payment->update(['metadata' => ['has_order_allocations' => true]]);
+        $intent->update(['provider' => PaymentGatewayProvider::COD->value]);
+        self::assertSame([], $this->generate('revenue', $this->vendorA->id)['by_currency'][0]['gross_by_provider']);
+    }
+
+    public function test_seller_net_external_counts_loyalty_once_for_mixed_checkout_versions(): void
+    {
+        $order = Order::where('tenant_id', $this->tenant->id)->where('vendor_id', $this->vendorA->id)->whereNotNull('paid_at')->sole();
+        $order->update(['pricing_snapshot_version' => 4, 'wallet_total' => '5.00', 'gift_card_total' => '10.00', 'loyalty_discount_total' => '15.00']);
+        $this->createPaidOrder(null, [
+            'grand_total' => '20.00', 'pricing_snapshot_version' => 3, 'loyalty_discount_total' => '5.00',
+        ], $this->vendorA->id);
+        $currency = $this->generate('revenue', $this->vendorA->id)['by_currency'][0];
+        // Current 200 - 5 - 10 - 15, legacy 20 already discounted, 30 external refund.
+        self::assertSame('160.00', $currency['net_external']);
+    }
+
+    public function test_inventory_aggregates_owned_balances_in_one_query_without_following_foreign_variants(): void
+    {
+        $location = \DB::table('inventory_locations')->insertGetId(['tenant_id' => $this->tenant->id, 'code' => 'REPORTS']);
+        foreach ([[$this->tenant, 7, 2, 5], [$this->tenant, 4, 4, null], [Tenant::factory()->create(), 99, 9, 100]] as [$store, $onHand, $reserved, $threshold]) {
+            $product = Product::factory()->create(['tenant_id' => $store->id, 'vendor_id' => $this->vendorA->id]);
+            $variant = ProductVariant::factory()->create(['tenant_id' => $store->id, 'product_id' => $product->id]);
+            \DB::table('inventory_balances')->insert([
+                'tenant_id' => $this->tenant->id, 'location_id' => $location, 'variant_id' => $variant->id,
+                'on_hand' => $onHand, 'reserved' => $reserved, 'low_stock_threshold' => $threshold,
+            ]);
+        }
+        \DB::enableQueryLog();
+        try {
+            $inventory = $this->generate('inventory', $this->vendorA->id);
+            self::assertSame(['on_hand' => 11, 'reserved' => 6, 'low_stock' => 1, 'out_of_stock' => 1], $inventory);
+            self::assertCount(1, array_filter(\DB::getQueryLog(), fn ($row) => str_contains($row['query'], 'inventory_balances')));
+        } finally {
+            \DB::disableQueryLog();
+        }
+    }
+
+    public function test_store_customer_counts_include_the_reporting_day_until_the_next_local_midnight(): void
+    {
+        $store = Tenant::factory()->create();
+        foreach ([$this->at, $this->at->addDay()] as $createdAt) {
+            $buyer = User::factory()->create(['tenant_id' => $store->id, 'is_guest' => 0]);
+            TenantCustomer::query()->updateOrCreate(
+                ['tenant_id' => $store->id, 'user_id' => $buyer->id],
+                ['is_active' => 1, 'blocked' => 0],
+            )->forceFill(['created_at' => $createdAt])->saveOrFail();
+        }
+
+        self::assertSame(1, $this->generate('users', tenantId: $store->id)['new_users']);
     }
 
     public function test_revenue_ignores_orders_outside_the_period(): void
@@ -474,7 +571,7 @@ class ProfitAndRefundReportsTest extends TestCase
         $itemB1 = $this->createItem($orderB1, $this->vendorB->id, 201, '95.00');
 
         // Denormalized vendor attribution for the shared invoice-level
-        // payment (see DatabaseReportGenerator::scopeVendorPayments()).
+        // payment (see CommerceReportReadRepository::scopeVendorPayments()).
         $this->createInvoiceItem($invoice->id, $itemA1, $this->vendorA->id, '120.00');
         $this->createInvoiceItem($invoice->id, $itemB1, $this->vendorB->id, '95.00');
 

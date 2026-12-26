@@ -58,28 +58,20 @@ final readonly class CohortReportService implements CohortReportServiceInterface
             }
         }
 
-        return ['generation_id' => $row->public_id, 'status' => $this->label($row->fresh()->status)];
+        return ['generation_id' => $row->public_id, 'status' => $this->label($this->repository->generationForScope($tenantId, $vendorId, $row->public_id)->status)];
     }
 
     public function status(?int $tenantId, ?int $vendorId, string $id): array
     {
         $this->scope($tenantId, $vendorId);
-        $row = $this->repository->query($tenantId, $vendorId)->where('public_id', $id)->firstOrFail();
+        $row = $this->repository->generationForScope($tenantId, $vendorId, $id);
 
         return ['status' => $this->label($row->status)];
     }
 
     public function process(int $id): void
     {
-        $row = DB::transaction(function () use ($id) {
-            $row = $this->repository->generation($id, true);
-            if (! $row || (int) $row->status !== CohortWorkStatus::QUEUED->value || $row->available_at->isFuture()) {
-                return null;
-            }
-            $row->update(['status' => CohortWorkStatus::PROCESSING->value, 'attempts' => $row->attempts + 1]);
-
-            return $row;
-        });
+        $row = $this->repository->claimGeneration($id);
         if (! $row) {
             return;
         }
@@ -97,7 +89,7 @@ final readonly class CohortReportService implements CohortReportServiceInterface
                         return;
                     }
                     if ($this->repository->newerReady($row)) {
-                        $lease->update(['status' => CohortWorkStatus::READY->value, 'error_class' => null]);
+                        $this->repository->finishGeneration($lease);
 
                         return;
                     }
@@ -107,7 +99,7 @@ final readonly class CohortReportService implements CohortReportServiceInterface
                         'data' => ['report_type' => 'customer-cohorts', 'period_start' => $row->period_start, 'period_end' => $row->period_end, 'available' => true,
                             'as_of' => $data['_as_of'], 'definition_version' => 1, 'generated_at' => now()->utc()->toIso8601String(), 'data' => array_diff_key($data, array_flip(['_as_of', '_definition_version']))],
                         'generated_at' => now()]);
-                    $lease->update(['status' => CohortWorkStatus::READY->value, 'error_class' => null]);
+                    $this->repository->finishGeneration($lease);
                 });
             };
             if ($row->tenant_id === null) {
@@ -180,14 +172,7 @@ final readonly class CohortReportService implements CohortReportServiceInterface
 
     public function processExport(int $id): void
     {
-        $row = DB::transaction(function () use ($id) {
-            $r = $this->repository->exportById($id, true);
-            if (! $r || (int) $r->status !== CohortWorkStatus::QUEUED->value || $r->available_at->isFuture() || $r->expires_at->isPast()) {
-                return null;
-            }$r->update(['status' => CohortWorkStatus::PROCESSING->value, 'attempts' => $r->attempts + 1]);
-
-            return $r;
-        });
+        $row = $this->repository->claimExport($id);
         if (! $row) {
             return;
         }
@@ -210,7 +195,7 @@ final readonly class CohortReportService implements CohortReportServiceInterface
             $accepted = DB::transaction(function () use ($row, $path): bool {
                 $lease = $this->repository->exportById((int) $row->id, true);
                 if ($lease && (int) $lease->status === CohortWorkStatus::PROCESSING->value && (int) $lease->attempts === (int) $row->attempts) {
-                    $lease->update(['status' => CohortWorkStatus::READY->value, 'path' => $path, 'error_class' => null]);
+                    $this->repository->finishExport($lease, $path);
 
                     return true;
                 }

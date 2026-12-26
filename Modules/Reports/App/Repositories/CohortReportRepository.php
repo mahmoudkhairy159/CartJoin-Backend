@@ -11,11 +11,14 @@ use Modules\Reports\App\Contracts\CohortReportRepositoryInterface;
 use Modules\Reports\App\Enums\CohortWorkStatus;
 use Modules\Reports\App\Models\CohortReportExport;
 use Modules\Reports\App\Models\CohortReportGeneration;
+use Modules\Reports\App\Repositories\Concerns\PersistsReportWork;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\Vendor\App\Enums\TenantVendorStatus;
 
 final class CohortReportRepository extends CustomBaseRepository implements CohortReportRepositoryInterface
 {
+    use PersistsReportWork;
+
     public function model(): string
     {
         return CohortReportGeneration::class;
@@ -26,9 +29,10 @@ final class CohortReportRepository extends CustomBaseRepository implements Cohor
         return $tenantId === null ? 'platform' : ('tenant:'.$tenantId.($vendorId !== null ? ':vendor:'.$vendorId : ''));
     }
 
-    public function query(?int $tenantId, ?int $vendorId): Builder
+    private function scopedGenerations(?int $tenantId, ?int $vendorId): Builder
     {
-        return $this->model->newQuery()->where('scope_key', $this->scopeKey($tenantId, $vendorId));
+        return $this->model->newQuery()->where('scope_key', $this->scopeKey($tenantId, $vendorId))
+            ->where('tenant_id', $tenantId)->where('vendor_id', $vendorId);
     }
 
     public function generation(int $id, bool $lock = false): ?CohortReportGeneration
@@ -38,12 +42,12 @@ final class CohortReportRepository extends CustomBaseRepository implements Cohor
 
     public function createGeneration(array $identity, array $attributes): CohortReportGeneration
     {
-        return $this->model->newQuery()->firstOrCreate($identity, $attributes);
+        return $this->persistedWork($this->model->newQuery()->firstOrCreate($identity, $attributes));
     }
 
     public function latestGeneration(?int $tenant, ?int $vendor, string $from, string $to): ?CohortReportGeneration
     {
-        return $this->query($tenant, $vendor)->where('period_start', $from)->where('period_end', $to)->latest('id')->first();
+        return $this->scopedGenerations($tenant, $vendor)->where('period_start', $from)->where('period_end', $to)->latest('id')->first();
     }
 
     public function exportByPublicId(string $id): ?CohortReportExport
@@ -58,7 +62,7 @@ final class CohortReportRepository extends CustomBaseRepository implements Cohor
 
     public function createExport(array $attributes): CohortReportExport
     {
-        return CohortReportExport::create($attributes);
+        return $this->persistedWork(CohortReportExport::create($attributes));
     }
 
     public function tenant(int $id): Tenant
@@ -125,5 +129,51 @@ final class CohortReportRepository extends CustomBaseRepository implements Cohor
     public function acceptedFile(int $id, string $path): bool
     {
         return CohortReportExport::where('id', $id)->where('status', CohortWorkStatus::READY->value)->where('path', $path)->exists();
+    }
+
+    public function generationForScope(?int $tenantId, ?int $vendorId, string $id): CohortReportGeneration
+    {
+        return $this->scopedGenerations($tenantId, $vendorId)->where('public_id', $id)->firstOrFail();
+    }
+
+    public function claimGeneration(int $id): ?CohortReportGeneration
+    {
+        return DB::transaction(function () use ($id): ?CohortReportGeneration {
+            $row = $this->generation($id, true);
+            if (! $row || $row->status !== CohortWorkStatus::QUEUED->value || $row->attempts >= 3 || $row->available_at->isFuture()) {
+                return null;
+            }
+            $this->startAttempt($row);
+
+            return $row;
+        });
+    }
+
+    public function claimExport(int $id): ?CohortReportExport
+    {
+        return DB::transaction(function () use ($id): ?CohortReportExport {
+            $row = $this->exportById($id, true);
+            if (! $row || $row->status !== CohortWorkStatus::QUEUED->value || $row->attempts >= 3
+                || $row->available_at->isFuture() || ! $row->expires_at->isFuture()) {
+                return null;
+            }
+            $this->startAttempt($row);
+
+            return $row;
+        });
+    }
+
+    public function finishGeneration(CohortReportGeneration $lease): void
+    {
+        if (! $lease->update(['status' => CohortWorkStatus::READY->value, 'error_class' => null])) {
+            throw new \RuntimeException('Report generation completion rejected.');
+        }
+    }
+
+    public function finishExport(CohortReportExport $lease, string $path): void
+    {
+        if (! $lease->update(['status' => CohortWorkStatus::READY->value, 'path' => $path, 'error_class' => null])) {
+            throw new \RuntimeException('Report export completion rejected.');
+        }
     }
 }

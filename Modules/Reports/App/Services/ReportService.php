@@ -7,7 +7,6 @@ namespace Modules\Reports\App\Services;
 use App\Contracts\Tenancy\TenantContextInterface;
 use App\Support\ApiPagination;
 use Carbon\CarbonImmutable;
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -21,6 +20,7 @@ use Modules\Reports\App\Contracts\ProfitSnapshotRefreshRepositoryInterface;
 use Modules\Reports\App\Contracts\ReportExportFileRepositoryInterface;
 use Modules\Reports\App\Contracts\ReportGeneratorInterface;
 use Modules\Reports\App\Contracts\ReportServiceInterface;
+use Modules\Reports\App\DTOs\ExportOperationScope;
 use Modules\Reports\App\DTOs\ReportExportDownload;
 use Modules\Reports\App\Enums\CohortActorType;
 use Modules\Reports\App\Enums\CohortWorkStatus;
@@ -34,6 +34,7 @@ use Modules\Reports\App\Jobs\GenerateProfitSnapshot;
 use Modules\Reports\App\Models\CommerceReportSnapshot;
 use Modules\Reports\App\Models\ReportExportFile;
 use Modules\Reports\App\Services\Generators\ProfitReport;
+use Modules\Reports\App\Support\ReportDefinitions;
 use Modules\Reports\App\Support\ReportExportMoney;
 use Modules\Search\App\Contracts\SearchServiceInterface;
 use Modules\Tenant\App\Contracts\TenantExistenceReadInterface;
@@ -75,7 +76,9 @@ class ReportService implements ReportServiceInterface
             ? DB::transaction(fn () => $generator->generate($tenantId, $vendorId, $start, $end))
             : $generator->generate($tenantId, $vendorId, $start, $end);
 
-        $metadata = [];
+        $metadata = $type === 'revenue' && $vendorId !== null
+            ? ['definition_version' => ReportDefinitions::VENDOR_REVENUE]
+            : [];
         if ($type === 'profit') {
             $metadata = [
                 'definition_version' => ProfitReport::DEFINITION_VERSION,
@@ -96,6 +99,10 @@ class ReportService implements ReportServiceInterface
             return ['report_type' => $type, 'available' => false, 'reason' => 'not_yet_available'];
         }
         $snapshot = $this->snapshots->exact($tenantId, $this->storageType($type, $vendorId), $granularity, $start, $end);
+        if ($type === 'revenue' && $vendorId !== null && $snapshot !== null
+            && ($snapshot->data['definition_version'] ?? null) !== ReportDefinitions::VENDOR_REVENUE) {
+            return ['report_type' => $type, 'available' => false, 'reason' => 'definition_changed'];
+        }
         if ($type === 'profit') {
             $current = ($snapshot->data['definition_version'] ?? null) === ProfitReport::DEFINITION_VERSION;
             if (! $current || $snapshot->generated_at === null || $snapshot->generated_at->lt(now()->subMinutes(15))) {
@@ -143,11 +150,8 @@ class ReportService implements ReportServiceInterface
         if ($type === 'audit-log') {
             $audit = app(AuditLogServiceInterface::class);
             $query = $tenantId === null ? $audit->listForAdmin($filters) : $audit->listForTenant($tenantId, $filters);
-            $rows = $query->without(['causer', 'subject'])
-                ->where('created_at', '>=', $start)
-                ->where('created_at', '<', CarbonImmutable::parse($end, 'UTC')->addDay())
-                ->limit(10001)->get();
-            if ($rows->count() > 10000) {
+            $rows = $this->exports->auditRows($query, $start, $end);
+            if ($rows->count() > AuditLogServiceInterface::EXPORT_LIMIT) {
                 throw new \RuntimeException('Audit export exceeds the allowed row count.');
             }
 
@@ -201,21 +205,7 @@ class ReportService implements ReportServiceInterface
 
     public function exportOperations(string $guard, int $actorId, ?string $status = null): array
     {
-        $query = $this->operationQuery($guard, $actorId);
-        if ($status === 'cancelled') {
-            $query->where('failure_reason', 'cancelled');
-        } elseif ($status === 'cancelling') {
-            $query->where('status', CohortWorkStatus::PROCESSING->value)->whereNotNull('cancel_requested_at')
-                ->where('expires_at', '>', now());
-        } elseif ($status === 'expired') {
-            $query->where('expires_at', '<=', now())->where(fn ($filter) => $filter->whereNull('failure_reason')->orWhere('failure_reason', '!=', 'cancelled'));
-        } elseif ($status !== null) {
-            $query->where('status', CohortWorkStatus::fromWire($status)->value)->where('expires_at', '>', now())->whereNull('cancel_requested_at')
-                ->where(fn ($filter) => $filter->whereNull('failure_reason')->orWhere('failure_reason', '!=', 'cancelled'));
-        }
-
-        // Derive cursors from the numeric sort key before replacing it with the public UUID.
-        $page = $query->orderByDesc('id')->cursorPaginate(25);
+        $page = $this->exports->operations($this->operationScope($guard, $actorId), $status);
 
         return [
             'data' => array_map($this->describeOperation(...), $page->items()),
@@ -225,7 +215,7 @@ class ReportService implements ReportServiceInterface
 
     public function exportOperation(string $id, string $guard, int $actorId): array
     {
-        $row = $this->operationQuery($guard, $actorId)->where('public_id', $id)->firstOrFail();
+        $row = $this->exports->operation($this->operationScope($guard, $actorId), $id);
         $this->assertStoredScopeResolvable($row);
 
         return $this->describeOperation($row);
@@ -234,8 +224,8 @@ class ReportService implements ReportServiceInterface
     public function actOnExport(string $id, string $guard, int $actorId, string $action): array
     {
         return DB::transaction(function () use ($id, $guard, $actorId, $action): array {
-            $query = $this->operationQuery($guard, $actorId);
-            $row = (clone $query)->where('public_id', $id)->lockForUpdate()->firstOrFail();
+            $scope = $this->operationScope($guard, $actorId);
+            $row = $this->exports->operation($scope, $id, lock: true);
             $this->assertStoredScopeResolvable($row);
             abort_unless($row->expires_at->isFuture(), 409);
 
@@ -244,22 +234,18 @@ class ReportService implements ReportServiceInterface
                     return $this->describeOperation($row);
                 }
                 abort_unless(in_array($row->status, [CohortWorkStatus::QUEUED->value, CohortWorkStatus::PROCESSING->value], true), 409);
-                if ($row->status === CohortWorkStatus::QUEUED->value) {
-                    $row->update(['status' => CohortWorkStatus::FAILED->value, 'failure_reason' => 'cancelled']);
-                } else {
-                    $row->update(['cancel_requested_at' => now()]);
-                }
+                $this->exports->cancel($row);
                 $result = $this->describeOperation($row);
             } else {
-                abort_unless($action === 'retry' && $row->status === CohortWorkStatus::FAILED->value, 409);
-                if ($existing = (clone $query)->where('retry_of', $id)->first()) {
+                abort_unless($action === 'retry' && $this->describeOperation($row)['status'] === 'failed', 409);
+                if ($existing = $this->exports->retryFor($scope, $id)) {
                     return $this->describeOperation($existing);
                 }
                 $childId = $this->export(
                     $row->report_type, $row->tenant_id, $row->vendor_id, ReportGranularity::from($row->period_granularity)->wireName(),
                     $row->period_start->toDateString(), $row->period_end->toDateString(), $guard, $actorId, $id, $row->export_filters ?? [],
                 );
-                $result = $this->describeOperation((clone $query)->where('public_id', $childId)->firstOrFail());
+                $result = $this->describeOperation($this->exports->operation($scope, $childId));
             }
 
             app(AuditLogServiceInterface::class)->recordTransactional($row->tenant_id, 'report-export.'.$action, $row, [
@@ -271,16 +257,17 @@ class ReportService implements ReportServiceInterface
         });
     }
 
-    private function operationQuery(string $guard, int $actorId): Builder
+    private function operationScope(string $guard, int $actorId): ExportOperationScope
     {
         abort_unless(in_array($guard, self::GUARDS, true), 404);
         $this->assertCurrentActor($guard, $actorId);
         $actor = Auth::guard($guard)->user();
         [$tenantId, $vendorId] = $this->requestContext($guard, $actor);
 
-        return $this->exports->operationHistory(CohortActorType::fromGuard($guard)->value, $actorId, $tenantId, $vendorId)
-            ->when(! $actor->hasPermission('search-query-log.show'), fn ($query) => $query->where('report_type', '!=', 'search-analytics'))
-            ->when(! $actor->hasPermission('audit-logs.export'), fn ($query) => $query->where('report_type', '!=', 'audit-log'));
+        return new ExportOperationScope(
+            CohortActorType::fromGuard($guard)->value, $actorId, $tenantId, $vendorId,
+            $actor->hasPermission('search-query-log.show'), $actor->hasPermission('audit-logs.export'),
+        );
     }
 
     private function describeOperation(ReportExportFile $row): array
@@ -288,6 +275,7 @@ class ReportService implements ReportServiceInterface
         $status = match (true) {
             $row->failure_reason === 'cancelled' => 'cancelled',
             $row->expires_at->isPast() => 'expired',
+            $row->status === CohortWorkStatus::READY->value && ! ReportDefinitions::current($row) => 'failed',
             $row->status === CohortWorkStatus::PROCESSING->value && $row->cancel_requested_at !== null => 'cancelling',
             default => strtolower(CohortWorkStatus::from($row->status)->name),
         };
@@ -320,6 +308,10 @@ class ReportService implements ReportServiceInterface
             abort(404);
         }
         if (($status['status'] ?? null) === 'ready') {
+            if ($actorType === 'vendor-api' && ($status['report_type'] ?? null) === 'revenue'
+                && ($status['definition_version'] ?? null) !== ReportDefinitions::VENDOR_REVENUE) {
+                return ['status' => 'failed', 'reason' => 'definition_changed', 'actor_type' => $actorType, 'actor_id' => $actorId];
+            }
             $profitVersion = ($status['report_type'] ?? null) === 'profit' ? ($status['definition_version'] ?? null)
                 : (! isset($status['report_type']) ? app(ProfitSnapshotRefreshRepositoryInterface::class)->artifactProfitVersion($jobId) : false);
             if ((($status['report_type'] ?? null) === 'profit' || $profitVersion !== false) && $profitVersion !== ProfitReport::DEFINITION_VERSION) {
@@ -337,7 +329,7 @@ class ReportService implements ReportServiceInterface
             $path = $this->artifactPath($row->public_id);
             abort_unless((int) $row->status === CohortWorkStatus::READY->value
                 && $row->path === $path
-                && ($row->report_type !== 'profit' || (int) ($row->definition_version ?? 0) === ProfitReport::DEFINITION_VERSION)
+                && ReportDefinitions::current($row)
                 && Storage::disk('local')->exists($path), 404);
 
             if ($row->report_type === 'audit-log') {
@@ -582,12 +574,12 @@ class ReportService implements ReportServiceInterface
     private function durableStatus(ReportExportFile $row, string $actorType, int $actorId): array
     {
         $status = CohortWorkStatus::from((int) $row->status)->wireName();
-        if ($status === 'ready' && $row->report_type === 'profit' && (int) ($row->definition_version ?? 0) !== ProfitReport::DEFINITION_VERSION) {
+        if ($status === 'ready' && ! ReportDefinitions::current($row)) {
             return ['status' => 'failed', 'reason' => 'definition_changed', 'actor_type' => $actorType, 'actor_id' => $actorId];
         }
         $payload = ['status' => $status, 'actor_type' => $actorType, 'actor_id' => $actorId, 'report_type' => $row->report_type];
         if ($status === 'ready') {
-            if ($row->report_type === 'profit') {
+            if (ReportDefinitions::version($row->report_type, $row->vendor_id) !== null) {
                 $payload['definition_version'] = (int) $row->definition_version;
             }
             $payload['expires_at'] = $row->expires_at->toIso8601String();

@@ -242,6 +242,36 @@ final class GenericReportExportDownloadTest extends TestCase
         $this->get($base.'/exports/'.$jobId.'/download')->assertNotFound();
     }
 
+    public function test_vendor_revenue_cannot_read_or_download_a_previous_unscoped_currency_breakdown(): void
+    {
+        $tenant = Tenant::factory()->create();
+        $vendor = Vendor::factory()->create();
+        DB::table('tenant_vendors')->insert(['tenant_id' => $tenant->id, 'vendor_id' => $vendor->id, 'status' => 2, 'created_at' => now(), 'updated_at' => now()]);
+        $admin = VendorAdmin::factory()->forVendor($vendor->id)->create();
+        $this->actingAs($admin, 'vendor-api')->withHeader('X-Tenant-ID', (string) $tenant->id);
+        $service = app(ReportServiceInterface::class);
+        $scope = ['revenue', (int) $tenant->id, (int) $vendor->id, 'daily', '2026-11-18', '2026-11-18'];
+        $snapshot = $service->generateSnapshot(...$scope);
+        $snapshot->update(['data' => ['available' => true, 'report_type' => 'revenue', 'data' => ['by_currency' => [['paid_total' => '999.00']]]]]);
+        self::assertFalse($service->read(...$scope)['available']);
+
+        Queue::fake([ExportTenantReportJob::class]);
+        $base = '/api/vendor/v1/reports';
+        $jobId = $this->postJson($base.'/revenue/export', ['period' => 'daily', 'from' => '2026-11-18', 'to' => '2026-11-18'])->assertOk()->json('data.job_id');
+        Queue::pushed(ExportTenantReportJob::class)->first()->handle($service);
+        $this->getJson($base.'/exports/'.$jobId)->assertOk()->assertJsonPath('data.status', 'ready');
+        $this->get($base.'/exports/'.$jobId.'/download')->assertOk();
+        ReportExportFile::where('public_id', $jobId)->update(['definition_version' => null]);
+        $this->getJson($base.'/exports/'.$jobId)->assertOk()->assertJsonPath('data.reason', 'definition_changed');
+        $this->get($base.'/exports/'.$jobId.'/download')->assertNotFound();
+        $history = $base.'/export-operations';
+        $this->getJson($history.'?status=ready')->assertOk()->assertJsonCount(0, 'data.data');
+        $this->getJson($history.'?status=failed')->assertOk()->assertJsonPath('data.data.0.id', $jobId)
+            ->assertJsonPath('data.data.0.status', 'failed');
+        $this->postJson($history.'/'.$jobId.'/retry')->assertOk()->assertJsonPath('data.retry_of', $jobId)
+            ->assertJsonPath('data.status', 'queued');
+    }
+
     public function test_exact_expiry_boundary_and_missing_file_fail_closed(): void
     {
         [$tenant] = $this->operator(Tenant::factory()->create());

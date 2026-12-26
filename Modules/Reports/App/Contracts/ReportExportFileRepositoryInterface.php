@@ -4,6 +4,10 @@ declare(strict_types=1);
 
 namespace Modules\Reports\App\Contracts;
 
+use Illuminate\Contracts\Pagination\CursorPaginator;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Collection;
+use Modules\Reports\App\DTOs\ExportOperationScope;
 use Modules\Reports\App\Models\ReportExportFile;
 
 interface ReportExportFileRepositoryInterface
@@ -14,8 +18,6 @@ interface ReportExportFileRepositoryInterface
      * context ids; central admin passes null/null (stored-scope resolvability
      * is validated separately against the owning-module ports).
      */
-    public function operationHistory(int $actorType, int $actorId, ?int $tenantId, ?int $vendorId): \Illuminate\Database\Eloquent\Builder;
-
     public function byPublicIdForActor(string $publicId, int $actorType, int $actorId, ?int $tenantId, ?int $vendorId): ?ReportExportFile;
 
     /** Explicit worker/cleanup lookup without actor or scope predicates. */
@@ -46,4 +48,14 @@ interface ReportExportFileRepositoryInterface
 
     /** @return array<int, ReportExportFile> queued rows whose broker dispatch was likely lost */
     public function lostQueued(int $olderThanMinutes): array;
+
+    public function operations(ExportOperationScope $scope, ?string $status): CursorPaginator;
+
+    public function operation(ExportOperationScope $scope, string $id, bool $lock = false): ReportExportFile;
+
+    public function retryFor(ExportOperationScope $scope, string $id): ?ReportExportFile;
+
+    public function cancel(ReportExportFile $row): void;
+
+    public function auditRows(Builder $authorizedRows, string $start, string $end): Collection;
 }

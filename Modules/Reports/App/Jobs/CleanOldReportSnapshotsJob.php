@@ -8,7 +8,7 @@ use App\Jobs\Concerns\TenantAwareJob;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
-use Modules\Reports\App\Models\CommerceReportSnapshot;
+use Modules\Reports\App\Contracts\CommerceReportSnapshotRepositoryInterface;
 
 class CleanOldReportSnapshotsJob implements ShouldQueue
 {
@@ -16,11 +16,8 @@ class CleanOldReportSnapshotsJob implements ShouldQueue
 
     public function __construct(public readonly int $tenantId) {}
 
-    public function handle(): void
+    public function handle(CommerceReportSnapshotRepositoryInterface $snapshots): void
     {
-        CommerceReportSnapshot::query()
-            ->where('tenant_id', $this->tenantId)
-            ->where('created_at', '<', now()->subDays(90))
-            ->delete();
+        $snapshots->pruneForTenant($this->tenantId);
     }
 }

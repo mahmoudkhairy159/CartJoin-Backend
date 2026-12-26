@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 namespace Modules\Reports\App\Repositories;
 
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\Reports\App\Contracts\CommerceReportSnapshotRepositoryInterface;
 use Modules\Reports\App\Models\CommerceReportSnapshot;
+use Modules\Vendor\App\Enums\TenantVendorStatus;
 
 class CommerceReportSnapshotRepository extends CustomBaseRepository implements CommerceReportSnapshotRepositoryInterface
 {
@@ -36,12 +38,19 @@ class CommerceReportSnapshotRepository extends CustomBaseRepository implements C
 
             $existing = $query->latest('generated_at')->latest('id')->first();
             if ($existing) {
-                $existing->update($attributes);
+                if (! $existing->update($attributes)) {
+                    throw new \RuntimeException('Report snapshot replacement rejected.');
+                }
 
                 return $existing->fresh();
             }
 
-            return $this->model->newQuery()->create($attributes);
+            $snapshot = $this->model->newQuery()->create($attributes);
+            if (! $snapshot->exists) {
+                throw new \RuntimeException('Report snapshot creation rejected.');
+            }
+
+            return $snapshot;
         });
     }
 
@@ -55,5 +64,17 @@ class CommerceReportSnapshotRepository extends CustomBaseRepository implements C
 
         return ($tenantId === null ? $query->whereNull('tenant_id') : $query->where('tenant_id', $tenantId))
             ->latest('generated_at')->latest('id')->first();
+    }
+
+    public function approvedVendorIds(int $tenantId): Collection
+    {
+        return DB::table('tenant_vendors')->where('tenant_id', $tenantId)
+            ->where('status', TenantVendorStatus::APPROVED->value)->pluck('vendor_id');
+    }
+
+    public function pruneForTenant(int $tenantId): void
+    {
+        CommerceReportSnapshot::query()->where('tenant_id', $tenantId)
+            ->where('created_at', '<', now()->subDays(90))->delete();
     }
 }
