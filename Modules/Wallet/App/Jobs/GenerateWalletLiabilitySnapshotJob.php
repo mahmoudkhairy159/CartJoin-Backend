@@ -12,8 +12,10 @@ use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Modules\Wallet\App\Contracts\WalletExportRepositoryInterface;
+use Modules\Wallet\App\Contracts\WalletReviewRunRepositoryInterface;
 use Modules\Wallet\App\Enums\WalletExportStatus;
-use Modules\Wallet\App\Models\WalletExport;
+use Modules\Wallet\App\Queries\WalletLiabilityPeriodQuery;
 
 /**
  * Generate the nightly tenant/currency liability snapshot (T131).
@@ -34,17 +36,16 @@ final class GenerateWalletLiabilitySnapshotJob implements ShouldQueue
         $this->onQueue((string) config('wallet.queues.liability', 'maintenance'));
     }
 
-    public function handle(\Modules\Wallet\App\Queries\WalletLiabilityPeriodQuery $period): void
+    public function handle(WalletLiabilityPeriodQuery $period, WalletExportRepositoryInterface $exports, WalletReviewRunRepositoryInterface $runs): void
     {
-        DB::transaction(function () use ($period) {
-            DB::table('tenants')->where('id', $this->tenantId)->lockForUpdate()->firstOrFail();
+        DB::transaction(function () use ($period, $exports, $runs) {
+            $runs->lockTenant($this->tenantId);
             $asOf = now('UTC');
-            if (WalletExport::query()->where('tenant_id', $this->tenantId)->where('export_type', 'liability-snapshot')
-                ->whereDate('requested_at', $asOf->toDateString())->exists()) {
+            if ($exports->hasDailySnapshot($this->tenantId, $asOf->toDateString())) {
                 return;
             }
             $report = $period->execute($this->tenantId, ['cutoff_at' => $asOf]);
-            WalletExport::query()->create(['public_id' => (string) Str::uuid(), 'tenant_id' => $this->tenantId,
+            $exports->recordExport($this->tenantId, ['public_id' => (string) Str::uuid(),
                 'export_type' => 'liability-snapshot', 'filter_snapshot' => $report, 'cutoff_at' => $report['cutoff_at'],
                 'reconciliation_run_public_id' => $report['reconciliation_run_public_id'],
                 'status' => WalletExportStatus::COMPLETED->value, 'row_count' => count($report['rows']),

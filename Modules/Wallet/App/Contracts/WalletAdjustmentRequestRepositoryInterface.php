@@ -20,4 +20,10 @@ interface WalletAdjustmentRequestRepositoryInterface
     public function tenantPage(int $tenantId, array $filters, int $perPage, int $page): LengthAwarePaginator;
 
     public function countPendingForAccount(int $tenantId, int $accountId): int;
+
+    public function updateRequest(WalletAdjustmentRequest $record, array $changes): void;
+
+    public function compensationEvidence(int $tenantId, int $accountId, string $key): ?object;
+
+    public function expirePending(int $tenantId, ?int $accountId = null): void;
 }

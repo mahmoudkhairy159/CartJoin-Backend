@@ -5,10 +5,13 @@ declare(strict_types=1);
 namespace Modules\Wallet\App\Services;
 
 use Illuminate\Support\Facades\DB;
-use Modules\Order\App\Enums\OrderStatusCode;
 use Modules\Wallet\App\Contracts\WalletAccountRepositoryInterface;
 use Modules\Wallet\App\Contracts\WalletAdjustmentServiceInterface;
+use Modules\Wallet\App\Contracts\WalletAuditServiceInterface;
+use Modules\Wallet\App\Contracts\WalletEvidenceRepositoryInterface;
 use Modules\Wallet\App\Contracts\WalletReconciliationCaseRepositoryInterface;
+use Modules\Wallet\App\Contracts\WalletReconciliationServiceInterface;
+use Modules\Wallet\App\Contracts\WalletSourceOwnershipRepositoryInterface;
 use Modules\Wallet\App\DTOs\Adjustment\CreateWalletAdjustmentData;
 use Modules\Wallet\App\Enums\WalletAdjustmentDirection;
 use Modules\Wallet\App\Enums\WalletAuditOutcome;
@@ -18,27 +21,25 @@ use Modules\Wallet\App\Exceptions\WalletNotFoundException;
 use Modules\Wallet\App\Exceptions\WalletStateConflictException;
 use Modules\Wallet\App\Models\WalletAccount;
 use Modules\Wallet\App\Models\WalletReconciliationCase;
-use Modules\Wallet\App\Repositories\WalletEvidenceRepository;
-use Modules\Wallet\App\Repositories\WalletSourceOwnershipRepository;
 use Modules\Wallet\App\Support\Money;
 
 final class WalletCaseDesk
 {
     public function __construct(
-        private WalletReconciliationService $checks,
+        private WalletReconciliationServiceInterface $checks,
         private WalletAccountRepositoryInterface $accounts,
         private WalletReconciliationCaseRepositoryInterface $cases,
         private WalletAdjustmentServiceInterface $adjustments,
-        private WalletAuditService $audit,
-        private WalletEvidenceRepository $evidence,
-        private WalletSourceOwnershipRepository $ownership,
+        private WalletAuditServiceInterface $audit,
+        private WalletEvidenceRepositoryInterface $evidence,
+        private WalletSourceOwnershipRepositoryInterface $ownership,
     ) {}
 
     public function detail(int $tenant, string $id): array
     {
         $case = $this->cases->findByPublicId($tenant, $id) ?? throw new WalletNotFoundException;
         $events = $this->cases->timeline($tenant, (int) $case->id);
-        $account = $case->walletAccount()->where('tenant_id', $tenant)->first();
+        $account = $case->wallet_account_id === null ? null : $this->accounts->accountById($tenant, (int) $case->wallet_account_id);
 
         return ['case' => [...$this->projection($case, $account?->public_id), 'events' => $events, 'compensation' => $this->compensation($case, $account)]];
     }
@@ -71,22 +72,20 @@ final class WalletCaseDesk
         $reference = $this->cases->findByPublicId($tenant, $id) ?? throw new WalletNotFoundException;
 
         return DB::transaction(function () use ($reference, $tenant, $id, $action, $input, $actorType, $actorId) {
-            DB::table('tenants')->where('id', $tenant)->lockForUpdate()->firstOrFail();
+            $this->cases->lockTenant($tenant);
             $accountId = $reference->wallet_account_id;
             if (! $accountId && isset($reference->evidence['source_table'], $reference->evidence['source_id'])) {
                 $accountId = $this->ownership->repairedAccount($reference->evidence['source_table'], $tenant, (int) $reference->evidence['source_id']);
             }
             if (! $accountId && isset($reference->evidence['order_id'])) {
-                $accountId = DB::table('orders as o')->join('wallet_accounts as a', function ($join) {
-                    $join->on('a.user_id', '=', 'o.user_id')->on('a.currency_id', '=', 'o.currency_id')->on('a.tenant_id', '=', 'o.tenant_id');
-                })->where('o.tenant_id', $tenant)->where('o.id', $reference->evidence['order_id'])->value('a.id');
+                $accountId = $this->evidence->orderAccountId($tenant, (int) $reference->evidence['order_id']);
             }
             $account = $accountId ? $this->accounts->lockById($tenant, (int) $accountId) : null;
             $case = $this->cases->findByPublicId($tenant, $id, lock: true) ?? throw new WalletNotFoundException;
             $key = $input['request_key'];
             ksort($input);
             $hash = hash('sha256', json_encode([$id, $action, $actorType, $actorId, $input], JSON_THROW_ON_ERROR));
-            $event = DB::table('wallet_reconciliation_case_events')->where('tenant_id', $tenant)->where('request_key', $key)->first();
+            $event = $this->cases->eventByKey($tenant, $key);
             if ($event) {
                 if (! hash_equals($event->payload_hash, $hash)) {
                     $this->conflict('wallet-idempotency-conflict');
@@ -101,7 +100,7 @@ final class WalletCaseDesk
             $changes = ['status' => Status::INVESTIGATING];
             if ($action === 'assign') {
                 $assignee = (int) ($input['assigned_to'] ?? $actorId);
-                if (! DB::table('tenant_admins')->where('tenant_id', $tenant)->where('id', $assignee)->exists()) {
+                if (! $this->cases->ownsAssignee($tenant, $assignee)) {
                     throw new WalletNotFoundException;
                 }
                 $changes += ['assigned_to_type' => $actorType, 'assigned_to_id' => $assignee];
@@ -123,7 +122,7 @@ final class WalletCaseDesk
                 $facts['adjustment_public_id'] = $adjustment->public_id;
             } else {
                 $active = $account ? $this->checks->checkAccount($tenant, (int) $account->id) : [];
-                $case->refresh();
+                $case = $this->cases->findByPublicId($tenant, $id, lock: true) ?? throw new WalletNotFoundException;
                 $clear = $account !== null && ! in_array($case->deduplication_key, $active, true);
                 if ($case->evidence_hash === null || in_array($case->case_type,
                     [Finding::TENANT_CURRENCY_MISMATCH, Finding::IDEMPOTENCY_CONFLICT, Finding::NEGATIVE_RECOVERY], true)) {
@@ -134,10 +133,7 @@ final class WalletCaseDesk
                 }
                 $facts += ['clear' => $clear, 'active_findings' => $active, 'evidence_hash' => $case->evidence_hash];
                 if ($action !== 'recheck') {
-                    $pending = DB::table('wallet_reconciliation_case_events')->where('tenant_id', $tenant)->where('case_id', $case->id)
-                        ->where('action', 'compensation-request')->get(['request_key'])->pluck('request_key')->map(fn ($key) => 'case:'.$key);
-                    if (DB::table('wallet_adjustment_requests')->where('tenant_id', $tenant)->whereIn('idempotency_key', $pending)
-                        ->whereIn('status', [1, 2])->exists()) {
+                    if ($this->cases->hasPendingCompensation($tenant, (int) $case->id)) {
                         $this->conflict('wallet-case-compensation-pending');
                     }
                     $retained = $case->case_type === Finding::RETAINED_HOLD && $action === 'dismiss' && in_array($case->deduplication_key, $active, true);
@@ -149,15 +145,9 @@ final class WalletCaseDesk
                 }
             }
             if (($changes['status'] ?? null) === Status::RESOLVED) {
-                $request = DB::table('wallet_reconciliation_case_events')->where('tenant_id', $tenant)->where('case_id', $case->id)
-                    ->where('action', 'compensation-request')->latest('id')->value('evidence');
-                if ($request) {
-                    $receipt = DB::table('wallet_adjustment_requests')->where('tenant_id', $tenant)->where('wallet_account_id', $accountId)
-                        ->where('public_id', json_decode($request, true)['adjustment_public_id'])->where('status', 3)->value('ledger_entry_id');
-                    $changes['compensating_ledger_entry_id'] = $receipt;
-                }
+                $changes['compensating_ledger_entry_id'] = $this->cases->compensationLedgerEntry($tenant, (int) $case->id, (int) $accountId);
             }
-            $case->update([...$changes, 'revision' => $case->revision + 1]);
+            $this->cases->updateCase($case, [...$changes, 'revision' => $case->revision + 1]);
             $this->checks->recordEvent($case, $action, $facts, $actorId, $key, $hash);
             $this->audit->record(tenantId: $tenant, action: 'wallet.reconciliation.'.$action,
                 outcome: WalletAuditOutcome::SUCCEEDED, walletAccountId: $accountId ? (int) $accountId : null,
@@ -180,24 +170,13 @@ final class WalletCaseDesk
             return true;
         }
         if ($grant = $case->evidence['grant_id'] ?? null) {
-            return DB::table('wallet_cashback_grants')->where('tenant_id', $case->tenant_id)->where('id', $grant)
-                ->where('user_id', $account->user_id)->where('currency_id', $account->currency_id)
-                ->where('order_id', $order)->where('status', 2)->whereColumn('expected_amount', 'posted_amount')->exists();
+            return $this->evidence->cashbackRecovered($account, (int) $order, (int) $grant);
         }
         if ($refund = $case->evidence['refund_id'] ?? null) {
             return $this->evidence->hasRefundReceipt($account, (int) $order, (int) $refund);
         }
 
-        $tender = DB::table('order_wallet_payments')->where('tenant_id', $case->tenant_id)->where('wallet_account_id', $account->id)
-            ->where('order_id', $order);
-        if ((clone $tender)->where('status', 2)->whereNotNull('capture_ledger_entry_id')->exists()) {
-            return true;
-        }
-
-        return (clone $tender)->where('status', 3)->whereNull('capture_ledger_entry_id')->exists()
-            && DB::table('orders')->where('tenant_id', $case->tenant_id)->where('id', $order)
-                ->where('status', OrderStatusCode::CANCELLED->value)
-                ->whereNotIn('payment_status', [4, 6, 7])->exists();
+        return $this->evidence->tenderRecovered($account, (int) $order);
     }
 
     private function conflict(string $code): never

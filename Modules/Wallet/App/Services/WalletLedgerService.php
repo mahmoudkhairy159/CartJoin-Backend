@@ -8,6 +8,7 @@ use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Modules\Wallet\App\Contracts\WalletAccountRepositoryInterface;
+use Modules\Wallet\App\Contracts\WalletAuditServiceInterface;
 use Modules\Wallet\App\Contracts\WalletLedgerEntryRepositoryInterface;
 use Modules\Wallet\App\Contracts\WalletLedgerServiceInterface;
 use Modules\Wallet\App\DTOs\Ledger\CreditWalletData;
@@ -39,7 +40,7 @@ final class WalletLedgerService implements WalletLedgerServiceInterface
     public function __construct(
         private readonly WalletLedgerEntryRepositoryInterface $ledger,
         private readonly WalletAccountRepositoryInterface $accounts,
-        private readonly WalletAuditService $audit,
+        private readonly WalletAuditServiceInterface $audit,
     ) {}
 
     public function credit(CreditWalletData $data): WalletLedgerEntry
@@ -139,14 +140,7 @@ final class WalletLedgerService implements WalletLedgerServiceInterface
                 correlationId: $data->correlationId,
             );
 
-            WalletAccount::query()
-                ->where('tenant_id', $data->tenantId)
-                ->whereKey($account->id)
-                ->update([
-                    'balance' => $after,
-                    'lock_version' => DB::raw('lock_version + 1'),
-                    'last_activity_at' => now(),
-                ]);
+            $this->accounts->projectBalance($data->tenantId, (int) $account->id, $after);
 
             $this->audit->record(
                 tenantId: $data->tenantId,
@@ -262,14 +256,7 @@ final class WalletLedgerService implements WalletLedgerServiceInterface
             );
 
             // Atomic projection update — increments lock_version.
-            WalletAccount::query()
-                ->where('tenant_id', $tenantId)
-                ->whereKey($accountId)
-                ->update([
-                    'balance' => $after,
-                    'lock_version' => DB::raw('lock_version + 1'),
-                    'last_activity_at' => now(),
-                ]);
+            $this->accounts->projectBalance($tenantId, $accountId, $after);
 
             $this->audit->record(
                 tenantId: $tenantId,
@@ -326,9 +313,8 @@ final class WalletLedgerService implements WalletLedgerServiceInterface
         ?array $metadata = null,
         ?string $correlationId = null,
     ): WalletLedgerEntry {
-        return WalletLedgerEntry::query()->create([
+        return $this->ledger->appendEntry($tenantId, [
             'public_id' => (string) Str::uuid(),
-            'tenant_id' => $tenantId,
             'wallet_account_id' => $account->id,
             'currency_id' => $currencyId,
             'entry_type' => $type->value,

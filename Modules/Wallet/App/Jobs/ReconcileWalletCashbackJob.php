@@ -11,7 +11,7 @@ use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
 use Modules\Wallet\App\Contracts\WalletCashbackInterface;
-use Modules\Wallet\App\Repositories\WalletCashbackRepository;
+use Modules\Wallet\App\Contracts\WalletCashbackRepositoryInterface;
 
 final class ReconcileWalletCashbackJob implements ShouldQueue
 {
@@ -22,7 +22,7 @@ final class ReconcileWalletCashbackJob implements ShouldQueue
         $this->onQueue('maintenance');
     }
 
-    public function handle(WalletCashbackInterface $cashback, WalletCashbackRepository $repository): void
+    public function handle(WalletCashbackInterface $cashback, WalletCashbackRepositoryInterface $repository): void
     {
         if ($this->orderId !== null) {
             $cashback->reconcile($this->tenantId, $this->orderId);

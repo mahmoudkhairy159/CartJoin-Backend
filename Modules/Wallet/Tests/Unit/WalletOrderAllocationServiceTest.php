@@ -32,7 +32,7 @@ final class WalletOrderAllocationServiceTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $this->service = new WalletOrderAllocationService;
+        $this->service = app(WalletOrderAllocationService::class);
     }
 
     public function test_allocations_always_sum_to_the_captured_amount(): void

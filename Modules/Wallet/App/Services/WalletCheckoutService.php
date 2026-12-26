@@ -12,11 +12,17 @@ use Modules\Order\App\Contracts\OrderFulfillmentRepositoryInterface;
 use Modules\Order\App\Contracts\PhysicalHandoffReadInterface;
 use Modules\Order\App\Models\Order;
 use Modules\Settings\App\Contracts\TenantSettingServiceInterface;
+use Modules\Wallet\App\Contracts\OrderWalletPaymentRepositoryInterface;
 use Modules\Wallet\App\Contracts\WalletAccountRepositoryInterface;
 use Modules\Wallet\App\Contracts\WalletCaptureRecoveryInterface;
+use Modules\Wallet\App\Contracts\WalletCartCommandRepositoryInterface;
 use Modules\Wallet\App\Contracts\WalletCheckoutInterface;
+use Modules\Wallet\App\Contracts\WalletHoldExpiryInterface;
+use Modules\Wallet\App\Contracts\WalletHoldRepositoryInterface;
 use Modules\Wallet\App\Contracts\WalletLedgerEntryRepositoryInterface;
 use Modules\Wallet\App\Contracts\WalletLedgerServiceInterface;
+use Modules\Wallet\App\Contracts\WalletOrderAllocationServiceInterface;
+use Modules\Wallet\App\Contracts\WalletReconciliationServiceInterface;
 use Modules\Wallet\App\DTOs\Checkout\WalletAttachOrderData;
 use Modules\Wallet\App\DTOs\Checkout\WalletAttachOrdersData;
 use Modules\Wallet\App\DTOs\Checkout\WalletCaptureData;
@@ -45,9 +51,6 @@ use Modules\Wallet\App\Exceptions\WalletStateConflictException;
 use Modules\Wallet\App\Models\OrderWalletPayment;
 use Modules\Wallet\App\Models\WalletAccount;
 use Modules\Wallet\App\Models\WalletHold;
-use Modules\Wallet\App\Repositories\OrderWalletPaymentRepository;
-use Modules\Wallet\App\Repositories\WalletCartCommandRepository;
-use Modules\Wallet\App\Repositories\WalletHoldRepository;
 use Modules\Wallet\App\Support\Money;
 use Modules\Wallet\App\Support\SourceEventKeyBuilder;
 
@@ -58,17 +61,17 @@ use Modules\Wallet\App\Support\SourceEventKeyBuilder;
  * full capture, and idempotent release/expiry. Every value/hold mutation
  * locks the account then the hold in a fixed order.
  */
-final class WalletCheckoutService implements WalletCaptureRecoveryInterface, WalletCheckoutInterface
+final class WalletCheckoutService implements WalletCaptureRecoveryInterface, WalletCheckoutInterface, WalletHoldExpiryInterface
 {
     public function __construct(
         private readonly WalletAccountRepositoryInterface $accounts,
-        private readonly WalletHoldRepository $holds,
-        private readonly OrderWalletPaymentRepository $payments,
+        private readonly WalletHoldRepositoryInterface $holds,
+        private readonly OrderWalletPaymentRepositoryInterface $payments,
         private readonly WalletLedgerServiceInterface $ledger,
-        private readonly WalletOrderAllocationService $allocationService,
-        private readonly WalletReconciliationService $reconciliation,
+        private readonly WalletOrderAllocationServiceInterface $allocationService,
+        private readonly WalletReconciliationServiceInterface $reconciliation,
         private readonly CartContextInterface $cart,
-        private readonly WalletCartCommandRepository $commands,
+        private readonly WalletCartCommandRepositoryInterface $commands,
         private readonly WalletLedgerEntryRepositoryInterface $entries,
     ) {}
 
@@ -191,9 +194,8 @@ final class WalletCheckoutService implements WalletCaptureRecoveryInterface, Wal
 
             $ttl = (int) config('wallet.hold_ttl_minutes', 30);
 
-            $hold = WalletHold::query()->create([
+            $hold = $this->holds->reserve($data->tenantId, [
                 'public_id' => (string) Str::uuid(),
-                'tenant_id' => $data->tenantId,
                 'wallet_account_id' => $account->id,
                 'currency_id' => $data->currencyId,
                 'amount' => $walletAmount,
@@ -218,7 +220,7 @@ final class WalletCheckoutService implements WalletCaptureRecoveryInterface, Wal
             DB::afterCommit(fn () => event(new WalletHoldCreated($data->tenantId, (string) $hold->public_id, $hold->source_event_key, now(), [])));
 
             $receipt = $this->reservationResult($hold, $externalRemainder);
-            $hold->update(['metadata' => [...$hold->metadata, 'reservation_receipt' => get_object_vars($receipt)]]);
+            $this->holds->updateHold($hold, ['metadata' => [...$hold->metadata, 'reservation_receipt' => get_object_vars($receipt)]]);
 
             return $receipt;
         }, 3);
@@ -289,11 +291,10 @@ final class WalletCheckoutService implements WalletCaptureRecoveryInterface, Wal
                 throw WalletStateConflictException::forCode('wallet-tender-mismatch', 'wallet::app.wallet-tender-mismatch');
             }
 
-            $hold->update(['order_id' => $data->orderId, 'payment_attempt_key' => $data->paymentAttemptKey ?? $hold->payment_attempt_key]);
+            $this->holds->updateHold($hold, ['order_id' => $data->orderId, 'payment_attempt_key' => $data->paymentAttemptKey ?? $hold->payment_attempt_key]);
 
-            OrderWalletPayment::query()->create([
+            $this->payments->reserve($data->tenantId, [
                 'public_id' => (string) Str::uuid(),
-                'tenant_id' => $data->tenantId,
                 'user_id' => $data->userId,
                 'currency_id' => $data->currencyId,
                 'order_id' => $data->orderId,
@@ -384,9 +385,8 @@ final class WalletCheckoutService implements WalletCaptureRecoveryInterface, Wal
                 $childKey = SourceEventKeyBuilder::holdSplit($data->tenantId, (int) $hold->id, $leg->orderId);
                 $legHash = $this->splitLegHash($data, $hold, $leg);
 
-                $child = WalletHold::query()->create([
+                $child = $this->holds->reserve($data->tenantId, [
                     'public_id' => (string) Str::uuid(),
-                    'tenant_id' => $data->tenantId,
                     'wallet_account_id' => $hold->wallet_account_id,
                     'currency_id' => $hold->currency_id,
                     'amount' => $leg->walletAmount,
@@ -402,9 +402,8 @@ final class WalletCheckoutService implements WalletCaptureRecoveryInterface, Wal
                     'correlation_id' => $data->correlationId ?? $hold->correlation_id,
                 ]);
 
-                OrderWalletPayment::query()->create([
+                $this->payments->reserve($data->tenantId, [
                     'public_id' => (string) Str::uuid(),
-                    'tenant_id' => $data->tenantId,
                     'user_id' => $data->userId,
                     'currency_id' => $data->currencyId,
                     'order_id' => $leg->orderId,
@@ -427,7 +426,7 @@ final class WalletCheckoutService implements WalletCaptureRecoveryInterface, Wal
             // The parent's value now lives on its children. No held_balance
             // change: children sum to the parent, so the projection is
             // already right, and SPLIT does not count against held.
-            $hold->update([
+            $this->holds->updateHold($hold, [
                 'status' => WalletHoldStatus::SPLIT->value,
                 'metadata' => array_merge((array) ($hold->metadata ?? []), [
                     'split_into' => $childIds,
@@ -531,14 +530,14 @@ final class WalletCheckoutService implements WalletCaptureRecoveryInterface, Wal
                 ));
 
                 // Transition hold → CAPTURED and reduce both posted and held projections.
-                $hold->update([
+                $this->holds->updateHold($hold, [
                     'status' => WalletHoldStatus::CAPTURED->value,
                     'captured_ledger_entry_id' => $debit->id,
                     'metadata' => [...($hold->metadata ?? []), 'held_after_capture' => Money::sub((string) $account->held_balance, (string) $hold->amount)],
                     'captured_at' => now(),
                 ]);
 
-                $payment->update([
+                $this->payments->updatePayment($payment, [
                     'status' => OrderWalletPaymentStatus::CAPTURED->value,
                     'captured_amount' => (string) $hold->amount,
                     'capture_ledger_entry_id' => $debit->id,
@@ -613,7 +612,7 @@ final class WalletCheckoutService implements WalletCaptureRecoveryInterface, Wal
 
             $lockedPayment = $this->payments->findForOrder($data->tenantId, $data->orderId, lock: true);
             if ($lockedPayment !== null && $lockedPayment->status !== OrderWalletPaymentStatus::CAPTURED) {
-                $lockedPayment->update([
+                $this->payments->updatePayment($lockedPayment, [
                     'status' => OrderWalletPaymentStatus::RELEASED->value,
                     'released_at' => now(),
                 ]);
@@ -851,7 +850,7 @@ final class WalletCheckoutService implements WalletCaptureRecoveryInterface, Wal
 
             if ($retained) {
                 if (! isset($locked->metadata['retained_after_expiry_at'])) {
-                    $locked->update(['metadata' => [...($locked->metadata ?? []), 'retained_after_expiry_at' => now()->toIso8601String()]]);
+                    $this->holds->updateHold($locked, ['metadata' => [...($locked->metadata ?? []), 'retained_after_expiry_at' => now()->toIso8601String()]]);
                     $this->reconciliation->openRecoveryCase((int) $locked->tenant_id, (int) $account->id, 'retained:'.$locked->id, [
                         'hold_public_id' => $locked->public_id,
                         'order_id' => (int) $locked->order_id,
@@ -862,7 +861,7 @@ final class WalletCheckoutService implements WalletCaptureRecoveryInterface, Wal
                 return;
             }
 
-            $locked->update([
+            $this->holds->updateHold($locked, [
                 'status' => WalletHoldStatus::EXPIRED->value,
                 'expired_at' => now(),
             ]);
@@ -873,7 +872,7 @@ final class WalletCheckoutService implements WalletCaptureRecoveryInterface, Wal
                 $payment = $this->payments->findForOrder((int) $hold->tenant_id, (int) $locked->order_id, lock: true);
                 if ($payment !== null && (int) $payment->wallet_hold_id === (int) $locked->id
                     && $payment->status === OrderWalletPaymentStatus::RESERVED) {
-                    $payment->update(['status' => OrderWalletPaymentStatus::RELEASED->value, 'released_at' => now()]);
+                    $this->payments->updatePayment($payment, ['status' => OrderWalletPaymentStatus::RELEASED->value, 'released_at' => now()]);
                 }
             }
 
@@ -899,7 +898,7 @@ final class WalletCheckoutService implements WalletCaptureRecoveryInterface, Wal
             throw WalletStateConflictException::forCode('wallet-state-conflict', 'wallet::app.wallet-recovery-required');
         }
 
-        $locked->update([
+        $this->holds->updateHold($locked, [
             'status' => WalletHoldStatus::RELEASED->value,
             'released_at' => now(),
             'release_reason' => $reason,
@@ -936,13 +935,7 @@ final class WalletCheckoutService implements WalletCaptureRecoveryInterface, Wal
             throw WalletStateConflictException::forCode('wallet-insufficient-available-balance', 'wallet::app.wallet-insufficient-available-balance');
         }
 
-        WalletAccount::query()
-            ->where('tenant_id', (int) $account->tenant_id)
-            ->whereKey((int) $account->id)
-            ->update([
-                'held_balance' => $newHeld,
-                'last_activity_at' => now(),
-            ]);
+        $this->accounts->projectHeldBalance($account, $newHeld);
     }
 
     private function reservationResult(WalletHold $hold, ?string $externalRemainder = null): WalletReservationResult
@@ -968,7 +961,7 @@ final class WalletCheckoutService implements WalletCaptureRecoveryInterface, Wal
             || Money::ne((string) $order->wallet_total, (string) $payment->wallet_amount)) {
             return false;
         }
-        $items = $order->items()->orderBy('id')->get()->map(static fn ($item): array => [
+        $items = $this->payments->legacyOrderItems($order)->map(static fn ($item): array => [
             'order_item_id' => (int) $item->id,
             'vendor_id' => $item->vendor_id === null ? null : (int) $item->vendor_id,
             'line_amount' => (string) $item->line_total,
@@ -989,7 +982,7 @@ final class WalletCheckoutService implements WalletCaptureRecoveryInterface, Wal
     private function captureResultFromExisting(OrderWalletPayment $payment): WalletCaptureResult
     {
         $account = $this->accounts->lockById((int) $payment->tenant_id, (int) $payment->wallet_account_id);
-        $allocations = $payment->allocations()->orderBy('allocation_rank')->get()->map(static fn ($allocation): array => [
+        $allocations = $this->payments->orderedAllocations($payment)->map(static fn ($allocation): array => [
             'order_item_id' => (int) $allocation->order_item_id,
             'vendor_id' => $allocation->vendor_id !== null ? (int) $allocation->vendor_id : null,
             'allocated_amount' => (string) $allocation->allocated_amount,

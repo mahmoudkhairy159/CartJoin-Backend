@@ -8,6 +8,29 @@ controls, reconciliation, liability reporting, audit, and queued exports.
 See `specs/061-wallet/` for the full specification, plan, data model, API
 contracts, and task graph.
 
+## Repository and transaction boundaries
+
+The [provider](App/Providers/WalletServiceProvider.php) binds the account, ledger,
+hold, payment, refund, cashback, review and export repositories. Services keep
+the money calculations and transaction boundaries. Every write uses the
+resolved store or a locked row obtained within that store.
+
+- A ledger entry, balance projection and audit event commit together. A cancelled
+  model save raises an error and rolls back the operation.
+- A cart hold change and its replay receipt share one transaction. A customer
+  cannot remove a later reservation by replaying an earlier removal.
+- A scheduled hold scan selects active rows by store and expiry. Checkout
+  reloads the hold, verifies the handoff and locks the account before expiring it.
+- Reconciliation records store-specific scan limits and resumes from the last
+  committed cursor. Compensation checks retain their original case and account.
+- Export completion requires the matching store, export ID and processing lease
+  before expiry. A superseded worker cannot publish a stale file.
+
+The regression suite includes [rejected ledger and account writes](Tests/Feature/WalletTenantIsolationTest.php),
+[cart command rollback](Tests/Feature/WalletAttachOrdersSplitTest.php),
+[hold expiry](Tests/Feature/PhysicalTenderRetentionTest.php) and
+[export replay and lease checks](Tests/Feature/WalletReportingHistoryTest.php).
+
 ## Wallet list and ledger queries
 
 Customer accounts and ledger entries are scoped to the signed-in buyer and store. Staff queries use the resolved store. A different buyer's account, a different store's account or a run outside the selected scope returns 404 even if the page or dates are invalid. Only the platform reporting guard accepts an optional tenant selector. Omit the selector for the platform view. Blank or inconsistent selectors return 422.

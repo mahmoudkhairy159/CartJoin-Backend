@@ -7,6 +7,7 @@ namespace Modules\Wallet\App\Repositories;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Support\Facades\DB;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\Wallet\App\Contracts\WalletLedgerEntryRepositoryInterface;
 use Modules\Wallet\App\Enums\WalletLedgerEntryType;
@@ -116,5 +117,48 @@ final class WalletLedgerEntryRepository extends CustomBaseRepository implements 
             ->value('signed');
 
         return bcadd((string) ($signed ?? 0), '0', 2);
+    }
+
+    public function appendEntry(int $tenantId, array $attributes): WalletLedgerEntry
+    {
+        $record = new WalletLedgerEntry(['tenant_id' => $tenantId] + $attributes);
+        if (! $record->save()) {
+            throw new \RuntimeException('Wallet ledger entry was not recorded.');
+        }
+
+        return $record;
+    }
+
+    public function wasReversed(int $tenantId, int $entryId): bool
+    {
+        return WalletLedgerEntry::where('tenant_id', $tenantId)->where('reversal_of_entry_id', $entryId)->exists();
+    }
+
+    public function lockedRefundEntries(int $tenantId, int $refundId): Collection
+    {
+        return WalletLedgerEntry::query()->where('tenant_id', $tenantId)
+            ->where('source_type', 'refund')->where('source_id', $refundId)->lockForUpdate()->get();
+    }
+
+    public function refundEffects(int $tenantId, int $refundId, int $entryId, int $paymentId, int $accountId): \Illuminate\Support\Collection
+    {
+        return DB::table('wallet_refund_effects')->where('tenant_id', $tenantId)->where('refund_id', $refundId)
+            ->where('wallet_ledger_entry_id', $entryId)->where('order_wallet_payment_id', $paymentId)
+            ->where('wallet_account_id', $accountId)->pluck('amount', 'component_key');
+    }
+
+    public function lockRefundEffect(int $tenantId, int $refundId, string $component): ?object
+    {
+        return DB::table('wallet_refund_effects')->where('tenant_id', $tenantId)->where('refund_id', $refundId)
+            ->where('component_key', $component)->lockForUpdate()->first();
+    }
+
+    public function recordRefundEffect(WalletLedgerEntry $entry, int $refundId, ?int $paymentId, ?int $itemId, string $component, string $amount): void
+    {
+        DB::table('wallet_refund_effects')->insert([
+            'tenant_id' => (int) $entry->tenant_id, 'refund_id' => $refundId, 'component_key' => $component,
+            'order_wallet_payment_id' => $paymentId, 'wallet_account_id' => $entry->wallet_account_id,
+            'wallet_ledger_entry_id' => $entry->id, 'order_item_id' => $itemId, 'amount' => $amount, 'created_at' => now(),
+        ]);
     }
 }

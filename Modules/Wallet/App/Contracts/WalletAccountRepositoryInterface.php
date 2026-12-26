@@ -32,4 +32,20 @@ interface WalletAccountRepositoryInterface
     public function sumPostedBalanceForTenant(int $tenantId, int $currencyId): string;
 
     public function sumHeldBalanceForTenant(int $tenantId, int $currencyId): string;
+
+    public function projectBalance(int $tenantId, int $accountId, string $balance): void;
+
+    public function projectHeldBalance(WalletAccount $account, string $balance): void;
+
+    public function hasOutstandingObligations(WalletAccount $account): bool;
+
+    public function capturedOrders(WalletAccount $account): iterable;
+
+    public function updateStatus(WalletAccount $record, array $changes): void;
+
+    public function accountById(int $tenantId, int $id): ?WalletAccount;
+
+    public function reloadAccount(WalletAccount $account): WalletAccount;
+
+    public function accountDetails(int $tenantId, string $publicId, ?int $userId = null): ?WalletAccount;
 }

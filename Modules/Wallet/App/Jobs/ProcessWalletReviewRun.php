@@ -9,8 +9,8 @@ use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
-use Illuminate\Support\Facades\DB;
-use Modules\Wallet\App\Services\WalletReconciliationService;
+use Modules\Wallet\App\Contracts\WalletReconciliationServiceInterface;
+use Modules\Wallet\App\Contracts\WalletReviewRunRepositoryInterface;
 use Modules\Wallet\App\Services\WalletReviewRuns;
 
 final class ProcessWalletReviewRun implements ShouldQueue
@@ -26,7 +26,7 @@ final class ProcessWalletReviewRun implements ShouldQueue
         $this->onQueue((string) config('wallet.queues.reconciliation', 'maintenance'));
     }
 
-    public function handle(WalletReviewRuns $runs, WalletReconciliationService $reconciliation): void
+    public function handle(WalletReviewRuns $runs, WalletReconciliationServiceInterface $reconciliation): void
     {
         for ($i = 0; $i < 25; $i++) {
             if (! $runs->step($this->tenantId, $this->runId, $reconciliation)) {
@@ -38,7 +38,6 @@ final class ProcessWalletReviewRun implements ShouldQueue
 
     public function failed(?\Throwable $error): void
     {
-        DB::table('wallet_reconciliation_runs')->where('tenant_id', $this->tenantId)->where('public_id', $this->runId)
-            ->whereIn('status', [1, 2])->update(['status' => 4, 'updated_at' => now()]);
+        app(WalletReviewRunRepositoryInterface::class)->markFailed($this->tenantId, $this->runId);
     }
 }

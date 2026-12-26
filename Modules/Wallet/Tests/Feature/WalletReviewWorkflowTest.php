@@ -149,7 +149,7 @@ final class WalletReviewWorkflowTest extends TestCase
         self::assertSame('1.00', $report['credits']);
         self::assertSame('1.00', $report['closing_balance']);
         $exportId = $reports->requestExport($tenant, 'ledger', [])['public_id'];
-        (new GenerateWalletExportJob($tenant, $exportId))->handle();
+        app()->call([new GenerateWalletExportJob($tenant, $exportId), 'handle']);
         $export = WalletExport::query()->where('tenant_id', $tenant)->where('public_id', $exportId)->firstOrFail();
         self::assertTrue($export->truncated);
         self::assertSame(1, $export->row_count);

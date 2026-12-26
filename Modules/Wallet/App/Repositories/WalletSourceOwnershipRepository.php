@@ -6,9 +6,10 @@ namespace Modules\Wallet\App\Repositories;
 
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
+use Modules\Wallet\App\Contracts\WalletSourceOwnershipRepositoryInterface;
 
 /** Only inspect records belonging to the current tenant. A foreign owner is indistinguishable from a missing one. */
-final class WalletSourceOwnershipRepository
+final class WalletSourceOwnershipRepository implements WalletSourceOwnershipRepositoryInterface
 {
     public const TABLES = ['wallet_ledger_entries', 'wallet_holds', 'order_wallet_payments', 'wallet_adjustment_requests',
         'wallet_refund_effects', 'order_wallet_payment_allocations', 'wallet_cashback_grants', 'refunds'];
@@ -63,5 +64,10 @@ final class WalletSourceOwnershipRepository
         $id = $this->sources($table, $tenant)->where('s.id', $row)->selectSub($this->owner($table, $tenant)->limit(1), 'owner')->first()?->owner;
 
         return $id === null ? null : (int) $id;
+    }
+
+    public function sourceTables(): array
+    {
+        return self::TABLES;
     }
 }

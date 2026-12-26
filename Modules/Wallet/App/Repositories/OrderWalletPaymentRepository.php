@@ -4,14 +4,16 @@ declare(strict_types=1);
 
 namespace Modules\Wallet\App\Repositories;
 
-use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Collection;
+use Modules\Order\App\Models\Order;
+use Modules\Wallet\App\Contracts\OrderWalletPaymentRepositoryInterface;
 use Modules\Wallet\App\Models\OrderWalletPayment;
 use Modules\Wallet\App\Repositories\Concerns\TenantScopedRepository;
 
 /**
  * OrderWalletPayment repository (T032).
  */
-final class OrderWalletPaymentRepository extends TenantScopedRepository
+final class OrderWalletPaymentRepository extends TenantScopedRepository implements OrderWalletPaymentRepositoryInterface
 {
     public function model(): string
     {
@@ -54,30 +56,28 @@ final class OrderWalletPaymentRepository extends TenantScopedRepository
         return $result;
     }
 
-    public function paymentQueryForTenant(int $tenantId): Builder
+    public function reserve(int $tenantId, array $attributes): OrderWalletPayment
     {
-        return $this->queryForTenant($tenantId)->latest();
-    }
-
-    /**
-     * Raise the payment-level restored projection by an already-validated,
-     * canonical amount. Must be called inside a transaction: the row is locked
-     * so the read-modify-write stays exact under concurrent per-line
-     * restorations, and the arithmetic is bcmath (never float).
-     *
-     * The per-allocation headroom check upstream is the authority for how much
-     * may be restored; this only maintains the payment-level projection that
-     * reconciliation compares against.
-     */
-    public function incrementRestored(int $tenantId, int $paymentId, string $amount): void
-    {
-        $payment = $this->queryForTenant($tenantId)->whereKey($paymentId)->lockForUpdate()->first();
-        if ($payment === null) {
-            return;
+        $record = new OrderWalletPayment(['tenant_id' => $tenantId] + $attributes);
+        if (! $record->save()) {
+            throw new \RuntimeException('Wallet payment was not recorded.');
         }
 
-        $payment->update([
-            'restored_amount' => bcadd((string) $payment->restored_amount, $amount, 2),
-        ]);
+        return $record;
+    }
+
+    public function updatePayment(OrderWalletPayment $record, array $changes): void
+    {
+        $this->updateOwned($record, $changes);
+    }
+
+    public function legacyOrderItems(Order $order): Collection
+    {
+        return $order->items()->where('tenant_id', $order->tenant_id)->orderBy('id')->get();
+    }
+
+    public function orderedAllocations(OrderWalletPayment $payment): Collection
+    {
+        return $payment->allocations()->where('tenant_id', $payment->tenant_id)->orderBy('allocation_rank')->get();
     }
 }

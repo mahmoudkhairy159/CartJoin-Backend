@@ -14,7 +14,9 @@ use Modules\Order\App\Enums\PaymentStatus;
 use Modules\Order\App\Models\Order;
 use Modules\Wallet\App\Contracts\WalletAccountServiceInterface;
 use Modules\Wallet\App\Contracts\WalletCashbackInterface;
+use Modules\Wallet\App\Contracts\WalletCashbackRepositoryInterface;
 use Modules\Wallet\App\Contracts\WalletLedgerServiceInterface;
+use Modules\Wallet\App\Contracts\WalletReconciliationServiceInterface;
 use Modules\Wallet\App\DTOs\Ledger\CreditWalletData;
 use Modules\Wallet\App\DTOs\Ledger\DebitWalletData;
 use Modules\Wallet\App\Enums\WalletCashbackStatus;
@@ -22,23 +24,22 @@ use Modules\Wallet\App\Enums\WalletLedgerEntryType;
 use Modules\Wallet\App\Exceptions\WalletInvalidAmountException;
 use Modules\Wallet\App\Exceptions\WalletStateConflictException;
 use Modules\Wallet\App\Models\WalletCashbackGrant;
-use Modules\Wallet\App\Repositories\WalletCashbackRepository;
 use Modules\Wallet\App\Support\Money;
 
 final class WalletCashbackService implements WalletCashbackInterface
 {
     public function __construct(
-        private readonly WalletCashbackRepository $grants,
+        private readonly WalletCashbackRepositoryInterface $grants,
         private readonly OrderRewardRepositoryInterface $purchases,
         private readonly PaidOrderItemBasisInterface $basis,
         private readonly WalletAccountServiceInterface $accounts,
         private readonly WalletLedgerServiceInterface $ledger,
-        private readonly WalletReconciliationService $reconciliation,
+        private readonly WalletReconciliationServiceInterface $reconciliation,
     ) {}
 
     public function policy(int $tenantId, int $currencyId): array
     {
-        $rate = $this->grants->policies($tenantId, $currencyId)->orderByDesc('id')->value('basis_points');
+        $rate = $this->grants->policyRate($tenantId, $currencyId);
 
         return ['currency_id' => $currencyId, 'basis_points' => (int) $rate];
     }
@@ -58,9 +59,7 @@ final class WalletCashbackService implements WalletCashbackInterface
 
     public function activity(int $tenantId, int $userId, int $page): array
     {
-        $rows = $this->grants->queryForTenant($tenantId)->where('user_id', $userId)
-            ->where(fn ($q) => $q->where('status', WalletCashbackStatus::RECOVERY->value)->orWhere('expected_amount', '>', 0)->orWhere('posting_version', '>', 0))
-            ->with('currency:id,code')->orderByDesc('id')->paginate(25, ['*'], 'page', max(1, $page));
+        $rows = $this->grants->activity($tenantId, $userId, $page);
 
         return ['current_page' => $rows->currentPage(), 'last_page' => $rows->lastPage(),
             'pagination' => ApiPagination::metadata($rows),
@@ -79,9 +78,8 @@ final class WalletCashbackService implements WalletCashbackInterface
             if ($order->user_id === null || $order->is_guest_checkout || $order->isReplacement() || $order->settlement_completed_at === null) {
                 return;
             }
-            $grant = $this->grants->queryForTenant($tenantId)->where('order_id', $orderId)->lockForUpdate()->first();
-            $policy = $this->grants->policies($tenantId, (int) $order->currency_id)->where('after_order_id', '<', $orderId)
-                ->orderByDesc('id')->first();
+            $grant = $this->grants->lockGrant($tenantId, $orderId);
+            $policy = $this->grants->orderPolicy($tenantId, (int) $order->currency_id, $orderId);
             if ($grant === null && (! $policy || (int) $policy->basis_points === 0)) {
                 return;
             }
@@ -91,7 +89,7 @@ final class WalletCashbackService implements WalletCashbackInterface
             if (! $void && ($order->settlement_review_at !== null || ! in_array($order->payment_status, [PaymentStatus::PAID, PaymentStatus::PARTIAL_REFUND], true))) {
                 return;
             }
-            $grant ??= $this->grants->create(['tenant_id' => $tenantId, 'order_id' => $orderId, 'user_id' => $order->user_id,
+            $grant ??= $this->grants->grantReward($tenantId, ['order_id' => $orderId, 'user_id' => $order->user_id,
                 'currency_id' => $order->currency_id, 'policy_id' => $policy->id, 'basis_points' => $policy->basis_points,
                 'posted_amount' => '0.00', 'posting_version' => 0]);
             $accountId = null;
@@ -118,7 +116,7 @@ final class WalletCashbackService implements WalletCashbackInterface
                 ]);
             }
             $grant->updated_at = now();
-            $grant->save();
+            $this->grants->persistGrant($grant);
         }, 3);
     }
 

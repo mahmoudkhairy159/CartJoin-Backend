@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 namespace Modules\Wallet\App\Services;
 
+use Modules\Wallet\App\Contracts\OrderWalletPaymentAllocationRepositoryInterface;
+use Modules\Wallet\App\Contracts\OrderWalletPaymentRepositoryInterface;
+use Modules\Wallet\App\Contracts\WalletOrderAllocationServiceInterface;
 use Modules\Wallet\App\Exceptions\WalletInvalidAmountException;
 use Modules\Wallet\App\Exceptions\WalletStateConflictException;
 use Modules\Wallet\App\Models\OrderWalletPayment;
-use Modules\Wallet\App\Models\OrderWalletPaymentAllocation;
 use Modules\Wallet\App\Support\Money;
 
 /**
@@ -19,8 +21,13 @@ use Modules\Wallet\App\Support\Money;
  *
  * @param  array<int, array{order_item_id: int, vendor_id: ?int, line_amount: string, quantity?: int}>  $items
  */
-final class WalletOrderAllocationService
+final class WalletOrderAllocationService implements WalletOrderAllocationServiceInterface
 {
+    public function __construct(
+        private readonly OrderWalletPaymentRepositoryInterface $payments,
+        private readonly OrderWalletPaymentAllocationRepositoryInterface $allocations,
+    ) {}
+
     /**
      * @param  array<int, array{order_item_id: int, vendor_id: ?int, line_amount: string}>  $items
      * @return array<int, array{order_item_id: int, vendor_id: ?int, allocated_amount: string, allocation_rank: int}>
@@ -32,7 +39,7 @@ final class WalletOrderAllocationService
             return [];
         }
 
-        $payment->update(['wallet_allocation_version' => 2]);
+        $this->payments->updatePayment($payment, ['wallet_allocation_version' => 2]);
         $rank = 0;
         $results = [];
 
@@ -43,13 +50,12 @@ final class WalletOrderAllocationService
             }
 
             if (($item['component'] ?? null) === 'shipping') {
-                $payment->update(['shipping_allocated_amount' => $share]);
+                $this->payments->updatePayment($payment, ['shipping_allocated_amount' => $share]);
 
                 continue;
             }
             $rank++;
-            OrderWalletPaymentAllocation::query()->create([
-                'tenant_id' => (int) $payment->tenant_id,
+            $this->allocations->recordAllocation((int) $payment->tenant_id, [
                 'order_wallet_payment_id' => $payment->id,
                 'order_item_id' => (int) $item['order_item_id'],
                 'vendor_id' => $item['vendor_id'] ?? null,

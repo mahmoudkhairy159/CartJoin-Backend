@@ -7,13 +7,14 @@ namespace Modules\Wallet\App\Services;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Modules\Wallet\App\Contracts\WalletAccountRepositoryInterface;
+use Modules\Wallet\App\Contracts\WalletEvidenceRepositoryInterface;
 use Modules\Wallet\App\Contracts\WalletReconciliationCaseRepositoryInterface;
+use Modules\Wallet\App\Contracts\WalletReconciliationServiceInterface;
 use Modules\Wallet\App\Enums\WalletReconciliationCaseType;
 use Modules\Wallet\App\Enums\WalletReconciliationSeverity;
 use Modules\Wallet\App\Enums\WalletReconciliationStatus;
 use Modules\Wallet\App\Exceptions\WalletNotFoundException;
 use Modules\Wallet\App\Models\WalletReconciliationCase;
-use Modules\Wallet\App\Repositories\WalletEvidenceRepository;
 use Modules\Wallet\App\Support\Money;
 
 /**
@@ -22,12 +23,12 @@ use Modules\Wallet\App\Support\Money;
  * Detects drift between account projections and ledger/hold authorities,
  * upserts idempotent cases, and NEVER auto-corrects financial history.
  */
-final class WalletReconciliationService
+final class WalletReconciliationService implements WalletReconciliationServiceInterface
 {
     public function __construct(
         private readonly WalletReconciliationCaseRepositoryInterface $cases,
         private readonly WalletAccountRepositoryInterface $accounts,
-        private readonly WalletEvidenceRepository $evidence,
+        private readonly WalletEvidenceRepositoryInterface $evidence,
     ) {}
 
     /**
@@ -85,19 +86,8 @@ final class WalletReconciliationService
     /** Includes source transactions whose buyer has no account to visit during the account scan. */
     public function checkUnownedSources(int $tenant, int $cursor, int $limit): array
     {
-        $orders = DB::table('orders')->where('orders.tenant_id', $tenant)
-            ->where(function ($q) use ($tenant) {
-                $q->where('orders.wallet_total', '>', 0)->orWhereExists(function ($r) use ($tenant) {
-                    $r->selectRaw('1')->from('refunds')->whereColumn('refunds.order_id', 'orders.id')
-                        ->where('refunds.tenant_id', $tenant)->where('refunds.status', 3)
-                        ->where(fn ($f) => $f->where('refunds.destination', 2)->orWhere('refunds.funding_rail', 2));
-                });
-            })->whereNotExists(function ($q) use ($tenant) {
-                $q->selectRaw('1')->from('wallet_accounts')->where('tenant_id', $tenant)
-                    ->whereColumn('user_id', 'orders.user_id')->whereColumn('currency_id', 'orders.currency_id');
-            });
         $found = [];
-        foreach ($orders->where('orders.id', '>', $cursor)->where('orders.id', '<=', $limit)->select('orders.id')->orderBy('orders.id')->limit(50)->get() as $order) {
+        foreach ($this->evidence->ordersWithoutAccount($tenant, $cursor, $limit) as $order) {
             $case = $this->upsertCase($tenant, null, WalletReconciliationCaseType::SOURCE_MISMATCH, null, null,
                 ['order_id' => $order->id, 'reason' => 'missing_wallet_account'], 'order:'.$order->id, WalletReconciliationSeverity::HIGH);
             $found[(int) $order->id] = $case->deduplication_key;
@@ -112,8 +102,7 @@ final class WalletReconciliationService
     public function openRecoveryCase(int $tenantId, int $accountId, string $deduplicationKey, array $evidence): string
     {
         if (($evidence['error_code'] ?? null) === 'wallet-retained-after-handoff') {
-            $hold = DB::table('wallet_holds')->where('tenant_id', $tenantId)->where('wallet_account_id', $accountId)
-                ->where('public_id', $evidence['hold_public_id'])->firstOrFail();
+            $hold = $this->evidence->retainedHold($tenantId, $accountId, $evidence['hold_public_id']);
 
             return (string) $this->upsertCase($tenantId, $accountId, WalletReconciliationCaseType::RETAINED_HOLD, '0.00',
                 (string) $hold->amount, ['hold_id' => $hold->id, 'order_id' => $hold->order_id, 'physical_handoff' => true],
@@ -162,7 +151,7 @@ final class WalletReconciliationService
         return DB::transaction(function () use ($difference, $tenantId, $accountId, $type, $severity, $deduplicationKey, $expected, $actual, $evidence): WalletReconciliationCase {
             // Serialize the first detection as well as updates to an existing case.
             if ($accountId === null) {
-                DB::table('tenants')->where('id', $tenantId)->lockForUpdate()->firstOrFail();
+                $this->cases->lockTenant($tenantId);
             } else {
                 $this->accounts->lockById($tenantId, $accountId) ?? throw new WalletNotFoundException;
             }
@@ -170,7 +159,7 @@ final class WalletReconciliationService
             $hash = hash('sha256', json_encode([$expected, $actual, $evidence], JSON_THROW_ON_ERROR));
             if ($existing !== null) {
                 if ($existing->evidence_hash !== $hash || $existing->status === WalletReconciliationStatus::RESOLVED) {
-                    $existing->update([
+                    $this->cases->updateCase($existing, [
                         'status' => $existing->status === WalletReconciliationStatus::INVESTIGATING
                             ? WalletReconciliationStatus::INVESTIGATING : WalletReconciliationStatus::OPEN,
                         'revision' => $existing->revision + 1,
@@ -180,14 +169,13 @@ final class WalletReconciliationService
                     ]);
                     $this->recordEvent($existing, 'detected', $evidence);
                 }
-                $existing->update(['last_detected_at' => now()]);
+                $this->cases->updateCase($existing, ['last_detected_at' => now()]);
 
                 return $existing;
             }
 
-            $case = WalletReconciliationCase::query()->create([
+            $case = $this->cases->openCase($tenantId, [
                 'public_id' => (string) Str::uuid(),
-                'tenant_id' => $tenantId,
                 'wallet_account_id' => $accountId,
                 'case_type' => $type->value,
                 'severity' => ($severity ?? WalletReconciliationSeverity::MEDIUM)->value,
@@ -209,10 +197,6 @@ final class WalletReconciliationService
 
     public function recordEvent(WalletReconciliationCase $case, string $action, array $facts, ?int $actor = null, ?string $key = null, ?string $hash = null): void
     {
-        DB::table('wallet_reconciliation_case_events')->insert([
-            'tenant_id' => $case->tenant_id, 'case_id' => $case->id, 'action' => $action,
-            'actor_id' => $actor, 'request_key' => $key, 'payload_hash' => $hash,
-            'evidence' => json_encode($facts, JSON_THROW_ON_ERROR), 'created_at' => now(),
-        ]);
+        $this->cases->recordEvent($case, $action, $facts, $actor, $key, $hash);
     }
 }

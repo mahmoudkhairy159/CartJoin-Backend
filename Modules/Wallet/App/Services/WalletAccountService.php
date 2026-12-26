@@ -12,7 +12,6 @@ use Modules\Wallet\App\Contracts\WalletAccountServiceInterface;
 use Modules\Wallet\App\Contracts\WalletLedgerEntryRepositoryInterface;
 use Modules\Wallet\App\Exceptions\WalletNotFoundException;
 use Modules\Wallet\App\Models\WalletAccount;
-use Modules\Wallet\App\Queries\WalletCustomerScope;
 
 /**
  * Wallet account read/lifecycle service (T050).
@@ -39,12 +38,11 @@ final class WalletAccountService implements WalletAccountServiceInterface
 
     public function ownAccount(int $tenantId, int $userId, string $publicId): array
     {
-        $account = $this->accounts->findForUser($tenantId, $userId, $publicId);
+        $account = $this->accounts->accountDetails($tenantId, $publicId, $userId);
         if ($account === null) {
             throw new WalletNotFoundException;
         }
 
-        $account->load('currency');
         $recent = $this->ledger->recent($tenantId, $account->id, 5);
 
         return [
@@ -86,12 +84,10 @@ final class WalletAccountService implements WalletAccountServiceInterface
 
     public function showAccount(int $tenantId, string $publicId): array
     {
-        $account = $this->accounts->findByPublicId($tenantId, $publicId);
+        $account = $this->accounts->accountDetails($tenantId, $publicId);
         if ($account === null) {
             throw new WalletNotFoundException;
         }
-
-        $account->load(['user' => WalletCustomerScope::forTenant($tenantId), 'currency']);
 
         return ['account' => $this->serializeAccount($account, withUser: true)];
     }

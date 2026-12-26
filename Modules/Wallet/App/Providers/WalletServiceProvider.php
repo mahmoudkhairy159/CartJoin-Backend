@@ -56,7 +56,7 @@ class WalletServiceProvider extends ModuleServiceProvider
     {
         parent::register();
 
-        // Controller-facing services â€” bound to interfaces.
+        // Controller-facing services and scoped repositories.
         $this->app->bind(Contracts\WalletAccountServiceInterface::class, Services\WalletAccountService::class);
         $this->app->bind(Contracts\WalletAdjustmentServiceInterface::class, Services\WalletAdjustmentService::class);
         $this->app->bind(Contracts\WalletReportingServiceInterface::class, Services\WalletReportingService::class);
@@ -65,16 +65,28 @@ class WalletServiceProvider extends ModuleServiceProvider
         $this->app->bind(Contracts\WalletLedgerEntryRepositoryInterface::class, Repositories\WalletLedgerEntryRepository::class);
         $this->app->bind(Contracts\WalletAccountRepositoryInterface::class, Repositories\WalletAccountRepository::class);
         $this->app->bind(Contracts\WalletOverviewRepositoryInterface::class, Repositories\WalletOverviewRepository::class);
+        $this->app->bind(Contracts\OrderWalletPaymentRepositoryInterface::class, Repositories\OrderWalletPaymentRepository::class);
+        $this->app->bind(Contracts\OrderWalletPaymentAllocationRepositoryInterface::class, Repositories\OrderWalletPaymentAllocationRepository::class);
+        $this->app->bind(Contracts\WalletAuditEventRepositoryInterface::class, Repositories\WalletAuditEventRepository::class);
+        $this->app->bind(Contracts\WalletCartCommandRepositoryInterface::class, Repositories\WalletCartCommandRepository::class);
+        $this->app->bind(Contracts\WalletCashbackRepositoryInterface::class, Repositories\WalletCashbackRepository::class);
+        $this->app->bind(Contracts\WalletEvidenceRepositoryInterface::class, Repositories\WalletEvidenceRepository::class);
+        $this->app->bind(Contracts\WalletExportRepositoryInterface::class, Repositories\WalletExportRepository::class);
+        $this->app->bind(Contracts\WalletHoldRepositoryInterface::class, Repositories\WalletHoldRepository::class);
+        $this->app->bind(Contracts\WalletReviewRunRepositoryInterface::class, Repositories\WalletReviewRunRepository::class);
+        $this->app->bind(Contracts\WalletSourceOwnershipRepositoryInterface::class, Repositories\WalletSourceOwnershipRepository::class);
         $this->app->bind(Contracts\WalletOverviewServiceInterface::class, Services\WalletOverviewService::class);
 
-        // Internal services â€” resolved by FQCN, not interface-bound.
-        $this->app->bind(Services\WalletLedgerService::class, Services\WalletLedgerService::class);
-        $this->app->bind(Services\WalletAuditService::class, Services\WalletAuditService::class);
+        // Internal service bindings.
+        $this->app->bind(Contracts\WalletReconciliationServiceInterface::class, Services\WalletReconciliationService::class);
+        $this->app->bind(Contracts\WalletOrderAllocationServiceInterface::class, Services\WalletOrderAllocationService::class);
+        $this->app->bind(Contracts\WalletAuditServiceInterface::class, Services\WalletAuditService::class);
 
-        // Producer-owned integration contracts â€” each maps to its owning service.
+        // Producer-owned integration contracts.
         $integrationMap = [
             Contracts\WalletCaptureRecoveryInterface::class => Services\WalletCheckoutService::class,
             Contracts\WalletCashbackInterface::class => Services\WalletCashbackService::class,
+            Contracts\WalletHoldExpiryInterface::class => Services\WalletCheckoutService::class,
             Contracts\WalletCheckoutInterface::class => Services\WalletCheckoutService::class,
             Contracts\WalletRefundInterface::class => Services\WalletRefundService::class,
             Contracts\WalletLedgerServiceInterface::class => Services\WalletLedgerService::class,

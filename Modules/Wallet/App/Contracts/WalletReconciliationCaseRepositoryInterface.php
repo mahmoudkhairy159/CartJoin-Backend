@@ -23,4 +23,20 @@ interface WalletReconciliationCaseRepositoryInterface
     public function hasBlockingCompensation(int $tenantId, int $caseId): bool;
 
     public function countBlockingForAccount(int $tenantId, int $accountId): int;
+
+    public function openCase(int $tenantId, array $attributes): WalletReconciliationCase;
+
+    public function updateCase(WalletReconciliationCase $record, array $changes): void;
+
+    public function lockTenant(int $tenantId): void;
+
+    public function recordEvent(WalletReconciliationCase $case, string $action, array $facts, ?int $actor, ?string $key, ?string $hash): void;
+
+    public function eventByKey(int $tenantId, string $key): ?object;
+
+    public function ownsAssignee(int $tenantId, int $assignee): bool;
+
+    public function hasPendingCompensation(int $tenantId, int $caseId): bool;
+
+    public function compensationLedgerEntry(int $tenantId, int $caseId, int $accountId): ?int;
 }

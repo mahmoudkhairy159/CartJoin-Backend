@@ -5,9 +5,13 @@ declare(strict_types=1);
 namespace Modules\Wallet\App\Services;
 
 use Illuminate\Support\Facades\DB;
+use Modules\Wallet\App\Contracts\OrderWalletPaymentAllocationRepositoryInterface;
+use Modules\Wallet\App\Contracts\OrderWalletPaymentRepositoryInterface;
 use Modules\Wallet\App\Contracts\WalletAccountRepositoryInterface;
 use Modules\Wallet\App\Contracts\WalletAccountServiceInterface;
+use Modules\Wallet\App\Contracts\WalletLedgerEntryRepositoryInterface;
 use Modules\Wallet\App\Contracts\WalletLedgerServiceInterface;
+use Modules\Wallet\App\Contracts\WalletReconciliationServiceInterface;
 use Modules\Wallet\App\Contracts\WalletRefundInterface;
 use Modules\Wallet\App\DTOs\Ledger\CreditWalletData;
 use Modules\Wallet\App\DTOs\Refund\SuccessfulWalletRefundData;
@@ -18,8 +22,6 @@ use Modules\Wallet\App\Exceptions\WalletIdempotencyConflictException;
 use Modules\Wallet\App\Exceptions\WalletStateConflictException;
 use Modules\Wallet\App\Models\OrderWalletPayment;
 use Modules\Wallet\App\Models\WalletLedgerEntry;
-use Modules\Wallet\App\Repositories\OrderWalletPaymentAllocationRepository;
-use Modules\Wallet\App\Repositories\OrderWalletPaymentRepository;
 use Modules\Wallet\App\Support\Money;
 use Modules\Wallet\App\Support\SourceEventKeyBuilder;
 
@@ -35,12 +37,13 @@ use Modules\Wallet\App\Support\SourceEventKeyBuilder;
 final class WalletRefundService implements WalletRefundInterface
 {
     public function __construct(
-        private readonly OrderWalletPaymentRepository $payments,
-        private readonly OrderWalletPaymentAllocationRepository $allocations,
+        private readonly OrderWalletPaymentRepositoryInterface $payments,
+        private readonly OrderWalletPaymentAllocationRepositoryInterface $allocations,
         private readonly WalletAccountServiceInterface $accountService,
         private readonly WalletAccountRepositoryInterface $accounts,
         private readonly WalletLedgerServiceInterface $ledger,
-        private readonly WalletReconciliationService $reconciliation,
+        private readonly WalletLedgerEntryRepositoryInterface $entries,
+        private readonly WalletReconciliationServiceInterface $reconciliation,
     ) {}
 
     public function canCreditCustomer(int $tenantId, int $userId, int $currencyId): bool
@@ -58,7 +61,7 @@ final class WalletRefundService implements WalletRefundInterface
         }
         $items = [];
         $total = $payment->shipping_allocated_amount;
-        foreach ($this->allocations->forPayment($tenantId, $payment->id)->get() as $line) {
+        foreach ($this->allocations->paymentLines($tenantId, $payment->id) as $line) {
             $items[$line->order_item_id] = Money::sub($line->allocated_amount, $line->restored_amount);
             $total = Money::add($total, $line->allocated_amount);
         }
@@ -71,8 +74,9 @@ final class WalletRefundService implements WalletRefundInterface
 
     private function captureReversed(OrderWalletPayment $payment): bool
     {
-        return $payment->capture_ledger_entry_id !== null && WalletLedgerEntry::where('tenant_id', $payment->tenant_id)
-            ->where('reversal_of_entry_id', $payment->capture_ledger_entry_id)->exists();
+        return $payment->capture_ledger_entry_id !== null && $this->entries->wasReversed(
+            (int) $payment->tenant_id, (int) $payment->capture_ledger_entry_id,
+        );
     }
 
     public function recordSettlementFailure(int $tenantId, int $userId, int $currencyId, int $orderId, int $refundId, string $error): void
@@ -121,9 +125,9 @@ final class WalletRefundService implements WalletRefundInterface
             ));
 
             if (! $entry->wasRecentlyCreated && $payment !== null) {
-                $actual = DB::table('wallet_refund_effects')->where('tenant_id', $tenantId)->where('refund_id', $refundId)
-                    ->where('wallet_ledger_entry_id', $entry->id)->where('order_wallet_payment_id', $payment->id)
-                    ->where('wallet_account_id', $payment->wallet_account_id)->pluck('amount', 'component_key');
+                $actual = $this->entries->refundEffects(
+                    $tenantId, $refundId, (int) $entry->id, (int) $payment->id, (int) $payment->wallet_account_id,
+                );
                 $expected = [];
                 foreach ($lineAmounts as $id => $credit) {
                     $expected['item:'.$id] = $credit;
@@ -149,14 +153,14 @@ final class WalletRefundService implements WalletRefundInterface
             }
 
             $attributed = $shippingAmount;
-            $allocations = $this->allocations->forPayment($tenantId, (int) $payment->id)->lockForUpdate()->get()->keyBy('order_item_id');
+            $allocations = $this->allocations->paymentLines($tenantId, (int) $payment->id, lock: true)->keyBy('order_item_id');
             foreach ($lineAmounts as $itemId => $credit) {
                 $line = $allocations->get($itemId);
                 if ($line === null || ! Money::isValidPositiveAmount($credit)
                     || Money::gt($credit, Money::sub($line->allocated_amount, $line->restored_amount))) {
                     throw new \DomainException('Refund exceeds the captured wallet funding for this line.');
                 }
-                $line->update(['restored_amount' => Money::add($line->restored_amount, $credit)]);
+                $this->allocations->updateAllocation($line, ['restored_amount' => Money::add($line->restored_amount, $credit)]);
                 $attributed = Money::add($attributed, $credit);
                 $this->recordEffect($entry, $refundId, (int) $payment->id, (int) $itemId, 'item:'.$itemId, $credit);
             }
@@ -169,7 +173,7 @@ final class WalletRefundService implements WalletRefundInterface
             if (Money::gt($shippingAmount, '0.00')) {
                 $this->recordEffect($entry, $refundId, (int) $payment->id, null, 'shipping', $shippingAmount);
             }
-            $payment->update(['restored_amount' => $restored, 'shipping_restored_amount' => $shipping]);
+            $this->payments->updatePayment($payment, ['restored_amount' => $restored, 'shipping_restored_amount' => $shipping]);
 
             return (string) $entry->public_id;
         }, 3);
@@ -218,8 +222,7 @@ final class WalletRefundService implements WalletRefundInterface
                         break;
                     }
                     $itemId = (int) $item['order_item_id'];
-                    $allocation = $this->allocations->forPayment($data->tenantId, $payment->id)
-                        ->where('order_item_id', $itemId)->lockForUpdate()->first();
+                    $allocation = $this->allocations->lockLine($data->tenantId, (int) $payment->id, $itemId);
                     if ($allocation === null) {
                         continue;
                     }
@@ -244,8 +247,7 @@ final class WalletRefundService implements WalletRefundInterface
                 }
 
                 // Adopt only old postings that agree with their precise retained entitlement.
-                $existing = WalletLedgerEntry::query()->where('tenant_id', $data->tenantId)
-                    ->where('source_type', 'refund')->where('source_id', $data->refundId)->lockForUpdate()->get();
+                $existing = $this->entries->lockedRefundEntries($data->tenantId, $data->refundId);
                 $destination = $data->destination->isWallet() ? Money::sub($data->successfulTotal, $allocated) : '0.00';
                 foreach ($existing as $row) {
                     $lineId = (int) $row->source_line_key;
@@ -273,7 +275,7 @@ final class WalletRefundService implements WalletRefundInterface
                         if (Money::gt($lineRestored, $line->allocated_amount)) {
                             throw new \DomainException('Historical restoration exceeds captured line funding.');
                         }
-                        $line->update(['restored_amount' => $lineRestored]);
+                        $this->allocations->updateAllocation($line, ['restored_amount' => $lineRestored]);
                         $newRestoration = Money::add($newRestoration, $share);
                     }
                     $this->recordEffect($entry, $data->refundId, (int) $payment->id, $id, 'item:'.$id, $share);
@@ -284,7 +286,7 @@ final class WalletRefundService implements WalletRefundInterface
                     if (Money::gt($updated, $payment->captured_amount)) {
                         throw new \DomainException('Historical restoration exceeds captured order funding.');
                     }
-                    $payment->update(['restored_amount' => $updated]);
+                    $this->payments->updatePayment($payment, ['restored_amount' => $updated]);
                 }
                 if (Money::gt($destination, '0.00')) {
                     $key = SourceEventKeyBuilder::refundDestinationCredit($data->tenantId, $data->refundId);
@@ -311,8 +313,7 @@ final class WalletRefundService implements WalletRefundInterface
 
     private function recordEffect(WalletLedgerEntry $entry, int $refundId, ?int $paymentId, ?int $itemId, string $component, string $amount): void
     {
-        $key = ['tenant_id' => (int) $entry->tenant_id, 'refund_id' => $refundId, 'component_key' => $component];
-        $existing = DB::table('wallet_refund_effects')->where($key)->lockForUpdate()->first();
+        $existing = $this->entries->lockRefundEffect((int) $entry->tenant_id, $refundId, $component);
         if ($existing !== null) {
             if ((int) $existing->wallet_ledger_entry_id !== (int) $entry->id || Money::ne((string) $existing->amount, $amount)) {
                 throw new \DomainException('Stored wallet refund receipt conflicts with its retained source.');
@@ -320,8 +321,6 @@ final class WalletRefundService implements WalletRefundInterface
 
             return;
         }
-        DB::table('wallet_refund_effects')->insert([...$key, 'order_wallet_payment_id' => $paymentId,
-            'wallet_account_id' => $entry->wallet_account_id, 'wallet_ledger_entry_id' => $entry->id,
-            'order_item_id' => $itemId, 'amount' => $amount, 'created_at' => now()]);
+        $this->entries->recordRefundEffect($entry, $refundId, $paymentId, $itemId, $component, $amount);
     }
 }

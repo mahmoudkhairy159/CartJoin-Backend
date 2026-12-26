@@ -25,4 +25,16 @@ interface WalletLedgerEntryRepositoryInterface
     public function findEntry(int $tenantId, int $id): ?WalletLedgerEntry;
 
     public function sumSignedForAccount(int $tenantId, int $accountId): string;
+
+    public function appendEntry(int $tenantId, array $attributes): WalletLedgerEntry;
+
+    public function wasReversed(int $tenantId, int $entryId): bool;
+
+    public function lockedRefundEntries(int $tenantId, int $refundId): Collection;
+
+    public function refundEffects(int $tenantId, int $refundId, int $entryId, int $paymentId, int $accountId): \Illuminate\Support\Collection;
+
+    public function lockRefundEffect(int $tenantId, int $refundId, string $component): ?object;
+
+    public function recordRefundEffect(WalletLedgerEntry $entry, int $refundId, ?int $paymentId, ?int $itemId, string $component, string $amount): void;
 }

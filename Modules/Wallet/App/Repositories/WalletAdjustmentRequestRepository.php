@@ -7,6 +7,7 @@ namespace Modules\Wallet\App\Repositories;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
 use Modules\Wallet\App\Contracts\WalletAdjustmentRequestRepositoryInterface;
+use Modules\Wallet\App\Enums\WalletAdjustmentStatus;
 use Modules\Wallet\App\Models\WalletAdjustmentRequest;
 use Modules\Wallet\App\Queries\WalletCustomerScope;
 use Modules\Wallet\App\Repositories\Concerns\TenantScopedRepository;
@@ -28,7 +29,12 @@ final class WalletAdjustmentRequestRepository extends TenantScopedRepository imp
 
     public function createPending(array $attributes): WalletAdjustmentRequest
     {
-        return WalletAdjustmentRequest::query()->create($attributes);
+        $request = new WalletAdjustmentRequest($attributes);
+        if (! $request->save()) {
+            throw new \RuntimeException('Wallet adjustment request was not recorded.');
+        }
+
+        return $request;
     }
 
     public function findByPublicId(int $tenantId, string $publicId, bool $lock = false): ?WalletAdjustmentRequest
@@ -70,5 +76,25 @@ final class WalletAdjustmentRequestRepository extends TenantScopedRepository imp
             ->where('wallet_account_id', $accountId)
             ->where('status', 1)
             ->count();
+    }
+
+    public function updateRequest(WalletAdjustmentRequest $record, array $changes): void
+    {
+        $this->updateOwned($record, $changes);
+    }
+
+    public function compensationEvidence(int $tenantId, int $accountId, string $key): ?object
+    {
+        return DB::table('wallet_reconciliation_case_events as e')->join('wallet_reconciliation_cases as c', 'c.id', '=', 'e.case_id')
+            ->where('c.tenant_id', $tenantId)->where('e.tenant_id', $tenantId)->where('e.action', 'compensation-request')
+            ->where('e.request_key', $key)->where('c.wallet_account_id', $accountId)
+            ->first(['e.evidence as request_evidence', 'c.evidence as case_evidence', 'c.status']);
+    }
+
+    public function expirePending(int $tenantId, ?int $accountId = null): void
+    {
+        $this->queryForTenant($tenantId)->when($accountId !== null, fn ($query) => $query->where('wallet_account_id', $accountId))
+            ->where('status', WalletAdjustmentStatus::PENDING->value)->where('expires_at', '<=', now())
+            ->update(['status' => WalletAdjustmentStatus::EXPIRED->value, 'decided_at' => now(), 'updated_at' => now()]);
     }
 }

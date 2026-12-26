@@ -4,9 +4,16 @@ declare(strict_types=1);
 
 namespace Modules\Wallet\Tests\Feature;
 
+use App\Contracts\Tenancy\TenantContextInterface;
+use App\Enums\Tenancy\Origin;
+use App\Enums\Tenancy\Surface;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Modules\Cart\App\Contracts\CartContextInterface;
 use Modules\Currency\App\Models\Currency;
+use Modules\Order\App\Models\Order;
+use Modules\Settings\App\Contracts\TenantSettingServiceInterface;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\User\App\Models\User;
 use Modules\Wallet\App\Contracts\WalletCheckoutInterface;
@@ -21,6 +28,7 @@ use Modules\Wallet\App\Exceptions\WalletIdempotencyConflictException;
 use Modules\Wallet\App\Exceptions\WalletStateConflictException;
 use Modules\Wallet\App\Models\OrderWalletPayment;
 use Modules\Wallet\App\Models\WalletAccount;
+use Modules\Wallet\App\Models\WalletCartCommand;
 use Modules\Wallet\App\Models\WalletHold;
 use Modules\Wallet\App\Repositories\WalletHoldRepository;
 use Modules\Wallet\App\Support\SourceEventKeyBuilder;
@@ -198,12 +206,12 @@ final class WalletAttachOrdersSplitTest extends TestCase
      */
     public function test_children_capture_and_release_independently_through_the_existing_per_order_paths(): void
     {
-        \Modules\Order\App\Models\Order::factory()->create(['id' => 9401, 'wallet_total' => '20.00', 'tenant_id' => $this->tenant->id,
+        Order::factory()->create(['id' => 9401, 'wallet_total' => '20.00', 'tenant_id' => $this->tenant->id,
             'user_id' => $this->user->id, 'currency_id' => $this->currency->id]);
-        \Modules\Order\App\Models\Order::factory()->create(['id' => 9402, 'wallet_total' => '10.00', 'tenant_id' => $this->tenant->id,
+        Order::factory()->create(['id' => 9402, 'wallet_total' => '10.00', 'tenant_id' => $this->tenant->id,
             'user_id' => $this->user->id, 'currency_id' => $this->currency->id]);
-        app(\App\Contracts\Tenancy\TenantContextInterface::class)->initialize($this->tenant,
-            \App\Enums\Tenancy\Surface::TENANT_ADMIN, \App\Enums\Tenancy\Origin::UNIT_OF_WORK);
+        app(TenantContextInterface::class)->initialize($this->tenant,
+            Surface::TENANT_ADMIN, Origin::UNIT_OF_WORK);
         $this->activeCartHold(cartId: 505, amount: '30.00');
 
         $this->service()->attachOrders($this->splitData(cartId: 505, legs: [
@@ -253,25 +261,48 @@ final class WalletAttachOrdersSplitTest extends TestCase
         $this->service()->attachOrders($this->splitData(507, [new WalletOrderTenderLeg(9701, '20.00', '10.00', '10.00')]));
     }
 
-    public function test_replayed_remove_cannot_release_a_replacement_and_spend_cap_rounds_down(): void
+    private function cartCommandFixture(): array
     {
-        $context = $this->createStub(\Modules\Cart\App\Contracts\CartContextInterface::class);
+        $context = $this->createStub(CartContextInterface::class);
         $context->method('lockActiveCartId')->willReturn(508);
         $context->method('activePayableContext')->willReturn([
             'cart_id' => 508, 'currency_id' => $this->currency->id,
             'payable_remainder' => '19.99', 'quote_revision' => str_repeat('a', 64),
         ]);
-        $this->app->instance(\Modules\Cart\App\Contracts\CartContextInterface::class, $context);
-        $settings = $this->createStub(\Modules\Settings\App\Contracts\TenantSettingServiceInterface::class);
+        $this->app->instance(CartContextInterface::class, $context);
+        $settings = $this->createStub(TenantSettingServiceInterface::class);
         $settings->method('walletSpendLimitPercent')->willReturn(25);
-        $this->app->instance(\Modules\Settings\App\Contracts\TenantSettingServiceInterface::class, $settings);
+        $this->app->instance(TenantSettingServiceInterface::class, $settings);
         $service = $this->service();
         $tenant = (int) $this->tenant->id;
         $user = (int) $this->user->id;
         $input = ['currency_id' => $this->currency->id, 'use_maximum' => 1];
         $preview = $service->previewForUser($tenant, $user, $input);
-        self::assertSame('4.99', $preview->maximumWalletAmount);
         $command = $input + ['policy_checksum' => $preview->policyChecksum, 'quote_revision' => $preview->quoteRevision];
+
+        return [$service, $tenant, $user, $input, $preview, $command];
+    }
+
+    public function test_rejected_command_receipt_rolls_back_the_wallet_hold(): void
+    {
+        [$service, $tenant, $user, , , $command] = $this->cartCommandFixture();
+        WalletCartCommand::saving(static fn (): bool => false);
+
+        try {
+            $service->applyForUser($tenant, $user, 'rejected', $command);
+            self::fail('A hold requires a durable command receipt.');
+        } catch (\RuntimeException $exception) {
+            self::assertSame('Wallet cart receipt was not recorded.', $exception->getMessage());
+        }
+        self::assertSame('0.00', (string) $this->account->fresh()->held_balance);
+        $this->assertDatabaseCount('wallet_holds', 0);
+        $this->assertDatabaseCount('wallet_cart_commands', 0);
+    }
+
+    public function test_replayed_remove_cannot_release_a_replacement_and_spend_cap_rounds_down(): void
+    {
+        [$service, $tenant, $user, $input, $preview, $command] = $this->cartCommandFixture();
+        self::assertSame('4.99', $preview->maximumWalletAmount);
         $first = $service->applyForUser($tenant, $user, 'first', $command);
         $service->removeForUser($tenant, $user, 'remove-first', $first->holdPublicId);
         $newPreview = $service->previewForUser($tenant, $user, $input);
@@ -291,11 +322,11 @@ final class WalletAttachOrdersSplitTest extends TestCase
     {
         $hold = $this->activeCartHold(510, '10.00');
         $service = $this->service();
-        \Illuminate\Support\Facades\DB::transaction(fn () => $service->assertExpectedCartHold(
+        DB::transaction(fn () => $service->assertExpectedCartHold(
             $this->tenant->id, $this->user->id, $this->currency->id, 510, $hold->public_id,
         ));
         $this->expectException(WalletStateConflictException::class);
-        \Illuminate\Support\Facades\DB::transaction(fn () => $service->assertExpectedCartHold(
+        DB::transaction(fn () => $service->assertExpectedCartHold(
             $this->tenant->id, $this->user->id, $this->currency->id, 510, null,
         ));
     }

@@ -17,12 +17,16 @@ use Modules\Currency\App\Models\Currency;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\User\App\Models\User;
 use Modules\Wallet\App\Contracts\WalletAccountServiceInterface;
+use Modules\Wallet\App\Contracts\WalletExportRepositoryInterface;
 use Modules\Wallet\App\Contracts\WalletLedgerServiceInterface;
 use Modules\Wallet\App\Contracts\WalletReportingServiceInterface;
 use Modules\Wallet\App\DTOs\Ledger\CreditWalletData;
 use Modules\Wallet\App\DTOs\Lifecycle\WalletAccountStatusCommand;
+use Modules\Wallet\App\Enums\WalletExportStatus;
 use Modules\Wallet\App\Enums\WalletLedgerEntryType;
 use Modules\Wallet\App\Jobs\GenerateWalletExportJob;
+use Modules\Wallet\App\Jobs\GenerateWalletLiabilitySnapshotJob;
+use Modules\Wallet\App\Jobs\ResumeWalletMaintenance;
 use Modules\Wallet\App\Models\WalletAccount;
 use Modules\Wallet\App\Models\WalletExport;
 use Modules\Wallet\App\Queries\WalletHistoryQuery;
@@ -55,7 +59,7 @@ final class WalletReportingHistoryTest extends TestCase
         $exportId = $reports->requestExport($tenant->id, 'accounts', [])['public_id'];
         $credit('2.00');
         $reports->freeze(new WalletAccountStatusCommand($tenant->id, $account->public_id, 'review'));
-        (new GenerateWalletExportJob($tenant->id, $exportId))->handle();
+        app()->call([new GenerateWalletExportJob($tenant->id, $exportId), 'handle']);
         $export = WalletExport::where('tenant_id', $tenant->id)->where('public_id', $exportId)->firstOrFail();
         [$header, $row] = explode("\r\n", Storage::disk('local')->get($export->file_path));
         $record = array_combine(str_getcsv($header, escape: ''), str_getcsv($row, escape: ''));
@@ -67,5 +71,34 @@ final class WalletReportingHistoryTest extends TestCase
             'source_id' => $id, 'status' => 2, 'observed_at' => now()]);
         $past = CarbonImmutable::parse('2026-11-20 12:00:01 UTC');
         self::assertNull(app(WalletHistoryQuery::class)->accounts($tenant->id, [], $past)->first()->status);
+    }
+
+    public function test_maintenance_replays_daily_snapshots_and_enforces_export_scope_and_lease(): void
+    {
+        Queue::fake();
+        Storage::fake('local');
+        $tenant = Tenant::factory()->create();
+        $foreign = Tenant::factory()->create();
+        app(TenantContextInterface::class)->initialize($tenant, Surface::TENANT_ADMIN, Origin::UNIT_OF_WORK);
+        $snapshot = new GenerateWalletLiabilitySnapshotJob($tenant->id);
+        app()->call([$snapshot, 'handle']);
+        app()->call([$snapshot, 'handle']);
+        $this->assertDatabaseCount('wallet_exports', 1);
+
+        $repo = app(WalletExportRepositoryInterface::class);
+        $publicId = app(WalletReportingServiceInterface::class)->requestExport($tenant->id, 'ledger', [])['public_id'];
+        $row = $repo->findByPublicId($tenant->id, $publicId);
+        $lease = (string) Str::uuid();
+        $repo->claim($row, $lease, 'local');
+        self::assertTrue($repo->heartbeat($tenant->id, $row->id, $lease));
+        self::assertFalse($repo->complete($foreign->id, $row->id, $lease, []));
+        self::assertFalse($repo->complete($tenant->id, $row->id, (string) Str::uuid(), []));
+        self::assertSame(WalletExportStatus::PROCESSING, $row->fresh()->status);
+
+        $this->travelTo($row->expires_at->copy()->addMinute());
+        self::assertFalse($repo->complete($tenant->id, $row->id, $lease, []));
+        app()->call([new ResumeWalletMaintenance($tenant->id), 'handle']);
+        self::assertSame(WalletExportStatus::EXPIRED, $row->fresh()->status);
+        self::assertNull($row->fresh()->lease_token);
     }
 }

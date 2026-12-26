@@ -5,9 +5,10 @@ declare(strict_types=1);
 namespace Modules\Wallet\App\Services;
 
 use Illuminate\Support\Str;
+use Modules\Wallet\App\Contracts\WalletAuditEventRepositoryInterface;
+use Modules\Wallet\App\Contracts\WalletAuditServiceInterface;
 use Modules\Wallet\App\Enums\WalletAuditOutcome;
 use Modules\Wallet\App\Models\WalletAuditEvent;
-use Modules\Wallet\App\Repositories\WalletAuditEventRepository;
 
 /**
  * Append-only durable audit recorder (T040).
@@ -15,13 +16,13 @@ use Modules\Wallet\App\Repositories\WalletAuditEventRepository;
  * Mirrors Loyalty's audit pattern: redacts sensitive keys from before/after
  * evidence and writes a single immutable row per privileged action.
  */
-final class WalletAuditService
+final class WalletAuditService implements WalletAuditServiceInterface
 {
     /** Keys stripped from evidence payloads before persistence. */
     private const SENSITIVE_KEYS = ['password', 'token', 'secret', 'code_digest', 'pin', 'status_note', 'note'];
 
     public function __construct(
-        private readonly WalletAuditEventRepository $audit,
+        private readonly WalletAuditEventRepositoryInterface $audit,
     ) {}
 
     public function record(
@@ -45,9 +46,8 @@ final class WalletAuditService
         ?int $walletAccountId = null,
         ?array $evidence = null,
     ): WalletAuditEvent {
-        return WalletAuditEvent::query()->create([
+        return $this->audit->appendEvent($tenantId, [
             'public_id' => (string) Str::uuid(),
-            'tenant_id' => $tenantId,
             'wallet_account_id' => $walletAccountId,
             'actor_guard' => $actorGuard,
             'actor_type' => $actorType,

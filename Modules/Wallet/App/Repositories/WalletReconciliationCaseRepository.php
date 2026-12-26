@@ -127,4 +127,67 @@ final class WalletReconciliationCaseRepository extends TenantScopedRepository im
             ->whereIn('status', [WalletReconciliationStatus::OPEN->value, WalletReconciliationStatus::INVESTIGATING->value])
             ->count();
     }
+
+    public function openCase(int $tenantId, array $attributes): WalletReconciliationCase
+    {
+        $record = new WalletReconciliationCase(['tenant_id' => $tenantId] + $attributes);
+        if (! $record->save()) {
+            throw new \RuntimeException('Wallet reconciliation case was not recorded.');
+        }
+
+        return $record;
+    }
+
+    public function updateCase(WalletReconciliationCase $record, array $changes): void
+    {
+        $this->updateOwned($record, $changes);
+    }
+
+    public function lockTenant(int $tenantId): void
+    {
+        DB::table('tenants')->where('id', $tenantId)->lockForUpdate()->firstOrFail();
+    }
+
+    public function recordEvent(WalletReconciliationCase $case, string $action, array $facts, ?int $actor, ?string $key, ?string $hash): void
+    {
+        DB::table('wallet_reconciliation_case_events')->insert([
+            'tenant_id' => $case->tenant_id, 'case_id' => $case->id, 'action' => $action,
+            'actor_id' => $actor, 'request_key' => $key, 'payload_hash' => $hash,
+            'evidence' => json_encode($facts, JSON_THROW_ON_ERROR), 'created_at' => now(),
+        ]);
+    }
+
+    public function eventByKey(int $tenantId, string $key): ?object
+    {
+        return DB::table('wallet_reconciliation_case_events')->where('tenant_id', $tenantId)->where('request_key', $key)->first();
+    }
+
+    public function ownsAssignee(int $tenantId, int $assignee): bool
+    {
+        return DB::table('tenant_admins')->where('tenant_id', $tenantId)->where('id', $assignee)->exists();
+    }
+
+    public function hasPendingCompensation(int $tenantId, int $caseId): bool
+    {
+        $pending = DB::table('wallet_reconciliation_case_events')->where('tenant_id', $tenantId)->where('case_id', $caseId)
+            ->where('action', 'compensation-request')->pluck('request_key')->map(fn ($key) => 'case:'.$key);
+
+        return DB::table('wallet_adjustment_requests')->where('tenant_id', $tenantId)->whereIn('idempotency_key', $pending)
+            ->whereIn('status', [WalletAdjustmentStatus::PENDING->value, WalletAdjustmentStatus::APPROVED->value])->exists();
+    }
+
+    public function compensationLedgerEntry(int $tenantId, int $caseId, int $accountId): ?int
+    {
+        $request = DB::table('wallet_reconciliation_case_events')->where('tenant_id', $tenantId)->where('case_id', $caseId)
+            ->where('action', 'compensation-request')->latest('id')->value('evidence');
+        if (! $request) {
+            return null;
+        }
+
+        $publicId = json_decode($request, true, flags: JSON_THROW_ON_ERROR)['adjustment_public_id'] ?? null;
+        $receipt = DB::table('wallet_adjustment_requests')->where('tenant_id', $tenantId)->where('wallet_account_id', $accountId)
+            ->where('public_id', $publicId)->where('status', WalletAdjustmentStatus::POSTED->value)->value('ledger_entry_id');
+
+        return $receipt === null ? null : (int) $receipt;
+    }
 }

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Wallet\App\Repositories\Concerns;
 
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 
 /**
@@ -45,5 +46,14 @@ abstract class TenantScopedRepository extends CustomBaseRepository
             ->whereKey($id)
             ->lockForUpdate()
             ->first();
+    }
+
+    /** Persist an already scoped and locked row without changing its owner. */
+    protected function updateOwned(Model $record, array $changes): void
+    {
+        $record->fill($changes);
+        if (! $record->exists || $record->isDirty(['tenant_id', $record->getKeyName()]) || ! $record->save()) {
+            throw new \RuntimeException('Wallet record update was rejected.');
+        }
     }
 }

@@ -22,6 +22,7 @@ use Modules\Wallet\App\Enums\OrderWalletPaymentStatus;
 use Modules\Wallet\App\Enums\WalletAccountStatus;
 use Modules\Wallet\App\Enums\WalletHoldStatus;
 use Modules\Wallet\App\Exceptions\WalletStateConflictException;
+use Modules\Wallet\App\Jobs\ExpireWalletHoldsJob;
 use Modules\Wallet\App\Models\OrderWalletPayment;
 use Modules\Wallet\App\Models\WalletAccount;
 use Modules\Wallet\App\Models\WalletHold;
@@ -77,6 +78,23 @@ final class PhysicalTenderRetentionTest extends TestCase
         app(WalletCheckoutService::class)->expireHold($cart);
         self::assertSame(WalletHoldStatus::EXPIRED, $cart->fresh()->status);
         self::assertSame('0.00', (string) $cartAccount->fresh()->held_balance);
+    }
+
+    public function test_scheduled_expiry_only_releases_the_selected_store_and_can_replay(): void
+    {
+        [$foreignOrder, $foreignHold, $foreignAccount] = $this->fixture();
+        [$order, $hold, $account] = $this->fixture();
+        $job = new ExpireWalletHoldsJob((int) $order->tenant_id);
+        app()->call([$job, 'handle']);
+        app()->call([$job, 'handle']);
+
+        self::assertSame(WalletHoldStatus::EXPIRED, $hold->fresh()->status);
+        self::assertSame('0.00', (string) $account->fresh()->held_balance);
+        app(TenantContextInterface::class)->central(function () use ($foreignOrder, $foreignHold, $foreignAccount): void {
+            self::assertSame($foreignOrder->tenant_id, $foreignHold->fresh()->tenant_id);
+            self::assertSame(WalletHoldStatus::ACTIVE, $foreignHold->fresh()->status);
+            self::assertSame('20.00', (string) $foreignAccount->fresh()->held_balance);
+        });
     }
 
     private function fixture(): array

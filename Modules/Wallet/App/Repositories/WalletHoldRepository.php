@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Wallet\App\Repositories;
 
 use Illuminate\Database\Eloquent\Builder;
+use Modules\Wallet\App\Contracts\WalletHoldRepositoryInterface;
 use Modules\Wallet\App\Enums\WalletHoldStatus;
 use Modules\Wallet\App\Models\WalletHold;
 use Modules\Wallet\App\Repositories\Concerns\TenantScopedRepository;
@@ -12,7 +13,7 @@ use Modules\Wallet\App\Repositories\Concerns\TenantScopedRepository;
 /**
  * WalletHold repository (T031).
  */
-final class WalletHoldRepository extends TenantScopedRepository
+final class WalletHoldRepository extends TenantScopedRepository implements WalletHoldRepositoryInterface
 {
     public function model(): string
     {
@@ -98,7 +99,7 @@ final class WalletHoldRepository extends TenantScopedRepository
         return bcadd($sum, '0', 2);
     }
 
-    public function dueForExpiry(int $tenantId): Builder
+    private function dueForExpiry(int $tenantId): Builder
     {
         return $this->queryForTenant($tenantId)
             ->where('status', WalletHoldStatus::ACTIVE->value)
@@ -111,5 +112,25 @@ final class WalletHoldRepository extends TenantScopedRepository
         $result = $this->queryForTenant($tenantId)->whereKey($holdId)->lockForUpdate()->first();
 
         return $result;
+    }
+
+    public function reserve(int $tenantId, array $attributes): WalletHold
+    {
+        $record = new WalletHold(['tenant_id' => $tenantId] + $attributes);
+        if (! $record->save()) {
+            throw new \RuntimeException('Wallet hold was not recorded.');
+        }
+
+        return $record;
+    }
+
+    public function updateHold(WalletHold $record, array $changes): void
+    {
+        $this->updateOwned($record, $changes);
+    }
+
+    public function expiringHolds(int $tenantId, int $batch): iterable
+    {
+        return $this->dueForExpiry($tenantId)->select(['id', 'tenant_id', 'public_id'])->lazyById(max(1, $batch));
     }
 }

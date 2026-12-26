@@ -10,6 +10,8 @@ use Illuminate\Support\Str;
 use Modules\Wallet\App\Contracts\WalletAccountRepositoryInterface;
 use Modules\Wallet\App\Contracts\WalletAdjustmentRequestRepositoryInterface;
 use Modules\Wallet\App\Contracts\WalletAdjustmentServiceInterface;
+use Modules\Wallet\App\Contracts\WalletAuditServiceInterface;
+use Modules\Wallet\App\Contracts\WalletEvidenceRepositoryInterface;
 use Modules\Wallet\App\Contracts\WalletLedgerServiceInterface;
 use Modules\Wallet\App\DTOs\Adjustment\CreateWalletAdjustmentData;
 use Modules\Wallet\App\DTOs\Adjustment\DecideWalletAdjustmentData;
@@ -25,7 +27,6 @@ use Modules\Wallet\App\Exceptions\WalletNotFoundException;
 use Modules\Wallet\App\Exceptions\WalletSelfApprovalForbiddenException;
 use Modules\Wallet\App\Exceptions\WalletStateConflictException;
 use Modules\Wallet\App\Models\WalletAdjustmentRequest;
-use Modules\Wallet\App\Repositories\WalletEvidenceRepository;
 use Modules\Wallet\App\Support\Money;
 use Modules\Wallet\App\Support\SourceEventKeyBuilder;
 
@@ -41,8 +42,8 @@ final class WalletAdjustmentService implements WalletAdjustmentServiceInterface
         private readonly WalletAdjustmentRequestRepositoryInterface $adjustments,
         private readonly WalletAccountRepositoryInterface $accounts,
         private readonly WalletLedgerServiceInterface $ledger,
-        private readonly WalletAuditService $audit,
-        private readonly WalletEvidenceRepository $evidence,
+        private readonly WalletAuditServiceInterface $audit,
+        private readonly WalletEvidenceRepositoryInterface $evidence,
     ) {}
 
     public function request(CreateWalletAdjustmentData $data): WalletAdjustmentRequest
@@ -133,7 +134,7 @@ final class WalletAdjustmentService implements WalletAdjustmentServiceInterface
             $this->assertNotSelfApproval($adjustment, $data);
 
             if ($adjustment->expires_at !== null && $adjustment->expires_at->isPast()) {
-                $adjustment->update(['status' => WalletAdjustmentStatus::EXPIRED->value]);
+                $this->adjustments->updateRequest($adjustment, ['status' => WalletAdjustmentStatus::EXPIRED->value]);
                 $expired = true;
 
                 return $adjustment;
@@ -153,10 +154,7 @@ final class WalletAdjustmentService implements WalletAdjustmentServiceInterface
             }
 
             if (str_starts_with($adjustment->idempotency_key, 'case:')) {
-                $event = DB::table('wallet_reconciliation_case_events as e')->join('wallet_reconciliation_cases as c', 'c.id', '=', 'e.case_id')
-                    ->where('c.tenant_id', $data->tenantId)->where('e.tenant_id', $data->tenantId)->where('e.action', 'compensation-request')
-                    ->where('e.request_key', substr($adjustment->idempotency_key, 5))->where('c.wallet_account_id', $account->id)
-                    ->first(['e.evidence as request_evidence', 'c.evidence as case_evidence', 'c.status']);
+                $event = $this->adjustments->compensationEvidence($data->tenantId, (int) $account->id, substr($adjustment->idempotency_key, 5));
                 if ($event) {
                     $source = json_decode($event->case_evidence, true)['adjustment_id'] ?? null;
                     $delta = $source ? $this->evidence->manualDifference($account, (int) $source) : null;
@@ -218,7 +216,7 @@ final class WalletAdjustmentService implements WalletAdjustmentServiceInterface
                     sourceId: (int) $adjustment->id,
                 ));
 
-            $adjustment->update([
+            $this->adjustments->updateRequest($adjustment, [
                 'status' => WalletAdjustmentStatus::POSTED->value,
                 'decided_by_type' => $data->decidedByType,
                 'decided_by_id' => $data->decidedById,
@@ -267,7 +265,7 @@ final class WalletAdjustmentService implements WalletAdjustmentServiceInterface
 
             $this->assertNotSelfApproval($adjustment, $data);
 
-            $adjustment->update([
+            $this->adjustments->updateRequest($adjustment, [
                 'status' => WalletAdjustmentStatus::REJECTED->value,
                 'decided_by_type' => $data->decidedByType,
                 'decided_by_id' => $data->decidedById,

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Wallet\App\Repositories;
 
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -11,18 +12,20 @@ use Modules\Order\App\Enums\OrderStatusCode;
 use Modules\Order\App\Models\Order;
 use Modules\Order\App\Models\OrderFulfillmentReceipt;
 use Modules\Refund\App\Enums\RefundStatus;
+use Modules\Wallet\App\Contracts\WalletCashbackRepositoryInterface;
 use Modules\Wallet\App\Enums\WalletCashbackStatus;
+use Modules\Wallet\App\Models\WalletAccount;
 use Modules\Wallet\App\Models\WalletCashbackGrant;
 use Modules\Wallet\App\Repositories\Concerns\TenantScopedRepository;
 
-final class WalletCashbackRepository extends TenantScopedRepository
+final class WalletCashbackRepository extends TenantScopedRepository implements WalletCashbackRepositoryInterface
 {
     public function model(): string
     {
         return WalletCashbackGrant::class;
     }
 
-    public function policies(int $tenantId, int $currencyId): Builder
+    private function policies(int $tenantId, int $currencyId): Builder
     {
         return DB::table('wallet_cashback_policies')->where('tenant_id', $tenantId)->where('currency_id', $currencyId);
     }
@@ -48,7 +51,7 @@ final class WalletCashbackRepository extends TenantScopedRepository
             || $order->statusHistory()->where('tenant_id', $order->tenant_id)->where('to_status', 'delivered')->where('is_test', 0)->exists();
     }
 
-    public function hasOutstandingEntitlement(\Modules\Wallet\App\Models\WalletAccount $account): bool
+    public function hasOutstandingEntitlement(WalletAccount $account): bool
     {
         $grants = $this->queryForTenant((int) $account->tenant_id)->where('user_id', $account->user_id)->where('currency_id', $account->currency_id);
         if ((clone $grants)->where(fn ($q) => $q->where('status', WalletCashbackStatus::RECOVERY->value)
@@ -92,5 +95,42 @@ final class WalletCashbackRepository extends TenantScopedRepository
                         ->whereColumn('h.tenant_id', 'o.tenant_id')->whereColumn('h.order_id', 'o.id')
                         ->where('h.to_status', 'delivered')->whereColumn('h.created_at', '>=', 'g.updated_at'));
             })->orderBy('o.id')->limit(100)->pluck('o.id');
+    }
+
+    public function policyRate(int $tenantId, int $currencyId): int
+    {
+        return (int) $this->policies($tenantId, $currencyId)->orderByDesc('id')->value('basis_points');
+    }
+
+    public function activity(int $tenantId, int $userId, int $page): LengthAwarePaginator
+    {
+        return $this->queryForTenant($tenantId)->where('user_id', $userId)
+            ->where(fn ($q) => $q->where('status', WalletCashbackStatus::RECOVERY->value)->orWhere('expected_amount', '>', 0)->orWhere('posting_version', '>', 0))
+            ->with('currency:id,code')->orderByDesc('id')->paginate(25, ['*'], 'page', max(1, $page));
+    }
+
+    public function lockGrant(int $tenantId, int $orderId): ?WalletCashbackGrant
+    {
+        return $this->queryForTenant($tenantId)->where('order_id', $orderId)->lockForUpdate()->first();
+    }
+
+    public function orderPolicy(int $tenantId, int $currencyId, int $orderId): ?object
+    {
+        return $this->policies($tenantId, $currencyId)->where('after_order_id', '<', $orderId)->orderByDesc('id')->first();
+    }
+
+    public function grantReward(int $tenantId, array $attributes): WalletCashbackGrant
+    {
+        $grant = new WalletCashbackGrant(['tenant_id' => $tenantId] + $attributes);
+        if (! $grant->save()) {
+            throw new \RuntimeException('Wallet cashback grant was not recorded.');
+        }
+
+        return $grant;
+    }
+
+    public function persistGrant(WalletCashbackGrant $grant): void
+    {
+        $this->updateOwned($grant, []);
     }
 }

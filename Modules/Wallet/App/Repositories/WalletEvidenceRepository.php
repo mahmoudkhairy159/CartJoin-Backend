@@ -9,15 +9,18 @@ use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 use Modules\Order\App\Contracts\PaidOrderItemBasisInterface;
 use Modules\Order\App\Contracts\PhysicalHandoffReadInterface;
+use Modules\Order\App\Enums\OrderStatusCode;
+use Modules\Wallet\App\Contracts\WalletEvidenceRepositoryInterface;
+use Modules\Wallet\App\Contracts\WalletOrderAllocationServiceInterface;
 use Modules\Wallet\App\Enums\WalletLedgerEntryType as Entry;
 use Modules\Wallet\App\Enums\WalletReconciliationCaseType as Finding;
+use Modules\Wallet\App\Exceptions\WalletException;
 use Modules\Wallet\App\Models\WalletAccount;
 use Modules\Wallet\App\Repositories\Concerns\TenantScopedRepository;
-use Modules\Wallet\App\Services\WalletOrderAllocationService;
 use Modules\Wallet\App\Support\Money;
 
 /** Read immutable funding facts and the mutable projections while the account is locked. */
-final class WalletEvidenceRepository extends TenantScopedRepository
+final class WalletEvidenceRepository extends TenantScopedRepository implements WalletEvidenceRepositoryInterface
 {
     public function model(): string
     {
@@ -228,7 +231,7 @@ final class WalletEvidenceRepository extends TenantScopedRepository
             if (Money::gt($basis->paidShipping, '0')) {
                 $rows[] = ['component' => 'shipping', 'line_amount' => $basis->paidShipping];
             }
-            $shares = app(WalletOrderAllocationService::class)->calculateShares((string) $payment->captured_amount, $rows);
+            $shares = app(WalletOrderAllocationServiceInterface::class)->calculateShares((string) $payment->captured_amount, $rows);
             $expected = [];
             foreach ($shares as $i => $amount) {
                 if (Money::gt($amount, '0')) {
@@ -238,7 +241,7 @@ final class WalletEvidenceRepository extends TenantScopedRepository
             ksort($expected);
 
             return $expected;
-        } catch (\DomainException|ModelNotFoundException|\Modules\Wallet\App\Exceptions\WalletException) {
+        } catch (\DomainException|ModelNotFoundException|WalletException) {
             return null;
         }
     }
@@ -482,5 +485,59 @@ final class WalletEvidenceRepository extends TenantScopedRepository
             ->where('orders.tenant_id', $account->tenant_id)->where('refunds.tenant_id', $account->tenant_id)
             ->where('orders.user_id', $account->user_id)->where('orders.currency_id', $account->currency_id)
             ->where('refunds.currency_id', $account->currency_id);
+    }
+
+    public function ordersWithoutAccount(int $tenant, int $cursor, int $limit): iterable
+    {
+        $orders = DB::table('orders')->where('orders.tenant_id', $tenant)
+            ->where(function ($q) use ($tenant) {
+                $q->where('orders.wallet_total', '>', 0)->orWhereExists(function ($r) use ($tenant) {
+                    $r->selectRaw('1')->from('refunds')->whereColumn('refunds.order_id', 'orders.id')
+                        ->where('refunds.tenant_id', $tenant)->where('refunds.status', 3)
+                        ->where(fn ($f) => $f->where('refunds.destination', 2)->orWhere('refunds.funding_rail', 2));
+                });
+            })->whereNotExists(function ($q) use ($tenant) {
+                $q->selectRaw('1')->from('wallet_accounts')->where('tenant_id', $tenant)
+                    ->whereColumn('user_id', 'orders.user_id')->whereColumn('currency_id', 'orders.currency_id');
+            });
+
+        return $orders->where('orders.id', '>', $cursor)->where('orders.id', '<=', $limit)
+            ->select('orders.id')->orderBy('orders.id')->limit(50)->get();
+    }
+
+    public function retainedHold(int $tenantId, int $accountId, string $publicId): object
+    {
+        return DB::table('wallet_holds')->where('tenant_id', $tenantId)->where('wallet_account_id', $accountId)
+            ->where('public_id', $publicId)->firstOrFail();
+    }
+
+    public function orderAccountId(int $tenant, int $orderId): ?int
+    {
+        $accountId = DB::table('orders as o')->join('wallet_accounts as a', function ($join) {
+            $join->on('a.user_id', '=', 'o.user_id')->on('a.currency_id', '=', 'o.currency_id')->on('a.tenant_id', '=', 'o.tenant_id');
+        })->where('o.tenant_id', $tenant)->where('o.id', $orderId)->value('a.id');
+
+        return $accountId === null ? null : (int) $accountId;
+    }
+
+    public function cashbackRecovered(WalletAccount $account, int $order, int $grant): bool
+    {
+        return DB::table('wallet_cashback_grants')->where('tenant_id', $account->tenant_id)->where('id', $grant)
+            ->where('user_id', $account->user_id)->where('currency_id', $account->currency_id)
+            ->where('order_id', $order)->where('status', 2)->whereColumn('expected_amount', 'posted_amount')->exists();
+    }
+
+    public function tenderRecovered(WalletAccount $account, int $order): bool
+    {
+        $tender = DB::table('order_wallet_payments')->where('tenant_id', $account->tenant_id)->where('wallet_account_id', $account->id)
+            ->where('order_id', $order);
+        if ((clone $tender)->where('status', 2)->whereNotNull('capture_ledger_entry_id')->exists()) {
+            return true;
+        }
+
+        return (clone $tender)->where('status', 3)->whereNull('capture_ledger_entry_id')->exists()
+            && DB::table('orders')->where('tenant_id', $account->tenant_id)->where('id', $order)
+                ->where('status', OrderStatusCode::CANCELLED->value)
+                ->whereNotIn('payment_status', [4, 6, 7])->exists();
     }
 }

@@ -13,6 +13,8 @@ use Illuminate\Queue\SerializesModels;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Modules\BaseModule\App\Support\ExportMoney;
+use Modules\Wallet\App\Contracts\WalletExportRepositoryInterface;
 use Modules\Wallet\App\Enums\WalletExportStatus;
 use Modules\Wallet\App\Models\WalletExport;
 use Modules\Wallet\App\Queries\WalletHistoryQuery;
@@ -45,23 +47,22 @@ final class GenerateWalletExportJob implements ShouldQueue
 
     public array $backoff = [15, 60, 180];
 
-    public function handle(): void
+    public function handle(WalletExportRepositoryInterface $exports): void
     {
         $token = (string) Str::uuid();
-        $export = DB::transaction(function () use ($token) {
-            $row = WalletExport::query()->where('tenant_id', $this->tenantId)->where('public_id', $this->exportPublicId)->lockForUpdate()->first();
+        $export = DB::transaction(function () use ($token, $exports) {
+            $row = $exports->findByPublicId($this->tenantId, $this->exportPublicId, lock: true);
             if (! $row || $row->expires_at?->isPast() || in_array($row->status, [WalletExportStatus::EXPIRED, WalletExportStatus::COMPLETED, WalletExportStatus::FAILED], true)
                 || ($row->status === WalletExportStatus::PROCESSING && $row->updated_at->gt(now()->subMinutes(15)))) {
                 return null;
             }
-            $row->update(['lease_token' => $token, 'started_at' => now(), 'storage_disk' => (string) config('wallet.export_disk', 'local'), 'status' => WalletExportStatus::PROCESSING, 'failure_code' => null]);
+            $exports->claim($row, $token, (string) config('wallet.export_disk', 'local'));
 
             return $row;
         }, 3);
         if (! $export) {
             return;
         }
-        $claim = WalletExport::query()->where('tenant_id', $this->tenantId)->whereKey($export->id)->where('lease_token', $token);
         $disk = $export->storage_disk;
         $path = "wallet-exports/{$this->tenantId}/{$export->public_id}/{$token}.csv";
         $stream = tmpfile();
@@ -69,7 +70,7 @@ final class GenerateWalletExportJob implements ShouldQueue
             if ($stream === false) {
                 throw new \RuntimeException('Cannot allocate temporary export file');
             }
-            [$columns, $rows] = $this->rows($export);
+            [$columns, $rows] = $this->rows($export, $exports);
             $count = 0;
             $limit = max(1, (int) config('wallet.export_row_limit', 100000));
             $truncated = false;
@@ -84,17 +85,14 @@ final class GenerateWalletExportJob implements ShouldQueue
                     $value = (string) (((array) $row)[$column] ?? '');
                     if (in_array($column, ['opening_balance', 'credits', 'debits', 'closing_balance', 'held_amount',
                         'available_liability', 'balance', 'held_balance', 'amount', 'balance_after'], true)) {
-                        $value = \Modules\BaseModule\App\Support\ExportMoney::format($value);
+                        $value = ExportMoney::format($value);
                     }
                     $cells[] = preg_match('/^[\s]*[=+\-@]|^[\t\r\n]/', $value)
                         && ! preg_match('/^-?[\d,]+\.\d{2}$/D', $value) ? "'".$value : $value;
                 }
                 $this->write($stream, $cells);
-                if (++$count % 1000 === 0) {
-                    if (! (clone $claim)->where('expires_at', '>', now())->exists()) {
-                        return;
-                    }
-                    (clone $claim)->update(['updated_at' => now()]);
+                if (++$count % 1000 === 0 && ! $exports->heartbeat($this->tenantId, (int) $export->id, $token)) {
+                    return;
                 }
             }
             rewind($stream);
@@ -104,14 +102,14 @@ final class GenerateWalletExportJob implements ShouldQueue
             if (! Storage::disk($disk)->put($path, $stream, 'private')) {
                 throw new \RuntimeException('Wallet export storage write failed');
             }
-            $updated = (clone $claim)->where('expires_at', '>', now())->update(['status' => WalletExportStatus::COMPLETED->value,
+            $updated = $exports->complete($this->tenantId, (int) $export->id, $token, [
                 'storage_disk' => $disk, 'file_path' => $path, 'checksum' => hash_final($hash), 'row_count' => $count,
-                'truncated' => (int) $truncated, 'completed_at' => now(), 'lease_token' => null]);
+                'truncated' => (int) $truncated]);
             if (! $updated) {
                 Storage::disk($disk)->delete($path);
             }
         } catch (\Throwable $error) {
-            (clone $claim)->update(['status' => $this->attempts() >= $this->tries ? WalletExportStatus::FAILED->value : WalletExportStatus::QUEUED->value, 'failure_code' => 'generation_error', 'lease_token' => null]);
+            $exports->failAttempt($this->tenantId, (int) $export->id, $token, $this->attempts() >= $this->tries);
             throw $error;
         } finally {
             if (is_resource($stream)) {
@@ -127,7 +125,7 @@ final class GenerateWalletExportJob implements ShouldQueue
         }
     }
 
-    private function rows(WalletExport $export): array
+    private function rows(WalletExport $export, WalletExportRepositoryInterface $exports): array
     {
         $filters = $export->filter_snapshot ?? [];
         $cutoff = $export->cutoff_at ?? $export->requested_at;
@@ -157,15 +155,7 @@ final class GenerateWalletExportJob implements ShouldQueue
             return [['public_id', 'user_id', 'currency_id', 'balance', 'held_balance', 'status', 'cutoff_at'], $rows];
         }
         $columns = ['public_id', 'wallet_account_id', 'currency_id', 'entry_type', 'amount', 'balance_after', 'source_type', 'source_id', 'description', 'created_at'];
-        $query = DB::table('wallet_ledger_entries')->where('tenant_id', $this->tenantId)
-            ->where('created_at', '<=', $cutoff)->select(['id', ...$columns])
-            ->when($filters['currency_id'] ?? null, fn ($q, $v) => $q->where('currency_id', $v))
-            ->when($filters['date_from'] ?? null, fn ($q, $v) => $q->whereDate('created_at', '>=', $v))
-            ->when($filters['date_to'] ?? null, fn ($q, $v) => $q->whereDate('created_at', '<=', $v));
-        if (isset($filters['ledger_through_id'])) {
-            $query->where('id', '<=', $filters['ledger_through_id']);
-        }
 
-        return [$columns, $query->lazyById(500)];
+        return [$columns, $exports->ledgerRows($this->tenantId, $filters, $cutoff, $columns)];
     }
 }
