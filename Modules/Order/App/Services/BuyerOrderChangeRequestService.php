@@ -33,6 +33,16 @@ final readonly class BuyerOrderChangeRequestService implements BuyerOrderChangeR
         private RefundServiceInterface $refunds,
     ) {}
 
+    public function assertBuyerOrderVisible(int $buyerId, int $invoiceId, int $orderId): void
+    {
+        $this->requests->ownedOrder($this->tenantId(), $buyerId, $invoiceId, $orderId);
+    }
+
+    public function assertStaffOrderVisible(int $orderId): void
+    {
+        $this->orders->findScoped($this->tenantId(), $orderId);
+    }
+
     public function forBuyer(int $buyerId, int $page): LengthAwarePaginator
     {
         $tenantId = $this->tenantId();

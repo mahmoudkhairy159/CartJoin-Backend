@@ -12,6 +12,7 @@ use Modules\Order\App\Contracts\OrderServiceInterface;
 use Modules\Order\App\Enums\OrderStatus;
 use Modules\Order\App\Http\Requests\Tenant\ListOrdersRequest;
 use Modules\Order\App\Http\Requests\Tenant\Order\AddNoteRequest;
+use Modules\Order\App\Http\Requests\Tenant\Order\CancelOrderRequest;
 use Modules\Order\App\Http\Requests\Tenant\Order\RetryGiftCardSettlementRequest;
 use Modules\Order\App\Http\Requests\Tenant\Order\RetryWalletSettlementRequest;
 use Modules\Order\App\Http\Requests\Tenant\Order\UpdateOrderStatusRequest;
@@ -85,17 +86,13 @@ class OrderController
     /**
      * Cancel an order (tenant admin — allowed at any pre-delivered status).
      */
-    public function cancel(Request $request, int $id): JsonResponse
+    public function cancel(CancelOrderRequest $request): JsonResponse
     {
-        $tenantId = (int) app(TenantContextInterface::class)->id();
-        $order = $this->orderService->findOneForTenant($tenantId, $id);
-
-        $actor = auth('tenant-api')->user();
         $updated = $this->orderService->updateStatus(
-            $order,
+            $request->targetOrder(),
             OrderStatus::CANCELLED,
-            $actor,
-            $request->input('reason', ''),
+            $request->user('tenant-api'),
+            $request->validated('reason', ''),
         );
 
         return $this->successResponse(

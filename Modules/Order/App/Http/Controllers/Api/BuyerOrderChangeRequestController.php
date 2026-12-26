@@ -6,9 +6,9 @@ namespace Modules\Order\App\Http\Controllers\Api;
 
 use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
 use Modules\Order\App\Contracts\BuyerOrderChangeRequestServiceInterface;
+use Modules\Order\App\Http\Requests\Api\Order\ChangeRequestPageRequest;
 use Modules\Order\App\Http\Requests\Api\Order\SubmitBuyerOrderChangeRequest;
 use Modules\Order\App\Http\Resources\Api\Order\BuyerOrderChangeRequestResource;
 
@@ -18,17 +18,17 @@ final class BuyerOrderChangeRequestController extends Controller
 
     public function __construct(private readonly BuyerOrderChangeRequestServiceInterface $requests) {}
 
-    public function history(Request $request): JsonResponse
+    public function history(ChangeRequestPageRequest $request): JsonResponse
     {
-        $results = $this->requests->forBuyer((int) $request->user('user-api')->getAuthIdentifier(), $request->integer('page', 1));
+        $results = $this->requests->forBuyer((int) $request->user('user-api')->getAuthIdentifier(), (int) $request->validated('page', 1));
 
         return $this->successResponse(BuyerOrderChangeRequestResource::page($results));
     }
 
-    public function index(Request $request, int $invoice, int $order): JsonResponse
+    public function index(ChangeRequestPageRequest $request, int $invoice, int $order): JsonResponse
     {
         $results = $this->requests->forBuyerOrder(
-            (int) $request->user('user-api')->getAuthIdentifier(), $invoice, $order, $request->integer('page', 1),
+            (int) $request->user('user-api')->getAuthIdentifier(), $invoice, $order, (int) $request->validated('page', 1),
         );
 
         return $this->successResponse([

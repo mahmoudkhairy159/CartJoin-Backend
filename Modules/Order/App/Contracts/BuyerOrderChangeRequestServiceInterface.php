@@ -9,6 +9,10 @@ use Modules\Order\App\Models\BuyerOrderChangeRequest;
 
 interface BuyerOrderChangeRequestServiceInterface
 {
+    public function assertBuyerOrderVisible(int $buyerId, int $invoiceId, int $orderId): void;
+
+    public function assertStaffOrderVisible(int $orderId): void;
+
     public function forBuyer(int $buyerId, int $page): LengthAwarePaginator;
 
     public function forBuyerOrder(int $buyerId, int $invoiceId, int $orderId, int $page): array;

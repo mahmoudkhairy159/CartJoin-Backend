@@ -52,6 +52,25 @@ class UserCancelsOrderViaInvoiceTest extends TestCase
         config(['tenancy.enabled' => true]);
     }
 
+    public function test_cancellation_validates_the_reason_after_buyer_and_invoice_scope(): void
+    {
+        [$invoice, $orders] = $this->issuedInvoiceWithOrders(['30.00', '45.00']);
+        $target = $orders[0];
+        $url = "/api/user/v1/invoices/{$invoice->id}/orders/{$target->id}/cancel";
+        $this->withHeader('X-Tenant-ID', (string) $this->tenantId);
+        $other = User::factory()->create(['tenant_id' => $this->tenantId]);
+        $this->actingAs($other, 'user-api')->postJson($url, ['reason' => ['bad']])->assertNotFound();
+        $this->actingAs($this->buyer, 'user-api');
+        foreach ([['bad'], str_repeat('a', 1001)] as $invalid) {
+            $this->postJson($url, ['reason' => $invalid])->assertUnprocessable()
+                ->assertJsonPath('success', false)->assertJsonValidationErrors('reason');
+            self::assertSame(OrderStatus::PENDING, $target->fresh()->status);
+        }
+
+        $this->postJson($url)->assertOk()->assertJsonPath('data.status', OrderStatus::CANCELLED->value);
+        self::assertSame(OrderStatus::PENDING, $orders[1]->fresh()->status);
+    }
+
     public function test_an_order_with_an_inconsistent_buyer_cannot_be_cancelled_through_the_invoice(): void
     {
         [$invoice, $orders] = $this->issuedInvoiceWithOrders(['30.00', '45.00']);

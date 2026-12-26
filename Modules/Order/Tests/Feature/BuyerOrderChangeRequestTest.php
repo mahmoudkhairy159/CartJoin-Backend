@@ -125,6 +125,46 @@ final class BuyerOrderChangeRequestTest extends TestCase
         Http::assertNothingSent();
     }
 
+    public function test_change_request_pages_validate_within_the_authorized_order(): void
+    {
+        [$invoice, $order] = $this->purchase();
+        [$other] = $this->purchase();
+        $this->asBuyer();
+        $this->getJson($this->buyerUrl($other, $order).'?page[]=1')->assertNotFound();
+        foreach (['/api/user/v1/order-change-requests', $this->buyerUrl($invoice, $order)] as $url) {
+            $this->getJson($url.'?page[]=1')->assertUnprocessable()
+                ->assertJsonPath('success', false)->assertJsonValidationErrors('page');
+            $this->getJson($url.'?page=2')->assertOk()->assertJsonPath('data.pagination.current_page', 2);
+        }
+        $this->asStaff($this->operator(Tenant::factory()->create(), 1));
+        $this->getJson($this->staffUrl($order).'?page=0')->assertNotFound();
+        $this->asStaff();
+        $this->getJson($this->staffUrl($order).'?page=0')->assertUnprocessable()->assertJsonValidationErrors('page');
+        $this->getJson($this->staffUrl($order).'?page=2')->assertOk()->assertJsonPath('data.pagination.current_page', 2);
+    }
+
+    public function test_staff_cancellation_preserves_scope_and_validates_before_transition(): void
+    {
+        [, $order] = $this->purchase(paid: false);
+        $url = "/api/tenant/v1/orders/{$order->id}/cancel";
+        $payload = ['reason' => ['bad']];
+        $this->postJson($url, $payload)->assertUnauthorized();
+        $this->asStaff($this->operator($this->tenant, 2));
+        $this->postJson($url, $payload)->assertForbidden();
+        $this->asStaff($this->operator(Tenant::factory()->create(), 1));
+        $this->postJson($url, $payload)->assertNotFound();
+        $this->asStaff();
+        $this->postJson("/api/tenant/v1/orders/{$order->id}x/cancel")->assertNotFound();
+        foreach ([['bad'], str_repeat('a', 1001)] as $invalid) {
+            $this->postJson($url, ['reason' => $invalid])->assertUnprocessable()
+                ->assertJsonPath('success', false)->assertJsonValidationErrors('reason');
+            self::assertSame($order->status, $order->fresh()->status);
+        }
+
+        $this->postJson("/api/tenant/v1/orders/0{$order->id}/cancel", ['reason' => null])->assertOk();
+        self::assertSame(OrderStatus::CANCELLED, $order->fresh()->status);
+    }
+
     public function test_wallet_retry_requires_order_update_permission_scope_and_current_attempt(): void
     {
         [, $order] = $this->purchase();

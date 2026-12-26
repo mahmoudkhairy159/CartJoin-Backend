@@ -8,11 +8,11 @@ use App\Contracts\Tenancy\TenantContextInterface;
 use App\Exceptions\Tenancy\TenantContextMissing;
 use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Storage;
 use Modules\Invoice\App\Contracts\InvoiceServiceInterface;
+use Modules\Invoice\App\Http\Requests\User\Invoice\CancelOrderRequest;
 use Modules\Invoice\App\Http\Requests\User\Invoice\InvoiceIndexRequest;
 use Modules\Invoice\App\Http\Resources\User\Invoice\InvoiceCollection;
 use Modules\Invoice\App\Http\Resources\User\Invoice\InvoiceResource;
@@ -98,31 +98,13 @@ class InvoiceController extends Controller
      * Order's own OrderServiceInterface::updateStatus() cross-module — no
      * cancellation logic is duplicated here.
      */
-    public function cancelOrder(Request $request, int $invoice, int $order): JsonResponse
+    public function cancelOrder(CancelOrderRequest $request): JsonResponse
     {
-        $foundInvoice = $this->invoiceService->findForUser(
-            $this->resolvedUserId(),
-            $this->resolvedTenantId(),
-            $invoice,
-        );
-
-        if (! $foundInvoice) {
-            abort(404, __('invoice::app.errors.not-found'));
-        }
-
-        $foundOrder = $this->invoiceService->findOrderForBuyer($foundInvoice, $order);
-
-        if (! $foundOrder) {
-            abort(404, __('order::app.errors.not-found'));
-        }
-
-        $actor = Auth::guard('user-api')->user();
-
         $updated = $this->orderService->updateStatus(
-            $foundOrder,
+            $request->targetOrder(),
             OrderStatus::CANCELLED,
-            $actor,
-            $request->input('reason', ''),
+            $request->user('user-api'),
+            $request->validated('reason', ''),
         );
 
         return $this->successResponse(
