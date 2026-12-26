@@ -6,7 +6,10 @@ namespace Modules\SupportTicket\Tests\Feature;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Storage;
+use Maatwebsite\Excel\Facades\Excel;
+use Modules\Admin\App\Models\Admin;
 use Modules\SupportTicket\App\Enums\SupportTicketStatus;
+use Modules\SupportTicket\App\Exports\SupportTicketReportExport;
 use Modules\SupportTicket\App\Models\SupportTicket;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\TenantAdmin\App\Models\TenantAdmin;
@@ -132,6 +135,73 @@ final class SupportTicketWorkflowTest extends TestCase
             ->assertJsonPath('data.unread', true)->assertJsonPath('data.latest_message_id', $internal);
         $this->putJson($staffTicket.'/read', ['last_message_id' => $internal], $headers)->assertOk();
         $this->getJson(self::STAFF, $headers)->assertOk()->assertJsonPath('data.data.0.unread', false);
+    }
+
+    public function test_queue_filters_respect_customer_and_staff_scope_and_date_bounds(): void
+    {
+        $store = Tenant::factory()->create();
+        $headers = $this->storeHeader($store);
+        $user = User::factory()->create(['tenant_id' => $store->id]);
+        $staff = $this->staff($store);
+        $this->travelTo(now()->setTime(15, 30));
+        $ticket = [
+            'creator_type' => User::class, 'creator_id' => $user->id, 'tenant_id' => $store->id,
+            'subject' => 'Parcel status', 'description' => 'Tracking request',
+            'topic' => 2, 'priority' => 2, 'status' => SupportTicketStatus::SUBMITTED,
+        ];
+        $first = SupportTicket::create($ticket);
+        $other = User::factory()->create(['tenant_id' => $store->id]);
+        SupportTicket::create(['creator_id' => $other->id] + $ticket);
+        SupportTicket::create(['tenant_id' => Tenant::factory()->create()->id] + $ticket);
+
+        $this->getJson(self::CUSTOMER.'?status[]=1', $headers)->assertUnauthorized();
+        $this->actingAs($user, 'user-api');
+        $this->getJson(self::CUSTOMER.'?search[]=x&status[]=1&topic=999&priority=999&order_id=no&sort_by[]=id&sort_direction=bad&page=0&perPage=-2', $headers)
+            ->assertUnprocessable()->assertJsonValidationErrors(['search', 'status', 'topic', 'priority', 'orderId', 'sortBy', 'sortDirection', 'page', 'per_page']);
+        $this->getJson(self::CUSTOMER.'?creatorId='.$other->id.'&assignedId[]=1&tenantId=999&topic=2', $headers)
+            ->assertOk()->assertJsonCount(1, 'data.data')->assertJsonPath('data.data.0.id', $first->id);
+
+        $this->actingAs($staff, 'tenant-api');
+        $this->getJson(self::STAFF.'?creatorType[]=x&assignedType=bad&unassigned=bad&sla_overdue[]=1&date_range[]=2026-01-03&date_range[]=2026-01-01', $headers)
+            ->assertUnprocessable()->assertJsonValidationErrors(['creatorType', 'assignedType', 'unassigned', 'slaOverdue']);
+        $this->getJson(self::STAFF.'?date_range[]=2026-01-03&date_range[]=2026-01-01', $headers)
+            ->assertUnprocessable()->assertJsonValidationErrors('dateRange.1');
+        $query = http_build_query([
+            'creator_type' => User::class, 'creator_id' => $user->id, 'unassigned' => 'yes', 'sla_overdue' => 'false',
+            'date_range' => [today()->toDateString(), today()->toDateString()], 'perPage' => 200,
+            'sort_by' => 'id', 'sort_direction' => 'ASC', 'tenant_id' => 999,
+        ]);
+        $this->getJson(self::STAFF.'?'.$query, $headers)->assertOk()->assertJsonPath('data.pagination.per_page', 100)
+            ->assertJsonCount(1, 'data.data')->assertJsonPath('data.data.0.id', $first->id);
+    }
+
+    public function test_admin_list_and_export_share_the_same_validated_filters(): void
+    {
+        Excel::fake();
+        $this->freezeTime();
+        $admin = Admin::factory()->superAdmin()->create();
+        $this->actingAs($admin, 'admin-api');
+        $url = '/api/admin/v1/support-tickets';
+        foreach ([$url, $url.'/export'] as $path) {
+            $this->getJson($path.'?tenant_id[]=1&reviewedBy=bad&unrouted[]=1&dateRange=bad')
+                ->assertUnprocessable()->assertJsonValidationErrors(['tenantId', 'reviewedBy', 'unrouted', 'dateRange']);
+            $this->getJson($path.'?tenantId=&tenant_id=7')->assertUnprocessable()->assertJsonValidationErrors('tenantId');
+        }
+        $store = Tenant::factory()->create();
+        $user = User::factory()->create(['tenant_id' => $store->id]);
+        $ticket = [
+            'creator_type' => User::class, 'creator_id' => $user->id, 'tenant_id' => $store->id,
+            'assigned_type' => Admin::class, 'assigned_id' => $admin->id,
+            'subject' => 'A ticket', 'description' => 'Account request',
+            'topic' => 1, 'priority' => 2, 'status' => SupportTicketStatus::SUBMITTED,
+        ];
+        $first = SupportTicket::create($ticket);
+        SupportTicket::create(['tenant_id' => Tenant::factory()->create()->id] + $ticket);
+        $query = '?assignedType=admin&assignedId='.$admin->id.'&tenant_id='.$store->id;
+        $this->getJson($url.$query)->assertOk()->assertJsonCount(1, 'data.data')->assertJsonPath('data.data.0.id', $first->id);
+        $this->getJson($url.'/export'.$query)->assertOk();
+        Excel::assertDownloaded('support_tickets_'.now()->format('Y_m_d_H_i_s').'.xlsx',
+            fn (SupportTicketReportExport $export): bool => $export->query()->pluck('id')->all() === [$first->id]);
     }
 
     public function test_staff_actions_require_permissions_in_addition_to_authentication(): void

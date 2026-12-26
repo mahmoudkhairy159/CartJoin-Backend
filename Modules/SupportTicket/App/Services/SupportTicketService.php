@@ -47,14 +47,7 @@ final class SupportTicketService implements SupportTicketServiceInterface
 
     public function search(Model $actor, array $filters, int $perPage, ?string $sortBy, string $sortDirection): LengthAwarePaginator
     {
-        if (isset($filters['assignedType']) && is_string($filters['assignedType'])) {
-            $filters['assignedType'] = match (SupportTicketActors::type($filters['assignedType'])) {
-                'admin' => Admin::class,
-                'tenant_admin' => TenantAdmin::class,
-                default => $filters['assignedType'],
-            };
-        }
-
+        $filters = $this->normalizeFilters($filters);
         $column = in_array($sortBy, SupportTicket::SORTABLE_COLUMNS, true)
             ? $sortBy : 'created_at';
         $direction = strtolower($sortDirection) === 'asc' ? 'asc' : 'desc';
@@ -448,8 +441,22 @@ final class SupportTicketService implements SupportTicketServiceInterface
         return $this->get($actor, $id);
     }
 
+    private function normalizeFilters(array $filters): array
+    {
+        if (isset($filters['assignedType']) && is_string($filters['assignedType'])) {
+            $filters['assignedType'] = match (SupportTicketActors::type($filters['assignedType'])) {
+                'admin' => Admin::class,
+                'tenant_admin' => TenantAdmin::class,
+                default => $filters['assignedType'],
+            };
+        }
+
+        return $filters;
+    }
+
     public function export(array $filters): BinaryFileResponse
     {
+        $filters = $this->normalizeFilters($filters);
         if ($this->tickets->countForExport($filters) > 5000) {
             throw ValidationException::withMessages(['filters' => __('supportticket::app.errors.export-limit')]);
         }

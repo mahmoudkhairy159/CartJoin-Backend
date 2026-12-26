@@ -10,6 +10,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Modules\SupportTicket\App\Contracts\SupportTicketServiceInterface;
+use Modules\SupportTicket\App\Http\Requests\ListSupportTicketsRequest;
 use Modules\SupportTicket\App\Http\Requests\SupportTicketActionRequest;
 use Modules\SupportTicket\App\Http\Requests\SupportTicketConversationRequest;
 use Modules\SupportTicket\App\Models\SupportTicket;
@@ -25,10 +26,6 @@ abstract class SupportTicketController extends Controller
 
     protected const COLLECTION = '';
 
-    protected const FILTERS = ['search', 'status', 'priority', 'topic', 'orderId', 'dateRange'];
-
-    protected const STAFF_FILTERS = [...self::FILTERS, 'creatorType', 'creatorId', 'assignedType', 'assignedId', 'unassigned', 'slaOverdue'];
-
     public function __construct(protected readonly SupportTicketServiceInterface $service)
     {
         $this->middleware('auth:'.static::GUARD);
@@ -40,12 +37,15 @@ abstract class SupportTicketController extends Controller
         }
     }
 
-    public function index(Request $request): JsonResponse
+    public function index(ListSupportTicketsRequest $request): JsonResponse
     {
-        $sortBy = $request->query('sort_by', $request->query('sortBy'));
-        $sortDirection = $request->query('sort_direction', $request->query('sortDirection'));
-        $tickets = $this->service->search($this->actor($request), $request->only(static::FILTERS),
-            (int) $request->query('per_page', 15), is_string($sortBy) ? $sortBy : null, is_string($sortDirection) ? $sortDirection : 'desc');
+        $tickets = $this->service->search(
+            $this->actor($request),
+            $request->filters(),
+            (int) $request->validated('per_page', 15),
+            $request->validated('sortBy'),
+            $request->validated('sortDirection') ?? 'desc',
+        );
         $collection = static::COLLECTION;
 
         return $this->successResponse(new $collection($tickets))->header('Cache-Control', 'private, no-store');

@@ -18,8 +18,6 @@ class SupportTicketController extends BaseController
 
     protected const COLLECTION = SupportTicketCollection::class;
 
-    protected const FILTERS = self::STAFF_FILTERS;
-
     public function update(UpdateSupportTicketRequest $request, int $id): JsonResponse
     {
         $this->service->change($this->actor($request), $id, $request->validated(), 'update');

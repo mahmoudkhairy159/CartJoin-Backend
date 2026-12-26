@@ -1,5 +1,11 @@
 # Support tickets
 
+## Queue filters
+
+List queries accept text search, status, priority, topic, order ID, a two-date `dateRange` and positive pagination (15 by default, 100 maximum). A date without a time includes the full last day. Use `sortBy` with a supported ticket column and `sortDirection` with `asc` or `desc`. Snake case and camel case are supported.
+
+Staff can also filter by creator, assignee, unassigned status and overdue SLA. Only Platform Admin can filter by tenant, reviewer and unrouted status. The admin export applies the same filters as the queue. Customer requests remain scoped to the authenticated customer and store.
+
 ## Ticket flow
 
 Customer cases belong to the resolved storefront tenant. Customer access also
