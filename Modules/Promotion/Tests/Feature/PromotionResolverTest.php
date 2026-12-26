@@ -31,7 +31,7 @@ class PromotionResolverTest extends TestCase
     {
         parent::setUp();
 
-        $this->resolver = new PromotionPriceResolver;
+        $this->resolver = app(PromotionPriceResolver::class);
 
         $this->tenant = Tenant::create([
             'code' => 'RSV_'.strtoupper(substr(md5(static::class), 0, 6)),
@@ -402,5 +402,39 @@ class PromotionResolverTest extends TestCase
         );
 
         $this->assertNull($result);
+    }
+
+    public function test_a_stale_foreign_reward_cannot_supply_the_discount_in_central_context(): void
+    {
+        $promotion = Promotion::create([
+            'tenant_id' => $this->tenant->id, 'name' => 'Scoped sale', 'type' => 'percentage_discount',
+            'status' => PromotionStatus::ACTIVE->value, 'priority' => 5, 'is_stackable' => false,
+        ]);
+        foreach ([[Tenant::factory()->create()->id, '80.00'], [$this->tenant->id, '10.00']] as [$owner, $amount]) {
+            $promotion->rewards()->create([
+                'tenant_id' => $owner, 'reward_type' => 'percentage_off', 'payload_json' => ['value' => $amount],
+            ]);
+        }
+
+        $result = $this->resolver->resolve($this->tenant->id, null, now());
+        self::assertSame(['value' => '10.00'], $result?->rewardPayload);
+    }
+
+    public function test_a_misassigned_product_rule_must_not_turn_into_an_unconditional_reward(): void
+    {
+        $promotion = Promotion::create([
+            'tenant_id' => $this->tenant->id, 'name' => 'Restricted', 'type' => 'percentage_discount',
+            'status' => PromotionStatus::ACTIVE->value, 'priority' => 5, 'is_stackable' => false,
+        ]);
+        $promotion->rules()->create([
+            'tenant_id' => Tenant::factory()->create()->id,
+            'condition_type' => 'product', 'payload_json' => ['product_ids' => [12]],
+        ]);
+        $promotion->rewards()->create([
+            'tenant_id' => $this->tenant->id, 'reward_type' => 'percentage_off', 'payload_json' => ['value' => '10.00'],
+        ]);
+
+        $result = $this->resolver->resolve($this->tenant->id, 17, now());
+        self::assertFalse($result?->eligible ?? false);
     }
 }

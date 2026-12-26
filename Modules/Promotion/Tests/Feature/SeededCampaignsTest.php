@@ -70,7 +70,7 @@ class SeededCampaignsTest extends TestCase
             $promotions->pluck('status')->all(),
         );
 
-        $resolver = new PromotionPriceResolver;
+        $resolver = app(PromotionPriceResolver::class);
         $slippers = $resolver->resolve($this->tenant->id, $this->products['womens-eva-medical-slippers-comfort-originals'], now());
         $this->assertNotNull($slippers);
         $this->assertTrue($slippers->eligible);

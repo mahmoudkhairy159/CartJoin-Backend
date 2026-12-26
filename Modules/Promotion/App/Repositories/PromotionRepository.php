@@ -85,4 +85,30 @@ class PromotionRepository extends CustomBaseRepository implements PromotionRepos
             });
         });
     }
+
+    public function activeAt(int $tenantId, \DateTimeInterface $evaluatedAt): ?Promotion
+    {
+        return $this->tenantQuery($tenantId)
+            ->where('status', PromotionStatus::ACTIVE)
+            // A broken relationship must not widen a restricted offer to all products.
+            ->whereNotExists(fn ($rules) => $rules->selectRaw('1')->from('promotion_rules')
+                ->whereColumn('promotion_id', 'promotions.id')->where('tenant_id', '!=', $tenantId))
+            // starts_at/ends_at are nullable: a null bound means "open ended"
+            // on that side, so an always-on promotion must still resolve.
+            ->where(function (Builder $q) use ($evaluatedAt): void {
+                $q->whereNull('starts_at')->orWhere('starts_at', '<=', $evaluatedAt);
+            })
+            ->where(function (Builder $q) use ($evaluatedAt): void {
+                $q->whereNull('ends_at')->orWhere('ends_at', '>=', $evaluatedAt);
+            })
+            // id is the tiebreak so two promotions at the same priority resolve
+            // deterministically (newest wins) instead of by storage order.
+            ->orderByDesc('priority')
+            ->orderByDesc('id')
+            ->with([
+                'rules' => fn ($rules) => $rules->where('tenant_id', $tenantId),
+                'rewards' => fn ($rewards) => $rewards->where('tenant_id', $tenantId)->orderBy('id')->limit(1),
+            ])
+            ->first();
+    }
 }

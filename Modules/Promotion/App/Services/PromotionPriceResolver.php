@@ -4,11 +4,10 @@ declare(strict_types=1);
 
 namespace Modules\Promotion\App\Services;
 
-use Illuminate\Database\Eloquent\Builder;
 use Modules\Promotion\App\Contracts\PromotionPriceResolverInterface;
+use Modules\Promotion\App\Contracts\PromotionRepositoryInterface;
 use Modules\Promotion\App\DTOs\PromotionAdjustment;
 use Modules\Promotion\App\Enums\PromotionConditionKind;
-use Modules\Promotion\App\Enums\PromotionStatus;
 use Modules\Promotion\App\Models\Promotion;
 
 /**
@@ -20,27 +19,14 @@ use Modules\Promotion\App\Models\Promotion;
  */
 class PromotionPriceResolver implements PromotionPriceResolverInterface
 {
+    public function __construct(private readonly PromotionRepositoryInterface $promotions) {}
+
     public function resolve(
         int $tenantId,
         ?int $productId,
         \DateTimeInterface $evaluatedAt,
     ): ?PromotionAdjustment {
-        $promotion = Promotion::query()
-            ->where('tenant_id', $tenantId)
-            ->where('status', PromotionStatus::ACTIVE)
-            // starts_at/ends_at are nullable: a null bound means "open ended"
-            // on that side, so an always-on promotion must still resolve.
-            ->where(function (Builder $q) use ($evaluatedAt): void {
-                $q->whereNull('starts_at')->orWhere('starts_at', '<=', $evaluatedAt);
-            })
-            ->where(function (Builder $q) use ($evaluatedAt): void {
-                $q->whereNull('ends_at')->orWhere('ends_at', '>=', $evaluatedAt);
-            })
-            // id is the tiebreak so two promotions at the same priority resolve
-            // deterministically (newest wins) instead of by storage order.
-            ->orderByDesc('priority')
-            ->orderByDesc('id')
-            ->first();
+        $promotion = $this->promotions->activeAt($tenantId, $evaluatedAt);
 
         if (! $promotion) {
             return null;
@@ -56,9 +42,7 @@ class PromotionPriceResolver implements PromotionPriceResolverInterface
             );
         }
 
-        $reward = $promotion->rewards()
-            ->orderBy('id')
-            ->first();
+        $reward = $promotion->rewards->first();
 
         if (! $reward) {
             return new PromotionAdjustment(
@@ -79,7 +63,7 @@ class PromotionPriceResolver implements PromotionPriceResolverInterface
 
     private function isProductEligible(Promotion $promotion, ?int $productId): bool
     {
-        $productRules = $promotion->rules()->get();
+        $productRules = $promotion->rules;
         foreach ($productRules as $rule) {
             if (($rule->condition_kind ?? PromotionConditionKind::fromWire($rule->condition_type)) !== PromotionConditionKind::Product) {
                 // A line quote has no basket or category context to prove these conditions.

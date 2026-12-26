@@ -21,4 +21,6 @@ interface PromotionRepositoryInterface extends CrudRepositoryInterface
         ?\DateTimeInterface $endsAt,
         bool $candidateIsStackable = false,
     ): Builder;
+
+    public function activeAt(int $tenantId, \DateTimeInterface $evaluatedAt): ?Promotion;
 }
