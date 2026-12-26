@@ -69,3 +69,9 @@ Start with the [application overview](../../README.md). For a domain change, che
 ## Controller contracts
 
 Inject domain service interfaces in routed constructors and actions. Declare the operations used by the caller, then bind the concrete service in its owning module. Static constants and inherited guard wrappers are distinct from injected dependencies. The [binding checks](Tests/Feature/ServiceRepositoryBindingTest.php) cover invokable routes, controller methods, contextual repository bindings and rejected global defaults.
+
+## Spreadsheet failures
+
+[Import and export services](App/Services/BaseService.php) return a localized message and a diagnostic reference if a workbook or job fails to start. The [shared controller](App/Http/Controllers/BaseController.php) sends HTTP 500 with that reference in `X-Error-Reference`. Support can match it to the service and exception type in the log. Validation, access denials, empty results, queued responses and downloads retain their own handling.
+
+Row previews and completed imports retain the row number and actionable validation errors. Unexpected row failures use the general localized message. [Chunk logs](../../app/Support/ImportProgress.php) contain counts only. Preview mode writes no progress log. The [row tests](../../tests/Feature/ImportRowFailureTest.php) cover both preview and write mode. [Country export tests](../Area/Tests/Feature/CountriesExportPermissionTest.php) cover permissions, invalid filters, empty results, downloads and infrastructure failures.

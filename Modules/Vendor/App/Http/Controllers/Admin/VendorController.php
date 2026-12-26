@@ -264,23 +264,6 @@ class VendorController extends BaseController
         return $disk->download($result['path'], $result['file_name']);
     }
 
-    /**
-     * Normalize a queued export/import-preview job result.
-     * Dispatch defaults: 400 on failure, 202 on accept. Status polling should
-     * pass errorStatus: 404 (missing/expired job) and successStatus: 200.
-     */
-    protected function handleExportJobResult(
-        array $result,
-        int $errorStatus = 400,
-        int $successStatus = 202,
-    ): JsonResponse {
-        if (! $result['success']) {
-            return $this->errorResponse($result['errors'] ?? [], $result['message'], $errorStatus);
-        }
-
-        return $this->successResponse($result['data'] ?? null, $result['message'] ?? '', $successStatus);
-    }
-
     private function authId(): ?int
     {
         $user = Auth::guard($this->guard)->user();

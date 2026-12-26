@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\VendorAdmin\App\Imports\Concerns;
 
 use App\Support\ImportPreviewResponse;
+use App\Support\ImportProgress;
 use App\Support\PhoneNormalizer;
 use Exception;
 use Illuminate\Support\Collection;
@@ -65,11 +66,11 @@ trait ProcessesVendorAdminImportRows
             try {
                 $this->processRow($row, $index);
             } catch (Exception $e) {
-                $this->logRowError($index, $e->getMessage(), $row->toArray());
+                $this->logRowError($index, $e, $row->toArray());
             }
         }
 
-        $this->logChunkStats($rows->count());
+        ImportProgress::logChunk('Vendor admins import chunk processed', $rows->count(), $this->stats, $this->isDryRun());
     }
 
     private function processRow(Collection $row, int $index): void
@@ -336,8 +337,11 @@ trait ProcessesVendorAdminImportRows
         return $payload;
     }
 
-    private function logRowError(int $index, string $message, array $data): void
+    private function logRowError(int $index, Exception $exception, array $data): void
     {
+        $message = $exception instanceof VendorAdminPrivilegeDeniedException
+            ? $exception->getMessage()
+            : __('basemodule::app.something-went-wrong');
         // SEC-002: redact before this ever reaches stats.errors or a logger.
         $redactedData = ImportPreviewResponse::redactSensitiveImportRow($data);
 
@@ -351,25 +355,9 @@ trait ProcessesVendorAdminImportRows
         if (! $this->isDryRun()) {
             Log::warning('Vendor admin import row failed', [
                 'row' => $index + 2,
-                'error' => $message,
-                'data' => $redactedData,
+                'exception_type' => $exception::class,
             ]);
         }
-    }
-
-    private function logChunkStats(int $chunkSize): void
-    {
-        if ($this->isDryRun()) {
-            return;
-        }
-
-        Log::info('Vendor admins import chunk processed', [
-            'chunk_size' => $chunkSize,
-            // SEC-002: stats.errors already redacts row data at capture time
-            // (validateRow()/logRowError()), so no plaintext password reaches
-            // this log call.
-            'stats' => $this->stats,
-        ]);
     }
 
     public function chunkSize(): int

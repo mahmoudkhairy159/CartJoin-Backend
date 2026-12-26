@@ -304,15 +304,6 @@ class TenantAdminController extends BaseController
         );
     }
 
-    protected function handleExportJobResult(array $result): JsonResponse
-    {
-        if (! $result['success']) {
-            return $this->errorResponse($result['errors'] ?? [], $result['message'], 400);
-        }
-
-        return $this->successResponse($result['data'] ?? null, $result['message'] ?? '', 202);
-    }
-
     private function authId(): ?int
     {
         $user = Auth::guard($this->guard)->user();

@@ -20,6 +20,8 @@ use Modules\Admin\App\Jobs\ImportAdminsJob;
 use Modules\Admin\App\Models\Admin;
 use Modules\Admin\App\Models\Role;
 use Modules\Admin\App\Services\AdminService;
+use Modules\BaseModule\App\Contracts\PlatformSpreadsheetJobRepositoryInterface;
+use RuntimeException;
 use Tests\TestCase;
 
 /**
@@ -46,6 +48,20 @@ class AdminImportTest extends TestCase
         ]]));
         $this->assertSame(0, $import->getStats()['failed']);
         $this->assertDatabaseHas('admins', ['username' => 'phone_only_admin', 'phone' => '201012345678', 'email' => null]);
+    }
+
+    public function test_preview_enqueue_failure_is_traceable_and_cleans_up_the_workbook(): void
+    {
+        $this->mock(PlatformSpreadsheetJobRepositoryInterface::class)
+            ->shouldReceive('enqueue')->once()->andThrow(new RuntimeException('private queue details'));
+        $file = UploadedFile::fake()->create('sample.xlsx', 100);
+        $result = $this->app->make(AdminService::class)->validateImport($file);
+
+        $this->assertFalse($result['success']);
+        $this->assertNotEmpty($result['error_reference']);
+        $this->assertArrayNotHasKey('errors', $result);
+        $this->assertStringNotContainsString('private queue details', json_encode($result, JSON_THROW_ON_ERROR));
+        $this->assertSame([], Storage::disk('local')->allFiles());
     }
 
     protected function setUp(): void

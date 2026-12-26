@@ -5,15 +5,40 @@ declare(strict_types=1);
 namespace Modules\BaseModule\App\Services;
 
 use App\Support\ApiPagination;
-use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Modules\BaseModule\App\Contracts\BaseServiceInterface;
 use Modules\BaseModule\App\Contracts\CrudRepositoryInterface;
+use Throwable;
 
 abstract class BaseService implements BaseServiceInterface
 {
+    /** @return array{success: false, message: string, error_reference: string} */
+    protected function spreadsheetFailure(Throwable $error, string $message): array
+    {
+        if ($error instanceof ValidationException
+            || $error instanceof AuthorizationException
+            || $error instanceof HttpResponseException) {
+            throw $error;
+        }
+
+        $reference = (string) Str::uuid();
+        Log::error('Spreadsheet operation failed.', [
+            'reference' => $reference,
+            'service' => static::class,
+            'exception_type' => $error::class,
+        ]);
+
+        return ['success' => false, 'message' => $message, 'error_reference' => $reference];
+    }
+
     /**
      * Return the repository used by the default CRUD implementations.
      * Override this in subclasses, or override the individual CRUD methods directly.

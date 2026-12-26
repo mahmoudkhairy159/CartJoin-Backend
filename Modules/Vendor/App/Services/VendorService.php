@@ -256,11 +256,7 @@ class VendorService extends BaseService implements VendorServiceInterface
                 ],
             ];
         } catch (Exception $e) {
-            return [
-                'success' => false,
-                'message' => __('vendor::app.export.failed_to_start'),
-                'errors' => [$e->getMessage()],
-            ];
+            return $this->spreadsheetFailure($e, __('vendor::app.export.failed_to_start'));
         }
     }
 
@@ -381,11 +377,7 @@ class VendorService extends BaseService implements VendorServiceInterface
                 ],
             ];
         } catch (Exception $e) {
-            return [
-                'success' => false,
-                'message' => __('vendor::app.import.failed_to_start'),
-                'errors' => [$e->getMessage()],
-            ];
+            return $this->spreadsheetFailure($e, __('vendor::app.import.failed_to_start'));
         }
     }
 
@@ -430,11 +422,7 @@ class VendorService extends BaseService implements VendorServiceInterface
                 Storage::disk('local')->delete($filePath);
             }
 
-            return [
-                'success' => false,
-                'message' => __('vendor::app.import.failed_to_start'),
-                'errors' => [$e->getMessage()],
-            ];
+            return $this->spreadsheetFailure($e, __('vendor::app.import.failed_to_start'));
         }
     }
 

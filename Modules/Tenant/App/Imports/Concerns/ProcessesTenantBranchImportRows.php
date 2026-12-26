@@ -4,12 +4,13 @@ declare(strict_types=1);
 
 namespace Modules\Tenant\App\Imports\Concerns;
 
+use App\Support\ImportPreviewResponse;
+use App\Support\ImportProgress;
 use Exception;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Validator;
-use Illuminate\Validation\Rule;
 use Modules\Tenant\App\Models\BranchAddress;
 use Modules\Tenant\App\Models\TenantBranch;
 use Modules\Tenant\App\Repositories\TenantBranchRepository;
@@ -37,11 +38,11 @@ trait ProcessesTenantBranchImportRows
             try {
                 $this->processRow($row, $index);
             } catch (Exception $e) {
-                $this->logRowError($index, $e->getMessage(), $row->toArray());
+                $this->logRowError($index, $e, $row->toArray());
             }
         }
 
-        $this->logChunkStats($rows->count());
+        ImportProgress::logChunk('Tenant branches import chunk processed', $rows->count(), $this->stats, $this->isDryRun());
     }
 
     private function processRow(Collection $row, int $index): void
@@ -375,34 +376,21 @@ trait ProcessesTenantBranchImportRows
         );
     }
 
-    private function logRowError(int $index, string $message, array $data): void
+    private function logRowError(int $index, Exception $exception, array $data): void
     {
         $this->stats['failed']++;
         $this->stats['errors'][] = [
             'row' => $index + 2,
-            'errors' => ['general' => [$message]],
-            'data' => $data,
+            'errors' => ['general' => [__('basemodule::app.something-went-wrong')]],
+            'data' => ImportPreviewResponse::redactSensitiveImportRow($data),
         ];
 
         if (! $this->isDryRun()) {
             Log::warning('Tenant branch import row failed', [
                 'row' => $index + 2,
-                'error' => $message,
-                'data' => $data,
+                'exception_type' => $exception::class,
             ]);
         }
-    }
-
-    private function logChunkStats(int $chunkSize): void
-    {
-        if ($this->isDryRun()) {
-            return;
-        }
-
-        Log::info('Tenant branches import chunk processed', [
-            'chunk_size' => $chunkSize,
-            'stats' => $this->stats,
-        ]);
     }
 
     public function chunkSize(): int

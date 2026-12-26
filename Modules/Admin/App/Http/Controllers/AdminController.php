@@ -360,18 +360,6 @@ class AdminController extends BaseController
         return $disk->download($result['path'], $result['file_name']);
     }
 
-    /**
-     * Job dispatch responses use 202 Accepted (work is queued, not done).
-     */
-    protected function handleExportJobResult(array $result): JsonResponse
-    {
-        if (! $result['success']) {
-            return $this->errorResponse($result['errors'] ?? [], $result['message'], 400);
-        }
-
-        return $this->successResponse($result['data'] ?? null, $result['message'] ?? '', 202);
-    }
-
     private function authId(): ?int
     {
         $user = Auth::guard($this->guard)->user();

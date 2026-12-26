@@ -266,11 +266,7 @@ class ProductService extends BaseService implements ProductServiceInterface
         } catch (ModelNotFoundException $error) {
             throw $error;
         } catch (Exception $e) {
-            return [
-                'success' => false,
-                'message' => __('product::app.products.export.failed_to_start'),
-                'errors' => [$e->getMessage()],
-            ];
+            return $this->spreadsheetFailure($e, __('product::app.products.export.failed_to_start'));
         }
     }
 

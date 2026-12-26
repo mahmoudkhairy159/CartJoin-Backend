@@ -12,7 +12,6 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Modules\BaseModule\App\Contracts\BaseServiceInterface;
@@ -280,23 +279,27 @@ abstract class BaseController extends Controller
         return $this->handleImportResult($result);
     }
 
-    /**
-     * Normalize an import service result into a response.
-     */
     protected function handleImportResult(array $result): JsonResponse
     {
+        return $this->handleExportJobResult($result, successStatus: 200);
+    }
+
+    /** Queued jobs return 202. Existing status readers supply their own success and error codes. */
+    protected function handleExportJobResult(
+        array $result,
+        int $errorStatus = 400,
+        int $successStatus = 202,
+    ): JsonResponse {
         if (! $result['success']) {
-            return $this->errorResponse(
-                $result['errors'] ?? [],
-                $result['message'],
-                400,
-            );
+            if (isset($result['error_reference'])) {
+                return $this->errorResponse([], $result['message'], 500)
+                    ->header('X-Error-Reference', $result['error_reference']);
+            }
+
+            return $this->errorResponse($result['errors'] ?? [], $result['message'], $errorStatus);
         }
 
-        return $this->successResponse(
-            $result['data'] ?? null,
-            $result['message'] ?? '',
-        );
+        return $this->successResponse($result['data'] ?? null, $result['message'] ?? '', $successStatus);
     }
 
     // ---------------------------------------------------------------------
@@ -317,18 +320,7 @@ abstract class BaseController extends Controller
             throw $e;
         }
 
-        $reference = (string) Str::uuid();
-        Log::error('Unexpected administration API error.', [
-            'reference' => $reference,
-            'route' => request()->route()?->getName(),
-            'exception_type' => $e::class,
-        ]);
-
-        return $this->errorResponse(
-            [],
-            __('basemodule::app.something-went-wrong'),
-            500,
-        )->header('X-Error-Reference', $reference);
+        return $this->operationFailure($e);
     }
 
     protected function handleNotFoundException(Exception $e): JsonResponse

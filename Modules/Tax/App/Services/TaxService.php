@@ -75,11 +75,7 @@ class TaxService extends BaseService implements TaxServiceInterface
                 'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
             ]);
         } catch (Exception $e) {
-            return [
-                'success' => false,
-                'message' => __('tax::app.export.failed_to_start'),
-                'errors' => [$e->getMessage()],
-            ];
+            return $this->spreadsheetFailure($e, __('tax::app.export.failed_to_start'));
         }
     }
 

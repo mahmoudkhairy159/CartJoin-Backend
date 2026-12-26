@@ -5,10 +5,12 @@ declare(strict_types=1);
 namespace Modules\TenantAdmin\App\Imports\Concerns;
 
 use App\Support\ImportPreviewResponse;
+use App\Support\ImportProgress;
 use App\Support\PhoneNormalizer;
 use Exception;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Http\Exceptions\HttpResponseException;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -48,14 +50,14 @@ trait ProcessesTenantAdminImportRows
                 $this->logRowError($index, $e->getMessage(), $row->toArray());
             } catch (HttpResponseException $e) {
                 $response = $e->getResponse();
-                $message = $response instanceof \Illuminate\Http\JsonResponse ? $response->getData(true)['message'] ?? null : null;
+                $message = $response instanceof JsonResponse ? $response->getData(true)['message'] ?? null : null;
                 $this->logRowError($index, $message ?? __('basemodule::app.something-went-wrong'), $row->toArray());
             } catch (Exception) {
                 $this->logRowError($index, __('basemodule::app.something-went-wrong'), $row->toArray());
             }
         }
 
-        $this->logChunkStats($rows->count());
+        ImportProgress::logChunk('Tenant admins import chunk processed', $rows->count(), $this->stats, $this->isDryRun());
     }
 
     private function processRow(Collection $row, int $index): void
@@ -463,18 +465,6 @@ trait ProcessesTenantAdminImportRows
                 'data' => $redactedData,
             ]);
         }
-    }
-
-    private function logChunkStats(int $chunkSize): void
-    {
-        if ($this->isDryRun()) {
-            return;
-        }
-
-        Log::info('Tenant admins import chunk processed', [
-            'chunk_size' => $chunkSize,
-            'stats' => $this->stats,
-        ]);
     }
 
     public function chunkSize(): int

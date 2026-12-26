@@ -436,11 +436,7 @@ class TenantAdminService extends BaseService implements TenantAdminServiceInterf
                 ],
             ];
         } catch (Exception $e) {
-            return [
-                'success' => false,
-                'message' => __('tenantadmin::app.export.failed_to_start'),
-                'errors' => [$e->getMessage()],
-            ];
+            return $this->spreadsheetFailure($e, __('tenantadmin::app.export.failed_to_start'));
         }
     }
 
@@ -587,11 +583,7 @@ class TenantAdminService extends BaseService implements TenantAdminServiceInterf
                 ],
             ];
         } catch (Exception $e) {
-            return [
-                'success' => false,
-                'message' => __('tenantadmin::app.import.failed_to_start'),
-                'errors' => [$e->getMessage()],
-            ];
+            return $this->spreadsheetFailure($e, __('tenantadmin::app.import.failed_to_start'));
         }
     }
 
@@ -661,11 +653,7 @@ class TenantAdminService extends BaseService implements TenantAdminServiceInterf
                 Storage::disk('local')->delete($filePath);
             }
         } catch (Exception $e) {
-            return [
-                'success' => false,
-                'message' => __('tenantadmin::app.import.failed_to_start'),
-                'errors' => [$e->getMessage()],
-            ];
+            return $this->spreadsheetFailure($e, __('tenantadmin::app.import.failed_to_start'));
         }
     }
 

@@ -337,11 +337,7 @@ class CouponService extends BaseService implements CouponServiceInterface
                 ['Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'],
             );
         } catch (Exception $e) {
-            return [
-                'success' => false,
-                'message' => __('coupon::app.export.failed'),
-                'errors' => [$e->getMessage()],
-            ];
+            return $this->spreadsheetFailure($e, __('coupon::app.export.failed'));
         }
     }
 

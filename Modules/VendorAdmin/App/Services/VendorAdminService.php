@@ -354,11 +354,7 @@ class VendorAdminService extends BaseService implements VendorAdminServiceInterf
                 ],
             ];
         } catch (Exception $e) {
-            return [
-                'success' => false,
-                'message' => __('vendoradmin::app.import.failed_to_start'),
-                'errors' => [$e->getMessage()],
-            ];
+            return $this->spreadsheetFailure($e, __('vendoradmin::app.import.failed_to_start'));
         }
     }
 
@@ -385,11 +381,7 @@ class VendorAdminService extends BaseService implements VendorAdminServiceInterf
                 Storage::disk('local')->delete($filePath);
             }
         } catch (Exception $e) {
-            return [
-                'success' => false,
-                'message' => __('vendoradmin::app.import.failed_to_start'),
-                'errors' => [$e->getMessage()],
-            ];
+            return $this->spreadsheetFailure($e, __('vendoradmin::app.import.failed_to_start'));
         }
     }
 

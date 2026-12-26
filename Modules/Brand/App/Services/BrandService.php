@@ -75,11 +75,7 @@ class BrandService extends BaseService implements BrandServiceInterface
                 'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
             ]);
         } catch (Exception $e) {
-            return [
-                'success' => false,
-                'message' => __('brand::app.export.failed_to_start'),
-                'errors' => [$e->getMessage()],
-            ];
+            return $this->spreadsheetFailure($e, __('brand::app.export.failed_to_start'));
         }
     }
 

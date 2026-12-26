@@ -117,11 +117,7 @@ class CategoryService extends BaseService implements CategoryServiceInterface
                 'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
             ]);
         } catch (Exception $e) {
-            return [
-                'success' => false,
-                'message' => __('category::app.export.failed_to_start'),
-                'errors' => [$e->getMessage()],
-            ];
+            return $this->spreadsheetFailure($e, __('category::app.export.failed_to_start'));
         }
     }
 

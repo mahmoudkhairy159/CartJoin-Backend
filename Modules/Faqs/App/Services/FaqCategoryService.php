@@ -169,11 +169,7 @@ class FaqCategoryService extends BaseService implements FaqCategoryServiceInterf
                 'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
             ]);
         } catch (Exception $e) {
-            return [
-                'success' => false,
-                'message' => __('faqs::app.export.failed_to_start'),
-                'errors' => [$e->getMessage()],
-            ];
+            return $this->spreadsheetFailure($e, __('faqs::app.export.failed_to_start'));
         }
     }
 

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Admin\App\Imports\Concerns;
 
+use App\Support\ImportProgress;
 use App\Support\PhoneNormalizer;
 use Exception;
 use Illuminate\Support\Collection;
@@ -56,11 +57,11 @@ trait ProcessesAdminImportRows
             try {
                 $this->processRow($row, $index);
             } catch (Exception $e) {
-                $this->logRowError($index, $e->getMessage(), $row->toArray());
+                $this->logRowError($index, $e, $row->toArray());
             }
         }
 
-        $this->logChunkStats($rows->count());
+        ImportProgress::logChunk('Admins import chunk processed', $rows->count(), $this->stats, $this->isDryRun());
     }
 
     private function processRow(Collection $row, int $index): void
@@ -366,36 +367,23 @@ trait ProcessesAdminImportRows
         return $redacted;
     }
 
-    private function logRowError(int $index, string $message, array $data): void
+    private function logRowError(int $index, Exception $exception, array $data): void
     {
         $safeData = $this->redactSecrets($data);
 
         $this->stats['failed']++;
         $this->stats['errors'][] = [
             'row' => $index + 2,
-            'errors' => ['general' => [$message]],
+            'errors' => ['general' => [__('basemodule::app.something-went-wrong')]],
             'data' => $safeData,
         ];
 
         if (! $this->isDryRun()) {
             Log::warning('Admin import row failed', [
                 'row' => $index + 2,
-                'error' => $message,
-                'data' => $safeData,
+                'exception_type' => $exception::class,
             ]);
         }
-    }
-
-    private function logChunkStats(int $chunkSize): void
-    {
-        if ($this->isDryRun()) {
-            return;
-        }
-
-        Log::info('Admins import chunk processed', [
-            'chunk_size' => $chunkSize,
-            'stats' => $this->redactSecretsRecursive($this->stats),
-        ]);
     }
 
     public function chunkSize(): int

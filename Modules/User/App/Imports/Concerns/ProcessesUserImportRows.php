@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\User\App\Imports\Concerns;
 
+use App\Support\ImportProgress;
 use App\Support\PhoneNormalizer;
 use Exception;
 use Illuminate\Support\Collection;
@@ -48,7 +49,7 @@ trait ProcessesUserImportRows
             }
         }
 
-        $this->logChunkStats($rows->count());
+        ImportProgress::logChunk('Users import chunk processed', $rows->count(), $this->stats, $this->isDryRun());
     }
 
     private function processRow(Collection $row, int $index): void
@@ -524,23 +525,6 @@ trait ProcessesUserImportRows
                 'exception_type' => $exception::class,
             ]);
         }
-    }
-
-    /**
-     * SEC-004 — `$this->stats['errors']` is already redacted at the point
-     * each failure is recorded (see `recordRowFailure()` / `logRowError()`),
-     * so serializing the whole stats array here is safe.
-     */
-    private function logChunkStats(int $chunkSize): void
-    {
-        if ($this->isDryRun()) {
-            return;
-        }
-
-        Log::info('Users import chunk processed', [
-            'chunk_size' => $chunkSize,
-            'stats' => $this->stats,
-        ]);
     }
 
     public function chunkSize(): int

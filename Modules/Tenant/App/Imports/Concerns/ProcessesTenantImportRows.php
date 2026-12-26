@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Modules\Tenant\App\Imports\Concerns;
 
+use App\Support\ImportPreviewResponse;
+use App\Support\ImportProgress;
 use Exception;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -37,11 +39,11 @@ trait ProcessesTenantImportRows
             try {
                 $this->processRow($row, $index);
             } catch (Exception $e) {
-                $this->logRowError($index, $e->getMessage(), $row->toArray());
+                $this->logRowError($index, $e, $row->toArray());
             }
         }
 
-        $this->logChunkStats($rows->count());
+        ImportProgress::logChunk('Tenants import chunk processed', $rows->count(), $this->stats, $this->isDryRun());
     }
 
     private function processRow(Collection $row, int $index): void
@@ -313,34 +315,24 @@ trait ProcessesTenantImportRows
         $tenant->update($payload);
     }
 
-    private function logRowError(int $index, string $message, array $data): void
+    private function logRowError(int $index, Exception $exception, array $data): void
     {
+        $message = $exception instanceof TenantLifecycleConflict
+            ? $exception->getMessage()
+            : __('basemodule::app.something-went-wrong');
         $this->stats['failed']++;
         $this->stats['errors'][] = [
             'row' => $index + 2,
             'errors' => ['general' => [$message]],
-            'data' => $data,
+            'data' => ImportPreviewResponse::redactSensitiveImportRow($data),
         ];
 
         if (! $this->isDryRun()) {
             Log::warning('Tenant import row failed', [
                 'row' => $index + 2,
-                'error' => $message,
-                'data' => $data,
+                'exception_type' => $exception::class,
             ]);
         }
-    }
-
-    private function logChunkStats(int $chunkSize): void
-    {
-        if ($this->isDryRun()) {
-            return;
-        }
-
-        Log::info('Tenants import chunk processed', [
-            'chunk_size' => $chunkSize,
-            'stats' => $this->stats,
-        ]);
     }
 
     public function chunkSize(): int

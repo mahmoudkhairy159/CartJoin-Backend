@@ -312,11 +312,7 @@ class UserService extends BaseService implements UserServiceInterface
                 ],
             ];
         } catch (Exception $e) {
-            return [
-                'success' => false,
-                'message' => __('user::app.export.failed_to_start'),
-                'errors' => [$e->getMessage()],
-            ];
+            return $this->spreadsheetFailure($e, __('user::app.export.failed_to_start'));
         }
     }
 
@@ -448,11 +444,7 @@ class UserService extends BaseService implements UserServiceInterface
                 ],
             ];
         } catch (Exception $e) {
-            return [
-                'success' => false,
-                'message' => __('user::app.import.failed_to_start'),
-                'errors' => [$e->getMessage()],
-            ];
+            return $this->spreadsheetFailure($e, __('user::app.import.failed_to_start'));
         }
     }
 
@@ -502,11 +494,7 @@ class UserService extends BaseService implements UserServiceInterface
                 Storage::disk('local')->delete($filePath);
             }
 
-            return [
-                'success' => false,
-                'message' => __('user::app.import.failed_to_start'),
-                'errors' => [$e->getMessage()],
-            ];
+            return $this->spreadsheetFailure($e, __('user::app.import.failed_to_start'));
         }
     }
 

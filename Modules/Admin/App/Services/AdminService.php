@@ -216,11 +216,7 @@ class AdminService extends BaseService implements AdminServiceInterface
                 ],
             ];
         } catch (Exception $e) {
-            return [
-                'success' => false,
-                'message' => __('admin::app.export.failed_to_start'),
-                'errors' => [$e->getMessage()],
-            ];
+            return $this->spreadsheetFailure($e, __('admin::app.export.failed_to_start'));
         }
     }
 
@@ -340,11 +336,7 @@ class AdminService extends BaseService implements AdminServiceInterface
                 ],
             ];
         } catch (Exception $e) {
-            return [
-                'success' => false,
-                'message' => __('admin::app.import.failed_to_start'),
-                'errors' => [$e->getMessage()],
-            ];
+            return $this->spreadsheetFailure($e, __('admin::app.import.failed_to_start'));
         }
     }
 
@@ -389,11 +381,7 @@ class AdminService extends BaseService implements AdminServiceInterface
                 Storage::disk('local')->delete($filePath);
             }
 
-            return [
-                'success' => false,
-                'message' => __('admin::app.import.failed_to_start'),
-                'errors' => [$e->getMessage()],
-            ];
+            return $this->spreadsheetFailure($e, __('admin::app.import.failed_to_start'));
         }
     }
 

@@ -355,11 +355,7 @@ class TenantBranchService extends BaseService implements TenantBranchServiceInte
                 ],
             ];
         } catch (\Exception $e) {
-            return [
-                'success' => false,
-                'message' => __('tenant::app.export.failed_to_start'),
-                'errors' => [$e->getMessage()],
-            ];
+            return $this->spreadsheetFailure($e, __('tenant::app.export.failed_to_start'));
         }
     }
 
@@ -480,11 +476,7 @@ class TenantBranchService extends BaseService implements TenantBranchServiceInte
                 ],
             ];
         } catch (\Exception $e) {
-            return [
-                'success' => false,
-                'message' => __('tenant::app.import.failed_to_start'),
-                'errors' => [$e->getMessage()],
-            ];
+            return $this->spreadsheetFailure($e, __('tenant::app.import.failed_to_start'));
         }
     }
 
@@ -531,11 +523,7 @@ class TenantBranchService extends BaseService implements TenantBranchServiceInte
                 Storage::disk('local')->delete($filePath);
             }
 
-            return [
-                'success' => false,
-                'message' => __('tenant::app.import.failed_to_start'),
-                'errors' => [$e->getMessage()],
-            ];
+            return $this->spreadsheetFailure($e, __('tenant::app.import.failed_to_start'));
         }
     }
 

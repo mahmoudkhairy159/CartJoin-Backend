@@ -7,6 +7,8 @@ namespace Modules\Area\Tests\Feature;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Modules\Admin\App\Models\Admin;
 use Modules\Admin\App\Models\Role;
+use Modules\Area\App\Contracts\CountryRepositoryInterface;
+use RuntimeException;
 use Tests\TestCase;
 
 /**
@@ -29,6 +31,18 @@ use Tests\TestCase;
 class CountriesExportPermissionTest extends TestCase
 {
     use RefreshDatabase;
+
+    public function test_export_failure_is_safe_and_traceable(): void
+    {
+        $this->mock(CountryRepositoryInterface::class)->shouldReceive('countForExport')
+            ->once()->andThrow(new RuntimeException('internal spreadsheet failure'));
+
+        $this->actingAs($this->adminWithExportPermission(granted: true), 'admin-api')
+            ->getJson('/api/admin/v1/area/countries/export')
+            ->assertStatus(500)->assertHeader('X-Error-Reference')
+            ->assertJsonPath('message', __('area::app.export.failed_to_start'))
+            ->assertDontSee('internal spreadsheet failure')->assertJsonMissingPath('errors');
+    }
 
     private function adminWithExportPermission(bool $granted): Admin
     {

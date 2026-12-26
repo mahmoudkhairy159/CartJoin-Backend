@@ -79,11 +79,7 @@ class CityService extends BaseService implements CityServiceInterface
                 'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
             ]);
         } catch (Exception $e) {
-            return [
-                'success' => false,
-                'message' => __('area::app.export.failed_to_start'),
-                'errors' => [$e->getMessage()],
-            ];
+            return $this->spreadsheetFailure($e, __('area::app.export.failed_to_start'));
         }
     }
 }
