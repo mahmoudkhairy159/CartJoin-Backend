@@ -81,9 +81,20 @@ class CreditNoteRepository extends CustomBaseRepository implements CreditNoteRep
      */
     public function listForUser(int $userId, int $tenantId, array $filters = [], int $perPage = 15): LengthAwarePaginator
     {
-        return $this->forUser($userId, $tenantId)
-            ->filter($filters)
-            ->latest()->orderByDesc('id')
+        $query = $this->forUser($userId, $tenantId)
+            ->filter(array_intersect_key($filters, array_flip(['tenantId', 'invoiceId', 'refundId', 'orderId', 'issuedAtFrom', 'issuedAtTo'])));
+
+        // The staff search also checks private storage paths. Buyers can
+        // look up only the references displayed on their own documents.
+        $reference = trim($filters['search'] ?? '');
+        if ($reference !== '') {
+            $pattern = '%'.$reference.'%';
+            $query->where(fn (Builder $match) => $match->whereLike('credit_note_number', $pattern)
+                ->orWhereHas('invoice', fn (Builder $invoice) => $invoice->where('tenant_id', $tenantId)
+                    ->where('user_id', $userId)->whereLike('invoice_number', $pattern)));
+        }
+
+        return $query->latest()->orderByDesc('id')
             ->paginate(ApiPagination::limit($perPage));
     }
 

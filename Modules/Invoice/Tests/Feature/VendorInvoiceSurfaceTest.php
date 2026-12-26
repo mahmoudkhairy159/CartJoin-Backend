@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Invoice\Tests\Feature;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Modules\Invoice\App\Contracts\InvoiceServiceInterface;
 use Modules\Invoice\App\Http\Resources\Vendor\Invoice\BaseInvoiceResource;
 use Modules\Invoice\App\Http\Resources\Vendor\Invoice\InvoiceResource;
@@ -12,7 +13,9 @@ use Modules\Invoice\App\Models\Invoice;
 use Modules\Invoice\App\Repositories\InvoiceRepository;
 use Modules\Invoice\Tests\Feature\Concerns\BuildsInvoiceFixtures;
 use Modules\Product\App\Models\Product;
+use Modules\Vendor\App\Enums\TenantVendorStatus;
 use Modules\Vendor\App\Models\Vendor;
+use Modules\VendorAdmin\App\Models\VendorAdmin;
 use Tests\TestCase;
 
 /**
@@ -65,6 +68,38 @@ class VendorInvoiceSurfaceTest extends TestCase
         $this->assertSame(1, $page->total());
         $this->assertSame((int) $wanted->id, (int) $page->items()[0]->id);
         $this->assertNotSame((int) $other->id, (int) $page->items()[0]->id);
+    }
+
+    public function test_vendor_invoice_search_accepts_only_own_references_and_valid_filters(): void
+    {
+        $vendor = Vendor::factory()->create();
+        $invoice = $this->invoices->finalize($this->issueSingleVendorInvoice($vendor, '60.00', 'internal-checkout-only'));
+        $order = $invoice->orders()->sole();
+        $day = $invoice->issued_at->toDateString();
+        DB::table('tenant_vendors')->insert([
+            'tenant_id' => $this->tenantId,
+            'vendor_id' => $vendor->id,
+            'status' => TenantVendorStatus::APPROVED->value,
+        ]);
+        $this->actingAs(VendorAdmin::factory()->forVendor($vendor->id)->create(), 'vendor-api')
+            ->withHeader('X-Tenant-ID', (string) $this->tenantId);
+        $list = fn (array $filters) => $this->getJson('/api/vendor/v1/invoices?'.http_build_query($filters));
+
+        foreach ([$invoice->invoice_number, $order->order_number] as $reference) {
+            $list(['search' => $reference, 'status' => $invoice->status->value, 'issuedAtRange' => [$day, $day]])
+                ->assertOk()->assertJsonPath('data.pagination.total', 1)
+                ->assertJsonPath('data.data.0.order_id', $order->id)
+                ->assertJsonMissingPath('data.data.0.buyer.email');
+        }
+        foreach ([$order->user->email, $order->user->name, 'internal-checkout-only'] as $term) {
+            $list(['search' => $term])->assertOk()->assertJsonPath('data.pagination.total', 0);
+        }
+        $list(['issued_at_range' => ['2001-01-01', '2001-01-02']])->assertOk()->assertJsonPath('data.pagination.total', 0);
+        $list(['status' => 999, 'search' => ['x'], 'issuedAtRange' => ['bad', 'date']])
+            ->assertUnprocessable()->assertJsonPath('statusCode', 422)
+            ->assertJsonValidationErrors(['status', 'search', 'issuedAtRange.0', 'issuedAtRange.1']);
+        $list(['issuedAtRange' => ['2026-06-10', '2026-06-01']])->assertUnprocessable()
+            ->assertJsonValidationErrors(['issuedAtRange.1']);
     }
 
     public function test_list_for_vendor_applies_the_status_filter(): void
@@ -277,6 +312,11 @@ class VendorInvoiceSurfaceTest extends TestCase
         // Each vendor gets ITS OWN child order, never the other's.
         $this->assertSame((int) $orderA->id, $payloadA['order_id']);
         $this->assertSame((int) $orderB->id, $payloadB['order_id']);
+
+        $search = fn (string $term): int => $this->invoiceRepository
+            ->listForVendor($vendorA->id, $this->tenantId, ['search' => $term])->total();
+        self::assertSame(1, $search($orderA->order_number));
+        self::assertSame(0, $search($orderB->order_number));
     }
 
     public function test_resource_embeds_the_currency_and_the_date_columns(): void

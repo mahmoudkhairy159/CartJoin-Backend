@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Invoice\App\Filters;
 
+use App\Support\ListDateRange;
 use EloquentFilter\ModelFilter;
 use Illuminate\Database\Eloquent\Builder;
 use Modules\Invoice\App\Enums\InvoiceStatus;
@@ -30,24 +31,6 @@ class InvoiceFilter extends ModelFilter
                 ->orWhereHas('orders', function ($q) use ($search) {
                     $q->whereLike('order_number', "%$search%");
                 });
-        });
-    }
-
-    /**
-     * BE-2 item 8 (audit M8): the VENDOR surface's free-text search. Matches
-     * ONLY the invoice number and child-order numbers — never buyer email,
-     * phone or name. The vendor list is a PII oracle otherwise: a vendor
-     * could probe `?search=jane@x.com` to confirm a buyer's email or phone
-     * through result presence even though the resource redacts the fields.
-     */
-    public function vendorSearch($search): static
-    {
-        $pattern = '%'.$search.'%';
-
-        return $this->where(function ($query) use ($pattern): void {
-            $query->whereLike('invoice_number', $pattern)
-                ->orWhereHas('orders', fn (Builder $orders) => $this->sameTenantOrder($orders)
-                    ->whereLike('order_number', $pattern));
         });
     }
 
@@ -129,6 +112,16 @@ class InvoiceFilter extends ModelFilter
         return $this->where('status', $status);
     }
 
+    public function userId($userId): static
+    {
+        return $this->where('user_id', $userId);
+    }
+
+    public function series($series): static
+    {
+        return $this->where('series', $series);
+    }
+
     public function invoiceableType($type): static
     {
         return $this->where('invoiceable_type', $type);
@@ -136,8 +129,8 @@ class InvoiceFilter extends ModelFilter
 
     public function issuedAtRange($range): static
     {
-        if (is_array($range) && count($range) === 2) {
-            return $this->whereBetween('issued_at', $range);
+        if (is_array($range)) {
+            ListDateRange::apply($this, $range, 'invoices.issued_at');
         }
 
         return $this;

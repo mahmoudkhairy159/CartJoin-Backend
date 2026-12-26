@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Invoice\App\Repositories;
 
 use App\Support\ApiPagination;
+use App\Support\ListDateRange;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
@@ -173,25 +174,32 @@ class InvoiceRepository extends CustomBaseRepository implements InvoiceRepositor
      */
     public function listForVendor(int $vendorId, int $tenantId, array $filters = [], int $perPage = 15): LengthAwarePaginator
     {
-        // `$filters` was accepted and silently dropped — InvoiceFilter's
-        // search/status/issuedAtRange never reached the query, so the vendor
-        // list's filter UI was inert. The vendor + tenant scope stays on the
-        // builder (`whereOwnedByVendor`), so a hostile `?tenantId=` can only
-        // narrow, never widen.
-        return $this->whereOwnedByVendor($vendorId, $tenantId)
+        $query = $this->whereOwnedByVendor($vendorId, $tenantId)
             ->with([
                 'items' => fn ($query) => $query->where('vendor_id', $vendorId)
                     ->select('id', 'invoice_id', 'vendor_id', 'sku', 'quantity', 'unit_price', 'line_subtotal',
                         'discount_amount', 'tenant_coupon_funding', 'tax_amount', 'line_total')
                     ->with('translations:invoice_item_id,locale,name'),
-                'orders' => fn ($query) => $query->where('vendor_id', $vendorId)
+                'orders' => fn ($query) => $query->where('vendor_id', $vendorId)->where('tenant_id', $tenantId)
                     ->select('id', 'invoice_id', 'shipping_total', 'coupon_discount', 'coupon_shipping_discount'),
                 'currency' => fn ($query) => $query->select('id', 'code', 'symbol')
                     ->with('translations:currency_id,locale,name'),
             ])
-            ->filter($filters)
-            ->latest()
-            ->paginate(ApiPagination::limit($perPage));
+            ->filter(array_intersect_key($filters, ['status' => true]));
+
+        // An umbrella invoice may also carry another seller's orders.
+        $reference = trim($filters['search'] ?? '');
+        if ($reference !== '') {
+            $pattern = '%'.$reference.'%';
+            $query->where(fn (Builder $match) => $match->whereLike('invoice_number', $pattern)
+                ->orWhereHas('orders', fn (Builder $orders) => $orders->where('tenant_id', $tenantId)
+                    ->where('vendor_id', $vendorId)->whereLike('order_number', $pattern)));
+        }
+        if (isset($filters['issuedAtRange'])) {
+            ListDateRange::apply($query, $filters['issuedAtRange'], 'invoices.issued_at');
+        }
+
+        return $query->latest()->paginate(ApiPagination::limit($perPage));
     }
 
     public function findForVendor(int $vendorId, int $tenantId, int $invoiceId): ?Invoice

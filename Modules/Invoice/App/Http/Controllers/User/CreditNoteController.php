@@ -9,10 +9,10 @@ use App\Exceptions\Tenancy\TenantContextMissing;
 use App\Support\PerPage;
 use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\Auth;
 use Modules\Invoice\App\Contracts\CreditNoteServiceInterface;
+use Modules\Invoice\App\Http\Requests\CreditNoteIndexRequest;
 use Modules\Invoice\App\Http\Resources\User\CreditNote\BaseCreditNoteResource;
 use Modules\Invoice\App\Http\Resources\User\CreditNote\CreditNoteCollection;
 
@@ -47,13 +47,13 @@ class CreditNoteController extends Controller
      * Own credit notes only, resolved via the owning invoice's user_id
      * (CreditNoteRepository::listForUser()'s whereHas('invoice', ...) join).
      */
-    public function index(Request $request): JsonResponse
+    public function index(CreditNoteIndexRequest $request): JsonResponse
     {
         $paginator = $this->creditNoteService->listForUser(
             $this->resolvedUserId(),
             $this->resolvedTenantId(),
-            $request->query(),
-            PerPage::cap($request->get('per_page')),
+            $request->filters(),
+            PerPage::cap($request->validated('per_page')),
         );
 
         return $this->successResponse(

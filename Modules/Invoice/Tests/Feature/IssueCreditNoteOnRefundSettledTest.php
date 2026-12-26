@@ -82,6 +82,7 @@ class IssueCreditNoteOnRefundSettledTest extends TestCase
         $invoice = $this->markInvoicePaid($this->invoices->issueForOrders([$order->fresh()], (int) $order->user_id, 'credit-note-customer-display'));
         $refund = $this->createSettledRefund($order, [['order_item_id' => $item->id, 'amount' => '25.00', 'tax_amount' => '0.00']]);
         $note = $this->creditNotes->issueForRefund($refund);
+        $note->forceFill(['pdf_path' => 'private-storage-marker/document.pdf'])->saveQuietly();
         $buyer = User::findOrFail($order->user_id);
         config(['tenancy.enabled' => true]);
         $token = Auth::guard('user-api')->login($buyer);
@@ -95,6 +96,18 @@ class IssueCreditNoteOnRefundSettledTest extends TestCase
             ->assertOk()->assertJsonPath('data.data.0.id', $note->id);
         $this->getJson('/api/user/v1/credit-notes?invoiceId='.($invoice->id + 1))
             ->assertOk()->assertJsonCount(0, 'data.data');
+        $this->getJson('/api/user/v1/credit-notes?invoice_id='.$invoice->id)
+            ->assertOk()->assertJsonPath('data.data.0.id', $note->id);
+        foreach ([$note->credit_note_number, $invoice->invoice_number] as $reference) {
+            $this->getJson('/api/user/v1/credit-notes?'.http_build_query(['search' => $reference]))
+                ->assertOk()->assertJsonPath('data.data.0.id', $note->id)
+                ->assertJsonMissingPath('data.data.0.pdf_path');
+        }
+        $this->getJson('/api/user/v1/credit-notes?search=private-storage-marker')
+            ->assertOk()->assertJsonCount(0, 'data.data');
+        $this->getJson('/api/user/v1/credit-notes?invoiceId[]=1&search[]=x&issuedAtTo=invalid&page=0')
+            ->assertUnprocessable()->assertJsonPath('statusCode', 422)
+            ->assertJsonValidationErrors(['invoiceId', 'search', 'issuedAtTo', 'page']);
         $other = Tenant::factory()->create();
         $this->withHeader('X-Tenant-ID', (string) $other->id)->getJson('/api/user/v1/credit-notes')->assertOk()->assertJsonCount(0, 'data.data');
     }
