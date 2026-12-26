@@ -100,16 +100,6 @@ interface NotificationServiceInterface
 
     public function sendToTopic(string $topic, string $title, string $message, array $channels = ['database'], array $data = []);
 
-    public function sendToRole(string $role, string $title, string $message, array $channels = ['database'], array $data = []);
-
-    public function broadcast(string $title, string $message, array $channels = ['database'], array $data = []);
-
-    public function sendToTenant(int $tenantId, string $title, string $message, array $channels = ['database'], array $data = [], ?string $target = null): void;
-
-    public function sendToUserType(int $userType, string $title, string $message, array $channels = ['database'], array $data = []): void;
-
-    public function sendToAllSystemUsers(string $title, string $message, array $channels = ['database', 'fcm'], array $data = []): void;
-
     public function sendSystemNotification(
         NotificationType $type,
         Model $user,
@@ -127,31 +117,6 @@ interface NotificationServiceInterface
         array $data = [],
         ?string $target = null
     ): void;
-
-    /**
-     * Send notification to users by type key (all users of type or specific user IDs)
-     *
-     * @param  string  $userTypeKey  User type key (customer/user, admin, tenant_admin)
-     * @param  array|null  $userIds  Array of user IDs to send to, or null to send to all users of that type
-     * @param  string  $title  Notification title
-     * @param  string  $message  Notification message
-     * @param  array  $channels  Notification channels (database, email, sms, fcm)
-     * @param  NotificationType|null  $type  Notification type enum
-     * @param  array  $data  Additional notification data
-     * @return array Result array with recipients_count and other info
-     *
-     * @throws \InvalidArgumentException If user type is invalid
-     * @throws \RuntimeException If no users found
-     */
-    public function sendNotificationByUserType(
-        string $userTypeKey,
-        ?array $userIds,
-        string $title,
-        string $message,
-        array $channels = ['database'],
-        ?NotificationType $type = null,
-        array $data = []
-    ): array;
 
     /**
      * Resend a failed or pending notification by id.

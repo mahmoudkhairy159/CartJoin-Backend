@@ -9,32 +9,31 @@ use App\Enums\Tenancy\Surface;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\App;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Lang;
 use Modules\Admin\App\Models\Admin;
+use Modules\Notification\App\Contracts\NotificationDeliveryRepositoryInterface;
 use Modules\Notification\App\Contracts\NotificationRepositoryInterface;
 use Modules\Notification\App\Contracts\NotificationServiceInterface;
 use Modules\Notification\App\Contracts\SmsTransportInterface;
-use Modules\Notification\App\Enums\NotificationDeliveryStatus;
 use Modules\Notification\App\Enums\NotificationTarget;
 use Modules\Notification\App\Enums\NotificationType;
 use Modules\Notification\App\Enums\NotificationUserType;
 use Modules\Notification\App\Models\Notification;
-use Modules\Notification\App\Models\NotificationCampaign;
 use Modules\Notification\App\Models\NotificationDelivery;
 use Modules\Notification\App\Models\NotificationSubscription;
 use Modules\Notification\App\Models\NotificationTopic as ModelsNotificationTopic;
-use Modules\Notification\App\Models\NotificationUser;
 use Modules\TenantAdmin\App\Models\TenantAdmin;
 use Modules\User\App\Models\User;
-use Modules\Vendor\App\Enums\TenantVendorStatus;
-use Modules\Vendor\App\Models\TenantVendor;
 use Modules\VendorAdmin\App\Models\VendorAdmin;
 
 class NotificationService implements NotificationServiceInterface
 {
     public function __construct(
+        private readonly NotificationDeliveryRepositoryInterface $deliveries,
+
         protected NotificationRepositoryInterface $repository,
         protected NotificationDeliveryService $delivery,
     ) {}
@@ -81,7 +80,7 @@ class NotificationService implements NotificationServiceInterface
      */
     public function updateNotification(int $id, array $attributes, array $translations = [], array $with = []): ?Notification
     {
-        if ($this->repository->isPrivateNotice($id) || $this->isManagedDelivery($id)) {
+        if ($this->repository->isPrivateNotice($id) || $this->repository->isManagedDelivery($id)) {
             return null;
         }
         $updated = DB::transaction(function () use ($id, $attributes, $translations) {
@@ -101,15 +100,8 @@ class NotificationService implements NotificationServiceInterface
 
     public function deleteNotification(int $id): bool
     {
-        return ! $this->repository->isPrivateNotice($id) && ! $this->isManagedDelivery($id)
+        return ! $this->repository->isPrivateNotice($id) && ! $this->repository->isManagedDelivery($id)
             && (bool) $this->repository->deleteOne($id);
-    }
-
-    private function isManagedDelivery(int $id): bool
-    {
-        return NotificationCampaign::query()->where('system_notification_id', $id)->exists()
-            || NotificationDelivery::query()->where('system_notification_id', $id)
-                ->whereIn('status', NotificationDeliveryStatus::openValues())->exists();
     }
 
     /**
@@ -138,11 +130,8 @@ class NotificationService implements NotificationServiceInterface
 
     public function getDeliverySummary(int $notificationId): array
     {
-        $rows = NotificationDelivery::query()->where('system_notification_id', $notificationId)
-            ->selectRaw('channel, status, COUNT(*) as total')
-            ->groupBy('channel', 'status')->get();
-        $overdue = NotificationDelivery::query()->where('system_notification_id', $notificationId)
-            ->whereIn('status', NotificationDeliveryStatus::openValues())->where('available_at', '<', now()->subMinutes(5))->count();
+        $rows = $this->deliveries->summary($notificationId);
+        $overdue = $rows->sum('overdue');
 
         return [
             'channels' => $rows->groupBy(fn (NotificationDelivery $row) => $row->channel->label())
@@ -322,7 +311,7 @@ class NotificationService implements NotificationServiceInterface
             throw new \InvalidArgumentException('A typed notification recipient is required.');
         }
 
-        $actor = $class::query()->find($id);
+        $actor = $this->repository->actor($class, $id);
         if ($actor) {
             $this->sendToUser($actor, $title, $message, [$channel], $data, $target);
         }
@@ -362,7 +351,7 @@ class NotificationService implements NotificationServiceInterface
         // Determine target if not provided (handle as custom notification)
         if ($target === null) {
             $userType = get_class($user);
-            $target = $this->determineNotificationTarget($userType, [$user->id]);
+            $target = $this->determineNotificationTarget($userType);
         }
 
         $this->sendToUser($user, $title, $message, $channels, array_merge($data, [
@@ -415,7 +404,7 @@ class NotificationService implements NotificationServiceInterface
                     sourceKey: $data['_notification_source_key'] ?? null,
                 );
                 if ((int) $delivery->system_notification_id !== (int) $notification->id) {
-                    $notification->delete();
+                    $this->repository->removeDuplicate($notification);
                 }
             }
         });
@@ -476,21 +465,8 @@ class NotificationService implements NotificationServiceInterface
             // Use broadcast mode: single notification + pivot table (works for 1 or more recipients)
             $this->sendBroadcast($users, $title, $message, $channels, $data, $target);
         } else {
-            // Legacy mode: create separate notification for each user
-            $userClass = config('notification.config.user_model')
-                ?? config('notification.user_model')
-                ?? User::class;
-
-            foreach ($users as $user) {
-                // If it's an ID, fetch the user
-                if (is_numeric($user)) {
-                    $user = $userClass::find($user);
-                }
-
-                // If it's a model instance, use it directly
-                if ($user instanceof Model) {
-                    $this->sendToUser($user, $title, $message, $channels, $data, $target);
-                }
+            foreach ($this->resolveRecipients($users) as $user) {
+                $this->sendToUser($user, $title, $message, $channels, $data, $target);
             }
         }
     }
@@ -500,10 +476,8 @@ class NotificationService implements NotificationServiceInterface
      */
     protected function sendBroadcast(array $users, string $title, string $message, array $channels = ['database'], array $data = [], ?string $target = null): void
     {
-        $actors = collect($users)->map(fn ($user) => $user instanceof Model
-            ? $user
-            : User::query()->find($user))
-            ->filter(fn ($actor) => $actor && NotificationUserType::fromClass($actor::class) !== null)
+        $actors = $this->resolveRecipients($users)
+            ->filter(fn ($actor) => NotificationUserType::fromClass($actor::class) !== null)
             ->unique(fn (Model $actor) => $actor::class.':'.$actor->getKey())
             ->values();
         $channels = array_values(array_unique($channels));
@@ -519,7 +493,7 @@ class NotificationService implements NotificationServiceInterface
             foreach ($actors as $actor) {
                 $recorded = false;
                 foreach ($channels as $channel) {
-                    $recipient = NotificationUser::create([
+                    $recipient = $this->repository->addRecipient([
                         'system_notification_id' => $notification->id,
                         'user_id' => $actor->getKey(),
                         'user_type' => $actor::class,
@@ -537,48 +511,17 @@ class NotificationService implements NotificationServiceInterface
                     if ((int) $delivery->system_notification_id === (int) $notification->id) {
                         $recorded = true;
                     } else {
-                        $recipient->delete();
+                        $this->repository->removeDuplicate($recipient);
                     }
                 }
                 $recordedActors += (int) $recorded;
             }
             if ($recordedActors > 0) {
-                $notification->update(['recipients_count' => $recordedActors]);
+                $this->repository->updateNotice($notification, ['recipients_count' => $recordedActors]);
             } else {
-                $notification->delete();
+                $this->repository->removeDuplicate($notification);
             }
         });
-    }
-
-    /**
-     * Send to all users in a tenant.
-     */
-    public function sendToTenant(int $tenantId, string $title, string $message, array $channels = ['database'], array $data = [], ?string $target = null): void
-    {
-        $userClass = config('notification.user_model', User::class);
-
-        $userClass::whereHas('tenantCustomers', fn ($q) => $q->where('tenant_customers.tenant_id', $tenantId)->where('tenant_customers.is_active', 1)->where('tenant_customers.blocked', 0))
-            ->chunk(500, function ($users) use ($title, $message, $channels, $data, $target, $tenantId) {
-                $data['_notification_tenant_id'] = $tenantId;
-                foreach ($users as $user) {
-                    $this->sendToUser($user, $title, $message, $channels, $data, $target);
-                }
-            });
-    }
-
-    /**
-     * Send to users by user type
-     */
-    public function sendToUserType(int $userType, string $title, string $message, array $channels = ['database'], array $data = []): void
-    {
-        $userClass = config('notification.user_model', User::class);
-
-        $userClass::where('type', $userType)
-            ->chunk(500, function ($users) use ($title, $message, $channels, $data) {
-                foreach ($users as $user) {
-                    $this->sendToUser($user, $title, $message, $channels, $data);
-                }
-            });
     }
 
     /**
@@ -603,48 +546,6 @@ class NotificationService implements NotificationServiceInterface
                     '_notification_tenant_id' => $tenantId,
                     'topic_id' => $catalogue->id,
                 ]));
-            }
-        });
-    }
-
-    /**
-     * Send to all users with a specific role
-     */
-    public function sendToRole(string $role, string $title, string $message, array $channels = ['database'], array $data = [])
-    {
-        $userClass = config('notification.user_model', User::class);
-
-        // Try spatie/laravel-permission first
-        if (method_exists($userClass, 'role')) {
-            $users = $userClass::role($role)->get();
-        } else {
-            // Fallback: if roles are stored differently, adjust this query
-            $users = $userClass::whereHas('roles', fn ($q) => $q->where('name', $role))->get();
-        }
-
-        foreach ($users as $user) {
-            $this->sendToUser($user, $title, $message, $channels, $data);
-        }
-    }
-
-    /**
-     * Broadcast to all users in the system
-     */
-    public function broadcast(string $title, string $message, array $channels = ['database'], array $data = [])
-    {
-        $this->sendToAllSystemUsers($title, $message, $channels, $data);
-    }
-
-    /**
-     * Send to all users in the system
-     */
-    public function sendToAllSystemUsers(string $title, string $message, array $channels = ['database', 'fcm'], array $data = []): void
-    {
-        $userClass = config('notification.user_model', User::class);
-
-        $userClass::chunk(500, function ($users) use ($title, $message, $channels, $data) {
-            foreach ($users as $user) {
-                $this->sendToUser($user, $title, $message, $channels, $data);
             }
         });
     }
@@ -707,8 +608,7 @@ class NotificationService implements NotificationServiceInterface
         $this->subscribeToTopic($subscriber, $topicKey, $channels);
 
         $topic = $this->visibleTopics()->where('key', $topicKey)->first();
-        $subscription = NotificationSubscription::where('subscriber_id', $subscriber->id)
-            ->where('subscriber_type', get_class($subscriber))
+        $subscription = $this->repository->subscriptions($subscriber)
             ->where('topic_id', $topic?->id)
             ->first();
 
@@ -781,8 +681,7 @@ class NotificationService implements NotificationServiceInterface
      */
     public function getUserSubscriptions($subscriber): array
     {
-        $subscriptions = NotificationSubscription::where('subscriber_id', $subscriber->id)
-            ->where('subscriber_type', get_class($subscriber))
+        $subscriptions = $this->repository->subscriptions($subscriber)
             ->where('is_active', true)
             ->whereIn('topic_id', $this->visibleTopics()->select('id'))
             ->with('topic')
@@ -813,18 +712,10 @@ class NotificationService implements NotificationServiceInterface
         };
         if ($guard !== null) {
             $actor = auth($guard)->user();
-            $canUseTenantTopics = $actor instanceof Model && $tenantId !== null && $this->hasTopicWorkspace($actor, $tenantId);
+            $canUseTenantTopics = $actor instanceof Model && $tenantId !== null && $this->repository->hasTopicWorkspace($actor, $tenantId);
         }
 
-        return ModelsNotificationTopic::query()->where('is_active', 1)
-            ->where(function (Builder $query) use ($tenantId, $canUseTenantTopics): void {
-                $query->where(fn (Builder $global) => $global->whereIn('type', ['custom', 'system', 'all_users'])
-                    ->whereNull('identifier')->where('key', 'not like', 'tenant:%')
-                    ->where('key', 'not like', 'role:%')->where('key', 'not like', 'user_type:%'));
-                if ($canUseTenantTopics) {
-                    $query->orWhere(fn (Builder $scoped) => $scoped->where('type', 'tenant')->where('identifier', (string) $tenantId));
-                }
-            });
+        return $this->repository->visibleTopics($tenantId, $canUseTenantTopics);
     }
 
     private function canUseTopic(ModelsNotificationTopic $topic, Model $actor): bool
@@ -835,19 +726,7 @@ class NotificationService implements NotificationServiceInterface
         $tenantId = app(TenantContextInterface::class)->id();
 
         return $topic->type !== 'tenant' || ($tenantId !== null
-            && (string) $tenantId === $topic->identifier && $this->hasTopicWorkspace($actor, $tenantId));
-    }
-
-    private function hasTopicWorkspace(Model $actor, int $tenantId): bool
-    {
-        return match ($actor::class) {
-            User::class => ! $actor->is_guest && $actor->tenantCustomers()
-                ->where('tenant_id', $tenantId)->where('is_active', 1)->where('blocked', 0)->exists(),
-            TenantAdmin::class => (int) $actor->tenant_id === $tenantId,
-            VendorAdmin::class => TenantVendor::query()->where('tenant_id', $tenantId)->where('vendor_id', $actor->vendor_id)
-                ->where('status', TenantVendorStatus::APPROVED->value)->exists(),
-            default => false,
-        };
+            && (string) $tenantId === $topic->identifier && $this->repository->hasTopicWorkspace($actor, $tenantId));
     }
 
     /**
@@ -911,131 +790,13 @@ class NotificationService implements NotificationServiceInterface
         return $translations;
     }
 
-    /**
-     * Send notification to users by type key (all users of type or specific user IDs)
-     */
-    public function sendNotificationByUserType(
-        string $userTypeKey,
-        ?array $userIds,
-        string $title,
-        string $message,
-        array $channels = ['database'],
-        ?NotificationType $type = null,
-        array $data = []
-    ): array {
-        // Get user type mappings from user input
-        $userClass = NotificationUserType::getClass(intval($userTypeKey));
-        $target = $this->determineNotificationTarget($userClass, $userIds);
-        if (! $userClass || ! class_exists($userClass)) {
-            throw new \InvalidArgumentException("Invalid user type: {$userTypeKey}");
-        }
-
-        // Merge notification type into data
-        $notificationData = array_replace($data, [
-            'type' => $type?->value ?? NotificationType::CUSTOM->value,
-        ]);
-
-        $translations = $data['translations'] ?? [];
-
-        // If user_ids is null, send to all users of that type
-        if (empty($userIds)) {
-            // Get all users of the specified type
-            $users = $userClass::all();
-
-            if ($users->isEmpty()) {
-                throw new \RuntimeException("No users found for user type: {$userTypeKey}");
-            }
-
-            // Send to all users
-            $this->sendToUsers(
-                $users->all(),
-                $title,
-                $message,
-                $channels,
-                $notificationData,
-                $target,
-                true // Use broadcast mode for better performance
-            );
-
-            return [
-                'user_type' => $userTypeKey,
-                'recipients_count' => $users->count(),
-                'channels' => $channels,
-                'title' => $title,
-                'message' => $message,
-                'translations' => $translations,
-            ];
-        } else {
-            // Send to specific users
-            $users = [];
-
-            foreach ($userIds as $userId) {
-                $user = $userClass::find($userId);
-                if (! $user) {
-                    throw new \RuntimeException("User not found: {$userId} for type {$userTypeKey}");
-                }
-                $users[] = $user;
-            }
-
-            // If only one user, use sendToUser, otherwise use sendToUsers
-            if (count($users) === 1) {
-                $this->sendToUser(
-                    $users[0],
-                    $title,
-                    $message,
-                    $channels,
-                    $notificationData,
-                    $target
-                );
-            } else {
-                $this->sendToUsers(
-                    $users,
-                    $title,
-                    $message,
-                    $channels,
-                    $notificationData,
-                    $target,
-                    true // Use broadcast mode for better performance
-                );
-            }
-
-            return [
-                'user_ids' => $userIds,
-                'user_type' => $userTypeKey,
-                'recipients_count' => count($users),
-                'channels' => $channels,
-                'title' => $title,
-                'message' => $message,
-                'translations' => $translations,
-            ];
-        }
-    }
-
-    /**
-     * Determine notification target based on user type and user IDs
-     */
-    private function determineNotificationTarget(?string $userType, ?array $userIds): ?string
+    private function determineNotificationTarget(?string $userType): ?string
     {
-        if ($userType === null) {
-            return null;
-        }
-
-        // An empty array means "everyone of this type", same as null.
-        $isBroadcastToAll = empty($userIds);
-
         $target = match ($userType) {
-            User::class => $isBroadcastToAll
-                ? NotificationTarget::ALL_CUSTOMERS
-                : NotificationTarget::SPECIFIC_CUSTOMERS,
-            TenantAdmin::class => $isBroadcastToAll
-                ? NotificationTarget::ALL_TENANT_ADMINS
-                : NotificationTarget::SPECIFIC_TENANT_ADMINS,
-            Admin::class => $isBroadcastToAll
-                ? NotificationTarget::ALL_ADMINS
-                : NotificationTarget::SPECIFIC_ADMINS,
-            VendorAdmin::class => $isBroadcastToAll
-                ? NotificationTarget::ALL_VENDOR_ADMINS
-                : NotificationTarget::SPECIFIC_VENDOR_ADMINS,
+            User::class => NotificationTarget::SPECIFIC_CUSTOMERS,
+            TenantAdmin::class => NotificationTarget::SPECIFIC_TENANT_ADMINS,
+            Admin::class => NotificationTarget::SPECIFIC_ADMINS,
+            VendorAdmin::class => NotificationTarget::SPECIFIC_VENDOR_ADMINS,
             default => null,
         };
 
@@ -1077,5 +838,14 @@ class NotificationService implements NotificationServiceInterface
         }
 
         return ['notification_id' => (int) $notification->id, 'queued' => $queued, 'recipients_count' => $queued];
+    }
+
+    private function resolveRecipients(array $users): Collection
+    {
+        $ids = collect($users)->filter(fn ($user) => is_numeric($user))->map(fn ($id) => (int) $id)->unique()->all();
+        $customers = $ids === [] ? collect() : $this->repository->customersById($ids);
+
+        return collect($users)->map(fn ($user) => $user instanceof Model
+            ? $user : (is_numeric($user) ? $customers->get((int) $user) : null))->filter();
     }
 }

@@ -5,8 +5,12 @@ declare(strict_types=1);
 namespace Modules\Notification\App\Contracts;
 
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Collection;
 use Modules\BaseModule\App\Contracts\CrudRepositoryInterface;
 use Modules\Notification\App\Models\Notification;
+use Modules\Notification\App\Models\NotificationUser;
 
 interface NotificationRepositoryInterface extends CrudRepositoryInterface
 {
@@ -39,4 +43,22 @@ interface NotificationRepositoryInterface extends CrudRepositoryInterface
     ): LengthAwarePaginator;
 
     public function syncTranslations(int $id, array $translations): bool;
+
+    public function updateNotice(Notification $notice, array $values): void;
+
+    public function addRecipient(array $attributes): NotificationUser;
+
+    public function actor(string $class, int|string $id): ?Model;
+
+    public function customersById(array $ids): Collection;
+
+    public function subscriptions(Model $subscriber): Builder;
+
+    public function isManagedDelivery(int $id): bool;
+
+    public function hasTopicWorkspace(Model $actor, int $tenantId): bool;
+
+    public function visibleTopics(?int $tenantId, bool $canUseTenantTopics): Builder;
+
+    public function removeDuplicate(Notification|NotificationUser $row): void;
 }

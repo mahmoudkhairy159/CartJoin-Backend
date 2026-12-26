@@ -9,27 +9,29 @@ use App\Enums\Tenancy\Surface;
 use App\Support\ApiPagination;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\Notification\App\Contracts\NotificationRepositoryInterface;
+use Modules\Notification\App\Enums\NotificationDeliveryStatus;
 use Modules\Notification\App\Enums\NotificationUserType;
 use Modules\Notification\App\Models\Notification;
+use Modules\Notification\App\Models\NotificationCampaign;
+use Modules\Notification\App\Models\NotificationDelivery;
+use Modules\Notification\App\Models\NotificationSubscription;
+use Modules\Notification\App\Models\NotificationTopic;
 use Modules\Notification\App\Models\NotificationUser;
 use Modules\Notification\App\Support\InboxCategory;
 use Modules\Subscription\App\Contracts\BillingNoticeSettingsServiceInterface;
 use Modules\TenantAdmin\App\Models\TenantAdmin;
 use Modules\User\App\Models\User;
+use Modules\Vendor\App\Enums\TenantVendorStatus;
+use Modules\Vendor\App\Models\TenantVendor;
+use Modules\VendorAdmin\App\Models\VendorAdmin;
+use RuntimeException;
 
-/**
- * Notification persistence.
- *
- * Following the project convention, repositories have no interface — the
- * Service injects the concrete repository and only the Service is bound to a
- * contract. The inherited CustomBaseRepository supplies the base CRUD
- * (createOne/updateOne/deleteOne/getOneById/getAll); the methods below add the
- * Notification-specific polymorphic-recipient and pivot-table queries.
- */
 class NotificationRepository extends CustomBaseRepository implements NotificationRepositoryInterface
 {
     /**
@@ -110,7 +112,8 @@ class NotificationRepository extends CustomBaseRepository implements Notificatio
         }
 
         // Create notification
-        $notification = Notification::create($data);
+        $notification = new Notification($data);
+        $this->persistNotice($notification);
 
         // Save translations to the translation table
         if (! empty($translations)) {
@@ -118,13 +121,13 @@ class NotificationRepository extends CustomBaseRepository implements Notificatio
                 $notification->translateOrNew($locale)->title = $translation['title'] ?? '';
                 $notification->translateOrNew($locale)->message = $translation['message'] ?? '';
             }
-            $notification->save();
+            $this->persistNotice($notification);
         } elseif (! empty($title) || ! empty($message)) {
             // Backward compatibility: if only title/message provided (no translations), save in current locale
             $locale = app()->getLocale() ?? 'en';
             $notification->translateOrNew($locale)->title = $title ?? '';
             $notification->translateOrNew($locale)->message = $message ?? '';
-            $notification->save();
+            $this->persistNotice($notification);
         }
 
         return $notification->fresh();
@@ -535,5 +538,86 @@ class NotificationRepository extends CustomBaseRepository implements Notificatio
     {
         return $query->where(fn (Builder $scope) => $scope->whereNull('system_notifications.type')
             ->orWhereNotIn('system_notifications.type', self::PRIVATE_TYPES));
+    }
+
+    private function persistNotice(Notification $notice): void
+    {
+        if (! $notice->save()) {
+            throw new RuntimeException('Notification was not persisted.');
+        }
+    }
+
+    public function updateNotice(Notification $notice, array $values): void
+    {
+        $this->persistNotice($notice->fill($values));
+    }
+
+    public function addRecipient(array $attributes): NotificationUser
+    {
+        $recipient = new NotificationUser($attributes);
+        if (! $recipient->save()) {
+            throw new RuntimeException('Notification recipient was not persisted.');
+        }
+
+        return $recipient;
+    }
+
+    public function actor(string $class, int|string $id): ?Model
+    {
+        return $class::query()->find($id);
+    }
+
+    public function customersById(array $ids): Collection
+    {
+        $class = config('notification.config.user_model') ?? config('notification.user_model') ?? User::class;
+
+        return $class::query()->whereKey($ids)->get()->keyBy('id');
+    }
+
+    public function subscriptions(Model $subscriber): Builder
+    {
+        return NotificationSubscription::query()->where('subscriber_id', $subscriber->id)
+            ->where('subscriber_type', get_class($subscriber));
+    }
+
+    public function isManagedDelivery(int $id): bool
+    {
+        return NotificationCampaign::query()->where('system_notification_id', $id)->exists()
+            || NotificationDelivery::query()->where('system_notification_id', $id)
+                ->whereIn('status', NotificationDeliveryStatus::openValues())->exists();
+    }
+
+    public function hasTopicWorkspace(Model $actor, int $tenantId): bool
+    {
+        return match ($actor::class) {
+            User::class => ! $actor->is_guest && $actor->tenantCustomers()
+                ->where('tenant_id', $tenantId)->where('is_active', 1)->where('blocked', 0)->exists(),
+            TenantAdmin::class => (int) $actor->tenant_id === $tenantId,
+            VendorAdmin::class => TenantVendor::query()->where('tenant_id', $tenantId)->where('vendor_id', $actor->vendor_id)
+                ->where('status', TenantVendorStatus::APPROVED->value)
+                ->whereExists(fn ($vendor) => $vendor->selectRaw('1')->from('vendors')
+                    ->whereColumn('vendors.id', 'tenant_vendors.vendor_id')->where('vendors.is_active', 1))->exists(),
+            default => false,
+        };
+    }
+
+    public function visibleTopics(?int $tenantId, bool $canUseTenantTopics): Builder
+    {
+        return NotificationTopic::query()->where('is_active', 1)
+            ->where(function (Builder $query) use ($tenantId, $canUseTenantTopics): void {
+                $query->where(fn (Builder $global) => $global->whereIn('type', ['custom', 'system', 'all_users'])
+                    ->whereNull('identifier')->where('key', 'not like', 'tenant:%')
+                    ->where('key', 'not like', 'role:%')->where('key', 'not like', 'user_type:%'));
+                if ($canUseTenantTopics) {
+                    $query->orWhere(fn (Builder $scoped) => $scoped->where('type', 'tenant')->where('identifier', (string) $tenantId));
+                }
+            });
+    }
+
+    public function removeDuplicate(Notification|NotificationUser $row): void
+    {
+        if (! $row->delete()) {
+            throw new RuntimeException('Duplicate notification record was not removed.');
+        }
     }
 }

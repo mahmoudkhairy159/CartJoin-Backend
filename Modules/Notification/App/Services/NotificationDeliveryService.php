@@ -8,7 +8,6 @@ use App\Contracts\Tenancy\TenantContextInterface;
 use App\Enums\Tenancy\Origin;
 use App\Enums\Tenancy\Surface;
 use App\Exceptions\Tenancy\TenantNotResolvable;
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -17,6 +16,7 @@ use Illuminate\Support\Facades\RateLimiter;
 use Modules\Notification\App\Contracts\CustomerMarketingConsentInterface;
 use Modules\Notification\App\Contracts\NotificationDeliveryRepositoryInterface;
 use Modules\Notification\App\Contracts\NotificationPushEndpointRepositoryInterface;
+use Modules\Notification\App\Contracts\NotificationRepositoryInterface;
 use Modules\Notification\App\Contracts\SmsTransportInterface;
 use Modules\Notification\App\Enums\NotificationCampaignStatus;
 use Modules\Notification\App\Enums\NotificationDeliveryChannel as Channel;
@@ -24,18 +24,14 @@ use Modules\Notification\App\Enums\NotificationDeliveryStatus as Status;
 use Modules\Notification\App\Enums\NotificationUserType as Recipient;
 use Modules\Notification\App\Jobs\SendNotificationJob;
 use Modules\Notification\App\Models\Notification;
-use Modules\Notification\App\Models\NotificationCampaign;
 use Modules\Notification\App\Models\NotificationDelivery;
 use Modules\Notification\App\Models\NotificationPushEndpoint;
-use Modules\Notification\App\Models\NotificationSubscription;
-use Modules\Notification\App\Models\NotificationUser;
 use Modules\Notification\App\Services\Drivers\EmailDriver;
 use Modules\Notification\App\Services\Drivers\FcmDriver;
 use Modules\Notification\App\Support\InboxAction;
 use Modules\Storefront\App\Support\DiscoveryOrigin;
 use Modules\Tenant\App\Contracts\TenantDomainServiceInterface;
 use Modules\User\App\Models\User;
-use Modules\Vendor\App\Enums\TenantVendorStatus;
 use Throwable;
 
 final class NotificationDeliveryService
@@ -43,6 +39,8 @@ final class NotificationDeliveryService
     private const MAX_ATTEMPTS = 4;
 
     public function __construct(
+        private readonly NotificationRepositoryInterface $notifications,
+
         private readonly NotificationDeliveryRepositoryInterface $deliveries,
         private readonly NotificationPushEndpointRepositoryInterface $endpoints,
         private readonly TenantContextInterface $context,
@@ -215,20 +213,16 @@ final class NotificationDeliveryService
     public function cancelCampaign(int $campaignId): int
     {
         return DB::transaction(function () use ($campaignId): int {
-            $cancelled = $this->deliveries->byCampaign($campaignId)
-                ->whereIn('status', [Status::PENDING->value, Status::RETRY->value])
-                ->update(['status' => Status::CANCELLED->value, 'reason' => 'campaign_cancelled', 'claimed_at' => null]);
+            $cancelled = $this->deliveries->cancelPending($campaignId);
             if ($cancelled === 0) {
                 return 0;
             }
 
             $rows = $this->deliveries->byCampaign($campaignId)->where('status', Status::CANCELLED->value);
             foreach ((clone $rows)->distinct()->pluck('system_notification_id') as $id) {
-                $notification = Notification::query()->lockForUpdate()->find($id);
+                $notification = $this->deliveries->lockCampaignNotice($campaignId, (int) $id);
                 if ($notification) {
-                    $pivots = (clone $rows)->where('system_notification_id', $id)->select('system_notification_user_id');
-                    NotificationUser::query()->where('system_notification_id', $id)->whereIn('id', $pivots)
-                        ->update(['status' => 'failed', 'sent_at' => null]);
+                    $this->deliveries->failCancelledRecipients($rows, (int) $id);
                     $this->projectBroadcast($notification);
                 }
             }
@@ -270,9 +264,9 @@ final class NotificationDeliveryService
                 return null;
             }
             if ($delivery->channel === Channel::FCM && $delivery->system_notification_user_id !== null) {
-                $inboxStatus = $this->pairedInbox($delivery)->value('status');
+                $inboxStatus = $this->deliveries->pairedInbox($delivery)->value('status');
                 if ($inboxStatus === 'pending') {
-                    $delivery->update(['available_at' => now()->addSeconds(10)]);
+                    $this->deliveries->updateDelivery($delivery, ['available_at' => now()->addSeconds(10)]);
 
                     return null;
                 }
@@ -287,12 +281,12 @@ final class NotificationDeliveryService
             $delay = max(1, (int) config("notification.rate_limit_decay.{$channel}", 1)) * 60;
             $limitKey = "notification_delivery:{$channel}";
             if (! RateLimiter::attempt($limitKey, $limit, fn () => true, $delay)) {
-                $delivery->update(['available_at' => now()->addSeconds(max(1, RateLimiter::availableIn($limitKey)))]);
+                $this->deliveries->updateDelivery($delivery, ['available_at' => now()->addSeconds(max(1, RateLimiter::availableIn($limitKey)))]);
 
                 return null;
             }
 
-            $delivery->update([
+            $this->deliveries->updateDelivery($delivery, [
                 'status' => Status::PROCESSING,
                 'claimed_at' => now(),
                 'attempt_count' => min(250, $delivery->attempt_count + 1),
@@ -305,8 +299,8 @@ final class NotificationDeliveryService
 
     private function send(NotificationDelivery $delivery): void
     {
-        $notification = Notification::query()->with('translations')->find($delivery->system_notification_id);
-        $actor = $this->recipient($delivery);
+        $notification = $this->deliveries->notice($delivery)->with('translations')->first();
+        $actor = $this->deliveries->recipient($delivery);
         $reason = $this->suppression($delivery, $notification, $actor);
         if ($reason !== null) {
             $this->complete($delivery, Status::SUPPRESSED, $reason);
@@ -366,13 +360,13 @@ final class NotificationDeliveryService
     ): void {
         $started = DB::transaction(function () use ($delivery, $notification, $endpoint): ?array {
             if (! $this->campaignActive($delivery, lock: true) || ! $this->holdsClaim($delivery)
-                || ! Notification::query()->whereKey($notification->id)->exists()) {
+                || ! $this->deliveries->notice($delivery)->exists()) {
                 return null;
             }
             if ($delivery->purpose === 'offers' && $delivery->channel === Channel::EMAIL) {
-                User::query()->whereKey($delivery->recipient_id)->lockForUpdate()->first();
+                $this->deliveries->lockBuyer((int) $delivery->recipient_id);
             }
-            $actor = $this->recipient($delivery);
+            $actor = $this->deliveries->recipient($delivery);
             if ($this->suppression($delivery, $notification, $actor) !== null) {
                 return null;
             }
@@ -399,7 +393,7 @@ final class NotificationDeliveryService
                 // A retry applies to the original failed destination only.
                 return null;
             }
-            if ($this->frequencyLimited($delivery)) {
+            if ($this->deliveries->frequencyLimited($delivery)) {
                 return null;
             }
 
@@ -469,33 +463,6 @@ final class NotificationDeliveryService
         }
     }
 
-    private function recipient(NotificationDelivery $delivery): ?Model
-    {
-        $class = Recipient::getClass($delivery->recipient_type->value);
-        $actor = $class::query()->where('is_active', 1)->where('blocked', 0)->find($delivery->recipient_id);
-        if (! $actor || $actor->deleted_by_user_at !== null || ($actor instanceof User && $actor->is_guest)) {
-            return null;
-        }
-
-        $tenant = $delivery->tenant_id;
-        if ($tenant === null) {
-            return $actor;
-        }
-
-        $eligible = match ($delivery->recipient_type) {
-            Recipient::CUSTOMER => $actor->tenantCustomers()->where('tenant_id', $tenant)
-                ->where('is_active', 1)->where('blocked', 0)->exists(),
-            Recipient::TENANT_ADMIN => (int) $actor->tenant_id === $tenant,
-            Recipient::VENDOR_ADMIN => DB::table('tenant_vendors')->where('tenant_id', $tenant)
-                ->where('vendor_id', $actor->vendor_id)->where('status', TenantVendorStatus::APPROVED->value)
-                ->whereExists(fn ($vendor) => $vendor->selectRaw('1')->from('vendors')
-                    ->whereColumn('vendors.id', 'tenant_vendors.vendor_id')->where('vendors.is_active', 1))->exists(),
-            Recipient::ADMIN => true,
-        };
-
-        return $eligible ? $actor : null;
-    }
-
     private function suppression(NotificationDelivery $delivery, ?Notification $notification, ?Model $actor): ?string
     {
         if (! $notification || ! $actor || (int) $notification->tenant_id !== (int) $delivery->tenant_id) {
@@ -506,12 +473,7 @@ final class NotificationDeliveryService
             return 'recipient_permission_revoked';
         }
         $channel = $delivery->channel->label();
-        if ($notification->topic_id !== null && ! NotificationSubscription::query()
-            ->where('topic_id', $notification->topic_id)->where('subscriber_type', $actor::class)
-            ->where('subscriber_id', $actor->getKey())->where('is_active', 1)
-            ->whereHas('topic', fn ($topic) => $topic->where('is_active', 1))
-            ->get()->contains(fn ($subscription) => $subscription->channels === null
-                || in_array($channel, $subscription->channels, true))) {
+        if ($notification->topic_id !== null && ! $this->deliveries->subscribed((int) $notification->topic_id, $actor, $channel)) {
             return 'topic_subscription_withdrawn';
         }
         if ($delivery->purpose !== null) {
@@ -537,35 +499,13 @@ final class NotificationDeliveryService
         return null;
     }
 
-    private function frequencyLimited(NotificationDelivery $delivery): bool
-    {
-        if ($delivery->purpose !== 'offers' || $delivery->channel !== Channel::EMAIL) {
-            return false;
-        }
-
-        return NotificationDelivery::query()->where('tenant_id', $delivery->tenant_id)
-            ->where('recipient_type', Recipient::CUSTOMER->value)->where('recipient_id', $delivery->recipient_id)
-            ->where('channel', Channel::EMAIL->value)->where('purpose', 'offers')->whereKeyNot($delivery->id)
-            ->whereExists(fn ($attempts) => $attempts->selectRaw('1')->from('notification_delivery_attempts')
-                ->whereColumn('notification_delivery_attempts.notification_delivery_id', 'notification_deliveries.id')
-                ->whereIn('notification_delivery_attempts.status', [Status::PROCESSING->value, Status::ACCEPTED->value, Status::UNKNOWN->value])
-                ->where('notification_delivery_attempts.started_at', '>', now()->subDay()))
-            ->exists();
-    }
-
     private function campaignActive(NotificationDelivery $delivery, bool $lock = false): bool
     {
         if ($delivery->campaign_id === null) {
             return true;
         }
 
-        $campaign = NotificationCampaign::query()->whereKey($delivery->campaign_id)
-            ->where('tenant_id', $delivery->tenant_id);
-        if ($lock) {
-            $campaign->lockForUpdate();
-        }
-
-        $campaign = $campaign->first();
+        $campaign = $this->deliveries->campaign($delivery, $lock);
 
         return $campaign?->status === NotificationCampaignStatus::PROCESSING
             && app(NotificationCampaignAuthorization::class)->hasActiveSender($campaign);
@@ -583,7 +523,7 @@ final class NotificationDeliveryService
 
     private function pushData(NotificationDelivery $delivery, Notification $notification): array
     {
-        $inbox = $this->pairedInbox($delivery)->where('status', 'sent')->exists();
+        $inbox = $this->deliveries->pairedInbox($delivery)->where('status', 'sent')->exists();
         $data = $inbox ? ['notification_id' => (string) $notification->id] : [];
         $url = InboxAction::relativeUrl($notification->data['url'] ?? null, Recipient::getClass($delivery->recipient_type->value));
         if ($url !== null) {
@@ -594,14 +534,6 @@ final class NotificationDeliveryService
         }
 
         return $data;
-    }
-
-    private function pairedInbox(NotificationDelivery $delivery): Builder
-    {
-        return NotificationUser::query()->where('system_notification_id', $delivery->system_notification_id)
-            ->where('user_id', $delivery->recipient_id)
-            ->where('user_type', Recipient::getClass($delivery->recipient_type->value))
-            ->where('channel', 'database');
     }
 
     private function emailData(NotificationDelivery $delivery, Notification $notification, Model $actor): array
@@ -657,7 +589,7 @@ final class NotificationDeliveryService
             default => Status::FAILED,
         };
         $reason = match (true) {
-            $attempts->isEmpty() => $this->frequencyLimited($delivery) ? 'frequency_limit' : 'no_eligible_destination',
+            $attempts->isEmpty() => $this->deliveries->frequencyLimited($delivery) ? 'frequency_limit' : 'no_eligible_destination',
             $hasRetry => 'retry_exhausted',
             $status === Status::UNKNOWN => 'provider_outcome_unknown',
             $status === Status::PARTIAL => 'some_destinations_failed',
@@ -680,7 +612,7 @@ final class NotificationDeliveryService
     private function project(NotificationDelivery $delivery, Status $status, ?string $reason = null, ?\DateTimeInterface $availableAt = null): void
     {
         $accepted = in_array($status, [Status::ACCEPTED, Status::PARTIAL, Status::ACCEPTED_TEST], true);
-        $delivery->update([
+        $this->deliveries->updateDelivery($delivery, [
             'status' => $status,
             'reason' => $reason,
             'available_at' => $availableAt ?? $delivery->available_at,
@@ -689,29 +621,28 @@ final class NotificationDeliveryService
         ]);
         $legacyStatus = $accepted ? 'sent' : (in_array($status->value, Status::openValues(), true) ? 'pending' : 'failed');
         $legacy = ['status' => $legacyStatus, 'sent_at' => $accepted ? now() : null];
-        $notification = Notification::query()->lockForUpdate()->find($delivery->system_notification_id);
+        $notification = $this->deliveries->notice($delivery)->lockForUpdate()->first();
         if (! $notification) {
             return;
         }
         if ($delivery->system_notification_user_id === null) {
-            $notification->update($legacy);
+            $this->notifications->updateNotice($notification, $legacy);
 
             return;
         }
 
-        $pivot = NotificationUser::query()->where('system_notification_id', $notification->id)->whereKey($delivery->system_notification_user_id);
-        $pivot->update($legacy);
+        $this->deliveries->projectRecipient($delivery, $legacy);
         $this->projectBroadcast($notification);
     }
 
     private function projectBroadcast(Notification $notification): void
     {
-        $statuses = $notification->users()->select('status')->distinct()->pluck('status');
+        $statuses = $this->deliveries->recipientStatuses($notification);
         $parentStatus = match (true) {
             $statuses->contains('pending') => 'pending',
             $statuses->contains('sent') => 'sent',
             default => 'failed',
         };
-        $notification->update(['status' => $parentStatus, 'sent_at' => $parentStatus === 'sent' ? ($notification->sent_at ?? now()) : null]);
+        $this->notifications->updateNotice($notification, ['status' => $parentStatus, 'sent_at' => $parentStatus === 'sent' ? ($notification->sent_at ?? now()) : null]);
     }
 }

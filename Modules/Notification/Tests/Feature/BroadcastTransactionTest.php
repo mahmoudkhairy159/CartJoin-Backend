@@ -5,12 +5,18 @@ declare(strict_types=1);
 namespace Modules\Notification\Tests\Feature;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
+use Modules\Notification\App\Contracts\NotificationDeliveryRepositoryInterface;
+use Modules\Notification\App\Enums\NotificationCampaignStatus;
 use Modules\Notification\App\Jobs\SendNotificationJob;
 use Modules\Notification\App\Models\Notification;
+use Modules\Notification\App\Models\NotificationCampaign;
+use Modules\Notification\App\Models\NotificationDelivery;
 use Modules\Notification\App\Models\NotificationUser;
 use Modules\Notification\App\Services\NotificationService;
 use Modules\User\App\Models\User;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 /**
@@ -145,5 +151,84 @@ class BroadcastTransactionTest extends TestCase
         );
 
         $this->assertSame(2, NotificationUser::count());
+    }
+
+    public static function requiredBroadcastWrites(): array
+    {
+        return [[NotificationUser::class], [NotificationDelivery::class]];
+    }
+
+    #[DataProvider('requiredBroadcastWrites')]
+    public function test_a_silently_rejected_broadcast_write_rolls_back_the_entire_notice(string $model): void
+    {
+        Queue::fake();
+        $model::creating(static fn () => false);
+        try {
+            app(NotificationService::class)->sendToUsers([$this->fakeRecipient(101), $this->fakeRecipient(102)],
+                'Atomic broadcast', 'Content', self::CHANNEL, [], null, true);
+            self::fail('The rejected write must stop the broadcast.');
+        } catch (\RuntimeException $error) {
+            self::assertStringContainsString('not persisted', $error->getMessage());
+        }
+        self::assertSame(0, Notification::count());
+        self::assertSame(0, NotificationUser::count());
+        self::assertSame(0, NotificationDelivery::count());
+        Queue::assertNothingPushed();
+    }
+
+    public function test_broadcast_resolves_customer_ids_in_one_read_and_keeps_one_notice_per_customer(): void
+    {
+        Queue::fake();
+        $users = User::factory()->count(3)->create();
+        $service = app(NotificationService::class);
+        DB::enableQueryLog();
+        try {
+            $service->sendToUsers([...$users->modelKeys(), $users->first()], 'Broadcast', 'Content', self::CHANNEL, [], null, true);
+            $lookups = collect(DB::getQueryLog())->filter(fn ($query) => str_contains(strtolower(str_replace(['"', chr(96)], '', $query['query'])), 'from users '));
+            self::assertCount(1, $lookups);
+        } finally {
+            DB::disableQueryLog();
+            DB::flushQueryLog();
+        }
+        self::assertSame(3, NotificationUser::count());
+        self::assertSame(3, NotificationDelivery::count());
+    }
+
+    public function test_a_replay_rolls_back_if_the_duplicate_recipient_cannot_be_removed(): void
+    {
+        Queue::fake();
+        $send = fn () => app(NotificationService::class)->sendToUsers([$this->fakeRecipient(11)],
+            'Replay', 'Content', self::CHANNEL, ['_notification_source_key' => 'replay-broadcast'], null, true);
+        $send();
+        NotificationUser::deleting(static fn () => false);
+        try {
+            $send();
+            self::fail('An orphaned recipient must not be committed.');
+        } catch (\RuntimeException $error) {
+            self::assertStringContainsString('not removed', $error->getMessage());
+        }
+        self::assertSame(1, Notification::count());
+        self::assertSame(1, NotificationUser::count());
+        self::assertSame(1, NotificationDelivery::count());
+    }
+
+    public function test_campaign_authorization_cannot_be_reused_for_a_different_notice(): void
+    {
+        Queue::fake();
+        $service = app(NotificationService::class);
+        $service->sendToUser($this->fakeRecipient(101), 'First', 'Content');
+        $service->sendToUser($this->fakeRecipient(102), 'Second', 'Content');
+        $delivery = NotificationDelivery::oldest('id')->firstOrFail();
+        $campaign = NotificationCampaign::create([
+            'system_notification_id' => $delivery->system_notification_id,
+            'status' => NotificationCampaignStatus::PROCESSING, 'purpose' => NotificationCampaign::OPERATIONAL,
+            'user_type' => 1, 'audience_mode' => NotificationCampaign::ALL, 'channels' => ['database'],
+            'notification_type' => 'custom', 'copy' => [], 'created_by' => 1,
+        ]);
+        $delivery->campaign_id = $campaign->id;
+        $repository = app(NotificationDeliveryRepositoryInterface::class);
+        self::assertTrue($repository->campaign($delivery, false)->is($campaign));
+        $delivery->system_notification_id = Notification::max('id');
+        self::assertNull($repository->campaign($delivery, false));
     }
 }

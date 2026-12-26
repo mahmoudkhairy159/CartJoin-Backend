@@ -10,7 +10,6 @@ use App\Enums\Tenancy\Surface;
 use App\Support\ApiPagination;
 use DateTimeZone;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -26,13 +25,9 @@ use Modules\Notification\App\Jobs\AdvanceNotificationCampaign;
 use Modules\Notification\App\Models\Notification;
 use Modules\Notification\App\Models\NotificationCampaign as Campaign;
 use Modules\Notification\App\Models\NotificationDelivery;
-use Modules\Notification\App\Models\NotificationUser;
 use Modules\Notification\App\Support\InboxAction;
 use Modules\Settings\App\Contracts\TenantSettingServiceInterface;
-use Modules\Tenant\App\Models\Tenant;
 use Modules\TenantAdmin\App\Models\TenantAdmin;
-use Modules\User\App\Enums\PreferredLanguageEnum;
-use Modules\User\App\Models\User;
 
 final readonly class NotificationCampaignService implements NotificationCampaignServiceInterface
 {
@@ -67,9 +62,7 @@ final readonly class NotificationCampaignService implements NotificationCampaign
                 'legacy_immediate' => (int) $immediate,
                 'request_hash' => $hash,
             ];
-            $campaign = $key
-                ? $this->campaigns->scoped($tenantId)->lockForUpdate()->createOrFirst(['request_key' => $key], $values)
-                : $this->campaigns->scoped($tenantId)->create($values);
+            $campaign = $this->campaigns->createCampaign($tenantId, $key, $values);
             abort_if($key && $campaign->request_hash !== $hash, 409, __('notification::campaign.request_conflict'));
             if ($immediate && $campaign->wasRecentlyCreated) {
                 $this->kick((int) $campaign->id);
@@ -85,7 +78,7 @@ final readonly class NotificationCampaignService implements NotificationCampaign
         $campaign = new Campaign($this->attributes($operator, $tenantId, $input) + ['tenant_id' => $tenantId]);
 
         return [
-            'estimated_recipients' => $this->audience($campaign, now())->count(),
+            'estimated_recipients' => $this->campaigns->audience($campaign, now())->count(),
             'channels' => $campaign->channels,
             'channel_availability' => $this->channelAvailability($campaign),
             'translations' => $campaign->copy,
@@ -111,7 +104,7 @@ final readonly class NotificationCampaignService implements NotificationCampaign
         return DB::transaction(function () use ($tenantId, $id, $attributes): Campaign {
             $campaign = $this->campaigns->scoped($tenantId)->lockForUpdate()->findOrFail($id);
             abort_unless($campaign->status === Status::DRAFT, 409, __('notification::campaign.not_draft'));
-            $campaign->update($attributes);
+            $this->campaigns->updateCampaign($campaign, $attributes);
 
             return $campaign;
         });
@@ -124,7 +117,7 @@ final readonly class NotificationCampaignService implements NotificationCampaign
             abort_unless(in_array($campaign->status, [Status::DRAFT, Status::SCHEDULED], true), 409, __('notification::campaign.already_started'));
             $this->authorizeAudience($operator, $campaign);
             $this->assertChannels($campaign, requireTransport: true);
-            $campaign->update([
+            $this->campaigns->updateCampaign($campaign, [
                 'status' => Status::SCHEDULED,
                 'scheduled_at' => $when?->utc() ?? now(),
                 'scheduled_by' => $operator->id,
@@ -144,7 +137,7 @@ final readonly class NotificationCampaignService implements NotificationCampaign
             $campaign = $this->campaigns->scoped($this->tenantId($operator))->lockForUpdate()->findOrFail($id);
             if ($campaign->status !== Status::CANCELLED) {
                 abort_unless(in_array($campaign->status, [Status::DRAFT, Status::SCHEDULED, Status::PROCESSING], true), 409, __('notification::campaign.already_finished'));
-                $campaign->update([
+                $this->campaigns->updateCampaign($campaign, [
                     'status' => Status::CANCELLED,
                     'cancelled_at' => now(),
                     'cancelled_by' => $operator->id,
@@ -158,7 +151,7 @@ final readonly class NotificationCampaignService implements NotificationCampaign
 
     public function overview(Campaign $campaign): array
     {
-        return NotificationDelivery::query()->where('campaign_id', $campaign->id)
+        return $this->campaigns->deliveries($campaign)
             ->selectRaw('channel, status, COUNT(*) as total')->groupBy('channel', 'status')->get()
             ->groupBy(fn (NotificationDelivery $entry) => $entry->channel->label())->map(fn ($entries) => $entries->mapWithKeys(
                 fn ($entry) => [$entry->status->label() => (int) $entry->total],
@@ -186,22 +179,12 @@ final readonly class NotificationCampaignService implements NotificationCampaign
 
     public function advanceDue(): void
     {
-        Campaign::query()->where('status', Status::SCHEDULED->value)->where('scheduled_at', '<=', now())
-            ->orderBy('scheduled_at')->orderBy('id')->limit(100)->pluck('id')
-            ->each(fn ($id) => $this->kick((int) $id));
-
-        Campaign::query()->where('status', Status::PROCESSING->value)
-            ->where(fn (Builder $work) => $work->whereNull('audience_completed_at')
-                ->orWhereNotExists(fn ($deliveries) => $deliveries->selectRaw('1')->from('notification_deliveries')
-                    ->whereColumn('notification_deliveries.campaign_id', 'notification_campaigns.id')
-                    ->whereIn('notification_deliveries.status', DeliveryStatus::openValues())))
-            ->orderBy('updated_at')->orderBy('id')->limit(100)->pluck('id')
-            ->each(fn ($id) => $this->kick((int) $id));
+        $this->campaigns->eachDue(fn ($id) => $this->kick((int) $id));
     }
 
     public function advanceCampaign(int $id): void
     {
-        $campaign = Campaign::query()->find($id);
+        $campaign = $this->campaigns->findWork($id);
         if (! $campaign || ! in_array($campaign->status, [Status::SCHEDULED, Status::PROCESSING], true)) {
             return;
         }
@@ -212,7 +195,7 @@ final readonly class NotificationCampaignService implements NotificationCampaign
             return;
         }
 
-        $tenant = Tenant::query()->find($campaign->tenant_id);
+        $tenant = $this->campaigns->tenant((int) $campaign->tenant_id);
         if (! $tenant || ! $tenant->is_active || ! $this->marketing->enabledFor((int) $tenant->id)) {
             $this->stopUnavailableCampaign($id, (int) $campaign->tenant_id);
 
@@ -233,7 +216,7 @@ final readonly class NotificationCampaignService implements NotificationCampaign
             }
 
             if (! $this->authorization->hasActiveSender($campaign)) {
-                $campaign->update(['status' => Status::FAILED, 'completed_at' => now()]);
+                $this->campaigns->updateCampaign($campaign, ['status' => Status::FAILED, 'completed_at' => now()]);
                 $this->delivery->cancelCampaign((int) $campaign->id);
 
                 return;
@@ -247,8 +230,8 @@ final readonly class NotificationCampaignService implements NotificationCampaign
 
             if ($campaign->status === Status::SCHEDULED) {
                 $start = now();
-                $this->campaigns->snapshotAudience($campaign, $this->audience($campaign, $start));
-                $campaign->update([
+                $this->campaigns->snapshotAudience($campaign, $this->campaigns->audience($campaign, $start));
+                $this->campaigns->updateCampaign($campaign, [
                     'status' => Status::PROCESSING,
                     'started_at' => $start,
                     'audience_max_id' => null,
@@ -261,7 +244,7 @@ final readonly class NotificationCampaignService implements NotificationCampaign
                 ? $this->campaigns->nextAudienceIds($campaign, self::AUDIENCE_BATCH_SIZE)
                 : [];
             if ($recipientIds === []) {
-                $campaign->update(['audience_completed_at' => now()]);
+                $this->campaigns->updateCampaign($campaign, ['audience_completed_at' => now()]);
                 $this->finish($campaign);
 
                 return;
@@ -273,7 +256,7 @@ final readonly class NotificationCampaignService implements NotificationCampaign
             $recipientClass = NotificationUserType::getClass($recipientType->value);
             foreach ($recipientIds as $recipientId) {
                 foreach ($campaign->channels as $channel) {
-                    $recipient = NotificationUser::create([
+                    $recipient = $this->notifications->addRecipient([
                         'system_notification_id' => $parent->id,
                         'user_id' => $recipientId,
                         'user_type' => $recipientClass,
@@ -287,18 +270,18 @@ final readonly class NotificationCampaignService implements NotificationCampaign
                 }
             }
 
-            $campaign->update([
+            $this->campaigns->updateCampaign($campaign, [
                 'audience_cursor' => end($recipientIds),
                 'recipient_count' => (int) $campaign->recipient_count + count($recipientIds),
                 'audience_completed_at' => count($recipientIds) < self::AUDIENCE_BATCH_SIZE ? now() : null,
             ]);
-            $parent->update(['recipients_count' => $campaign->recipient_count]);
+            $this->notifications->updateNotice($parent, ['recipients_count' => $campaign->recipient_count]);
         }, 3);
     }
 
     private function finish(Campaign $campaign): void
     {
-        $deliveries = NotificationDelivery::query()->where('campaign_id', $campaign->id);
+        $deliveries = $this->campaigns->deliveries($campaign);
         if ((clone $deliveries)->whereIn('status', DeliveryStatus::openValues())->exists()) {
             return;
         }
@@ -307,7 +290,7 @@ final readonly class NotificationCampaignService implements NotificationCampaign
             DeliveryStatus::FAILED->value, DeliveryStatus::PARTIAL->value, DeliveryStatus::UNKNOWN->value,
         ])->exists();
 
-        $campaign->update([
+        $this->campaigns->updateCampaign($campaign, [
             'status' => $accepted > 0 ? ($failed ? Status::PARTIAL : Status::COMPLETED) : Status::FAILED,
             'completed_at' => now(),
         ]);
@@ -316,7 +299,7 @@ final readonly class NotificationCampaignService implements NotificationCampaign
     private function parent(Campaign $campaign): Notification
     {
         if ($campaign->system_notification_id !== null) {
-            return Notification::query()->findOrFail($campaign->system_notification_id);
+            return $this->campaigns->parentNotice($campaign);
         }
 
         $parent = $this->notifications->create([
@@ -331,7 +314,7 @@ final readonly class NotificationCampaignService implements NotificationCampaign
             'status' => 'pending',
             'translations' => $campaign->copy,
         ]);
-        $campaign->update(['system_notification_id' => $parent->id]);
+        $this->campaigns->updateCampaign($campaign, ['system_notification_id' => $parent->id]);
 
         return $parent;
     }
@@ -348,7 +331,7 @@ final readonly class NotificationCampaignService implements NotificationCampaign
         $ids = array_map('intval', $input['user_ids'] ?? []);
         sort($ids);
         $criteria = isset($input['segment_id'])
-            ? $this->segmentQuery($tenantId)->where('id', $input['segment_id'])->first()
+            ? $this->campaigns->segmentQuery($tenantId)->where('id', $input['segment_id'])->first()
             : null;
         abort_if($input['audience_mode'] === 'segment' && ! $criteria, 404);
 
@@ -374,7 +357,7 @@ final readonly class NotificationCampaignService implements NotificationCampaign
         $this->authorizeAudience($operator, $campaign);
         $this->assertChannels($campaign);
         if ((int) $campaign->audience_mode === Campaign::SELECTED) {
-            $selected = $this->actorQuery($campaign)->whereKey($ids)->count();
+            $selected = $this->campaigns->actorQuery($campaign)->whereKey($ids)->count();
             abort_unless($selected === count($ids), 404);
         }
 
@@ -415,58 +398,10 @@ final readonly class NotificationCampaignService implements NotificationCampaign
         DB::transaction(function () use ($id, $tenantId): void {
             $campaign = $this->campaigns->scoped($tenantId)->lockForUpdate()->find($id);
             if ($campaign && in_array($campaign->status, [Status::SCHEDULED, Status::PROCESSING], true)) {
-                $campaign->update(['status' => Status::FAILED, 'completed_at' => now()]);
+                $this->campaigns->updateCampaign($campaign, ['status' => Status::FAILED, 'completed_at' => now()]);
                 $this->delivery->cancelCampaign($id);
             }
         });
-    }
-
-    private function actorQuery(Campaign $campaign): Builder
-    {
-        $class = NotificationUserType::getClass((int) $campaign->user_type);
-        $query = $class::query()->where('is_active', 1)->where('blocked', 0);
-        if ($class === User::class) {
-            $query->where('is_guest', 0);
-            if ($campaign->tenant_id !== null) {
-                $query->whereHas('tenantCustomers', fn (Builder $membership) => $membership
-                    ->where('tenant_customers.tenant_id', $campaign->tenant_id)->where('is_active', 1)->where('blocked', 0));
-            }
-        }
-
-        return $query;
-    }
-
-    private function audience(Campaign $campaign, \DateTimeInterface $baseline): Builder
-    {
-        $query = $this->actorQuery($campaign);
-        if ((int) $campaign->audience_mode === Campaign::SELECTED) {
-            $query->whereKey($campaign->user_ids);
-        }
-
-        if ((int) $campaign->purpose !== Campaign::OFFERS) {
-            return $query;
-        }
-
-        $query->whereNotNull('email_verified_at')->whereNotNull('email')
-            ->whereExists(fn ($consent) => $consent->selectRaw('1')->from('customer_marketing_consents')
-                ->whereColumn('customer_marketing_consents.user_id', 'users.id')
-                ->where('tenant_id', $campaign->tenant_id)->where('purpose', CustomerMarketingConsentService::PURPOSES['offers'])
-                ->where('channel', CustomerMarketingConsentService::CHANNELS['email'])->where('granted', 1)
-                ->where('notice_version', CustomerMarketingConsentService::NOTICE_VERSION)
-                ->where('updated_at', '<=', $baseline));
-        $criteria = $campaign->segment ?? [];
-        if (isset($criteria['language'])) {
-            $query->where('preferable_language', PreferredLanguageEnum::fromLocaleCode($criteria['language'])->value);
-        }
-        if (isset($criteria['purchased_last_days'])) {
-            $since = Carbon::instance($baseline)->subDays((int) $criteria['purchased_last_days']);
-            $query->whereExists(fn ($orders) => $orders->selectRaw('1')->from('orders')->whereColumn('orders.user_id', 'users.id')
-                ->where('orders.tenant_id', $campaign->tenant_id)->whereIn('orders.payment_status', [4, 7])
-                ->where('orders.created_at', '>=', $since)
-                ->where('orders.created_at', '<=', $baseline));
-        }
-
-        return $query;
     }
 
     public function segments(Model $operator): array
@@ -474,7 +409,7 @@ final readonly class NotificationCampaignService implements NotificationCampaign
         $tenantId = $this->tenantId($operator);
         abort_if($tenantId === null, 404);
 
-        return $this->segmentQuery($tenantId)->orderBy('name')->limit(100)->get()->map(fn ($segment) => [
+        return $this->campaigns->segmentQuery($tenantId)->orderBy('name')->limit(100)->get()->map(fn ($segment) => [
             'id' => (int) $segment->id, 'name' => $segment->name, 'criteria' => json_decode($segment->criteria, true, flags: JSON_THROW_ON_ERROR),
         ])->all();
     }
@@ -483,18 +418,8 @@ final readonly class NotificationCampaignService implements NotificationCampaign
     {
         $tenantId = $this->tenantId($operator);
         abort_if($tenantId === null, 404);
-        $key = ['tenant_id' => $tenantId, 'name' => $input['name']];
-        $this->segmentQuery($tenantId)->upsert([$key + [
-            'criteria' => json_encode($input['criteria'], JSON_THROW_ON_ERROR),
-            'created_by' => $operator->id, 'created_at' => now(), 'updated_at' => now(),
-        ]], ['tenant_id', 'name'], ['criteria', 'updated_at']);
 
-        return ['id' => (int) $this->segmentQuery($tenantId)->where('name', $input['name'])->value('id')] + $input;
-    }
-
-    private function segmentQuery(?int $tenantId): \Illuminate\Database\Query\Builder
-    {
-        return DB::table('notification_audience_segments')->where('tenant_id', $tenantId);
+        return ['id' => $this->campaigns->saveSegment($tenantId, (int) $operator->id, $input)] + $input;
     }
 
     private function tenantId(Model $operator): ?int
