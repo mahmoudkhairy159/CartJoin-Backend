@@ -55,5 +55,9 @@ curl /api/vendor/v1/orders/<order-belonging-to-another-vendor> \
 ## Regression check
 
 ```bash
-php artisan test Modules/Order/tests/Feature/
+php artisan test Modules/Order/Tests/Feature/
 ```
+
+## Buyer change requests
+
+Run `php vendor/bin/phpunit Modules/Order/Tests/Feature/BuyerOrderChangeRequestTest.php`. A rejected review write must leave the request pending with no quantity reduction and no reconciliation job. The test uses the database queue so it observes the transaction boundary. Retrying the same revision must link exactly one reduction and enqueue one critical job.

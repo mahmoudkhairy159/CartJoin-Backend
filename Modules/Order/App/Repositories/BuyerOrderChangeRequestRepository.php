@@ -83,12 +83,12 @@ final class BuyerOrderChangeRequestRepository extends CustomBaseRepository imple
 
     public function record(array $attributes): BuyerOrderChangeRequest
     {
-        return BuyerOrderChangeRequest::create($attributes);
+        return $this->requireStored(BuyerOrderChangeRequest::create($attributes));
     }
 
     public function recordDecision(BuyerOrderChangeRequest $receipt, array $attributes): void
     {
-        $receipt->update($attributes);
+        $this->updateStoredModel($receipt, $attributes);
     }
 
     public function loadOutcomes(int $tenantId, iterable $requests): void

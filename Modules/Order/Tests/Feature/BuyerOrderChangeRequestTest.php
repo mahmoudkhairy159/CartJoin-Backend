@@ -27,6 +27,7 @@ use Modules\Order\App\Enums\OrderStatus;
 use Modules\Order\App\Enums\PaymentStatus;
 use Modules\Order\App\Enums\ShippingStatus;
 use Modules\Order\App\Jobs\ReconcileOrderQuantityReductions;
+use Modules\Order\App\Models\BuyerOrderChangeRequest;
 use Modules\Order\App\Models\Order;
 use Modules\Order\App\Models\OrderItem;
 use Modules\Order\App\Models\OrderQuantityReduction;
@@ -278,6 +279,35 @@ final class BuyerOrderChangeRequestTest extends TestCase
             ->assertJsonPath('data.items.0.amendment.refund_counts', ['total' => 2, 'settled' => 1, 'failed' => 0]);
         $this->getJson($this->buyerUrl($invoice, $sibling))->assertOk()->assertJsonPath('data.items.0.amendment.refund_status', 'not_started');
         $this->assertSame(RefundStatus::SUCCEEDED, $settled->fresh()->status);
+    }
+
+    public function test_a_refused_review_rolls_back_the_financial_command_before_retry(): void
+    {
+        [$invoice, $order, $item] = $this->purchase();
+        $this->asBuyer();
+        $requestId = $this->postJson($this->buyerUrl($invoice, $order), $this->requestFor($item))->assertCreated()->json('data.id');
+        $this->asStaff();
+        $url = $this->staffUrl($order, $requestId);
+        $review = ['revision' => 1, 'decision' => 'approve'];
+        // QueueFake records pushes immediately, even for a rolled-back afterCommit job.
+        config(['queue.default' => 'database', 'queue.connections.database.connection' => config('database.default')]);
+        Queue::except([ReconcileOrderQuantityReductions::class]);
+        $attempts = 0;
+        BuyerOrderChangeRequest::updating(static function () use (&$attempts): bool {
+            return ++$attempts > 1;
+        });
+
+        $this->postJson($url, $review)->assertStatus(500);
+        $this->assertSame(1, $attempts);
+        $this->assertDatabaseHas('buyer_order_change_requests', ['id' => $requestId, 'decision' => 1, 'quantity_reduction_id' => null]);
+        $this->assertDatabaseCount('order_quantity_reductions', 0);
+        $this->assertDatabaseCount('jobs', 0);
+
+        $id = $this->postJson($url, $review)->assertOk()->json('data.amendment.id');
+        $this->assertDatabaseHas('buyer_order_change_requests', ['id' => $requestId, 'quantity_reduction_id' => $id]);
+        $this->assertDatabaseCount('jobs', 1);
+        $this->assertDatabaseHas('jobs', ['queue' => 'critical']);
+        $this->assertDatabaseCount('order_quantity_reductions', 1);
     }
 
     public function test_approved_buyer_request_reaches_settlement_credit_note_and_stock_once(): void

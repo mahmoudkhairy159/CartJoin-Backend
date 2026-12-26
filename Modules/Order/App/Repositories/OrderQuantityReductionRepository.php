@@ -73,9 +73,9 @@ final class OrderQuantityReductionRepository extends CustomBaseRepository implem
 
     public function record(int $tenantId, int $orderId, int $actorId, array $attributes): OrderQuantityReduction
     {
-        return OrderQuantityReduction::query()->create([
+        return $this->requireStored(OrderQuantityReduction::query()->create([
             'tenant_id' => $tenantId, 'order_id' => $orderId, 'actor_id' => $actorId,
-        ] + $attributes);
+        ] + $attributes));
     }
 
     public function lockedReceipt(int $tenantId, int $orderId, int $receiptId): OrderQuantityReduction
@@ -90,7 +90,7 @@ final class OrderQuantityReductionRepository extends CustomBaseRepository implem
 
     public function markAbandoned(OrderQuantityReduction $receipt, string $commandId, int $actorId, int $revision, string $reason): void
     {
-        $receipt->update([
+        $this->updateStoredModel($receipt, [
             'status' => OrderQuantityReductionStatus::ABANDONED, 'retry_at' => null,
             'abandon_command_id' => $commandId, 'abandoned_by_id' => $actorId,
             'abandoned_revision' => $revision, 'abandoned_reason' => $reason, 'abandoned_at' => now(),
@@ -135,6 +135,6 @@ final class OrderQuantityReductionRepository extends CustomBaseRepository implem
 
     public function markSettled(OrderQuantityReduction $receipt): void
     {
-        $receipt->update(['status' => OrderQuantityReductionStatus::SETTLED, 'settled_at' => now(), 'retry_at' => null]);
+        $this->updateStoredModel($receipt, ['status' => OrderQuantityReductionStatus::SETTLED, 'settled_at' => now(), 'retry_at' => null]);
     }
 }
