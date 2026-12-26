@@ -54,6 +54,16 @@ class FeatureFlagServiceTest extends TestCase
         ]);
     }
 
+    public function test_flag_list_rejects_malformed_search_and_page_after_authentication(): void
+    {
+        $path = '/api/admin/v1/settings/feature-flags';
+        $this->getJson($path.'?page=0')->assertUnauthorized();
+        $this->actingAs($this->admin, 'admin-api')->getJson($path.'?search[]=a&page=0&perPage=bad')
+            ->assertUnprocessable()->assertJsonValidationErrors(['search', 'page', 'per_page']);
+        $this->getJson($path.'?perPage=250')->assertOk()->assertJsonPath('data.pagination.per_page', 100);
+        $this->getJson($path)->assertOk()->assertJsonPath('data.pagination.per_page', 20);
+    }
+
     public function test_admin_list_preserves_retired_flags_for_reference(): void
     {
         $this->insertFlag(true, (int) $this->tenantA->id);

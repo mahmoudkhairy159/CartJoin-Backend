@@ -183,6 +183,10 @@ class TenantSettingsControllerTest extends TestCase
             ->assertJsonCount(1, 'data.data')
             ->assertJsonPath('data.data.0.id', $active->id)
             ->assertJsonPath('data.data.0.name', 'QXA');
+        $this->getJson('/api/tenant/v1/settings/currencies?perPage=3&search=QX', ['Authorization' => 'Bearer '.$token])
+            ->assertOk()->assertJsonPath('data.pagination.per_page', 3)->assertJsonCount(1, 'data.data');
+        $this->getJson('/api/tenant/v1/settings/currencies?search[]=bad&page=0&perPage=wrong', ['Authorization' => 'Bearer '.$token])
+            ->assertUnprocessable()->assertJsonValidationErrors(['search', 'page', 'per_page']);
     }
 
     public function test_unauthenticated_tenant_request_is_rejected(): void

@@ -11,6 +11,7 @@ use Exception;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Auth;
 use Modules\Settings\App\Contracts\FeatureFlagServiceInterface;
+use Modules\Settings\App\Http\Requests\Admin\Settings\ListFeatureFlagsRequest;
 use Modules\Settings\App\Http\Requests\Admin\Settings\UpdateFeatureFlagRequest;
 use Modules\Settings\App\resources\Admin\FeatureFlag\FeatureFlagCollection;
 
@@ -35,11 +36,11 @@ class FeatureFlagController extends Controller
         $this->middleware(['permission:settings.feature-flags.manage'])->only(['update', 'updatePlatform', 'updateTenant']);
     }
 
-    public function index(): JsonResponse
+    public function index(ListFeatureFlagsRequest $request): JsonResponse
     {
         try {
-            $search = trim((string) request()->string('search'));
-            $page = $this->featureFlagService->list($search, request()->integer('per_page', 20));
+            $search = trim((string) $request->validated('search'));
+            $page = $this->featureFlagService->list($search, (int) $request->validated('per_page', 20));
 
             return $this->successResponse([
                 ...ApiPagination::normalize(new FeatureFlagCollection($page)),

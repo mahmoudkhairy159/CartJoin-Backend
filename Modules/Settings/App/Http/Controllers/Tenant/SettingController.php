@@ -10,13 +10,13 @@ use App\Traits\ApiResponseTrait;
 use Exception;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\ValidationException;
 use Modules\Currency\App\Contracts\CurrencyServiceInterface;
 use Modules\Currency\App\resources\Admin\Currency\CurrencyDropdownCollection;
 use Modules\Settings\App\Contracts\SettingRevisionReadInterface;
 use Modules\Settings\App\Contracts\TenantSettingServiceInterface;
+use Modules\Settings\App\Http\Requests\Tenant\Settings\ListCurrencyOptionsRequest;
 use Modules\Settings\App\Http\Requests\Tenant\Settings\UpdateTenantSettingRequest;
 use Modules\Settings\App\Services\SettingRevisions;
 use Modules\Settings\App\resources\Admin\TenantSetting\TenantSettingExportResource;
@@ -88,10 +88,10 @@ class SettingController extends Controller
         }
     }
 
-    public function currencyOptions(Request $request, CurrencyServiceInterface $currencies): JsonResponse
+    public function currencyOptions(ListCurrencyOptionsRequest $request, CurrencyServiceInterface $currencies): JsonResponse
     {
         $filters = ['isActive' => 1];
-        $search = $request->query('search');
+        $search = $request->validated('search');
         if (is_string($search) && trim($search) !== '') {
             $filters['search'] = trim($search);
         }
@@ -100,7 +100,7 @@ class SettingController extends Controller
             filters: $filters,
             with: ['translations'],
             selected: ['id', 'code', 'symbol'],
-            perPage: max(1, min($request->integer('per_page', 100), 1000)),
+            perPage: min((int) $request->validated('per_page', 100), 1000),
         );
 
         return $this->successResponse(new CurrencyDropdownCollection($options));
