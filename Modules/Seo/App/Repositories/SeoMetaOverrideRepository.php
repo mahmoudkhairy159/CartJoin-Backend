@@ -14,6 +14,7 @@ use Modules\Brand\App\Models\Brand;
 use Modules\Category\App\Models\Category;
 use Modules\Cms\App\Models\CmsPage;
 use Modules\Product\App\Models\Product;
+use Modules\Seo\App\Contracts\SeoMetaOverrideRepositoryInterface;
 use Modules\Seo\App\Enums\SeoEntityType;
 use Modules\Seo\App\Models\SeoMetaOverride;
 
@@ -22,7 +23,7 @@ use Modules\Seo\App\Models\SeoMetaOverride;
  * global tenant scope later is a change to this file rather than a hunt
  * through controllers (per the constitution's tenant-isolation guidance).
  */
-class SeoMetaOverrideRepository extends CustomBaseRepository
+class SeoMetaOverrideRepository extends CustomBaseRepository implements SeoMetaOverrideRepositoryInterface
 {
     public function model(): string
     {

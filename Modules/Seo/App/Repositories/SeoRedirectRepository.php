@@ -9,11 +9,12 @@ use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
+use Modules\Seo\App\Contracts\SeoRedirectRepositoryInterface;
 use Modules\Seo\App\Models\SeoRedirect;
 use Modules\Seo\App\Support\RedirectUrl;
 use Modules\Tenant\App\Models\Tenant;
 
-class SeoRedirectRepository extends CustomBaseRepository
+class SeoRedirectRepository extends CustomBaseRepository implements SeoRedirectRepositoryInterface
 {
     public function model(): string
     {

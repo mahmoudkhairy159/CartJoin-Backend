@@ -6,15 +6,15 @@ namespace Modules\Seo\App\Services;
 
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\RateLimiter;
-use Modules\Seo\App\Repositories\SeoRedirectMissRepository;
-use Modules\Seo\App\Repositories\SeoRedirectRepository;
+use Modules\Seo\App\Contracts\SeoRedirectMissRepositoryInterface;
+use Modules\Seo\App\Contracts\SeoRedirectRepositoryInterface;
 use Modules\Seo\App\Support\RedirectUrl;
 
 final readonly class SeoRedirectDiagnostics
 {
     public function __construct(
-        private SeoRedirectMissRepository $misses,
-        private SeoRedirectRepository $repository,
+        private SeoRedirectMissRepositoryInterface $misses,
+        private SeoRedirectRepositoryInterface $repository,
         private SeoRedirectService $rules,
         private StorefrontRedirectResolver $storefront,
     ) {}

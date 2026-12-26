@@ -10,15 +10,15 @@ use Modules\AuditLog\App\Contracts\AuditLogServiceInterface;
 use Modules\Seo\App\Contracts\SeoSettingsServiceInterface;
 use Modules\Seo\App\Exceptions\SeoValidationException;
 use Modules\Seo\App\Jobs\GenerateSitemapJob;
+use Modules\Settings\App\Contracts\TenantSettingRepositoryInterface;
 use Modules\Settings\App\Contracts\TenantSettingServiceInterface;
-use Modules\Settings\App\Repositories\TenantSettingRepository;
 use Modules\Tenant\App\Models\TenantSetting;
 
 final readonly class SeoSettingsService implements SeoSettingsServiceInterface
 {
     public function __construct(
         private TenantSettingServiceInterface $settings,
-        private TenantSettingRepository $repository,
+        private TenantSettingRepositoryInterface $repository,
         private AuditLogServiceInterface $audit,
     ) {}
 
@@ -84,6 +84,7 @@ final readonly class SeoSettingsService implements SeoSettingsServiceInterface
             $number = $index + 1;
             if (! preg_match('/^([a-z-]+)\s*:\s*(.*)$/iD', $line, $parts)) {
                 $errors[] = __('seo::app.robots.syntax', ['line' => $number]);
+
                 continue;
             }
             $directive = strtolower($parts[1]);

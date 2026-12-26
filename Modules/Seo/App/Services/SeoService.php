@@ -6,6 +6,8 @@ namespace Modules\Seo\App\Services;
 
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
+use Modules\Seo\App\Contracts\SeoMetaOverrideRepositoryInterface;
+use Modules\Seo\App\Contracts\SeoRedirectRepositoryInterface;
 use Modules\Seo\App\Contracts\SeoServiceInterface;
 use Modules\Seo\App\Contracts\SeoStructuredDataServiceInterface;
 use Modules\Seo\App\Enums\SeoEntityType;
@@ -13,8 +15,6 @@ use Modules\Seo\App\Exceptions\SeoValidationException;
 use Modules\Seo\App\Jobs\GenerateSitemapJob;
 use Modules\Seo\App\Models\SeoMetaOverride;
 use Modules\Seo\App\Models\SeoRedirect;
-use Modules\Seo\App\Repositories\SeoMetaOverrideRepository;
-use Modules\Seo\App\Repositories\SeoRedirectRepository;
 use Modules\Seo\App\Services\Concerns\DerivesDefaultMeta;
 use Modules\Seo\App\Support\StorefrontSeoUrls;
 
@@ -23,8 +23,8 @@ class SeoService implements SeoServiceInterface
     use DerivesDefaultMeta;
 
     public function __construct(
-        protected readonly SeoRedirectRepository $redirectRepository,
-        protected readonly SeoMetaOverrideRepository $metaRepository,
+        protected readonly SeoRedirectRepositoryInterface $redirectRepository,
+        protected readonly SeoMetaOverrideRepositoryInterface $metaRepository,
         protected readonly SeoRedirectService $redirects,
         protected readonly SeoStructuredDataServiceInterface $structuredData,
     ) {}

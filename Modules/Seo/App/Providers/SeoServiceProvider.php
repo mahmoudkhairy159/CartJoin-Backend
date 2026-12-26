@@ -6,12 +6,18 @@ namespace Modules\Seo\App\Providers;
 
 use App\Jobs\Tenancy\FanOutTenantsJob;
 use Illuminate\Console\Scheduling\Schedule;
+use Modules\Seo\App\Contracts\SeoMetaOverrideRepositoryInterface;
+use Modules\Seo\App\Contracts\SeoRedirectMissRepositoryInterface;
+use Modules\Seo\App\Contracts\SeoRedirectRepositoryInterface;
 use Modules\Seo\App\Contracts\SeoServiceInterface;
 use Modules\Seo\App\Contracts\SeoSettingsServiceInterface;
 use Modules\Seo\App\Contracts\SeoStructuredDataServiceInterface;
 use Modules\Seo\App\Contracts\SitemapGeneratorServiceInterface;
 use Modules\Seo\App\Jobs\GenerateSitemapJob;
 use Modules\Seo\App\Jobs\PurgeSeoRedirectMissesJob;
+use Modules\Seo\App\Repositories\SeoMetaOverrideRepository;
+use Modules\Seo\App\Repositories\SeoRedirectMissRepository;
+use Modules\Seo\App\Repositories\SeoRedirectRepository;
 use Modules\Seo\App\Services\SeoService;
 use Modules\Seo\App\Services\SeoSettingsService;
 use Modules\Seo\App\Services\SeoStructuredDataService;
@@ -65,6 +71,9 @@ class SeoServiceProvider extends ModuleServiceProvider
      */
     protected function registerServices(): void
     {
+        $this->app->bind(SeoRedirectMissRepositoryInterface::class, SeoRedirectMissRepository::class);
+        $this->app->bind(SeoRedirectRepositoryInterface::class, SeoRedirectRepository::class);
+        $this->app->bind(SeoMetaOverrideRepositoryInterface::class, SeoMetaOverrideRepository::class);
         $this->app->bind(SeoServiceInterface::class, SeoService::class);
         $this->app->bind(SeoSettingsServiceInterface::class, SeoSettingsService::class);
         $this->app->bind(SitemapGeneratorServiceInterface::class, SitemapGeneratorService::class);

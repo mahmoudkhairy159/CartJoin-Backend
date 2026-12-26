@@ -12,10 +12,10 @@ use Modules\Category\App\Models\Category;
 use Modules\Cms\App\Models\CmsPage;
 use Modules\Cms\App\Support\CmsPageSlug;
 use Modules\Product\App\Models\Product;
+use Modules\Seo\App\Contracts\SeoMetaOverrideRepositoryInterface;
 use Modules\Seo\App\Contracts\SitemapGeneratorServiceInterface;
 use Modules\Seo\App\Enums\SeoEntityType;
 use Modules\Seo\App\Models\SeoMetaOverride;
-use Modules\Seo\App\Repositories\SeoMetaOverrideRepository;
 use Modules\Seo\App\Support\ProductIndexability;
 use Modules\Seo\App\Support\SitemapArtifacts;
 use Modules\Seo\App\Support\StorefrontSeoUrls;
@@ -29,7 +29,7 @@ final readonly class SitemapGeneratorService implements SitemapGeneratorServiceI
     private const ENTRIES_PER_FILE = 5000;
 
     public function __construct(
-        private SeoMetaOverrideRepository $metaRepository,
+        private SeoMetaOverrideRepositoryInterface $metaRepository,
         private SitemapArtifacts $artifacts,
         private StorefrontSeoUrls $urls,
         private ProductIndexability $productIndexability,
@@ -50,8 +50,7 @@ final readonly class SitemapGeneratorService implements SitemapGeneratorServiceI
             'products' => $this->entries(
                 Product::where('products.tenant_id', $tenantId)
                     ->published()
-                    ->whereDoesntHave('vendor', fn (Builder $vendor) => $vendor->whereHas('tenantVendors', fn (Builder $link) =>
-                        $link->where('tenant_id', $tenantId)->where('status', TenantVendorStatus::SUSPENDED->value)))
+                    ->whereDoesntHave('vendor', fn (Builder $vendor) => $vendor->whereHas('tenantVendors', fn (Builder $link) => $link->where('tenant_id', $tenantId)->where('status', TenantVendorStatus::SUSPENDED->value)))
                     ->when($outOfStock !== [], fn (Builder $query) => $query->whereIntegerNotInRaw('products.id', $outOfStock))
                     ->select(['products.id', 'products.slug', 'products.updated_at'])->with('translations'),
                 SeoEntityType::PRODUCT, $tenantId, $origin,

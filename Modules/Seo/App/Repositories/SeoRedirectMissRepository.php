@@ -6,8 +6,9 @@ namespace Modules\Seo\App\Repositories;
 
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Modules\Seo\App\Contracts\SeoRedirectMissRepositoryInterface;
 
-final class SeoRedirectMissRepository
+final class SeoRedirectMissRepository implements SeoRedirectMissRepositoryInterface
 {
     private const RETAIN_DAYS = 30;
 

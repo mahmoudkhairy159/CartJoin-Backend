@@ -6,7 +6,7 @@ namespace Modules\Seo\App\Services;
 
 use Modules\Cms\App\Contracts\CmsPageServiceInterface;
 use Modules\Cms\App\Support\CmsPageSlug;
-use Modules\Product\App\Repositories\ProductRepository;
+use Modules\Product\App\Contracts\ProductRepositoryInterface;
 use Modules\Seo\App\Support\RedirectUrl;
 use Modules\Seo\App\Support\StorefrontSeoUrls;
 
@@ -15,7 +15,7 @@ final readonly class StorefrontRedirectResolver
     public function __construct(
         private SeoRedirectService $rules,
         private CmsPageServiceInterface $cms,
-        private ProductRepository $products,
+        private ProductRepositoryInterface $products,
     ) {}
 
     /** @return array{to: ?string, status: int}|null */
