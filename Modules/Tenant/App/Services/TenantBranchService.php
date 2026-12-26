@@ -100,10 +100,7 @@ class TenantBranchService extends BaseService implements TenantBranchServiceInte
                 throw new \Exception(__('basemodule::app.create-failed'));
             }
 
-            $branch->address()->create(array_merge(
-                ['tenant_id' => $branch->tenant_id],
-                $addressData
-            ));
+            $this->tenantBranchRepository->storeAddress($branch, $addressData);
 
             return $branch->fresh([
                 'address',
@@ -145,10 +142,7 @@ class TenantBranchService extends BaseService implements TenantBranchServiceInte
                 throw new \Exception(__('basemodule::app.update-failed'));
             }
 
-            $branch->address()->updateOrCreate(
-                ['branch_id' => $branch->id],
-                array_merge(['tenant_id' => $branch->tenant_id], $addressData)
-            );
+            $this->tenantBranchRepository->storeAddress($branch, $addressData);
 
             return true;
         });
@@ -280,7 +274,7 @@ class TenantBranchService extends BaseService implements TenantBranchServiceInte
             $branch->status = $next;
             $branch->forceFill(array_intersect_key($changes, array_flip(['is_pickup_point', 'working_hours'])));
             if ($branch->isDirty()) {
-                $branch->save();
+                $this->tenantBranchRepository->saveTransition($branch);
                 app(AuditLogServiceInterface::class)->recordTransactional($owner, 'tenant_branch.lifecycle_changed', $branch, [
                     'previous_status' => $previous->value,
                     'status' => $next->value,

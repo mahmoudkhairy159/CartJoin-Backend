@@ -36,4 +36,8 @@ interface TenantBranchRepositoryInterface extends CrudRepositoryInterface
     public function dependencies(TenantBranch $branch): array;
 
     public function forPlatformExport(string $publicId): Builder;
+
+    public function storeAddress(TenantBranch $branch, array $values): void;
+
+    public function saveTransition(TenantBranch $branch): void;
 }

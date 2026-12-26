@@ -198,4 +198,21 @@ class TenantBranchRepository extends CustomBaseRepository implements TenantBranc
             ->with(['tenant.translations', 'translations', 'address.translations'])
             ->orderByDesc('id');
     }
+
+    public function storeAddress(TenantBranch $branch, array $values): void
+    {
+        $address = $branch->address()->where('tenant_id', $branch->tenant_id)
+            ->lockForUpdate()->firstOrNew(['branch_id' => $branch->id]);
+        $address->fill(['tenant_id' => $branch->tenant_id, 'branch_id' => $branch->id] + $values);
+        if (! $address->save()) {
+            throw new \RuntimeException('Branch address was not persisted.');
+        }
+    }
+
+    public function saveTransition(TenantBranch $branch): void
+    {
+        if (! $branch->save()) {
+            throw new \RuntimeException('Branch transition was not persisted.');
+        }
+    }
 }

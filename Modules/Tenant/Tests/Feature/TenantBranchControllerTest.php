@@ -10,11 +10,13 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Modules\Admin\App\Models\Admin;
 use Modules\Admin\App\Models\Role;
+use Modules\Tenant\App\Contracts\TenantBranchServiceInterface;
 use Modules\Tenant\App\Enums\TenantBranchExportJobStatus;
 use Modules\Tenant\App\Enums\TenantBranchExportJobType;
 use Modules\Tenant\App\Enums\TenantBranchStatus;
 use Modules\Tenant\App\Exports\TenantBranchesExport;
 use Modules\Tenant\App\Jobs\GenerateTenantBranchesExportJob;
+use Modules\Tenant\App\Models\BranchAddress;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\Tenant\App\Models\TenantBranch;
 use Modules\Tenant\App\Models\TenantBranchExportJob;
@@ -493,5 +495,43 @@ class TenantBranchControllerTest extends TestCase
             self::assertSame('Unable to persist spreadsheet progress.', $e->getMessage());
         }
         self::assertSame([], Storage::disk('local')->allFiles());
+    }
+
+    public function test_rejected_address_aborts_the_branch_insert(): void
+    {
+        BranchAddress::creating(static fn () => false);
+        $tenant = $this->createTenant('Store Branch Tenant', '+2010000011', 'store-branch@example.test');
+
+        $response = $this->actingAs($this->superAdmin, 'admin-api')
+            ->postJson('/api/admin/v1/tenant-branches', [
+                'tenant_id' => $tenant->id,
+                'en' => ['name' => 'Main Branch'],
+                'ar' => ['name' => 'الفرع الرئيسي'],
+                'address' => [
+                    'en' => ['address' => '123 Main St'],
+                    'ar' => ['address' => '١٢٣ الشارع الرئيسي'],
+                    'latitude' => 30.0444,
+                    'longitude' => 31.2357,
+                ],
+            ]);
+
+        $response->assertServerError();
+        $this->assertDatabaseMissing('tenant_branches', ['tenant_id' => $tenant->id]);
+    }
+
+    public function test_rejected_branch_transition_does_not_publish_an_audit_success(): void
+    {
+        [$tenant] = $this->twoTenants();
+        $branch = $this->createBranch($tenant, 'Main');
+        TenantBranch::updating(static fn () => false);
+        try {
+            app(TenantBranchServiceInterface::class)->transition($branch->id, $tenant->id, [
+                'status' => TenantBranchStatus::ACTIVE->value, 'is_pickup_point' => true, 'reason' => 'Enable pickup',
+            ], $this->superAdmin);
+            self::fail('Could not record a cancelled transition.');
+        } catch (\RuntimeException $e) {
+            self::assertSame('Branch transition was not persisted.', $e->getMessage());
+        }
+        self::assertFalse((bool) $branch->refresh()->is_pickup_point);
     }
 }
