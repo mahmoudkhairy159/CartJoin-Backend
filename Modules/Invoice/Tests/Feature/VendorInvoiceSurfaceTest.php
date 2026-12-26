@@ -214,6 +214,36 @@ class VendorInvoiceSurfaceTest extends TestCase
         $this->assertArrayNotHasKey('invoice_grand_total', $payload);
     }
 
+    public function test_vendor_invoice_list_and_detail_include_only_own_shipping(): void
+    {
+        $orders = [];
+        $buyerId = null;
+        foreach ([['60.00', '7.25', '67.25'], ['40.00', '3.50', '43.50']] as [$subtotal, $shipping, $total]) {
+            $vendor = Vendor::factory()->create();
+            $product = Product::factory()->create(['tenant_id' => $this->tenantId, 'vendor_id' => $vendor->id]);
+            $order = $this->createPaidOrder($subtotal, $buyerId, $vendor->id);
+            $buyerId = $order->user_id;
+            $order->update(['shipping_total' => $shipping, 'grand_total' => $total]);
+            $this->createOrderItems($order, [
+                ['line_total' => $subtotal, 'product_id' => $product->id, 'vendor_id' => $vendor->id],
+            ]);
+            $orders[] = $order->fresh();
+        }
+        $invoice = $this->invoices->issueForOrders($orders, $buyerId, 'idem-vsurf-shipping');
+
+        foreach ($orders as $order) {
+            $page = $this->invoiceRepository->listForVendor($order->vendor_id, $this->tenantId);
+            $detail = $this->invoices->findForVendor($order->vendor_id, $this->tenantId, $invoice->id);
+            $listed = (new BaseInvoiceResource($page->items()[0]))->toArray(request());
+            $shown = (new InvoiceResource($detail))->toArray(request());
+
+            self::assertSame($order->id, $listed['order_id']);
+            self::assertSame($order->shipping_total, $shown['vendor_totals']['shipping_total']);
+            self::assertSame($order->grand_total, $shown['vendor_totals']['grand_total']);
+            self::assertSame($shown['vendor_totals'], $listed['vendor_totals']);
+        }
+    }
+
     public function test_resource_links_the_invoice_to_the_vendors_own_order(): void
     {
         $vendorA = Vendor::factory()->create();

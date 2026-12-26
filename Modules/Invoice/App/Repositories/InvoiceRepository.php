@@ -185,7 +185,7 @@ class InvoiceRepository extends CustomBaseRepository implements InvoiceRepositor
                         'discount_amount', 'tenant_coupon_funding', 'tax_amount', 'line_total')
                     ->with('translations:invoice_item_id,locale,name'),
                 'orders' => fn ($query) => $query->where('vendor_id', $vendorId)
-                    ->select('id', 'invoice_id', 'coupon_discount', 'coupon_shipping_discount'),
+                    ->select('id', 'invoice_id', 'shipping_total', 'coupon_discount', 'coupon_shipping_discount'),
                 'currency' => fn ($query) => $query->select('id', 'code', 'symbol')
                     ->with('translations:currency_id,locale,name'),
             ])
