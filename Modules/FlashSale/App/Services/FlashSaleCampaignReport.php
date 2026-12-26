@@ -4,36 +4,22 @@ declare(strict_types=1);
 
 namespace Modules\FlashSale\App\Services;
 
-use Illuminate\Database\Query\Builder;
-use Illuminate\Support\Facades\DB;
+use Modules\FlashSale\App\Contracts\FlashSaleAllocationRepositoryInterface;
 use Modules\FlashSale\App\Enums\FlashSaleAllocationStatus as AllocationStatus;
 use Modules\Order\App\Contracts\PaidOrderItemBasisInterface;
-use Modules\Refund\App\Enums\RefundStatus;
 
 final class FlashSaleCampaignReport
 {
-    public function __construct(private PaidOrderItemBasisInterface $paidBasis) {}
+    public function __construct(
+        private readonly FlashSaleAllocationRepositoryInterface $allocationsRepo,
+        private PaidOrderItemBasisInterface $paidBasis) {}
 
     public function forCampaign(int $tenantId, int $campaignId, ?int $vendorId): array
     {
-        $enrollments = DB::table('flash_sale_products as p')->where('p.tenant_id', $tenantId)->where('p.flash_sale_id', $campaignId)
-            ->when($vendorId !== null, fn (Builder $query) => $query->whereExists(fn (Builder $proposal) => $proposal
-                ->selectRaw('1')->from('flash_sale_proposals as v')->whereColumn('v.tenant_id', 'p.tenant_id')
-                ->whereColumn('v.approved_enrollment_id', 'p.id')->where('v.vendor_id', $vendorId)));
-        $ids = (clone $enrollments)->select('p.id');
-        $allocations = DB::table('flash_sale_allocations as a')->where('a.tenant_id', $tenantId)->whereIn('a.flash_sale_product_id', $ids)
-            ->when($vendorId !== null, fn (Builder $query) => $query->whereExists(fn (Builder $purchase) => $purchase
-                ->selectRaw('1')->from('order_items as i')->whereColumn('i.tenant_id', 'a.tenant_id')
-                ->whereColumn('i.id', 'a.order_item_id')->whereColumn('i.order_id', 'a.order_id')->where('i.vendor_id', $vendorId)));
-        $units = (clone $allocations)->groupBy('a.flash_sale_product_id', 'a.status')
-            ->selectRaw('a.flash_sale_product_id, a.status, SUM(a.quantity) AS units')->get()->groupBy('flash_sale_product_id');
-        $refunds = (clone $allocations)->join('refund_items as ri', 'ri.order_item_id', '=', 'a.order_item_id')
-            ->join('refunds as r', fn ($join) => $join->on('r.id', 'ri.refund_id')->on('r.tenant_id', 'a.tenant_id'))
-            ->where('r.status', RefundStatus::SUCCEEDED->value)->where('a.status', AllocationStatus::CAPTURED->value)->groupBy('a.flash_sale_product_id')
-            ->selectRaw('a.flash_sale_product_id, SUM(ri.quantity) AS units')->pluck('units', 'flash_sale_product_id');
+        [$enrollments, $allocations, $units, $refunds] = $this->allocationsRepo->campaignFacts($tenantId, $campaignId, $vendorId);
 
         $legacy = 0;
-        $items = $enrollments->orderBy('p.id')->get()->map(function (object $enrollment) use ($vendorId, $units, $refunds, &$legacy): array {
+        $items = $enrollments->map(function (object $enrollment) use ($vendorId, $units, $refunds, &$legacy): array {
             $counts = $units->get($enrollment->id)?->pluck('units', 'status');
             $held = (int) ($counts[AllocationStatus::HELD->value] ?? 0);
             $accepted = (int) ($counts[AllocationStatus::COD_ACCEPTED->value] ?? 0);

@@ -7,18 +7,15 @@ namespace Modules\FlashSale\App\Services;
 use DateTimeInterface;
 use Illuminate\Support\Facades\DB;
 use Modules\FlashSale\App\Contracts\FlashSaleAllocationInterface;
+use Modules\FlashSale\App\Contracts\FlashSaleAllocationRepositoryInterface;
 use Modules\FlashSale\App\Enums\FlashSaleAllocationStatus as Status;
 use Modules\FlashSale\App\Exceptions\FlashSaleCapacityUnavailable;
-use Modules\FlashSale\App\Models\FlashSale;
-use Modules\FlashSale\App\Models\FlashSaleProduct;
-use Modules\FlashSale\App\Repositories\FlashSaleAllocationRepository;
 use Modules\Settings\App\Contracts\FeatureReleaseServiceInterface;
-use Modules\User\App\Models\User;
 
 final class FlashSaleAllocationService implements FlashSaleAllocationInterface
 {
     public function __construct(
-        private readonly FlashSaleAllocationRepository $allocations,
+        private readonly FlashSaleAllocationRepositoryInterface $allocations,
         private readonly FeatureReleaseServiceInterface $releases,
     ) {}
 
@@ -43,11 +40,14 @@ final class FlashSaleAllocationService implements FlashSaleAllocationInterface
     public function reserve(int $tenantId, int $orderId, int $orderItemId, int $enrollmentId, int $variantId, int $userId, int $quantity, int $currencyId, string $salePrice, string $discountAmount, DateTimeInterface $evaluatedAt): void
     {
         DB::transaction(function () use ($tenantId, $orderId, $orderItemId, $enrollmentId, $variantId, $userId, $quantity, $currencyId, $salePrice, $discountAmount, $evaluatedAt): void {
-            $this->lockTenant($tenantId);
+            $this->allocations->lockTenant($tenantId);
             $current = $this->allocations->inTenant($tenantId)->where('order_item_id', $orderItemId)->first();
             if ($current !== null) {
                 if ((int) $current->order_id !== $orderId || (int) $current->flash_sale_product_id !== $enrollmentId
-                    || (int) $current->user_id !== $userId || $current->quantity !== $quantity || $current->status === Status::RELEASED) {
+                    || (int) $current->currency_id !== $currencyId || $current->discount_amount === null
+                    || bccomp((string) $current->discount_amount, $discountAmount, 2) !== 0
+                    || (int) $current->user_id !== $userId || $current->quantity !== $quantity || $current->status === Status::RELEASED
+                    || ! $this->allocations->matchesLine($current, $variantId)) {
                     throw new FlashSaleCapacityUnavailable($variantId, 'campaign_unavailable');
                 }
 
@@ -57,16 +57,7 @@ final class FlashSaleAllocationService implements FlashSaleAllocationInterface
                 throw new FlashSaleCapacityUnavailable($variantId, 'campaign_unavailable');
             }
 
-            $saleId = FlashSaleProduct::query()->where('tenant_id', $tenantId)->whereKey($enrollmentId)->value('flash_sale_id');
-            $sale = FlashSale::query()->where('tenant_id', $tenantId)->whereKey($saleId)
-                ->liveAt($evaluatedAt)->lockForUpdate()->first();
-            $product = $sale === null ? null : FlashSaleProduct::query()->where('tenant_id', $tenantId)->whereKey($enrollmentId)
-                ->where('flash_sale_id', $sale->id)
-                ->where('variant_id', $variantId)->where('is_active', 1)->whereNull('archived_at')
-                ->withCurrentVendorApproval()
-                ->whereHas('variant', fn ($variant) => $variant->where('tenant_id', $tenantId)->where('is_active', 1)
-                    ->whereHas('product', fn ($product) => $product->where('tenant_id', $tenantId)->published()))
-                ->lockForUpdate()->first();
+            $product = $this->allocations->lockLiveEnrollment($tenantId, $enrollmentId, $variantId, $evaluatedAt);
             if (! $product || $quantity < 1 || bccomp((string) $product->sale_price, $salePrice, 2) !== 0) {
                 throw new FlashSaleCapacityUnavailable($variantId, 'campaign_unavailable');
             }
@@ -76,7 +67,7 @@ final class FlashSaleAllocationService implements FlashSaleAllocationInterface
                 throw new FlashSaleCapacityUnavailable($variantId, 'quantity_exceeds_remaining');
             }
             if ($product->per_buyer_limit !== null) {
-                if (! User::query()->whereKey($userId)->where('is_guest', 0)->exists()) {
+                if (! $this->allocations->registeredBuyer($userId)) {
                     throw new FlashSaleCapacityUnavailable($variantId, 'sign_in_required');
                 }
                 if ($this->buyerQuantity($tenantId, $enrollmentId, $userId) + $quantity > $product->per_buyer_limit) {
@@ -84,7 +75,7 @@ final class FlashSaleAllocationService implements FlashSaleAllocationInterface
                 }
             }
 
-            $this->allocations->inTenant($tenantId)->create([
+            $this->allocations->hold([
                 'tenant_id' => $tenantId,
                 'flash_sale_product_id' => $enrollmentId,
                 'order_id' => $orderId,
@@ -103,7 +94,7 @@ final class FlashSaleAllocationService implements FlashSaleAllocationInterface
     public function captureForOrder(int $tenantId, int $orderId): void
     {
         DB::transaction(function () use ($tenantId, $orderId): void {
-            $this->lockTenant($tenantId);
+            $this->allocations->lockTenant($tenantId);
             $rows = $this->allocations->inTenant($tenantId)->where('order_id', $orderId)
                 ->orderBy('flash_sale_product_id')->orderBy('id')->lockForUpdate()->get();
 
@@ -115,15 +106,7 @@ final class FlashSaleAllocationService implements FlashSaleAllocationInterface
                     throw new \DomainException('A released flash sale allocation cannot be captured.');
                 }
 
-                $updated = FlashSaleProduct::query()->where('tenant_id', $tenantId)
-                    ->whereKey($allocation->flash_sale_product_id)->increment('sold_count', $allocation->quantity);
-                if ($updated !== 1) {
-                    throw new \DomainException('Flash sale enrollment missing at allocation capture.');
-                }
-
-                $allocation->update(['status' => Status::CAPTURED, 'expires_at' => null]);
-                DB::table('order_items')->where('tenant_id', $tenantId)->where('order_id', $orderId)
-                    ->where('id', $allocation->order_item_id)->update(['flash_sale_counted_at' => now()]);
+                $this->allocations->capture($allocation);
             }
         });
     }
@@ -131,7 +114,7 @@ final class FlashSaleAllocationService implements FlashSaleAllocationInterface
     public function releaseForOrder(int $tenantId, int $orderId): void
     {
         DB::transaction(function () use ($tenantId, $orderId): void {
-            $this->lockTenant($tenantId);
+            $this->allocations->lockTenant($tenantId);
             $this->allocations->heldInTenant($tenantId)->where('order_id', $orderId)
                 ->update(['status' => Status::RELEASED->value, 'expires_at' => null]);
         });
@@ -165,13 +148,5 @@ final class FlashSaleAllocationService implements FlashSaleAllocationInterface
         return $this->allocations->inTenant($tenantId)->where('status', Status::HELD->value)
             ->where('expires_at', '<=', $evaluatedAt)->where('order_id', '>', $after)
             ->orderBy('order_id')->distinct()->limit(100)->pluck('order_id')->map(fn ($id): int => (int) $id)->all();
-    }
-
-    private function lockTenant(int $tenantId): void
-    {
-        $tenant = DB::table('tenants')->where('id', $tenantId)->lockForUpdate()->first(['id']);
-        if ($tenant === null) {
-            throw new \DomainException('Flash sale allocation tenant missing.');
-        }
     }
 }

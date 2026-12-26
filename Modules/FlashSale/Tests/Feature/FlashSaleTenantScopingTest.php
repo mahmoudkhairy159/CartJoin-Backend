@@ -10,6 +10,7 @@ use Modules\Admin\App\Models\Admin;
 use Modules\Admin\App\Models\Role;
 use Modules\FlashSale\App\Models\FlashSale;
 use Modules\FlashSale\App\Models\FlashSaleTranslation;
+use Modules\Product\App\Models\Product;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\TenantAdmin\App\Models\TenantAdmin;
 use Modules\TenantAdmin\App\Models\TenantRole;
@@ -96,7 +97,8 @@ class FlashSaleTenantScopingTest extends TestCase
         DB::table('product_variants')->insert([
             'id' => $variantId,
             'tenant_id' => $tenantId,
-            'product_id' => 1,
+            'product_id' => Product::where('tenant_id', $tenantId)->value('id')
+                ?? Product::factory()->create(['tenant_id' => $tenantId])->id,
             'sku' => "VARIANT-{$variantId}",
             'price' => 100.00,
             'is_active' => 1,
@@ -243,5 +245,19 @@ class FlashSaleTenantScopingTest extends TestCase
 
         $ids = collect($response->json('data.data.data'))->pluck('id');
         $this->assertFalse($ids->contains($saleB->id));
+    }
+
+    public function test_enrollment_rejects_local_variant_with_foreign_product_even_without_tenant_context_on_the_parent(): void
+    {
+        $this->createProductVariant($this->tenantA->id, 1100);
+        $foreign = Product::factory()->create(['tenant_id' => $this->tenantB->id]);
+        DB::table('product_variants')->where('id', 1100)->update(['product_id' => $foreign->id]);
+        $sale = $this->createFlashSale($this->tenantA->id);
+
+        $this->actingAs($this->tenantAdminA, 'tenant-api')
+            ->postJson('/api/tenant/v1/flash-sales/'.$sale->id.'/products', [
+                'variant_id' => 1100, 'sale_price' => '50.00',
+            ])->assertNotFound();
+        $this->assertDatabaseMissing('flash_sale_products', ['flash_sale_id' => $sale->id]);
     }
 }

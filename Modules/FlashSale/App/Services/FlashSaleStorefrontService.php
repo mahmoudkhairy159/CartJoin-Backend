@@ -7,21 +7,24 @@ namespace Modules\FlashSale\App\Services;
 use App\Support\ApiPagination;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
-use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Collection;
 use Modules\Currency\App\Support\CatalogCurrency;
 use Modules\FlashSale\App\Contracts\FlashSaleAllocationInterface;
+use Modules\FlashSale\App\Contracts\FlashSaleProductRepositoryInterface;
+use Modules\FlashSale\App\Contracts\FlashSaleRepositoryInterface;
 use Modules\FlashSale\App\Contracts\FlashSaleStorefrontInterface;
 use Modules\FlashSale\App\Models\FlashSale;
 use Modules\FlashSale\App\Models\FlashSaleProduct;
-use Modules\Inventory\App\Models\InventoryBalance;
 use Modules\Pricing\App\Contracts\PriceResolverInterface;
 use Modules\Pricing\App\DTOs\PriceContext;
 
 final readonly class FlashSaleStorefrontService implements FlashSaleStorefrontInterface
 {
     public function __construct(
+        private readonly FlashSaleRepositoryInterface $sales,
+
+        private readonly FlashSaleProductRepositoryInterface $products,
+
         private FlashSaleAllocationInterface $allocations,
         private PriceResolverInterface $prices,
     ) {}
@@ -30,11 +33,11 @@ final readonly class FlashSaleStorefrontService implements FlashSaleStorefrontIn
     {
         $at = CarbonImmutable::now('UTC');
         $currency = CatalogCurrency::resolve($currencyId);
-        $campaigns = FlashSale::query()->where('tenant_id', $tenantId)
+        $campaigns = $this->sales->inTenant($tenantId)
             ->when(! $this->allocations->enabledForTenant($tenantId), fn ($query) => $query->whereRaw('1 = 0'))
             ->with('translations')
-            ->withCount(['products as public_product_count' => fn ($query) => $this->visibleEnrollments($query, $tenantId)])
-            ->with(['products' => fn ($query) => $this->visibleEnrollments($query, $tenantId)
+            ->withCount(['products as public_product_count' => fn ($query) => $this->products->visibleEnrollments($query, $tenantId)])
+            ->with(['products' => fn ($query) => $this->products->visibleEnrollments($query, $tenantId)
                 ->with('variant.product.translations')->orderBy('id')->limit(12)])
             ->when($upcoming,
                 fn ($query) => $query->published()->where('starts_at', '>', $at)->whereColumn('ends_at', '>', 'starts_at'),
@@ -58,7 +61,7 @@ final readonly class FlashSaleStorefrontService implements FlashSaleStorefrontIn
     {
         abort_unless($this->allocations->enabledForTenant($tenantId), 404);
         $at ??= CarbonImmutable::now('UTC');
-        $campaigns = FlashSale::query()->published()->where('tenant_id', $tenantId)->where('ends_at', '>', $at)
+        $campaigns = $this->sales->inTenant($tenantId)->published()->where('ends_at', '>', $at)
             ->whereColumn('ends_at', '>', 'starts_at')
             ->with('translations')->orderBy('starts_at')->orderBy('id');
         $sale = (clone $campaigns)->whereHas('translations', fn ($query) => $query->where('slug', $slug))->first();
@@ -75,7 +78,7 @@ final readonly class FlashSaleStorefrontService implements FlashSaleStorefrontIn
         $at = CarbonImmutable::now('UTC');
         $sale = $this->visibleSale($tenantId, $slug, $at);
         $currency = CatalogCurrency::resolve($currencyId);
-        $rows = $this->visibleEnrollments($sale->products(), $tenantId)
+        $rows = $this->products->visibleEnrollments($sale->products(), $tenantId)
             ->with('variant.product.translations')->orderBy('id')
             ->paginate(ApiPagination::limit($perPage), ['*'], 'products_page', $page);
 
@@ -97,10 +100,10 @@ final readonly class FlashSaleStorefrontService implements FlashSaleStorefrontIn
         }
         $at = CarbonImmutable::now('UTC');
         $currency = CatalogCurrency::resolve(0);
-        $query = FlashSaleProduct::query()->where('flash_sale_id', $campaignId)
+        $query = $this->products->inTenant($tenantId)->where('flash_sale_id', $campaignId)
             ->whereHas('flashSale', fn ($sale) => $sale->where('tenant_id', $tenantId)->liveAt($at));
         $found = false;
-        $this->visibleEnrollments($query, $tenantId)->with('variant.product.translations')
+        $this->products->visibleEnrollments($query, $tenantId)->with('variant.product.translations')
             ->chunkById(50, function ($rows) use ($tenantId, $currency, $at, &$found): bool {
                 $found = collect($this->productCards($rows, $tenantId, $currency, $at, false))
                     ->contains('available_to_sell', true);
@@ -118,9 +121,9 @@ final readonly class FlashSaleStorefrontService implements FlashSaleStorefrontIn
         }
         $at = CarbonImmutable::now('UTC');
         $currency = CatalogCurrency::resolve($currencyId);
-        $query = FlashSaleProduct::query()->whereIn('variant_id', $variantIds)
+        $query = $this->products->inTenant($tenantId)->whereIn('variant_id', $variantIds)
             ->whereHas('flashSale', fn ($sale) => $sale->where('tenant_id', $tenantId)->liveAt($at));
-        $rows = $this->visibleEnrollments($query, $tenantId)
+        $rows = $this->products->visibleEnrollments($query, $tenantId)
             ->with(['flashSale.translations', 'variant.product.translations'])->get();
         $cards = $this->productCards($rows, $tenantId, $currency, $at, false);
         $promotions = [];
@@ -150,26 +153,13 @@ final readonly class FlashSaleStorefrontService implements FlashSaleStorefrontIn
         return $promotions;
     }
 
-    private function visibleEnrollments(Builder|HasMany $query, int $tenantId): Builder|HasMany
-    {
-        return $query->where('flash_sale_products.tenant_id', $tenantId)
-            ->withCurrentVendorApproval()
-            ->where('flash_sale_products.is_active', 1)
-            ->whereNull('flash_sale_products.archived_at')
-            ->whereHas('variant', fn ($variant) => $variant->where('tenant_id', $tenantId)
-                ->where('is_active', 1)->where('price', '>', 0)
-                ->whereHas('product', fn ($product) => $product->where('products.tenant_id', $tenantId)->published()));
-    }
-
     private function productCards(Collection $rows, int $tenantId, CatalogCurrency $currency, CarbonImmutable $at, bool $upcoming): array
     {
         if ($rows->isEmpty()) {
             return [];
         }
         $reserved = $this->allocations->reservedQuantities($tenantId, $rows->pluck('id')->unique()->all());
-        $balances = InventoryBalance::query()->atCheckoutLocation()
-            ->where('tenant_id', $tenantId)->whereIn('variant_id', $rows->pluck('variant_id')->unique())
-            ->get()->keyBy('variant_id');
+        $balances = $this->products->checkoutBalances($tenantId, $rows->pluck('variant_id')->unique()->all());
         $quotes = [];
         $cards = [];
         $baseCurrency = CatalogCurrency::resolve(0)->code;

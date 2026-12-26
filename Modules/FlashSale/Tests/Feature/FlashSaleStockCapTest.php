@@ -7,11 +7,15 @@ namespace Modules\FlashSale\Tests\Feature;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Modules\Currency\App\Models\Currency;
+use Modules\FlashSale\App\Contracts\FlashSaleAllocationInterface;
 use Modules\FlashSale\App\Contracts\FlashSaleProductServiceInterface;
 use Modules\FlashSale\App\DTOs\FlashSalePrice;
+use Modules\FlashSale\App\Enums\FlashSaleAllocationStatus;
 use Modules\FlashSale\App\Enums\FlashSaleStatus;
+use Modules\FlashSale\App\Exceptions\FlashSaleCapacityUnavailable;
 use Modules\FlashSale\App\Listeners\IncrementFlashSaleSoldCount;
 use Modules\FlashSale\App\Models\FlashSale;
+use Modules\FlashSale\App\Models\FlashSaleAllocation;
 use Modules\FlashSale\App\Models\FlashSaleProduct;
 use Modules\FlashSale\App\Models\FlashSaleTranslation;
 use Modules\FlashSale\App\Services\FlashSalePriceResolver;
@@ -334,5 +338,41 @@ class FlashSaleStockCapTest extends TestCase
 
         $resolved = $this->resolver->resolve(204, $this->tenant->id, $now);
         $this->assertNull($resolved);
+    }
+
+    public function test_capture_rolls_back_when_the_hold_or_its_original_order_line_cannot_be_updated(): void
+    {
+        $sale = $this->createFlashSale($this->tenant->id);
+        $offer = $this->enrollVariant($sale, 701, 42.5);
+        $currency = Currency::factory()->create();
+        $order = Order::factory()->create(['tenant_id' => $this->tenant->id, 'currency_id' => $currency->id]);
+        $item = $order->items()->create(['tenant_id' => $this->tenant->id, 'variant_id' => 701, 'product_name' => 'Example',
+            'quantity' => 2, 'unit_price' => '42.50', 'flash_sale_product_id' => $offer->id]);
+        $hold = FlashSaleAllocation::create(['tenant_id' => $this->tenant->id, 'flash_sale_product_id' => $offer->id,
+            'order_id' => $order->id, 'order_item_id' => $item->id, 'currency_id' => $currency->id,
+            'user_id' => $order->user_id, 'quantity' => 2, 'discount_amount' => '15.00', 'status' => FlashSaleAllocationStatus::HELD]);
+        $service = app(FlashSaleAllocationInterface::class);
+        try {
+            $service->reserve($this->tenant->id, $order->id, $item->id, $offer->id, 702, (int) $order->user_id,
+                2, $currency->id, '42.50', '15.00', now());
+            self::fail('A different variant cannot replay an existing hold.');
+        } catch (FlashSaleCapacityUnavailable) {
+            self::assertSame(FlashSaleAllocationStatus::HELD, $hold->refresh()->status);
+        }
+
+        foreach (['wrong_line', 'veto'] as $failure) {
+            DB::table('order_items')->where('id', $item->id)->update(['flash_sale_product_id' => $failure === 'wrong_line' ? null : $offer->id]);
+            if ($failure === 'veto') {
+                FlashSaleAllocation::updating(static fn () => false);
+            }
+            try {
+                $service->captureForOrder($this->tenant->id, $order->id);
+                self::fail('Capture must fail on '.$failure);
+            } catch (\DomainException) {
+                self::assertSame(0, (int) $offer->refresh()->sold_count);
+                self::assertSame(FlashSaleAllocationStatus::HELD, $hold->refresh()->status);
+                self::assertNull($item->refresh()->flash_sale_counted_at);
+            }
+        }
     }
 }

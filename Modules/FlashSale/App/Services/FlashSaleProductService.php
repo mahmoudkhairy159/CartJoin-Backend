@@ -6,30 +6,30 @@ namespace Modules\FlashSale\App\Services;
 
 use App\Support\ApiPagination;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\ValidationException;
 use Modules\FlashSale\App\Contracts\FlashSaleAllocationInterface;
+use Modules\FlashSale\App\Contracts\FlashSaleProductRepositoryInterface;
 use Modules\FlashSale\App\Contracts\FlashSaleProductServiceInterface;
+use Modules\FlashSale\App\Contracts\FlashSaleRepositoryInterface;
 use Modules\FlashSale\App\Enums\FlashSaleProposalStatus;
 use Modules\FlashSale\App\Models\FlashSale;
 use Modules\FlashSale\App\Models\FlashSaleProduct;
 use Modules\FlashSale\App\Models\FlashSaleProposal;
-use Modules\FlashSale\App\Repositories\FlashSaleProductRepository;
-use Modules\FlashSale\App\Repositories\FlashSaleRepository;
-use Modules\Product\App\Models\Product;
-use Modules\Product\App\Models\ProductVariant;
 use Modules\Settings\App\Contracts\FeaturePolicyServiceInterface;
 use Modules\Settings\App\Contracts\FeatureReleaseServiceInterface;
 
 class FlashSaleProductService implements FlashSaleProductServiceInterface
 {
     public function __construct(
-        private readonly FlashSaleProductRepository $flashSaleProductRepository,
-        private readonly FlashSaleRepository $flashSaleRepository,
+        private readonly FeaturePolicyServiceInterface $policy,
+
+        private readonly FeatureReleaseServiceInterface $features,
+
+        private readonly FlashSaleProductRepositoryInterface $flashSaleProductRepository,
+        private readonly FlashSaleRepositoryInterface $flashSaleRepository,
         private readonly FlashSaleAllocationInterface $allocations,
     ) {}
 
@@ -60,9 +60,9 @@ class FlashSaleProductService implements FlashSaleProductServiceInterface
     public function addProducts(FlashSale $flashSale, array $rows, bool $preview = false): array
     {
         return DB::transaction(function () use ($flashSale, $rows, $preview): array {
-            $sale = $this->lockSale($flashSale);
+            $sale = $this->flashSaleRepository->lockSale($flashSale);
             $this->assertEditable($sale);
-            app(FeaturePolicyServiceInterface::class)->assertAvailable((int) $sale->tenant_id, 'tenant.flash-sales.create');
+            $this->policy->assertAvailable((int) $sale->tenant_id, 'tenant.flash-sales.create');
 
             return array_map(fn (array $data) => $this->saveEnrollment($sale, $data, preview: $preview), $rows);
         }, 3);
@@ -71,9 +71,9 @@ class FlashSaleProductService implements FlashSaleProductServiceInterface
     public function updateProduct(FlashSale $flashSale, int $variantId, array $data): FlashSaleProduct
     {
         return DB::transaction(function () use ($flashSale, $variantId, $data): FlashSaleProduct {
-            $sale = $this->lockSale($flashSale);
+            $sale = $this->flashSaleRepository->lockSale($flashSale);
             $this->assertEditable($sale);
-            $row = $this->enrollment($sale, $variantId);
+            $row = $this->flashSaleProductRepository->enrollment($sale, $variantId);
             if ($row->vendor_proposal_id !== null) {
                 throw ValidationException::withMessages(['variant_id' => __('flashsale::app.flash-sale-products.vendor-proposal-required')]);
             }
@@ -85,13 +85,13 @@ class FlashSaleProductService implements FlashSaleProductServiceInterface
     public function addApprovedVendorProduct(FlashSale $flashSale, array $data, int $vendorId): FlashSaleProduct
     {
         return DB::transaction(function () use ($flashSale, $data, $vendorId): FlashSaleProduct {
-            $sale = $this->lockSale($flashSale);
+            $sale = $this->flashSaleRepository->lockSale($flashSale);
             $this->assertEditable($sale);
-            app(FeaturePolicyServiceInterface::class)->assertAvailable((int) $sale->tenant_id, 'tenant.flash-sales.create');
+            $this->policy->assertAvailable((int) $sale->tenant_id, 'tenant.flash-sales.create');
 
             $existing = null;
             if (isset($data['existing_enrollment_id'])) {
-                $existing = $this->enrollment($sale, (int) $data['variant_id']);
+                $existing = $this->flashSaleProductRepository->enrollment($sale, (int) $data['variant_id']);
                 if ((int) $existing->id !== (int) $data['existing_enrollment_id']) {
                     throw (new ModelNotFoundException)->setModel(FlashSaleProduct::class);
                 }
@@ -114,9 +114,9 @@ class FlashSaleProductService implements FlashSaleProductServiceInterface
     private function withdraw(FlashSale $flashSale, int $variantId, ?int $vendorId): bool
     {
         return DB::transaction(function () use ($flashSale, $variantId, $vendorId): bool {
-            $sale = $this->lockSale($flashSale);
-            $row = $this->enrollment($sale, $variantId);
-            if ($vendorId !== null && ! $this->proposal($sale, $variantId, $vendorId)->whereKey($row->vendor_proposal_id)->exists()) {
+            $sale = $this->flashSaleRepository->lockSale($flashSale);
+            $row = $this->flashSaleProductRepository->enrollment($sale, $variantId);
+            if ($vendorId !== null && ! $this->flashSaleProductRepository->proposal($sale, $variantId, $vendorId)->whereKey($row->vendor_proposal_id)->exists()) {
                 throw (new ModelNotFoundException)->setModel(FlashSaleProduct::class);
             }
 
@@ -131,15 +131,15 @@ class FlashSaleProductService implements FlashSaleProductServiceInterface
     private function saveEnrollment(FlashSale $sale, array $input, ?int $vendorId = null, ?FlashSaleProduct $existing = null, bool $preview = false): FlashSaleProduct
     {
         $variantId = (int) $input['variant_id'];
-        $variant = ProductVariant::query()->where('tenant_id', $sale->tenant_id)->whereKey($variantId)->firstOrFail();
-        $product = Product::query()->where('tenant_id', $sale->tenant_id)->whereKey($variant->product_id)->first();
-        $owner = $product?->vendor_id === null ? null : (int) $product->vendor_id;
-        if ($vendorId !== null && ($owner !== $vendorId || ! $variant->is_active || ! Product::query()->published()->where('tenant_id', $sale->tenant_id)->whereKey($product->id)->exists())) {
+        $variant = $this->flashSaleProductRepository->variant((int) $sale->tenant_id, $variantId);
+        $product = $this->flashSaleProductRepository->product((int) $sale->tenant_id, (int) $variant->product_id, $vendorId !== null);
+        $owner = $product->vendor_id === null ? null : (int) $product->vendor_id;
+        if ($vendorId !== null && ($owner !== $vendorId || ! $variant->is_active)) {
             throw (new ModelNotFoundException)->setModel(FlashSaleProduct::class);
         }
 
         $updating = $existing !== null;
-        $existing ??= FlashSaleProduct::query()->where('tenant_id', $sale->tenant_id)
+        $existing ??= $this->flashSaleProductRepository->inTenant((int) $sale->tenant_id)
             ->where('flash_sale_id', $sale->id)->where('variant_id', $variantId)->lockForUpdate()->first();
         if ($existing !== null && $existing->archived_at === null && ! $updating) {
             throw ValidationException::withMessages(['variant_id' => __('flashsale::app.flash-sale-products.already-exists')]);
@@ -148,7 +148,7 @@ class FlashSaleProductService implements FlashSaleProductServiceInterface
             throw ValidationException::withMessages(['variant_id' => __('flashsale::app.flash-sale-products.vendor-proposal-required')]);
         }
         if ($vendorId !== null) {
-            $proposals = $this->proposal($sale, $variantId, $vendorId);
+            $proposals = $this->flashSaleProductRepository->proposal($sale, $variantId, $vendorId);
             $approval = (clone $proposals)->whereKey($input['vendor_proposal_id'] ?? null)
                 ->where('status', FlashSaleProposalStatus::PENDING)->exists();
             if (! $approval || ($existing?->vendor_proposal_id !== null && ! $proposals->whereKey($existing->vendor_proposal_id)->exists())) {
@@ -191,17 +191,17 @@ class FlashSaleProductService implements FlashSaleProductServiceInterface
             throw ValidationException::withMessages(['variant_id' => __('flashsale::app.flash-sales.overlap', ['variant' => $variantId])]);
         }
         if ($row->exists && $row->is_active && ($row->isDirty('is_active') || $row->isDirty('archived_at') || $row->isDirty(['sale_price', 'stock_limit', 'per_buyer_limit']))) {
-            app(FeaturePolicyServiceInterface::class)->assertAvailable((int) $sale->tenant_id, 'tenant.flash-sales.create');
+            $this->policy->assertAvailable((int) $sale->tenant_id, 'tenant.flash-sales.create');
         }
         if ($sale->published_at !== null && $row->is_active && $row->archived_at === null
             && (! $row->exists || $row->isDirty(['is_active', 'archived_at'])
                 || ($row->isDirty('sale_price') && bccomp((string) $row->sale_price, (string) $row->getOriginal('sale_price'), 2) < 0)
                 || $this->raisesLimit($row, 'stock_limit') || $this->raisesLimit($row, 'per_buyer_limit'))) {
-            app(FeatureReleaseServiceInterface::class)->assertAvailable((int) $sale->tenant_id);
+            $this->features->assertAvailable((int) $sale->tenant_id);
         }
 
         if (! $preview) {
-            $row->save();
+            $this->flashSaleProductRepository->storeEnrollment($row);
         }
 
         return $row->setAttribute('held_count', $reserved);
@@ -213,25 +213,6 @@ class FlashSaleProductService implements FlashSaleProductServiceInterface
         $next = $row->getAttribute($key);
 
         return $row->isDirty($key) && $previous !== null && ($next === null || (int) $next > (int) $previous);
-    }
-
-    private function proposal(FlashSale $sale, int $variantId, int $vendorId): Builder
-    {
-        return FlashSaleProposal::query()->where('tenant_id', $sale->tenant_id)
-            ->where('flash_sale_id', $sale->id)->where('variant_id', $variantId)->where('vendor_id', $vendorId);
-    }
-
-    private function enrollment(FlashSale $sale, int $variantId): FlashSaleProduct
-    {
-        return FlashSaleProduct::query()->where('tenant_id', $sale->tenant_id)
-            ->where('flash_sale_id', $sale->id)->where('variant_id', $variantId)->lockForUpdate()->firstOrFail();
-    }
-
-    private function lockSale(FlashSale $sale): FlashSale
-    {
-        DB::table('tenants')->where('id', $sale->tenant_id)->lockForUpdate()->first();
-
-        return FlashSale::query()->where('tenant_id', $sale->tenant_id)->whereKey($sale->id)->lockForUpdate()->firstOrFail();
     }
 
     private function assertEditable(FlashSale $sale): void
@@ -247,20 +228,6 @@ class FlashSaleProductService implements FlashSaleProductServiceInterface
             return false;
         }
 
-        // Single conditional UPDATE: only succeeds when stock_limit is NULL
-        // (unlimited) or the increment would not exceed the cap.
-        // Returns true when exactly one row was affected.
-        $heldUnits = Schema::hasTable('flash_sale_allocations')
-            ? ' + COALESCE((SELECT SUM(a.quantity) FROM flash_sale_allocations a WHERE a.flash_sale_product_id = flash_sale_products.id AND a.tenant_id = flash_sale_products.tenant_id AND a.status IN (1, 2)), 0)'
-            : '';
-        $affected = DB::table('flash_sale_products')
-            ->where('id', $flashSaleProductId)
-            ->where('tenant_id', $tenantId)
-            ->where('is_active', 1)
-            ->where(fn ($query) => $query->whereNull('stock_limit')
-                ->orWhereRaw('sold_count + ?'.$heldUnits.' <= stock_limit', [$quantity]))
-            ->increment('sold_count', $quantity);
-
-        return $affected === 1;
+        return $this->flashSaleProductRepository->incrementWithinLimit($tenantId, $flashSaleProductId, $quantity);
     }
 }

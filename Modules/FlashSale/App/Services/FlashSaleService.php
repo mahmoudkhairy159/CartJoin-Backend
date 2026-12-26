@@ -14,31 +14,39 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Modules\AuditLog\App\Contracts\AuditLogServiceInterface;
-use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\BaseModule\App\Services\BaseService;
+use Modules\FlashSale\App\Contracts\FlashSaleRepositoryInterface;
 use Modules\FlashSale\App\Contracts\FlashSaleServiceInterface;
 use Modules\FlashSale\App\Enums\FlashSaleStatus;
 use Modules\FlashSale\App\Events\FlashSaleEnded;
 use Modules\FlashSale\App\Events\FlashSaleStarted;
 use Modules\FlashSale\App\Models\FlashSale;
-use Modules\FlashSale\App\Models\FlashSaleProposal;
-use Modules\FlashSale\App\Repositories\FlashSaleRepository;
 use Modules\Settings\App\Contracts\FeaturePolicyServiceInterface;
 use Modules\Settings\App\Contracts\FeatureReleaseServiceInterface;
 use Modules\Settings\App\Contracts\TenantSettingServiceInterface;
 
 class FlashSaleService extends BaseService implements FlashSaleServiceInterface
 {
-    public function __construct(private readonly FlashSaleRepository $flashSaleRepository) {}
+    public function __construct(
+        private readonly AuditLogServiceInterface $audit,
 
-    protected function getRepository(): CustomBaseRepository
+        private readonly TenantSettingServiceInterface $settings,
+
+        private readonly TenantContextInterface $tenantContext,
+
+        private readonly FeaturePolicyServiceInterface $policy,
+
+        private readonly FeatureReleaseServiceInterface $features,
+        private readonly FlashSaleRepositoryInterface $flashSaleRepository) {}
+
+    protected function getRepository(): FlashSaleRepositoryInterface
     {
         return $this->flashSaleRepository;
     }
 
     public function createOne(array $data): Model
     {
-        $tenantId = app(TenantContextInterface::class)->id();
+        $tenantId = $this->tenantContext->id();
         abort_if($tenantId === null, 404);
         $data = $this->scheduleInput($data);
         $hasWindow = isset($data['starts_at'], $data['ends_at']);
@@ -50,10 +58,10 @@ class FlashSaleService extends BaseService implements FlashSaleServiceInterface
         $this->validateWindow($data['starts_at'] ?? null, $data['ends_at'] ?? null, $publish);
 
         return DB::transaction(function () use ($data, $tenantId, $publish): Model {
-            $this->lockTenant($tenantId);
-            app(FeaturePolicyServiceInterface::class)->assertAvailable($tenantId, 'tenant.flash-sales.create');
+            $this->flashSaleRepository->lockTenant($tenantId);
+            $this->policy->assertAvailable($tenantId, 'tenant.flash-sales.create');
             if ($publish) {
-                app(FeatureReleaseServiceInterface::class)->assertAvailable($tenantId);
+                $this->features->assertAvailable($tenantId);
             }
             $data = $this->withSlugs($tenantId, $data);
 
@@ -71,7 +79,7 @@ class FlashSaleService extends BaseService implements FlashSaleServiceInterface
         $sale = $this->findOneById($id);
 
         return DB::transaction(function () use ($data, $sale, $id): bool {
-            $locked = $this->lockSale($sale);
+            $locked = $this->flashSaleRepository->lockSale($sale);
             if ($locked->archived_at !== null) {
                 $this->invalidTransition();
             }
@@ -93,8 +101,8 @@ class FlashSaleService extends BaseService implements FlashSaleServiceInterface
             if ($locked->published_at !== null && ($extendsWindow
                 || ($candidate->allows_stacking && $candidate->isDirty('allows_stacking'))
                 || ($candidate->accepts_vendor_proposals && $candidate->isDirty('accepts_vendor_proposals')))) {
-                app(FeaturePolicyServiceInterface::class)->assertAvailable((int) $locked->tenant_id, 'tenant.flash-sales.create');
-                app(FeatureReleaseServiceInterface::class)->assertAvailable((int) $locked->tenant_id);
+                $this->policy->assertAvailable((int) $locked->tenant_id, 'tenant.flash-sales.create');
+                $this->features->assertAvailable((int) $locked->tenant_id);
             }
 
             if ($candidate->isDirty(['allows_stacking']) && $locked->products()->whereNotNull('vendor_proposal_id')->whereNull('archived_at')->exists()) {
@@ -110,10 +118,10 @@ class FlashSaleService extends BaseService implements FlashSaleServiceInterface
         $sale = $this->findOneById($id);
 
         return DB::transaction(function () use ($sale): bool {
-            $locked = $this->lockSale($sale);
+            $locked = $this->flashSaleRepository->lockSale($sale);
             if ($locked->isDraft() && $locked->published_at === null
                 && ! $locked->products()->where('sold_count', '>', 0)->exists()
-                && ! FlashSaleProposal::query()->where('tenant_id', $locked->tenant_id)->where('flash_sale_id', $locked->id)->exists()) {
+                && ! $this->flashSaleRepository->hasProposals($locked)) {
                 return parent::deleteOne((int) $locked->id);
             }
             if ($locked->archived_at !== null) {
@@ -121,7 +129,7 @@ class FlashSaleService extends BaseService implements FlashSaleServiceInterface
             }
 
             $wasLive = $locked->phase() === 'active';
-            $locked->update(['archived_at' => now()]);
+            $this->flashSaleRepository->updateCampaign($locked, ['archived_at' => now()]);
             if ($wasLive) {
                 $this->eventAfterCommit(new FlashSaleEnded($locked));
             }
@@ -133,17 +141,17 @@ class FlashSaleService extends BaseService implements FlashSaleServiceInterface
     public function activate(FlashSale $flashSale): FlashSale
     {
         return DB::transaction(function () use ($flashSale): FlashSale {
-            $row = $this->lockSale($flashSale);
+            $row = $this->flashSaleRepository->lockSale($flashSale);
             if (! $row->isDraft() || $row->archived_at !== null || $row->published_at !== null) {
                 $this->invalidTransition();
             }
 
             $this->validateWindow($row->starts_at, $row->ends_at, true);
             $this->assertNoOverlap($row);
-            app(FeaturePolicyServiceInterface::class)->assertAvailable((int) $row->tenant_id, 'tenant.flash-sales.create');
-            app(FeatureReleaseServiceInterface::class)->assertAvailable((int) $row->tenant_id);
+            $this->policy->assertAvailable((int) $row->tenant_id, 'tenant.flash-sales.create');
+            $this->features->assertAvailable((int) $row->tenant_id);
             $at = now();
-            $row->update([
+            $this->flashSaleRepository->updateCampaign($row, [
                 'published_at' => $at,
                 'status' => $row->starts_at <= $at ? FlashSaleStatus::ACTIVE : FlashSaleStatus::DRAFT,
             ]);
@@ -178,16 +186,16 @@ class FlashSaleService extends BaseService implements FlashSaleServiceInterface
 
     public function scheduleTimezone(): string
     {
-        $tenantId = app(TenantContextInterface::class)->id();
+        $tenantId = $this->tenantContext->id();
         abort_if($tenantId === null, 404);
-        $timezone = app(TenantSettingServiceInterface::class)->findByTenantId($tenantId)?->timezone;
+        $timezone = $this->settings->findByTenantId($tenantId)?->timezone;
 
         return in_array($timezone, DateTimeZone::listIdentifiers(DateTimeZone::ALL_WITH_BC), true) ? $timezone : 'UTC';
     }
 
     public function activateScheduled(): void
     {
-        FlashSale::query()->published()
+        $this->flashSaleRepository->publishedCampaigns()
             ->where('status', FlashSaleStatus::DRAFT)
             ->where('starts_at', '<=', now())
             ->where('ends_at', '>', now())
@@ -196,7 +204,7 @@ class FlashSaleService extends BaseService implements FlashSaleServiceInterface
 
     public function endExpired(): void
     {
-        FlashSale::query()->published()
+        $this->flashSaleRepository->publishedCampaigns()
             ->where('ends_at', '<=', now())
             ->eachById(fn (FlashSale $sale) => $this->recordScheduledPhase($sale, FlashSaleStatus::ENDED));
     }
@@ -205,14 +213,14 @@ class FlashSaleService extends BaseService implements FlashSaleServiceInterface
     {
         try {
             DB::transaction(function () use ($sale, $target): void {
-                $row = $this->lockSale($sale);
+                $row = $this->flashSaleRepository->lockSale($sale);
                 $phase = $row->phase();
                 if ($target === FlashSaleStatus::ACTIVE && $row->isDraft() && $phase === 'active') {
-                    $row->update(['status' => $target]);
+                    $this->flashSaleRepository->updateCampaign($row, ['status' => $target]);
                     $this->eventAfterCommit(new FlashSaleStarted($row));
                 } elseif ($target === FlashSaleStatus::ENDED && ($row->isActive() || $row->isDraft()) && $phase === 'ended') {
                     $wasActive = $row->isActive();
-                    $row->update(['status' => $target]);
+                    $this->flashSaleRepository->updateCampaign($row, ['status' => $target]);
                     if ($wasActive) {
                         $this->eventAfterCommit(new FlashSaleEnded($row));
                     }
@@ -226,7 +234,7 @@ class FlashSaleService extends BaseService implements FlashSaleServiceInterface
     private function finish(FlashSale $sale, FlashSaleStatus $target, ?string $reason = null): FlashSale
     {
         return DB::transaction(function () use ($sale, $target, $reason): FlashSale {
-            $row = $this->lockSale($sale);
+            $row = $this->flashSaleRepository->lockSale($sale);
             $before = $row->phase();
             $endable = $reason !== null
                 ? in_array($before, ['active', 'scheduled'], true)
@@ -235,7 +243,7 @@ class FlashSaleService extends BaseService implements FlashSaleServiceInterface
                 $this->invalidTransition();
             }
 
-            $row->update(['status' => $target]);
+            $this->flashSaleRepository->updateCampaign($row, ['status' => $target]);
             if ($before === 'active') {
                 $this->eventAfterCommit(new FlashSaleEnded($row));
             }
@@ -247,7 +255,7 @@ class FlashSaleService extends BaseService implements FlashSaleServiceInterface
                     'to' => $row->phase(),
                     'reason' => $reason,
                 ];
-                DB::afterCommit(static fn () => app(AuditLogServiceInterface::class)->record('flash_sale.moderated', $row, $details, $actor));
+                DB::afterCommit(fn () => $this->audit->record('flash_sale.moderated', $row, $details, $actor));
             }
 
             return $row;
@@ -316,18 +324,6 @@ class FlashSaleService extends BaseService implements FlashSaleServiceInterface
         }
 
         return $data;
-    }
-
-    private function lockSale(FlashSale $sale): FlashSale
-    {
-        $this->lockTenant((int) $sale->tenant_id);
-
-        return FlashSale::query()->where('tenant_id', $sale->tenant_id)->whereKey($sale->id)->lockForUpdate()->firstOrFail();
-    }
-
-    private function lockTenant(int $tenantId): void
-    {
-        DB::table('tenants')->where('id', $tenantId)->lockForUpdate()->first();
     }
 
     private function invalidTransition(): never

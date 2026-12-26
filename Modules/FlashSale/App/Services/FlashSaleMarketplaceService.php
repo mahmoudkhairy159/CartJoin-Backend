@@ -10,19 +10,21 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Modules\FlashSale\App\Contracts\FlashSaleMarketplaceInterface;
+use Modules\FlashSale\App\Contracts\FlashSaleMarketplaceRepositoryInterface;
 use Modules\FlashSale\App\Contracts\FlashSaleProductServiceInterface;
+use Modules\FlashSale\App\Contracts\FlashSaleRepositoryInterface;
 use Modules\FlashSale\App\Enums\FlashSaleProposalStatus as Status;
 use Modules\FlashSale\App\Enums\FlashSaleStatus;
 use Modules\FlashSale\App\Models\FlashSale;
 use Modules\FlashSale\App\Models\FlashSaleProposal;
-use Modules\FlashSale\App\Repositories\FlashSaleMarketplaceRepository;
-use Modules\Product\App\Models\ProductVariant;
 use Modules\Settings\App\Contracts\FeatureReleaseServiceInterface;
 
 final class FlashSaleMarketplaceService implements FlashSaleMarketplaceInterface
 {
     public function __construct(
-        private FlashSaleMarketplaceRepository $repository,
+        private readonly FlashSaleRepositoryInterface $sales,
+
+        private FlashSaleMarketplaceRepositoryInterface $repository,
         private FlashSaleProductServiceInterface $enrollments,
         private FlashSaleCampaignReport $reports,
         private FeatureReleaseServiceInterface $releases,
@@ -33,7 +35,7 @@ final class FlashSaleMarketplaceService implements FlashSaleMarketplaceInterface
         $history = $this->repository->proposals($tenantId, vendorId: $vendorId)->select('flash_sale_id');
         $buyerReleaseAvailable = $this->releases->allows($tenantId);
 
-        return FlashSale::query()->where('tenant_id', $tenantId)->with('translations')
+        return $this->sales->inTenant($tenantId)->with('translations')
             ->where(function (Builder $campaign) use ($history): void {
                 $campaign->whereIn('id', $history)->orWhere(function (Builder $open): void {
                     $open->where('accepts_vendor_proposals', 1)->whereNull('archived_at')
@@ -66,9 +68,7 @@ final class FlashSaleMarketplaceService implements FlashSaleMarketplaceInterface
             $campaign = $this->repository->campaigns($tenantId)->lockForUpdate()->findOrFail($campaignId);
             abort_unless($this->acceptsProposals($campaign), 404);
 
-            $variant = ProductVariant::query()->whereKey($terms['variant_id'])->where('tenant_id', $tenantId)->where('is_active', 1)
-                ->whereHas('product', fn (Builder $product) => $product->where('products.tenant_id', $tenantId)
-                    ->where('vendor_id', $vendorId)->published())->first(['price']);
+            $variant = $this->repository->vendorVariant($tenantId, $vendorId, (int) $terms['variant_id']);
             abort_unless($variant, 404);
             if (bccomp((string) $terms['sale_price'], (string) $variant->price, 2) >= 0
                 || bccomp(bcsub((string) $variant->price, (string) $terms['sale_price'], 2), (string) $terms['max_markdown_per_unit'], 2) > 0) {
@@ -91,10 +91,10 @@ final class FlashSaleMarketplaceService implements FlashSaleMarketplaceInterface
                 abort(404);
             }
             if ($pending) {
-                $pending->update(['status' => Status::SUPERSEDED]);
+                $this->repository->updateProposal($pending, ['status' => Status::SUPERSEDED]);
             }
 
-            return FlashSaleProposal::query()->create([
+            return $this->repository->submitProposal([
                 'tenant_id' => $tenantId,
                 'flash_sale_id' => $campaignId,
                 'vendor_id' => $vendorId,
@@ -128,7 +128,7 @@ final class FlashSaleMarketplaceService implements FlashSaleMarketplaceInterface
                     $this->enrollments->withdrawApprovedVendorProduct($sale, (int) $proposal->variant_id, $vendorId);
                 }
             }
-            $proposal->update(['status' => Status::WITHDRAWN]);
+            $this->repository->updateProposal($proposal, ['status' => Status::WITHDRAWN]);
 
             return $proposal;
         }, 3);
@@ -168,9 +168,11 @@ final class FlashSaleMarketplaceService implements FlashSaleMarketplaceInterface
                     'is_active' => 1,
                 ], (int) $proposal->vendor_id);
                 $approvedId = $enrollment->id;
-                $prior?->update(['status' => Status::SUPERSEDED]);
+                if ($prior !== null) {
+                    $this->repository->updateProposal($prior, ['status' => Status::SUPERSEDED]);
+                }
             }
-            $proposal->update([
+            $this->repository->updateProposal($proposal, [
                 'status' => $decision, 'reviewed_by' => $reviewerId, 'reviewed_at' => now(),
                 'approved_enrollment_id' => $approvedId, 'reason' => $reason,
             ]);
@@ -188,7 +190,7 @@ final class FlashSaleMarketplaceService implements FlashSaleMarketplaceInterface
 
     public function assertCampaignVisible(int $tenantId, int $campaignId, ?int $vendorId): void
     {
-        $campaign = FlashSale::query()->where('tenant_id', $tenantId)->findOrFail($campaignId);
+        $campaign = $this->sales->inTenant($tenantId)->findOrFail($campaignId);
         if ($vendorId !== null && ! $this->acceptsProposals($campaign)) {
             abort_unless($this->repository->proposals($tenantId, $campaignId, $vendorId)->exists(), 404);
         }
