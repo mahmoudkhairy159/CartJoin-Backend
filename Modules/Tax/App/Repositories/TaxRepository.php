@@ -5,9 +5,10 @@ declare(strict_types=1);
 namespace Modules\Tax\App\Repositories;
 
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
+use Modules\Tax\App\Contracts\TaxRepositoryInterface;
 use Modules\Tax\App\Models\Tax;
 
-class TaxRepository extends CustomBaseRepository
+class TaxRepository extends CustomBaseRepository implements TaxRepositoryInterface
 {
     public function model(): string
     {

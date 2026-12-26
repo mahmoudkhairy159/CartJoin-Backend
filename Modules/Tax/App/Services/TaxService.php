@@ -9,20 +9,19 @@ use Exception;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Auth;
 use Maatwebsite\Excel\Facades\Excel;
-use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\BaseModule\App\Services\BaseService;
+use Modules\Tax\App\Contracts\TaxRepositoryInterface;
 use Modules\Tax\App\Contracts\TaxServiceInterface;
 use Modules\Tax\App\Exports\TaxesExport;
-use Modules\Tax\App\Repositories\TaxRepository;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 class TaxService extends BaseService implements TaxServiceInterface
 {
     public function __construct(
-        protected TaxRepository $taxRepository
+        protected TaxRepositoryInterface $taxRepository
     ) {}
 
-    protected function getRepository(): CustomBaseRepository
+    protected function getRepository(): TaxRepositoryInterface
     {
         return $this->taxRepository;
     }

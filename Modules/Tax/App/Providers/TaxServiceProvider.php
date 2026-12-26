@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 namespace Modules\Tax\App\Providers;
 
+use Modules\Tax\App\Contracts\TaxRepositoryInterface;
 use Modules\Tax\App\Contracts\TaxResolverInterface;
 use Modules\Tax\App\Contracts\TaxServiceInterface;
 use Modules\Tax\App\Models\Tax;
 use Modules\Tax\App\Observers\TaxObserver;
+use Modules\Tax\App\Repositories\TaxRepository;
 use Modules\Tax\App\Services\TaxResolverService;
 use Modules\Tax\App\Services\TaxService;
 use Nwidart\Modules\Support\ModuleServiceProvider;
@@ -68,6 +70,7 @@ class TaxServiceProvider extends ModuleServiceProvider
      */
     protected function registerServices(): void
     {
+        $this->app->bind(TaxRepositoryInterface::class, TaxRepository::class);
         $this->app->bind(TaxServiceInterface::class, TaxService::class);
 
         // REQ-054-002 — producer-owned rate-resolution contract consumed by
