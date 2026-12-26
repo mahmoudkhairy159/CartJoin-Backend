@@ -137,7 +137,7 @@ class VendorAdmin extends Authenticatable implements JWTSubject
         return $this->belongsTo(VendorRole::class, 'role_id');
     }
 
-    private function assignedRole(): ?VendorRole
+    public function assignedRole(): ?VendorRole
     {
         $role = $this->role;
         if (! $role || ! $this->role_id || ! $this->vendor_id || (int) $role->vendor_id !== (int) $this->vendor_id) {

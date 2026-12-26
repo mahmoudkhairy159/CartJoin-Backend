@@ -188,7 +188,7 @@ class TenantAdmin extends Authenticatable implements JWTSubject
 
     // ── Permissions ─────────────────────────────────────────────────────────────
 
-    private function assignedRole(): ?TenantRole
+    public function assignedRole(): ?TenantRole
     {
         $role = $this->role;
         if (! $role || ! $this->role_id || ! $this->tenant_id || (int) $role->tenant_id !== (int) $this->tenant_id) {

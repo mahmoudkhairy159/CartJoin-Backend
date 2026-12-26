@@ -19,12 +19,6 @@ use Tests\TestCase;
  * REQ-031-008 (HIGH) / US5 — full VendorAdmin CRUD coverage across both guards
  * (admin-api and vendor-api), pinning the 401/403/422/200/201/404 responses
  * and the already-correct vendor-identity scoping (404-not-403 cross-vendor).
- *
- * Constitution Principle VII (Observability and Testability): before this audit
- * the VendorAdmin module had zero test coverage and was absent from phpunit.xml.
- *
- * NOTE: per the human override in `prompt.md`, this test file is **written but
- * not executed** — it exists for a later human run.
  */
 class VendorAdminControllerTest extends TestCase
 {
@@ -264,6 +258,17 @@ class VendorAdminControllerTest extends TestCase
         $response->assertNotFound()->assertJsonPath('statusCode', 404);
     }
 
+    public function test_staff_detail_omits_a_role_from_another_vendor(): void
+    {
+        $other = VendorRole::where('vendor_id', $this->vendorB->id)->firstOrFail();
+        $this->staffA->forceFill(['role_id' => $other->id])->saveQuietly();
+
+        $this->actingAs($this->vendorPortalAdminA(), 'vendor-api')
+            ->withHeader('X-Tenant-ID', (string) $this->tenantA->id)
+            ->getJson('/api/vendor/v1/vendor-staff/'.$this->staffA->id)
+            ->assertOk()->assertJsonPath('data.role', null);
+    }
+
     public function test_vendor_portal_show_on_own_staff_succeeds(): void
     {
         $response = $this->actingAs($this->vendorPortalAdminA(), 'vendor-api')
@@ -271,6 +276,7 @@ class VendorAdminControllerTest extends TestCase
             ->getJson('/api/vendor/v1/vendor-staff/'.$this->staffA->id);
 
         $response->assertOk()->assertJsonPath('data.id', $this->staffA->id);
+        $response->assertJsonPath('data.role.id', $this->roleA->id);
     }
 
     /**

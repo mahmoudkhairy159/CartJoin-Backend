@@ -27,7 +27,9 @@ class VendorAdminResource extends JsonResource
 
             // Relationships
             'role' => $this->whenLoaded('role', function () {
-                return new BaseVendorRoleResource($this->role);
+                $role = $this->resource->assignedRole();
+
+                return $role === null ? null : new BaseVendorRoleResource($role);
             }),
             'vendor' => $this->whenLoaded('vendor', function () {
                 return [

@@ -288,6 +288,26 @@ class TenantAdminControllerTest extends TestCase
 
         $response->assertOk();
         $response->assertJsonPath('data.id', $this->adminA->id);
+        $response->assertJsonPath('data.role.id', $this->roleA->id);
+    }
+
+    public function test_staff_detail_omits_a_role_from_another_tenant(): void
+    {
+        $role = $this->createRole($this->tenantB);
+        $staff = TenantAdmin::create([
+            'tenant_id' => $this->tenantA->id,
+            'role_id' => $role->id,
+            'name' => 'Staff',
+            'username' => 'staff_mismatch',
+            'email' => 'staff.mismatch@example.test',
+            'phone' => '+2000000010',
+            'password' => 'Sup3rSecret!1',
+            'is_active' => 1,
+        ]);
+
+        $this->actingAs($this->adminA, 'tenant-api')
+            ->getJson('/api/tenant/v1/tenant-admins/'.$staff->id)
+            ->assertOk()->assertJsonPath('data.role', null);
     }
 
     /**
