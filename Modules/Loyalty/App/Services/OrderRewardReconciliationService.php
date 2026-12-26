@@ -53,7 +53,7 @@ final class OrderRewardReconciliationService implements OrderRewardReconciliatio
                     $work = $this->repository->createWork(['tenant_id' => $tenantId, 'order_id' => $orderId,
                         'test_delivery_seen' => $test, 'source_hash' => $facts['hash'], 'available_at' => now()]);
                 } elseif ($work->source_hash !== $facts['hash'] || ($test && ! $work->test_delivery_seen)) {
-                    $work->update(['test_delivery_seen' => $test, 'source_hash' => $facts['hash'], 'attempts' => 0,
+                    $this->repository->updateWork($work, ['test_delivery_seen' => $test, 'source_hash' => $facts['hash'], 'attempts' => 0,
                         'available_at' => now(), 'completed_at' => null, 'last_error_class' => null]);
                 }
                 if ($work->processed_hash === $facts['hash'] || $work->attempts >= 5 || $work->available_at->isFuture()) {
@@ -98,7 +98,7 @@ final class OrderRewardReconciliationService implements OrderRewardReconciliatio
                 $this->audit->record($tenantId, 'order-rewards.retry', 'order', (string) $orderId,
                     actorGuard: 'tenant-api', actorType: 'tenant_admin', actorId: $actorId, reason: $reason,
                     before: ['attempts' => $work->attempts], after: ['attempts' => 0]);
-                $work->update(['attempts' => 0, 'available_at' => now(), 'last_error_class' => null]);
+                $this->repository->updateWork($work, ['attempts' => 0, 'available_at' => now(), 'last_error_class' => null]);
                 $this->request($tenantId, (int) $order->id);
             });
         });
@@ -117,10 +117,10 @@ final class OrderRewardReconciliationService implements OrderRewardReconciliatio
                     $refunds = $this->repository->refunds($order);
                     $facts = $this->repository->facts($order, $refunds, (bool) $work->test_delivery_seen);
                     if ($facts['test'] && ! $work->test_delivery_seen) {
-                        $work->update(['test_delivery_seen' => true]);
+                        $this->repository->updateWork($work, ['test_delivery_seen' => true]);
                     }
                     if ($work->source_hash !== $facts['hash']) {
-                        $work->update(['source_hash' => $facts['hash'], 'attempts' => 0, 'available_at' => now(), 'completed_at' => null]);
+                        $this->repository->updateWork($work, ['source_hash' => $facts['hash'], 'attempts' => 0, 'available_at' => now(), 'completed_at' => null]);
                     }
                     if ($work->processed_hash === $facts['hash'] || $work->attempts >= 5 || $work->available_at->isFuture()) {
                         return;
@@ -150,7 +150,7 @@ final class OrderRewardReconciliationService implements OrderRewardReconciliatio
                                 // A successful no-program decision is retained; later configuration must not retroactively award it.
                             }
                         }
-                        $work->update(['earning_completed_at' => now()]);
+                        $this->repository->updateWork($work, ['earning_completed_at' => now()]);
                     }
                     foreach ($refunds as $refund) {
                         $items = [];
@@ -180,7 +180,7 @@ final class OrderRewardReconciliationService implements OrderRewardReconciliatio
                             $refunds->isEmpty() ? null : (int) $refunds->last()->id, (int) $order->currency_id, $netItems, $refunded,
                             'refund-net:order:'.$orderId.':'.$facts['hash'], $fullyRefunded, cumulativeItems: $cumulative));
                     }
-                    $work->update(['processed_hash' => $facts['hash'], 'completed_at' => now(), 'last_error_class' => null]);
+                    $this->repository->updateWork($work, ['processed_hash' => $facts['hash'], 'completed_at' => now(), 'last_error_class' => null]);
                 });
             } catch (\Throwable $error) {
                 DB::transaction(function () use ($tenantId, $orderId, $error): void {
@@ -188,7 +188,7 @@ final class OrderRewardReconciliationService implements OrderRewardReconciliatio
                     $work = $this->repository->work($tenantId, $orderId);
                     if ($work !== null && $work->source_hash !== $work->processed_hash) {
                         $attempts = $work->attempts + 1;
-                        $work->update(['attempts' => $attempts, 'available_at' => now()->addMinutes(min(60, 2 ** $attempts)),
+                        $this->repository->updateWork($work, ['attempts' => $attempts, 'available_at' => now()->addMinutes(min(60, 2 ** $attempts)),
                             'last_error_class' => substr($error::class, 0, 180)]);
                     }
                 });

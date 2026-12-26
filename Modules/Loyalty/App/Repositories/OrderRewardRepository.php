@@ -52,7 +52,12 @@ final class OrderRewardRepository extends CustomBaseRepository implements OrderR
 
     public function createWork(array $attributes): LoyaltyOrderReconciliation
     {
-        return LoyaltyOrderReconciliation::create($attributes);
+        $work = LoyaltyOrderReconciliation::create($attributes);
+        if (! $work->exists) {
+            throw new \RuntimeException('Unable to schedule reward reconciliation.');
+        }
+
+        return $work;
     }
 
     public function refunds(Order $order): Collection
@@ -137,5 +142,10 @@ final class OrderRewardRepository extends CustomBaseRepository implements OrderR
                     ->where(fn ($delivered) => $delivered->where('status', OrderStatusCode::DELIVERED->value)
                         ->orWhereHas('statusHistory', fn ($h) => $h->where('tenant_id', $tenantId)->where('to_status', 'delivered'))));
         })->orderBy('id')->limit(200)->get(['id']);
+    }
+
+    public function updateWork(LoyaltyOrderReconciliation $record, array $changes): void
+    {
+        $this->updateStoredModel($record, $changes);
     }
 }

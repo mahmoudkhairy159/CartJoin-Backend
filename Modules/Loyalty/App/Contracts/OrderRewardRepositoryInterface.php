@@ -26,4 +26,6 @@ interface OrderRewardRepositoryInterface
     public function attention(int $tenantId): Collection;
 
     public function candidates(int $tenantId, int $after): Collection;
+
+    public function updateWork(LoyaltyOrderReconciliation $record, array $changes): void;
 }
