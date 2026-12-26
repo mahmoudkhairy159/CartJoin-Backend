@@ -6,8 +6,8 @@ namespace Modules\Dashboard\App\Services;
 
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Modules\Core\App\Services\ReferenceDataCache;
+use Modules\Dashboard\App\Contracts\DashboardRepositoryInterface;
 use Modules\Dashboard\App\Contracts\DashboardServiceInterface;
-use Modules\Dashboard\App\Repositories\DashboardRepository;
 
 class DashboardService implements DashboardServiceInterface
 {
@@ -60,7 +60,7 @@ class DashboardService implements DashboardServiceInterface
         ],
     ];
 
-    public function __construct(private readonly DashboardRepository $repository) {}
+    public function __construct(private readonly DashboardRepositoryInterface $repository) {}
 
     public function widget(string $guard, int $actorId, string $key, string $period = 'today', ?int $tenantId = null, ?int $vendorId = null): array
     {

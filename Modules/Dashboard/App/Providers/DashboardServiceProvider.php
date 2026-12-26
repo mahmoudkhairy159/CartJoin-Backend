@@ -6,7 +6,9 @@ namespace Modules\Dashboard\App\Providers;
 
 use Illuminate\Database\Eloquent\Model;
 use Modules\Core\App\Services\ReferenceDataCache;
+use Modules\Dashboard\App\Contracts\DashboardRepositoryInterface;
 use Modules\Dashboard\App\Contracts\DashboardServiceInterface;
+use Modules\Dashboard\App\Repositories\DashboardRepository;
 use Modules\Dashboard\App\Services\DashboardService;
 use Modules\Inventory\App\Models\InventoryBalance;
 use Modules\Order\App\Models\Order;
@@ -65,6 +67,7 @@ class DashboardServiceProvider extends ModuleServiceProvider
 
     public function register(): void
     {
+        $this->app->bind(DashboardRepositoryInterface::class, DashboardRepository::class);
         parent::register();
         $this->app->bind(DashboardServiceInterface::class, DashboardService::class);
     }

@@ -4,18 +4,19 @@ declare(strict_types=1);
 
 namespace Modules\Dashboard\App\Repositories;
 
-use Modules\Order\App\Enums\PaymentStatusCode;
-use Modules\Order\App\Enums\OrderStatusCode;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
+use Modules\Dashboard\App\Contracts\DashboardRepositoryInterface;
 use Modules\Dashboard\App\Models\DashboardWidgetSnapshot;
+use Modules\Order\App\Enums\OrderStatusCode;
+use Modules\Order\App\Enums\PaymentStatusCode;
 use Modules\SupportTicket\App\Enums\SupportTicketStatus;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\Vendor\App\Models\Vendor;
 
-class DashboardRepository extends CustomBaseRepository
+class DashboardRepository extends CustomBaseRepository implements DashboardRepositoryInterface
 {
     public function model(): string
     {

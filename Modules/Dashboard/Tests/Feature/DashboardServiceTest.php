@@ -7,7 +7,7 @@ namespace Modules\Dashboard\Tests\Feature;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\Cache;
 use Mockery;
-use Modules\Dashboard\App\Repositories\DashboardRepository;
+use Modules\Dashboard\App\Contracts\DashboardRepositoryInterface;
 use Modules\Dashboard\App\Services\DashboardService;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
@@ -19,7 +19,7 @@ class DashboardServiceTest extends TestCase
         Cache::flush();
         config(['dashboard.cache_ttl_seconds' => 300]);
 
-        $repository = Mockery::mock(DashboardRepository::class);
+        $repository = Mockery::mock(DashboardRepositoryInterface::class);
         $repository->shouldReceive('tenantMetrics')->once()->with(17, 'today')->andReturn([
             'revenue' => '125.50', 'orders' => 3, 'open_orders' => 1,
             'low_stock' => 2, 'products' => 8, 'open_support_tickets' => 1,
@@ -36,7 +36,7 @@ class DashboardServiceTest extends TestCase
     public function test_cache_keys_separate_tenant_scopes(): void
     {
         Cache::flush();
-        $repository = Mockery::mock(DashboardRepository::class);
+        $repository = Mockery::mock(DashboardRepositoryInterface::class);
         $repository->shouldReceive('tenantMetrics')->once()->with(17, 'today')->andReturn($this->metrics(1));
         $repository->shouldReceive('tenantMetrics')->once()->with(18, 'today')->andReturn($this->metrics(9));
 
@@ -55,7 +55,7 @@ class DashboardServiceTest extends TestCase
     {
         Cache::flush();
 
-        $repository = Mockery::mock(DashboardRepository::class);
+        $repository = Mockery::mock(DashboardRepositoryInterface::class);
         $repository->shouldReceive('tenantSummary')->once()->with(17, '7d')->andReturn([
             'metrics' => ['revenue' => '10.00'],
             'revenue_series' => [['bucket' => '2026-09-01', 'revenue' => '10.00', 'orders' => 1]],
@@ -74,7 +74,7 @@ class DashboardServiceTest extends TestCase
     {
         Cache::flush();
 
-        $repository = Mockery::mock(DashboardRepository::class);
+        $repository = Mockery::mock(DashboardRepositoryInterface::class);
         $repository->shouldReceive('tenantSummary')->twice()->with(17, 'today')->andReturn(['metrics' => []]);
         $repository->shouldReceive('tenantSummary')->once()->with(18, 'today')->andReturn(['metrics' => []]);
 
@@ -89,7 +89,7 @@ class DashboardServiceTest extends TestCase
     {
         $this->expectException(ModelNotFoundException::class);
 
-        (new DashboardService(Mockery::mock(DashboardRepository::class)))
+        (new DashboardService(Mockery::mock(DashboardRepositoryInterface::class)))
             ->widget('admin-api', 4, 'summary', 'today');
     }
 
@@ -97,7 +97,7 @@ class DashboardServiceTest extends TestCase
     {
         $this->expectException(ModelNotFoundException::class);
 
-        $service = new DashboardService(Mockery::mock(DashboardRepository::class));
+        $service = new DashboardService(Mockery::mock(DashboardRepositoryInterface::class));
         $service->widget('vendor-api', 4, 'payment_health', 'today', 17, 3);
     }
 
@@ -112,7 +112,7 @@ class DashboardServiceTest extends TestCase
     {
         Cache::flush();
 
-        $repository = Mockery::mock(DashboardRepository::class);
+        $repository = Mockery::mock(DashboardRepositoryInterface::class);
         $repository->shouldReceive('vendorMetrics')->times(5)->with(17, 3, 'today')->andReturn([
             'sales' => '42.00', 'open_orders' => 2, 'low_stock' => 1, 'product_review' => 5,
         ]);
@@ -139,7 +139,7 @@ class DashboardServiceTest extends TestCase
     {
         Cache::flush();
 
-        $repository = Mockery::mock(DashboardRepository::class);
+        $repository = Mockery::mock(DashboardRepositoryInterface::class);
         $repository->shouldReceive($method)->once()->with(17, 3, '7d')->andReturn(['items' => ['marker']]);
         $repository->shouldNotReceive('vendorMetrics');
 
@@ -173,7 +173,7 @@ class DashboardServiceTest extends TestCase
     {
         $this->expectException(ModelNotFoundException::class);
 
-        (new DashboardService(Mockery::mock(DashboardRepository::class)))
+        (new DashboardService(Mockery::mock(DashboardRepositoryInterface::class)))
             ->widget('vendor-api', 4, 'sales_trend', 'today', 17);
     }
 
@@ -182,7 +182,7 @@ class DashboardServiceTest extends TestCase
     {
         Cache::flush();
 
-        $repository = Mockery::mock(DashboardRepository::class);
+        $repository = Mockery::mock(DashboardRepositoryInterface::class);
         $repository->shouldReceive('platformRecentOrders')->once()->with('today', null)->andReturn(['items' => []]);
         $repository->shouldNotReceive('vendorRecentOrders');
 
@@ -194,7 +194,7 @@ class DashboardServiceTest extends TestCase
     {
         Cache::flush();
 
-        $repository = Mockery::mock(DashboardRepository::class);
+        $repository = Mockery::mock(DashboardRepositoryInterface::class);
         // 1 call to pre-warm 'sales' below + 4 more for the remaining keys
         // `vendorSummary()` still has to resolve fresh — never a 6th call
         // for the already-cached 'sales' entry.
