@@ -29,4 +29,10 @@ interface SeoRedirectRepositoryInterface
     public function listGlobal(array $filters = [], int $perPage = 15): LengthAwarePaginator;
 
     public function findGlobal(int $redirectId): ?SeoRedirect;
+
+    public function persistRule(SeoRedirect $rule): void;
+
+    public function removeRule(SeoRedirect $rule): void;
+
+    public function recordHit(int $tenantId, int $id): void;
 }

@@ -56,7 +56,7 @@ final readonly class SeoRedirectService
             if (array_key_exists('from_path', $data)) {
                 $this->assertAvailable($rules, $attributes['from_path_key'], $redirect);
             }
-            $redirect->fill($attributes)->saveOrFail();
+            $this->repository->persistRule($redirect->fill($attributes));
             $this->recalculate($tenantId, $rules, [$redirect]);
 
             return $redirect;
@@ -72,11 +72,9 @@ final readonly class SeoRedirectService
 
             foreach ($selected as $redirect) {
                 if ($action === 'delete') {
-                    if (! $redirect->delete()) {
-                        throw new \RuntimeException('Failed to delete SEO redirect.');
-                    }
+                    $this->repository->removeRule($redirect);
                 } else {
-                    $redirect->fill(['is_active' => 0])->saveOrFail();
+                    $this->repository->persistRule($redirect->fill(['is_active' => 0]));
                 }
             }
 
@@ -141,7 +139,7 @@ final readonly class SeoRedirectService
             }
 
             foreach ($prepared as $rule) {
-                $rule->saveOrFail();
+                $this->repository->persistRule($rule);
             }
             $this->recalculate($tenantId, $rules);
             if ($prepared !== []) {
@@ -178,7 +176,7 @@ final readonly class SeoRedirectService
                 continue;
             }
             if ($rule->to_path !== $to && strlen($to) <= RedirectUrl::MAX_LENGTH) {
-                $rule->fill(['to_path' => $to])->saveOrFail();
+                $this->repository->persistRule($rule->fill(['to_path' => $to]));
             }
         }
     }

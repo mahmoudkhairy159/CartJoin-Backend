@@ -5,12 +5,13 @@ declare(strict_types=1);
 namespace Modules\Seo\Tests\Feature;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Tests\Support\Tenancy\ActsWithinTenantContext;
+use Modules\Seo\App\Contracts\SeoRedirectRepositoryInterface;
 use Modules\Seo\App\Contracts\SeoServiceInterface;
 use Modules\Seo\App\Enums\SeoRedirectType;
 use Modules\Seo\App\Exceptions\SeoValidationException;
 use Modules\Seo\App\Models\SeoRedirect;
 use Modules\Tenant\App\Models\Tenant;
+use Tests\Support\Tenancy\ActsWithinTenantContext;
 use Tests\TestCase;
 
 /**
@@ -182,5 +183,56 @@ final class RedirectChainCollapseTest extends TestCase
         ]);
 
         $this->assertSame('/c', $updated->to_path);
+    }
+
+    public function test_rejected_chain_collapse_rolls_back_the_new_redirect(): void
+    {
+        $tenant = $this->tenantInContext();
+        $create = fn (string $from, string $to) => $this->service->createRedirect([
+            'from_path' => $from,
+            'to_path' => $to,
+            'type' => SeoRedirectType::MOVED_PERMANENTLY,
+        ], (int) $tenant->id);
+        $first = $create('/first', '/next');
+        SeoRedirect::updating(fn () => false);
+        try {
+            $create('/next', '/last');
+            $this->fail('Expected a rejected chain update to abort the write.');
+        } catch (\RuntimeException $error) {
+            $this->assertSame('Unable to persist the redirect.', $error->getMessage());
+        }
+        $this->assertSame('/next', $first->fresh()->to_path);
+        $this->assertDatabaseMissing('seo_redirects', ['tenant_id' => $tenant->id, 'from_path' => '/next']);
+    }
+
+    public function test_rejected_redirect_cannot_be_returned_as_a_new_rule(): void
+    {
+        $tenant = $this->tenantInContext();
+        SeoRedirect::creating(fn () => false);
+        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessage('Unable to persist the redirect.');
+        $this->service->createRedirect([
+            'from_path' => '/start',
+            'to_path' => '/end',
+            'type' => SeoRedirectType::MOVED_PERMANENTLY,
+        ], (int) $tenant->id);
+    }
+
+    public function test_hit_recording_only_counts_a_live_redirect_in_the_requested_store(): void
+    {
+        $other = Tenant::factory()->create();
+        $tenant = $this->tenantInContext();
+        $rule = $this->service->createRedirect([
+            'from_path' => '/old-path',
+            'to_path' => '/new-path',
+            'type' => SeoRedirectType::MOVED_PERMANENTLY,
+        ], (int) $tenant->id);
+        $repository = app(SeoRedirectRepositoryInterface::class);
+        $repository->recordHit((int) $other->id, $rule->id);
+        $this->assertSame(0, (int) $rule->fresh()->hit_count);
+        $repository->recordHit((int) $tenant->id, $rule->id);
+        $rule->update(['is_active' => 0]);
+        $repository->recordHit((int) $tenant->id, $rule->id);
+        $this->assertSame(1, (int) $rule->fresh()->hit_count);
     }
 }

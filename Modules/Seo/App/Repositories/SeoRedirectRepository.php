@@ -28,7 +28,10 @@ class SeoRedirectRepository extends CustomBaseRepository implements SeoRedirectR
 
     public function create(array $data): SeoRedirect
     {
-        return SeoRedirect::create($data);
+        $redirect = new SeoRedirect($data);
+        $this->persistRule($redirect);
+
+        return $redirect;
     }
 
     public function lockTenant(int $tenantId): void
@@ -98,5 +101,24 @@ class SeoRedirectRepository extends CustomBaseRepository implements SeoRedirectR
     private function tenantQuery(int $tenantId): Builder
     {
         return SeoRedirect::withoutActiveScope()->where('tenant_id', $tenantId);
+    }
+
+    public function persistRule(SeoRedirect $rule): void
+    {
+        if (! $rule->save()) {
+            throw new \RuntimeException('Unable to persist the redirect.');
+        }
+    }
+
+    public function removeRule(SeoRedirect $rule): void
+    {
+        if (! $rule->delete()) {
+            throw new \RuntimeException('Failed to delete SEO redirect.');
+        }
+    }
+
+    public function recordHit(int $tenantId, int $id): void
+    {
+        $this->tenantQuery($tenantId)->whereKey($id)->where('is_active', 1)->increment('hit_count');
     }
 }
