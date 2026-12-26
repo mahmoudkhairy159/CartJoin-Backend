@@ -229,4 +229,25 @@ class CmsPageRepository extends CustomBaseRepository implements CmsPageRepositor
 
         return $revision;
     }
+
+    public function baseline(CmsPage $page, array $snapshot): CmsPageRevision
+    {
+        $revision = $page->revisions()->firstOrCreate(['revision' => $page->revision], [
+            'snapshot' => $snapshot,
+            'created_by_id' => $page->created_by_id,
+            'created_by_type' => $page->created_by_type,
+        ]);
+        if (! $revision->exists) {
+            throw new \RuntimeException('CMS baseline revision could not be persisted.');
+        }
+
+        return $revision;
+    }
+
+    public function deleteDraft(CmsPage $page): void
+    {
+        if (! $page->delete()) {
+            throw new \RuntimeException('CMS draft could not be deleted.');
+        }
+    }
 }

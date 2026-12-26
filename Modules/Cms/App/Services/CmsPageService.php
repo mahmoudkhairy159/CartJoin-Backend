@@ -151,11 +151,8 @@ class CmsPageService extends BaseService implements CmsPageServiceInterface
             }
 
             $media = $page->media;
+            $this->cmsPageRepository->deleteDraft($page);
             $this->publication->changed($page, 'page.deleted', ['slug' => $page->slug, 'revision' => $page->revision]);
-
-            if (! $page->delete()) {
-                return false;
-            }
 
             $prefix = CmsPageMedia::FILES_DIRECTORY.'/'.$tenantId.'/'.$id.'/';
             foreach ($media as $item) {
@@ -680,11 +677,7 @@ class CmsPageService extends BaseService implements CmsPageServiceInterface
             return;
         }
 
-        $baseline = $page->revisions()->firstOrCreate(['revision' => $page->revision], [
-            'snapshot' => $snapshot,
-            'created_by_id' => $page->created_by_id,
-            'created_by_type' => $page->created_by_type,
-        ]);
+        $baseline = $this->cmsPageRepository->baseline($page, $snapshot);
         if ($page->isPubliclyVisible()) {
             $this->cmsPageRepository->reserveAliases($page, $snapshot, publish: true, allowLegacyConflicts: true);
             $page->published_revision = $baseline->revision;

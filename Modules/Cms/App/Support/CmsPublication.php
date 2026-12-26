@@ -9,19 +9,22 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Modules\AuditLog\App\Contracts\AuditLogServiceInterface;
+use Modules\Cms\App\Contracts\CmsPublicationRepositoryInterface;
 use Modules\Cms\App\Enums\CmsPageStatus;
 use Modules\Cms\App\Models\CmsPage;
+use Modules\Cms\App\Models\ContentBlock;
+use Modules\Cms\App\Models\NavigationMenu;
 
 final readonly class CmsPublication
 {
-    public function __construct(private AuditLogServiceInterface $audit) {}
+    public function __construct(
+        private AuditLogServiceInterface $audit,
+        private CmsPublicationRepositoryInterface $repository,
+    ) {}
 
     public function generation(int $tenantId): int
     {
-        return (int) DB::table('cms_publication_generations')
-            ->where('tenant_id', $tenantId)
-            ->useWritePdo()
-            ->value('generation');
+        return $this->repository->generation($tenantId);
     }
 
     public function assertNotHeld(Model $subject): void
@@ -38,9 +41,7 @@ final readonly class CmsPublication
     public function changed(Model $subject, string $event, array $properties = [], ?Model $actor = null, bool $invalidate = true): void
     {
         if ($invalidate) {
-            $tenantId = (int) $subject->getAttribute('tenant_id');
-            DB::table('cms_publication_generations')->insertOrIgnore(['tenant_id' => $tenantId]);
-            DB::table('cms_publication_generations')->where('tenant_id', $tenantId)->increment('generation');
+            $this->repository->advanceGeneration((int) $subject->getAttribute('tenant_id'));
         }
 
         $actor ??= Auth::user();
@@ -52,10 +53,10 @@ final readonly class CmsPublication
         ));
     }
 
-    public function hold(Model $subject, ?string $reason = null): void
+    public function hold(CmsPage|ContentBlock|NavigationMenu $subject, ?string $reason = null): void
     {
         DB::transaction(function () use ($subject, $reason): void {
-            $record = $this->lock($subject);
+            $record = $this->repository->lockSubject($subject);
             if ($record->getAttribute('moderation_held_at') !== null && $reason === null) {
                 return;
             }
@@ -69,31 +70,23 @@ final readonly class CmsPublication
             } else {
                 $record->is_active = 0;
             }
-            $record->save();
+            $this->repository->persistModeration($record);
             $this->changed($record, 'moderated', ['reason' => $record->getAttribute('moderation_reason')]);
         }, attempts: 3);
     }
 
-    public function release(Model $subject, ?string $reason = null): void
+    public function release(CmsPage|ContentBlock|NavigationMenu $subject, ?string $reason = null): void
     {
         DB::transaction(function () use ($subject, $reason): void {
-            $record = $this->lock($subject);
+            $record = $this->repository->lockSubject($subject);
             $heldReason = $record->getAttribute('moderation_reason');
             if ($record->getAttribute('moderation_held_at') === null) {
                 return;
             }
 
-            $record->forceFill(['moderation_held_at' => null, 'moderation_reason' => null])->save();
+            $record->forceFill(['moderation_held_at' => null, 'moderation_reason' => null]);
+            $this->repository->persistModeration($record);
             $this->changed($record, 'moderation-released', ['reason' => $reason, 'hold_reason' => $heldReason]);
         }, attempts: 3);
-    }
-
-    private function lock(Model $subject): Model
-    {
-        return $subject->newQueryWithoutScopes()
-            ->where('tenant_id', $subject->getAttribute('tenant_id'))
-            ->whereKey($subject->getKey())
-            ->lockForUpdate()
-            ->firstOrFail();
     }
 }

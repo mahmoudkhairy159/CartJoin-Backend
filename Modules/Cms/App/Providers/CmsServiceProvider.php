@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Model;
 use Modules\Cms\App\Contracts\CmsEditorPreviewInterface;
 use Modules\Cms\App\Contracts\CmsPageRepositoryInterface;
 use Modules\Cms\App\Contracts\CmsPageServiceInterface;
+use Modules\Cms\App\Contracts\CmsPublicationRepositoryInterface;
 use Modules\Cms\App\Contracts\ContentBlockRepositoryInterface;
 use Modules\Cms\App\Contracts\ContentBlockServiceInterface;
 use Modules\Cms\App\Contracts\NavigationMenuRepositoryInterface;
@@ -19,6 +20,7 @@ use Modules\Cms\App\Models\CmsPageMedia;
 use Modules\Cms\App\Models\ContentBlock;
 use Modules\Cms\App\Models\NavigationMenu;
 use Modules\Cms\App\Repositories\CmsPageRepository;
+use Modules\Cms\App\Repositories\CmsPublicationRepository;
 use Modules\Cms\App\Repositories\ContentBlockRepository;
 use Modules\Cms\App\Repositories\NavigationMenuRepository;
 use Modules\Cms\App\Services\CmsEditorPreviewService;
@@ -88,6 +90,7 @@ class CmsServiceProvider extends ModuleServiceProvider
     protected function registerServices(): void
     {
         $this->app->bind(CmsPageRepositoryInterface::class, CmsPageRepository::class);
+        $this->app->bind(CmsPublicationRepositoryInterface::class, CmsPublicationRepository::class);
         $this->app->bind(ContentBlockRepositoryInterface::class, ContentBlockRepository::class);
         $this->app->bind(NavigationMenuRepositoryInterface::class, NavigationMenuRepository::class);
         $this->app->bind(CmsEditorPreviewInterface::class, CmsEditorPreviewService::class);

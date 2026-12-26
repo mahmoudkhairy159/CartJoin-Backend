@@ -6,6 +6,8 @@ Tenant operators manage pages, reusable blocks, and navigation. Platform adminis
 
 The tenant writes the editor's revision with updates. Page edits and versioned block or menu edits update a working copy. Publishing promotes the selected revision. Restoring a page revision creates a new working copy. A platform hold removes a record from public delivery and prevents tenant publication until it is released. Release leaves the record private for tenant review. CMS mutations use AuditLog and advance the tenant's cache generation on commit.
 
+Editing or retiring a published page that predates revision history preserves its original contents in a baseline revision. If that revision cannot be saved, the page stays public. Draft deletion and moderation holds or releases must also succeed before CMS advances the tenant’s cache generation or records an audit event. See [publication rollback tests](Tests/Feature/CmsPublicationPersistenceTest.php).
+
 Page previews are short-lived links to the configured storefront origin. The storefront proxy should send `/preview/cms/:token` to the Node HTML renderer. Preview responses are private and excluded from indexing. The scheduler queues publication of the pinned page revision, evaluates the current hold and operator permission, and exposes failures on the page detail. Keep the Laravel scheduler and applicable queue worker running.
 
 ## Editorial API validation

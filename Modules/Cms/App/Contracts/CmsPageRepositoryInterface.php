@@ -39,4 +39,8 @@ interface CmsPageRepositoryInterface extends CrudRepositoryInterface
     public function createAttachment(CmsPage $page, array $values): CmsPageMedia;
 
     public function createRevision(CmsPage $page, array $values): CmsPageRevision;
+
+    public function baseline(CmsPage $page, array $snapshot): CmsPageRevision;
+
+    public function deleteDraft(CmsPage $page): void;
 }
