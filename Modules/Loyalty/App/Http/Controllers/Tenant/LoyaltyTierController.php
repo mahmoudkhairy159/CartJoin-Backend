@@ -11,6 +11,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Modules\Loyalty\App\Contracts\LoyaltyProgramServiceInterface;
+use Modules\Loyalty\App\Http\Requests\Tenant\LoyaltyListRequest;
 use Modules\Loyalty\App\Http\Requests\Tenant\Tier\StoreTierRequest;
 use Modules\Loyalty\App\Http\Requests\Tenant\Tier\UpdateTierRequest;
 
@@ -24,10 +25,10 @@ final class LoyaltyTierController extends Controller
         $this->middleware('auth:tenant-api');
     }
 
-    public function index(Request $request): JsonResponse
+    public function index(LoyaltyListRequest $request): JsonResponse
     {
         return $this->successResponse(
-            $this->service->listTiers($this->tenantId($request), $request->all(), (int) $request->integer('per_page', 15))
+            $this->service->listTiers($this->tenantId($request), $request->safe()->except(['page', 'per_page']), (int) $request->integer('per_page', 15))
         );
     }
 
