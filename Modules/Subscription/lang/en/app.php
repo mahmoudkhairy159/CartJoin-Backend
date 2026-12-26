@@ -7,6 +7,7 @@ return [
     'document-permission' => 'Review private merchant application documents',
     'document-policy-unavailable' => 'The document policy is unavailable.',
     'document-review-required' => 'Verify the requested documents before approving.',
+    'document-upload-required' => 'Upload all requested documents before resubmitting.',
     'application-resubmitted' => 'Applicant resubmitted after phone verification.',
     'finance-recovery' => 'Investigate live subscription payments',
     'duplicate-application' => 'An existing provisioned application matches this business. Review it before approving a second store.',

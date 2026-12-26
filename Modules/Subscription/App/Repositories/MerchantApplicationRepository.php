@@ -7,13 +7,14 @@ namespace Modules\Subscription\App\Repositories;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
 use Modules\Product\App\Models\Product;
+use Modules\Subscription\App\Contracts\ApplicationCorrectionRepositoryInterface;
 use Modules\Subscription\App\Models\MerchantApplication;
 use Modules\Subscription\App\Enums\ApplicationStatus;
 use Modules\Subscription\App\Models\MerchantOwnerSetup;
 use Modules\Tenant\App\Models\Tenant;
 use Prettus\Repository\Eloquent\BaseRepository;
 
-final class MerchantApplicationRepository extends BaseRepository
+final class MerchantApplicationRepository extends BaseRepository implements ApplicationCorrectionRepositoryInterface
 {
     public function model(): string
     {
@@ -45,6 +46,13 @@ final class MerchantApplicationRepository extends BaseRepository
     {
         return $this->model->newQuery()->where('reference', $reference)->where('phone', $phone)
             ->when($lock, fn ($query) => $query->lockForUpdate())->first();
+    }
+
+    public function hasOutstandingUploads(int $applicationId): bool
+    {
+        return DB::table('merchant_application_documents')->where('application_id', $applicationId)
+            ->where(fn ($query) => $query->whereNull('uploaded_at')->orWhereNull('storage_key'))
+            ->exists();
     }
 
     public function registerOwnerSetup(MerchantApplication $application, int $ownerId): void

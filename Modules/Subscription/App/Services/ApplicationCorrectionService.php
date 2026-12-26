@@ -10,14 +10,16 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Modules\Auth\App\Support\OtpHash;
+use Modules\Subscription\App\Contracts\ApplicationCorrectionInterface;
+use Modules\Subscription\App\Contracts\ApplicationCorrectionRepositoryInterface;
 use Modules\Subscription\App\Enums\ApplicationStatus;
 use Modules\Subscription\App\Jobs\SendApplicationCorrectionCode;
-use Modules\Subscription\App\Repositories\MerchantApplicationRepository;
+use Modules\Subscription\App\Models\MerchantApplication;
 use Modules\Subscription\App\Support\ApplicationDuplicateKey;
 
-final readonly class ApplicationCorrectionService
+final readonly class ApplicationCorrectionService implements ApplicationCorrectionInterface
 {
-    public function __construct(private MerchantApplicationRepository $applications) {}
+    public function __construct(private ApplicationCorrectionRepositoryInterface $applications) {}
 
     public function challenge(string $reference, string $phone): array
     {
@@ -42,20 +44,34 @@ final readonly class ApplicationCorrectionService
         }, 3);
     }
 
+    public function verifiedApplicant(array $identity): ?MerchantApplication
+    {
+        $phone = PhoneNormalizer::normalizePhone($identity['phone']) ?? '';
+        $application = $this->applications->byReferenceAndPhone($identity['reference'], $phone, lock: true);
+        if ($application?->status !== ApplicationStatus::CHANGES_REQUESTED || $application->correction_challenge !== $identity['challenge_id']
+            || $application->correction_expires_at === null || Carbon::parse($application->correction_expires_at)->isPast()
+            || (int) $application->correction_attempts >= 5) {
+            return null;
+        }
+        if (! OtpHash::matches($identity['code'], $application->correction_code_hash)) {
+            $application->increment('correction_attempts');
+
+            return null;
+        }
+
+        return $application;
+    }
+
     public function resubmit(array $data): array
     {
         $result = DB::transaction(function () use ($data): ?array {
-            $phone = PhoneNormalizer::normalizePhone($data['phone']) ?? '';
-            $application = $this->applications->byReferenceAndPhone($data['reference'], $phone, lock: true);
-            if ($application?->status !== ApplicationStatus::CHANGES_REQUESTED || $application->correction_challenge !== $data['challenge_id']
-                || $application->correction_expires_at === null || Carbon::parse($application->correction_expires_at)->isPast()
-                || (int) $application->correction_attempts >= 5) {
+            $application = $this->verifiedApplicant($data);
+            if ($application === null) {
                 return null;
             }
-            if (! OtpHash::matches($data['code'], $application->correction_code_hash)) {
-                $application->increment('correction_attempts');
-
-                return null;
+            // Document requests and replacements acquire the same application lock.
+            if ($this->applications->hasOutstandingUploads((int) $application->id)) {
+                throw ValidationException::withMessages(['documents' => __('subscription::app.document-upload-required')]);
             }
             $offer = $application->pending_offer_plan_id;
             if ($offer !== null && (int) ($data['accept_offer_id'] ?? 0) !== (int) $offer) {
@@ -65,7 +81,7 @@ final readonly class ApplicationCorrectionService
                 'pending_offer_plan_id' => null, 'correction_message' => null, 'accepted_offer_plan_id' => $offer ?? $application->accepted_offer_plan_id,
                 'submission_snapshot' => $application->submission_snapshot ?? $application->only(['business_name', 'owner_name', 'phone', 'email', 'requested_mode']),
                 'business_name' => $data['business_name'], 'owner_name' => $data['owner_name'], 'email' => $data['email'] ?? null,
-                'duplicate_key' => ApplicationDuplicateKey::make($data['business_name'], $phone),
+                'duplicate_key' => ApplicationDuplicateKey::make($data['business_name'], $application->phone),
                 'revision' => $application->revision + 1, 'status' => ApplicationStatus::SUBMITTED,
                 'reviewer_id' => null, 'correction_challenge' => null, 'correction_code_hash' => null, 'correction_expires_at' => null,
             ])->saveOrFail();
