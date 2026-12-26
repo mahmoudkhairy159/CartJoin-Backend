@@ -7,6 +7,8 @@ namespace Modules\Core\Tests\Feature;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Modules\Admin\App\Models\Admin;
 use Modules\Admin\App\Models\Role;
+use Modules\Core\App\Contracts\PresignedUploadServiceInterface;
+use Modules\Core\App\Models\UploadSession;
 use Tests\TestCase;
 
 /**
@@ -92,5 +94,30 @@ class PresignedUploadAuthorizationTest extends TestCase
         $response = $this->postJson('/api/user/v1/presigned-upload', $this->validPayload());
 
         $response->assertUnauthorized();
+    }
+
+    public function test_upload_url_requires_a_persisted_session(): void
+    {
+        UploadSession::creating(static fn () => false);
+        $this->actingAs($this->adminWithPermission(granted: true), 'admin-api')
+            ->postJson('/api/admin/v1/presigned-upload', $this->validPayload())
+            ->assertServerError()->assertJsonMissingPath('data.upload_url');
+    }
+
+    public function test_a_failed_batch_does_not_leave_orphaned_sessions(): void
+    {
+        $this->actingAs($this->adminWithPermission(granted: true), 'admin-api');
+        UploadSession::creating(static fn (UploadSession $session): bool => $session->file_name !== 'second.png');
+        try {
+            app(PresignedUploadServiceInterface::class)->generateBatch([
+                ['file_name' => 'first.png', 'file_type' => 'image/png', 'file_size' => 512],
+                ['file_name' => 'second.png', 'file_type' => 'image/png', 'file_size' => 512],
+            ], null, 'CoreConfig');
+            self::fail('A rejected upload session must fail the batch.');
+        } catch (\RuntimeException $e) {
+            self::assertSame('Unable to open the upload session.', $e->getMessage());
+        }
+
+        self::assertSame(0, UploadSession::query()->count());
     }
 }

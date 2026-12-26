@@ -8,14 +8,18 @@ use App\Contracts\Tenancy\TenantContextInterface;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Modules\Core\App\Constants\PresignedUploadConstants;
 use Modules\Core\App\Contracts\PresignedUploadServiceInterface;
+use Modules\Core\App\Contracts\UploadSessionRepositoryInterface;
 use Modules\Core\App\DTOs\PresignedUpload\PresignedUrlResult;
 use Modules\Core\App\Models\UploadSession;
 
 class PresignedUploadService implements PresignedUploadServiceInterface
 {
+    public function __construct(private readonly UploadSessionRepositoryInterface $sessions) {}
+
     public function generateSingle(
         string $fileName,
         string $fileType,
@@ -23,24 +27,11 @@ class PresignedUploadService implements PresignedUploadServiceInterface
         string $modelName,
         ?int $fileSizeBytes = null
     ): PresignedUrlResult {
-        $fileDirectory = $this->resolveFileDirectory($modelName);
-        $expiresAt = $this->getExpirationTime();
-        $uploadGroupUuid = $uploadGroupUuid ?: (string) Str::uuid();
-        $fileSizeBytes = $this->resolveFileSize($fileSizeBytes);
-
-        $s3Key = $this->buildS3Key($fileDirectory, $uploadGroupUuid, $this->buildFinalFileName($fileName));
-        $session = $this->createUploadSession($uploadGroupUuid, $modelName, $s3Key, $fileName, $fileType, $fileSizeBytes, $expiresAt);
-
-        return new PresignedUrlResult(
-            uploadUrl: $this->generatePresignedUrl($s3Key, $fileType, $fileSizeBytes, $expiresAt),
-            s3Key: $s3Key,
-            expiresAt: $expiresAt,
-            fileName: $fileName,
-            fileType: $fileType,
-            fileSizeBytes: $fileSizeBytes,
-            uploadSessionId: (int) $session->getKey(),
-            uploadGroupUuid: $uploadGroupUuid,
-        );
+        return $this->generateBatch([[
+            'file_name' => $fileName,
+            'file_type' => $fileType,
+            'file_size' => $this->resolveFileSize($fileSizeBytes),
+        ]], $uploadGroupUuid, $modelName)['files'][0];
     }
 
     /**
@@ -55,33 +46,35 @@ class PresignedUploadService implements PresignedUploadServiceInterface
         $expiresAt = $this->getExpirationTime();
         $uploadGroupUuid = $uploadGroupUuid ?: (string) Str::uuid();
 
-        $results = [];
+        return DB::transaction(function () use ($files, $uploadGroupUuid, $modelName, $fileDirectory, $expiresAt): array {
+            $results = [];
 
-        foreach ($files as $file) {
-            $fileName = $file['file_name'];
-            $fileType = $file['file_type'];
-            $fileSizeBytes = $this->resolveFileSize($file['file_size'] ?? null);
+            foreach ($files as $file) {
+                $fileName = $file['file_name'];
+                $fileType = $file['file_type'];
+                $fileSizeBytes = $this->resolveFileSize($file['file_size'] ?? null);
 
-            $s3Key = $this->buildS3Key($fileDirectory, $uploadGroupUuid, $this->buildFinalFileName($fileName));
-            $session = $this->createUploadSession($uploadGroupUuid, $modelName, $s3Key, $fileName, $fileType, $fileSizeBytes, $expiresAt);
+                $s3Key = $this->buildS3Key($fileDirectory, $uploadGroupUuid, $this->buildFinalFileName($fileName));
+                $session = $this->createUploadSession($uploadGroupUuid, $modelName, $s3Key, $fileName, $fileType, $fileSizeBytes, $expiresAt);
 
-            $results[] = new PresignedUrlResult(
-                uploadUrl: $this->generatePresignedUrl($s3Key, $fileType, $fileSizeBytes, $expiresAt),
-                s3Key: $s3Key,
-                expiresAt: $expiresAt,
-                fileName: $fileName,
-                fileType: $fileType,
-                fileSizeBytes: $fileSizeBytes,
-                uploadSessionId: (int) $session->getKey(),
-                uploadGroupUuid: $uploadGroupUuid,
-            );
-        }
+                $results[] = new PresignedUrlResult(
+                    uploadUrl: $this->generatePresignedUrl($s3Key, $fileType, $fileSizeBytes, $expiresAt),
+                    s3Key: $s3Key,
+                    expiresAt: $expiresAt,
+                    fileName: $fileName,
+                    fileType: $fileType,
+                    fileSizeBytes: $fileSizeBytes,
+                    uploadSessionId: (int) $session->getKey(),
+                    uploadGroupUuid: $uploadGroupUuid,
+                );
+            }
 
-        return [
-            'files' => $results,
-            'expires_at' => $expiresAt,
-            'count' => count($results),
-        ];
+            return [
+                'files' => $results,
+                'expires_at' => $expiresAt,
+                'count' => count($results),
+            ];
+        });
     }
 
     public function isModelSupported(string $modelName): bool
@@ -158,7 +151,7 @@ class PresignedUploadService implements PresignedUploadServiceInterface
     ): UploadSession {
         $actor = $this->currentActor();
 
-        return UploadSession::create([
+        return $this->sessions->open([
             'tenant_id' => app(TenantContextInterface::class)->id(),
             'actor_id' => $actor?->getKey(),
             'actor_type' => $actor?->getMorphClass(),

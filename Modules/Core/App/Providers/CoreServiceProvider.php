@@ -27,6 +27,7 @@ use Modules\Core\App\Contracts\PresignedUploadServiceInterface;
 use Modules\Core\App\Contracts\QueueOperationRepositoryInterface;
 use Modules\Core\App\Contracts\QueueOperationServiceInterface;
 use Modules\Core\App\Contracts\TagServiceInterface;
+use Modules\Core\App\Contracts\UploadSessionRepositoryInterface;
 use Modules\Core\App\Contracts\WorkingHourRepositoryInterface;
 use Modules\Core\App\Contracts\WorkingHoursServiceInterface;
 use Modules\Core\App\Models\CoreConfig;
@@ -34,6 +35,7 @@ use Modules\Core\App\Repositories\ColorRepository;
 use Modules\Core\App\Repositories\CoreConfigRepository;
 use Modules\Core\App\Repositories\QueueOperationRepository;
 use Modules\Core\App\Repositories\TagRepository;
+use Modules\Core\App\Repositories\UploadSessionRepository;
 use Modules\Core\App\Repositories\WorkingHourRepository;
 use Modules\Core\App\Services\ColorService;
 use Modules\Core\App\Services\CoreConfigService;
@@ -81,6 +83,7 @@ class CoreServiceProvider extends ServiceProvider
      */
     protected function registerServices(): void
     {
+        $this->app->bind(UploadSessionRepositoryInterface::class, UploadSessionRepository::class);
         $this->app->bind(CoreConfigRepositoryInterface::class, CoreConfigRepository::class);
         $this->app->bind(QueueOperationRepositoryInterface::class, QueueOperationRepository::class);
         $this->app->bind(WorkingHourRepositoryInterface::class, WorkingHourRepository::class);
