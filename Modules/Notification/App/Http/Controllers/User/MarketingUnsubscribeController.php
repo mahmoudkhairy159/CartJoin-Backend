@@ -7,7 +7,7 @@ namespace Modules\Notification\App\Http\Controllers\User;
 use App\Http\Controllers\Controller;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\Request;
-use Modules\Notification\App\Services\NotificationMarketingService;
+use Modules\Notification\App\Contracts\NotificationMarketingServiceInterface;
 
 final class MarketingUnsubscribeController extends Controller
 {
@@ -16,7 +16,7 @@ final class MarketingUnsubscribeController extends Controller
         return view('notification::marketing.unsubscribe', ['action' => $request->fullUrl(), 'complete' => false, 'locale' => $this->locale($request)]);
     }
 
-    public function store(Request $request, NotificationMarketingService $marketing, int $tenant, int $recipient, string $fingerprint): View
+    public function store(Request $request, NotificationMarketingServiceInterface $marketing, int $tenant, int $recipient, string $fingerprint): View
     {
         $marketing->unsubscribe($tenant, $recipient, $fingerprint);
 

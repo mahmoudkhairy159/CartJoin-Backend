@@ -12,8 +12,9 @@ use Illuminate\Support\Facades\URL;
 use Modules\Notification\App\Contracts\CustomerMarketingConsentInterface;
 use Modules\Notification\App\Contracts\NotificationCampaignRepositoryInterface;
 use Modules\Notification\App\Contracts\NotificationDeliveryRepositoryInterface;
+use Modules\Notification\App\Contracts\NotificationMarketingServiceInterface;
 
-final readonly class NotificationMarketingService
+final readonly class NotificationMarketingService implements NotificationMarketingServiceInterface
 {
     public function __construct(
         private readonly NotificationDeliveryRepositoryInterface $deliveries,

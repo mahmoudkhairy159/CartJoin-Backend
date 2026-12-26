@@ -14,6 +14,7 @@ use Modules\Notification\App\Contracts\MarketingTestTransportInterface;
 use Modules\Notification\App\Contracts\NotificationCampaignRepositoryInterface;
 use Modules\Notification\App\Contracts\NotificationCampaignServiceInterface;
 use Modules\Notification\App\Contracts\NotificationDeliveryRepositoryInterface;
+use Modules\Notification\App\Contracts\NotificationMarketingServiceInterface;
 use Modules\Notification\App\Contracts\NotificationPushEndpointInterface;
 use Modules\Notification\App\Contracts\NotificationPushEndpointRepositoryInterface;
 use Modules\Notification\App\Contracts\NotificationRepositoryInterface;
@@ -30,6 +31,7 @@ use Modules\Notification\App\Repositories\NotificationPushEndpointRepository;
 use Modules\Notification\App\Repositories\NotificationRepository;
 use Modules\Notification\App\Services\CustomerMarketingConsentService;
 use Modules\Notification\App\Services\NotificationCampaignService;
+use Modules\Notification\App\Services\NotificationMarketingService;
 use Modules\Notification\App\Services\NotificationPushEndpointService;
 use Modules\Notification\App\Services\NotificationService;
 use Modules\Notification\App\Services\Transports\MarketingTestTransport;
@@ -66,6 +68,7 @@ class NotificationServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
+        $this->app->bind(NotificationMarketingServiceInterface::class, NotificationMarketingService::class);
         $this->app->bind(CustomerMarketingConsentRepositoryInterface::class, CustomerMarketingConsentRepository::class);
         $this->app->bind(NotificationCampaignRepositoryInterface::class, NotificationCampaignRepository::class);
         $this->app->bind(NotificationRepositoryInterface::class, NotificationRepository::class);
