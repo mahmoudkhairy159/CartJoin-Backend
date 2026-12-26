@@ -34,4 +34,6 @@ interface ProductRepositoryInterface extends CrudRepositoryInterface
     public function recordFormerSlugs(Product $product, array $slugs): void;
 
     public function findPublishedSlugHistory(int $tenantId, string $slug): ?array;
+
+    public function lockActiveVendorProducts(Product $product, int $limit): int;
 }

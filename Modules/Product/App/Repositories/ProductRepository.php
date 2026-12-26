@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\Product\App\Contracts\ProductRepositoryInterface;
+use Modules\Product\App\Enums\ProductStatus;
 use Modules\Product\App\Models\Product;
 use Modules\Product\App\Support\ProductSlug;
 use Modules\Product\App\Support\StorefrontProductProjection;
@@ -195,5 +196,22 @@ class ProductRepository extends CustomBaseRepository implements ProductRepositor
             })
             ->when($ignoreId, fn ($q) => $q->where('id', '!=', $ignoreId))
             ->exists();
+    }
+
+    public function lockActiveVendorProducts(Product $product, int $limit): int
+    {
+        // Create, update, publish and import hold this lock through the write.
+        DB::table('tenants')->where('id', $product->tenant_id)->lockForUpdate()->firstOrFail(['id']);
+
+        return DB::table('products')
+            ->where('tenant_id', $product->tenant_id)
+            ->where('vendor_id', $product->vendor_id)
+            ->where('status', ProductStatus::ACTIVE->value)
+            ->when($product->exists, fn ($query) => $query->where('id', '!=', $product->id))
+            ->limit($limit)
+            ->lockForUpdate()
+            ->pluck('id')
+            ->count();
+
     }
 }

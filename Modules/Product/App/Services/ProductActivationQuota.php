@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Product\App\Services;
 
-use Illuminate\Support\Facades\DB;
+use Modules\Product\App\Contracts\ProductRepositoryInterface;
 use Modules\Product\App\Contracts\VendorPublicationRequirementsInterface;
 use Modules\Product\App\Enums\ProductStatus;
 use Modules\Product\App\Models\Product;
@@ -16,7 +16,9 @@ use Modules\Tenant\App\Enums\CommerceMode;
 
 final class ProductActivationQuota
 {
-    public function __construct(private readonly PlatformSettingServiceInterface $settings) {}
+    public function __construct(
+        private readonly ProductRepositoryInterface $products,
+        private readonly PlatformSettingServiceInterface $settings) {}
 
     public function ensureCapacity(Product $product, bool $forceReadiness = false): void
     {
@@ -46,17 +48,7 @@ final class ProductActivationQuota
             return;
         }
 
-        // Create, update, publish and import hold this lock through the write.
-        DB::table('tenants')->where('id', $product->tenant_id)->lockForUpdate()->first();
-        $active = DB::table('products')
-            ->where('tenant_id', $product->tenant_id)
-            ->where('vendor_id', $product->vendor_id)
-            ->where('status', ProductStatus::ACTIVE->value)
-            ->when($product->exists, fn ($query) => $query->where('id', '!=', $product->id))
-            ->limit($limit)
-            ->lockForUpdate()
-            ->pluck('id')
-            ->count();
+        $active = $this->products->lockActiveVendorProducts($product, $limit);
 
         if ($active >= $limit) {
             throw new SubscriptionRuleViolation('platform_capacity_exceeded', 'status',
