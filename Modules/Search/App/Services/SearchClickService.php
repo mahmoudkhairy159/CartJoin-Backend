@@ -7,11 +7,11 @@ namespace Modules\Search\App\Services;
 use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Support\Facades\Crypt;
 use JsonException;
-use Modules\Search\App\Repositories\SearchQueryLogRepository;
+use Modules\Search\App\Contracts\SearchQueryLogRepositoryInterface;
 
 final readonly class SearchClickService
 {
-    public function __construct(private SearchQueryLogRepository $repository) {}
+    public function __construct(private SearchQueryLogRepositoryInterface $repository) {}
 
     public function proof(int $tenantId, int $journeyId, string $eventId, array $productIds): string
     {

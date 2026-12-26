@@ -6,8 +6,10 @@ namespace Modules\Search\App\Providers;
 
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\ServiceProvider;
+use Modules\Search\App\Contracts\SearchQueryLogRepositoryInterface;
 use Modules\Search\App\Contracts\SearchServiceInterface;
 use Modules\Search\App\Jobs\PruneSearchQueryLogs;
+use Modules\Search\App\Repositories\SearchQueryLogRepository;
 use Modules\Search\App\Services\SearchService;
 
 /**
@@ -44,6 +46,7 @@ class SearchServiceProvider extends ServiceProvider
      */
     protected function registerServices(): void
     {
+        $this->app->bind(SearchQueryLogRepositoryInterface::class, SearchQueryLogRepository::class);
         $this->app->bind(SearchServiceInterface::class, SearchService::class);
     }
 

@@ -9,14 +9,14 @@ use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Modules\Product\App\Contracts\ProductServiceInterface;
 use Modules\Product\App\Filters\ProductFilter;
 use Modules\Product\App\Support\StorefrontProductProjection;
+use Modules\Search\App\Contracts\SearchQueryLogRepositoryInterface;
 use Modules\Search\App\Contracts\SearchServiceInterface;
-use Modules\Search\App\Repositories\SearchQueryLogRepository;
 
 class SearchService implements SearchServiceInterface
 {
     public function __construct(
         protected ProductServiceInterface $productService,
-        protected SearchQueryLogRepository $searchQueryLogRepository,
+        protected SearchQueryLogRepositoryInterface $searchQueryLogRepository,
     ) {}
 
     /**

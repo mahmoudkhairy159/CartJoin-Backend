@@ -7,9 +7,10 @@ namespace Modules\Search\App\Repositories;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
+use Modules\Search\App\Contracts\SearchQueryLogRepositoryInterface;
 use Modules\Search\App\Models\SearchQueryLog;
 
-class SearchQueryLogRepository extends CustomBaseRepository
+class SearchQueryLogRepository extends CustomBaseRepository implements SearchQueryLogRepositoryInterface
 {
     public function recordClick(int $tenantId, string $eventId, int $productId, int $position): void
     {
