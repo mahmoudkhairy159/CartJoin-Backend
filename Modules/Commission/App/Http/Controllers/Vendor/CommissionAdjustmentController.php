@@ -5,20 +5,20 @@ declare(strict_types=1);
 namespace Modules\Commission\App\Http\Controllers\Vendor;
 
 use App\Contracts\Tenancy\TenantContextInterface;
-use App\Support\ApiPagination;
 use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\Auth;
+use Modules\Commission\App\Contracts\CommissionLedgerServiceInterface;
+use Modules\Commission\App\DTOs\CommissionLedgerScope;
+use Modules\Commission\App\Http\Requests\Vendor\CommissionAdjustment\ListCommissionAdjustmentsRequest;
 use Modules\Commission\App\Http\Resources\Vendor\CommissionAdjustment\CommissionAdjustmentCollection;
-use Modules\Commission\App\Models\CommissionAdjustment;
 
 class CommissionAdjustmentController extends Controller
 {
     use ApiResponseTrait;
 
-    public function __construct()
+    public function __construct(private readonly CommissionLedgerServiceInterface $ledger)
     {
         Auth::setDefaultDriver('vendor-api');
         $this->middleware('auth:vendor-api');
@@ -35,16 +35,12 @@ class CommissionAdjustmentController extends Controller
         return (int) Auth::guard('vendor-api')->user()->vendor_id;
     }
 
-    public function index(Request $request): JsonResponse
+    public function index(ListCommissionAdjustmentsRequest $request): JsonResponse
     {
-        $paginator = CommissionAdjustment::where('tenant_id', $this->resolvedTenantId())
-            ->where('vendor_id', $this->resolvedVendorId())
-            ->filter($request->query())
-            // Resolves the resource's `currency` embed — a belongsTo, so one
-            // query for the whole page rather than one per row.
-            ->with('currency')
-            ->orderByDesc('created_at')
-            ->paginate(ApiPagination::limit((int) $request->get('per_page', 15)));
+        $paginator = $this->ledger->adjustments(
+            CommissionLedgerScope::vendor($this->resolvedTenantId(), $this->resolvedVendorId()),
+            $request->validated(),
+        );
 
         return $this->successResponse(
             new CommissionAdjustmentCollection($paginator),

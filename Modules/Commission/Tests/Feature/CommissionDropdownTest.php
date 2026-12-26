@@ -5,8 +5,13 @@ declare(strict_types=1);
 namespace Modules\Commission\Tests\Feature;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Modules\Admin\App\Models\Admin;
 use Modules\Admin\App\Models\Role;
+use Modules\Commission\App\Contracts\CommissionLedgerServiceInterface;
+use Modules\Commission\App\DTOs\CommissionLedgerScope;
+use Modules\Commission\App\Enums\CommissionAdjustmentType;
+use Modules\Commission\App\Models\CommissionAdjustment;
 use Modules\Commission\App\Models\OrderItemCommission;
 use Modules\Currency\App\Models\Currency;
 use Modules\Order\App\Models\Order;
@@ -67,9 +72,59 @@ class CommissionDropdownTest extends TestCase
         ]);
     }
 
+    public function test_vendor_fee_lookups_are_batched_and_never_mix_stores_vendors_or_currencies(): void
+    {
+        $rows = collect(range(1, 6))->map(fn () => $this->makeCommission($this->tenantA->id, 7));
+        $foreign = $this->makeCommission($this->tenantB->id, 7);
+        $other = $this->makeCommission($this->tenantA->id, 8);
+        $adjustment = [
+            'tenant_id' => $this->tenantA->id, 'vendor_id' => 7,
+            'order_item_commission_id' => $rows[0]->id, 'currency_id' => $this->currency->id, 'amount' => '-3.25',
+        ];
+        CommissionAdjustment::factory()->create($adjustment);
+        CommissionAdjustment::factory()->create(['currency_id' => Currency::factory()->create()->id] + $adjustment);
+        CommissionAdjustment::factory()->create([
+            'order_item_commission_id' => $rows[1]->id, 'type' => CommissionAdjustmentType::REFUND,
+        ] + $adjustment);
+        $scope = CommissionLedgerScope::vendor($this->tenantA->id, 7);
+        $service = app(CommissionLedgerServiceInterface::class);
+        $reads = 0;
+        DB::listen(function ($query) use (&$reads): void {
+            if (str_contains($query->sql, 'original_fee')) {
+                $reads++;
+            }
+        });
+        $listed = $service->commissions($scope, [])->getCollection()->keyBy('id');
+        $this->assertSame(1, $reads);
+        $this->assertCount(6, $listed);
+        $this->assertFalse($listed->has($other->id));
+        $this->assertFalse($listed->has($foreign->id));
+        $this->assertSame('-3.25', $listed[$rows[0]->id]->fee_summary['manual_vendor_adjustments']);
+        $this->assertFalse($listed[$rows[1]->id]->fee_summary['complete']);
+        $this->assertNull($listed[$rows[1]->id]->fee_summary['net_after_adjustments']);
+        $this->assertTrue($listed[$rows[2]->id]->fee_summary['complete']);
+        $this->assertSame($listed[$rows[0]->id]->fee_summary, $service->find($scope, $rows[0]->id)->fee_summary);
+        $this->assertNull($service->find($scope, $other->id));
+        $this->assertNull($service->find($scope, $foreign->id));
+    }
+
     public function test_requires_authentication(): void
     {
         $this->getJson('/api/admin/v1/commissions/list-dropdown')->assertUnauthorized();
+    }
+
+    public function test_invalid_ledger_and_dropdown_filters_return_field_errors(): void
+    {
+        $this->actingAs($this->platformAdmin, 'admin-api');
+        foreach (['commissions', 'commissions/list-dropdown', 'commission-adjustments'] as $path) {
+            $this->getJson('/api/admin/v1/'.$path.'?tenantId[]=4&search[]=7&per_page=abc')
+                ->assertUnprocessable()->assertJsonPath('statusCode', 422)
+                ->assertJsonValidationErrors(['tenantId', 'search', 'per_page']);
+        }
+        $this->getJson('/api/admin/v1/commissions?amountRange[]=a&amountRange[]=b')
+            ->assertUnprocessable()->assertJsonValidationErrors(['amountRange.0', 'amountRange.1']);
+        $this->getJson('/api/admin/v1/commission-adjustments?dateRange[]=2026-02-01')
+            ->assertUnprocessable()->assertJsonValidationErrors('dateRange');
     }
 
     public function test_answers_the_standard_dropdown_envelope(): void

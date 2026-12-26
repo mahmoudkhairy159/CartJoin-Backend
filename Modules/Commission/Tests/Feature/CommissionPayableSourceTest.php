@@ -16,6 +16,7 @@ use Modules\Commission\App\Contracts\CommissionServiceInterface;
 use Modules\Commission\App\DTOs\CommissionAdjustmentData;
 use Modules\Commission\App\Enums\CommissionAdjustmentType;
 use Modules\Commission\App\Enums\CommissionStatus;
+use Modules\Commission\App\Models\CommissionAdjustment;
 use Modules\Commission\App\Models\OrderItemCommission;
 use Modules\Commission\App\Queries\CommissionSettlementQuery;
 use Modules\Currency\App\Models\Currency;
@@ -239,6 +240,79 @@ final class CommissionPayableSourceTest extends TestCase
         self::assertSame('0.00', $total);
         self::assertSame(['sale', 'commission', 'commission_reversal', 'refund'], array_column($sources, 'kind'));
         self::assertSame(1, DB::table('commission_adjustments')->count());
+    }
+
+    public function test_vendor_ledger_loads_all_currency_names_in_one_query_per_page(): void
+    {
+        $operator = VendorAdmin::factory()->forVendor($this->vendor->id)->create();
+        $this->actingAs($operator, 'vendor-api')->withHeader('X-Tenant-ID', (string) $this->tenant->id);
+        $currencies = [$this->currency, Currency::factory()->create()];
+        foreach ($currencies as $currency) {
+            $currency->translations()->create(['locale' => 'en', 'name' => 'Money '.$currency->code]);
+            $this->currency = $currency;
+            $entry = $this->capture();
+            CommissionAdjustment::factory()->create([
+                'tenant_id' => $entry->tenant_id, 'vendor_id' => $entry->vendor_id, 'currency_id' => $currency->id,
+                'order_item_commission_id' => $entry->id,
+            ]);
+        }
+
+        $translationReads = 0;
+        DB::listen(function ($event) use (&$translationReads): void {
+            if (str_contains($event->sql, 'currency_translations')) {
+                $translationReads++;
+            }
+        });
+        foreach (['commissions', 'commission-adjustments'] as $endpoint) {
+            $translationReads = 0;
+            $rows = $this->getJson('/api/vendor/v1/'.$endpoint, ['Accept-Language' => 'en'])
+                ->assertOk()->assertJsonCount(2, 'data.data')->json('data.data');
+            self::assertSame(1, $translationReads);
+            foreach ($rows as $row) {
+                self::assertSame('Money '.$row['currency']['code'], $row['currency']['name']);
+            }
+        }
+    }
+
+    public function test_vendor_ledger_enforces_scope_on_filters_and_linked_orders(): void
+    {
+        $record = $this->capture();
+        $operator = VendorAdmin::factory()->forVendor($this->vendor->id)->create();
+        $this->actingAs($operator, 'vendor-api')->withHeader('X-Tenant-ID', (string) $this->tenant->id);
+        $url = '/api/vendor/v1/commissions';
+        $this->getJson($url.'?order_id='.$record->order_id)->assertOk()
+            ->assertJsonPath('data.data.0.id', $record->id)
+            ->assertJsonPath('data.data.0.order.id', $record->order_id)
+            ->assertJsonPath('data.data.0.net_after_adjustments', '10.00');
+        $other = Vendor::factory()->create();
+        $this->getJson($url.'?vendor_id='.$other->id)->assertOk()->assertJsonCount(0, 'data.data');
+        $this->getJson($url.'?status[]=3')->assertUnprocessable()->assertJsonValidationErrors('status');
+        $this->getJson('/api/vendor/v1/commission-adjustments?type=700')
+            ->assertUnprocessable()->assertJsonValidationErrors('type');
+        DB::table('orders')->where('id', $record->order_id)->update(['vendor_id' => $other->id]);
+        DB::table('order_items')->where('id', $record->order_item_id)->update(['vendor_id' => $other->id]);
+        $this->getJson($url.'/'.$record->id)->assertOk()
+            ->assertJsonPath('data.order', null)
+            ->assertJsonPath('data.product_name', null);
+    }
+
+    public function test_manual_adjustments_reject_non_scalar_reasons_and_zero_variants_for_both_guards(): void
+    {
+        $base = ['vendor_id' => $this->vendor->id, 'currency_id' => $this->currency->id,
+            'type' => CommissionAdjustmentType::MANUAL->value, 'idempotency_key' => 'bad-reason'];
+        $role = TenantRole::create(['tenant_id' => $this->tenant->id, 'permission_type' => TenantRole::PERMISSION_TYPE_ALL]);
+        $tenantActor = TenantAdmin::factory()->forTenant($this->tenant->id)->create(['role_id' => $role->id]);
+        $admin = Admin::factory()->withPermissions(['commission.adjust'])->create();
+        foreach (['tenant' => $tenantActor, 'admin' => $admin] as $guard => $actor) {
+            $this->actingAs($actor, $guard.'-api');
+            $payload = $guard === 'admin' ? $base + ['tenant_id' => $this->tenant->id] : $base;
+            $url = "/api/{$guard}/v1/commission-adjustments";
+            $this->postJson($url, $payload + ['reason' => ['bad'], 'amount' => '12.50'])
+                ->assertUnprocessable()->assertJsonValidationErrors('reason');
+            $this->postJson($url, $payload + ['reason' => 'Correction', 'amount' => '-00.0'])
+                ->assertUnprocessable()->assertJsonValidationErrors('amount');
+        }
+        self::assertSame(0, DB::table('commission_adjustments')->count());
     }
 
     public function test_vendor_fee_card_does_not_turn_signed_manual_vendor_credit_into_platform_fee(): void

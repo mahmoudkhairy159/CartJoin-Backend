@@ -275,8 +275,7 @@ final class CommissionSettlementQuery implements CommissionSettlementReviewReadI
     /** @param array<int, OrderItemCommission> $originals */
     private function fundingReversals(int $tenantId, int $vendorId, int $currencyId, array $originals): array
     {
-        $fundedItems = array_keys(array_filter($originals, fn (OrderItemCommission $original): bool =>
-            $this->originalRecognized($original)
+        $fundedItems = array_keys(array_filter($originals, fn (OrderItemCommission $original): bool => $this->originalRecognized($original)
             && $this->fundingComponents($original) !== []));
         $reversals = [];
         foreach (array_chunk($fundedItems, 200) as $ids) {
@@ -347,9 +346,35 @@ final class CommissionSettlementQuery implements CommissionSettlementReviewReadI
 
     public function recordSummary(OrderItemCommission $commission): array
     {
-        $rows = $this->adjustmentRepository->forSettlement((int) $commission->tenant_id, (int) $commission->vendor_id, (int) $commission->currency_id, '1000-01-01', '9999-01-01')
-            ->where('commission_adjustments.order_item_commission_id', $commission->id)->get();
-        $proofs = $this->recognizedAdjustmentProofs($rows, (int) $commission->tenant_id, (int) $commission->vendor_id, (int) $commission->currency_id, false);
+        return $this->recordSummaries(collect([$commission]))[$commission->id];
+    }
+
+    /** @param Collection<int, OrderItemCommission> $commissions */
+    public function recordSummaries(Collection $commissions): array
+    {
+        $summaries = [];
+        $tenant = app(TenantContextInterface::class)->id();
+        $groups = $commissions->groupBy(static fn ($row) => $row->tenant_id.':'.$row->vendor_id.':'.$row->currency_id);
+        foreach ($groups as $group) {
+            $first = $group->first();
+            $tenantId = (int) $first->tenant_id;
+            abort_if($tenant !== null && $tenant !== $tenantId, 404);
+            $vendorId = (int) $first->vendor_id;
+            $currencyId = (int) $first->currency_id;
+            $rows = $this->adjustmentRepository->forSettlement($tenantId, $vendorId, $currencyId, '1000-01-01', '9999-01-01')
+                ->whereIn('commission_adjustments.order_item_commission_id', $group->pluck('id'))->get();
+            $proofs = $this->recognizedAdjustmentProofs($rows, $tenantId, $vendorId, $currencyId, false);
+            $byCommission = $rows->groupBy('order_item_commission_id');
+            foreach ($group as $entry) {
+                $summaries[$entry->id] = $this->summarizeFee($entry, $byCommission->get($entry->id, []), $proofs);
+            }
+        }
+
+        return $summaries;
+    }
+
+    private function summarizeFee(OrderItemCommission $commission, iterable $rows, array $proofs): array
+    {
         $fee = (string) $commission->commission_amount;
         $manual = '0.00';
         $unknown = 0;
