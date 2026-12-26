@@ -23,6 +23,7 @@ use Modules\Tenant\App\Models\TenantSetting;
 use Modules\Vendor\App\Contracts\MerchantWorkspaceLifecycleReadInterface;
 use Modules\Vendor\App\Contracts\TenantVendorServiceInterface;
 use Modules\Vendor\App\Models\Vendor;
+use Modules\VendorAdmin\App\Models\VendorAdmin;
 use Tests\TestCase;
 
 final class MerchantLifecycleDeletionEvidenceTest extends TestCase
@@ -61,6 +62,7 @@ final class MerchantLifecycleDeletionEvidenceTest extends TestCase
         app(TenantContextInterface::class)->initialize($tenant, Surface::BACKGROUND_WORK, Origin::UNIT_OF_WORK);
         TenantSetting::query()->where('tenant_id', $tenant->id)->firstOrFail()->update(['vendor_marketplace_enabled' => 1]);
         $vendor = Vendor::factory()->create();
+        VendorAdmin::factory()->forVendor($vendor->id)->owner()->create();
         $links = app(TenantVendorServiceInterface::class);
         $link = $links->createOne(['tenant_id' => $tenant->id, 'vendor_id' => $vendor->id]);
         $links->approve($link->id);

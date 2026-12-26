@@ -203,12 +203,14 @@ class TenantAdminControllerTest extends TestCase
             'is_active',
             'blocked',
             'is_owner',
+            'branch_access_restricted',
             'deleted_by_user_at',
             'created_at',
             'updated_at',
             'role',
             'tenant',
         ], array_keys($row));
+        $this->assertFalse($row['branch_access_restricted']);
         $this->assertNotNull($row['deleted_by_user_at']);
         $this->assertArrayNotHasKey('username', $row);
         $this->assertArrayNotHasKey('phone', $row);

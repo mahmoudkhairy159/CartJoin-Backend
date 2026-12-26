@@ -222,8 +222,16 @@ class TenantAuthTest extends TestCase
             'password' => 'wrong-password',
         ]);
 
-        $sixth->assertStatus(429);
-        $sixth->assertJsonPath('statusCode', 429);
+        // Wrong passwords must not disclose that a real account is locked.
+        $sixth->assertUnauthorized()->assertJsonPath('statusCode', 401);
+        $this->assertSame(5, (int) $this->tenantAdmin->fresh()->login_attempts);
+
+        $locked = $this->postJson('/api/tenant/v1/auth/login', [
+            'identity' => $this->tenantAdmin->email,
+            'password' => self::VALID_PASSWORD,
+        ]);
+        $locked->assertStatus(429)->assertJsonPath('statusCode', 429);
+        $locked->assertJsonMissingPath('data.access_token');
         $this->assertSame(0, (int) $this->tenantAdmin->fresh()->blocked);
     }
 
