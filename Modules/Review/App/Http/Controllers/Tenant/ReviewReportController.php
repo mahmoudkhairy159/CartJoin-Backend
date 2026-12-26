@@ -9,6 +9,7 @@ use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Modules\Review\App\Contracts\ReviewReportServiceInterface;
+use Modules\Review\App\Http\Requests\Tenant\Review\ListReviewReportsRequest;
 use Modules\Review\App\Http\Resources\Tenant\Review\ReviewReportResource;
 
 final class ReviewReportController
@@ -20,10 +21,10 @@ final class ReviewReportController
         private readonly ReviewReportServiceInterface $reports,
     ) {}
 
-    public function index(Request $request): JsonResponse
+    public function index(ListReviewReportsRequest $request): JsonResponse
     {
-        $reviewId = $request->integer('review_id') ?: null;
-        $page = $this->reports->open($this->tenant->id() ?? abort(404), $reviewId);
+        $reviewId = $request->validated('review_id');
+        $page = $this->reports->open($this->tenant->id() ?? abort(404), $reviewId === null ? null : (int) $reviewId);
 
         return $this->successResponse($page->through(fn ($report) => new ReviewReportResource($report)));
     }

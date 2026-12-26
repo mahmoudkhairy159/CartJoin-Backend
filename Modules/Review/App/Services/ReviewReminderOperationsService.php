@@ -216,6 +216,12 @@ final class ReviewReminderOperationsService implements ReviewReminderOperationsI
         return $this->repository->listing($tenantId, max(1, min(100, $perPage)))->through(fn ($row) => $this->present($row, $mode));
     }
 
+    public function assertVisible(int $tenantId, int $requestId): void
+    {
+        $this->scoped($tenantId);
+        $this->repository->request($tenantId, $requestId);
+    }
+
     public function detail(int $tenantId, int $requestId, int $perPage = 20): array
     {
         $this->scoped($tenantId);

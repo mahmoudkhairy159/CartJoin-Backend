@@ -20,7 +20,9 @@ use Modules\Review\App\Contracts\ReviewReportServiceInterface;
 use Modules\Review\App\Enums\ReviewReportReason;
 use Modules\Review\App\Enums\ReviewVoteType;
 use Modules\Review\App\Exceptions\ReviewValidationException;
+use Modules\Review\App\Http\Requests\User\Review\ListPublicQuestionsRequest;
 use Modules\Review\App\Http\Requests\User\Review\ListPublicReviewsRequest;
+use Modules\Review\App\Http\Requests\User\Review\MyReviewPageRequest;
 use Modules\Review\App\Http\Requests\User\Review\StoreQuestionRequest;
 use Modules\Review\App\Http\Requests\User\Review\ReportReviewRequest;
 use Modules\Review\App\Http\Requests\User\Review\StoreReviewRequest;
@@ -40,7 +42,7 @@ use Modules\Review\App\Http\Resources\User\Review\ReviewResource;
  * (approved reviews, summary, published questions) work without auth; every
  * write requires the `user-api` guard.
  *
- * The public review list and summary require a storefront-visible product in
+ * The public review list, summary and questions require a storefront-visible product in
  * the resolved tenant.
  */
 class ReviewController extends Controller
@@ -53,10 +55,19 @@ class ReviewController extends Controller
         private readonly StorefrontTenantResolver $storefrontTenant,
     ) {
         Auth::setDefaultDriver('user-api');
+
+        // Resolve visibility before validating pagination, including for anonymous readers.
+        $this->middleware(function (Request $request, Closure $next): JsonResponse {
+            return $this->forStorefrontProduct(
+                $request,
+                (int) $request->route('product'),
+                fn () => $next($request),
+            );
+        })->only('publicQuestions');
     }
 
     // ------------------------------------------------------------------
-    // Public storefront reads (no auth) — resolved via product binding
+    // Public storefront reads use the current store and publication rules.
     // ------------------------------------------------------------------
 
     public function publicIndex(ListPublicReviewsRequest $request, int $product): JsonResponse
@@ -100,12 +111,12 @@ class ReviewController extends Controller
             fn (): JsonResponse => $withinTenant((int) $tenant->getKey()));
     }
 
-    public function publicQuestions(Request $request, Product $product): JsonResponse
+    public function publicQuestions(ListPublicQuestionsRequest $request, int $product): JsonResponse
     {
         $paginator = $this->reviewService->listPublishedQuestionsForProduct(
-            (int) $product->tenant_id,
-            (int) $product->id,
-            (int) $request->get('per_page', 15),
+            $this->tenantContext->id() ?? abort(404),
+            $product,
+            (int) $request->validated('per_page', 15),
         );
 
         return $this->successResponse(
@@ -171,10 +182,10 @@ class ReviewController extends Controller
         });
     }
 
-    public function mine(Request $request): JsonResponse
+    public function mine(MyReviewPageRequest $request): JsonResponse
     {
         $tenantId = $this->tenantContext->id() ?? abort(404);
-        $result = $this->reviewService->listForUser((int) Auth::guard('user-api')->id(), $tenantId, perPage: $request->integer('per_page', 15));
+        $result = $this->reviewService->listForUser((int) Auth::guard('user-api')->id(), $tenantId, perPage: (int) $request->validated('per_page', 15));
 
         return $this->successResponse(new ReviewCollection($result));
     }
@@ -189,10 +200,10 @@ class ReviewController extends Controller
         });
     }
 
-    public function eligibleItems(Request $request): JsonResponse
+    public function eligibleItems(MyReviewPageRequest $request): JsonResponse
     {
         $tenantId = $this->tenantContext->id() ?? abort(404);
-        $result = $this->reviewService->eligibleItems((int) Auth::guard('user-api')->id(), $tenantId, $request->integer('per_page', 15));
+        $result = $this->reviewService->eligibleItems((int) Auth::guard('user-api')->id(), $tenantId, (int) $request->validated('per_page', 15));
 
         return $this->successResponse($result);
     }

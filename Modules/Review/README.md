@@ -6,6 +6,19 @@ Controllers resolve the actor and workspace before calling `ReviewServiceInterfa
 
 Vendor detail requires both the current store and the seller that owns the product. Review replies and question answers use the same ownership checks as their corresponding detail reads. Vendor detail excludes the moderation history. A missing record or a record outside the workspace returns HTTP 404.
 
+## Paginated reads
+
+The storefront checks the current store and product publication rules before
+validating the question list. Unavailable products return HTTP 404. Only
+published questions appear. Questions, a buyer's reviews and eligible items
+default to 15 rows. Reminder lists and attempt history default to 20.
+
+Use positive integers for `page` and `per_page` (or `perPage`). The page size
+is capped at 100. Open review reports keep their fixed 25-row pages and
+accept `review_id` or `reviewId` within the authenticated tenant. Invalid
+paging or review identifiers return HTTP 422. A missing or foreign reminder
+returns HTTP 404 even when the requested attempt page is invalid.
+
 ## Media and scheduled work
 
 Review photos enter private storage and are rendered by the `maintenance` queue. Staff can preview sanitized WebP derivatives once processing succeeds. Tenant approval publishes eligible derivatives. Creating, processing, and moderating attachments can change the review revision, so reopen the review after a stale revision response. URLs for approved derivatives expire after five minutes.

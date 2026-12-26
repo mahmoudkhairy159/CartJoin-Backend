@@ -333,6 +333,9 @@ final class ReviewReminderOperationsTest extends TestCase
         $operator = TenantAdmin::factory()->create(['tenant_id' => $this->tenant->id, 'role_id' => $role->id]);
         $this->actingAs($operator, 'tenant-api');
         $this->getJson($path)->assertOk()->assertJsonPath('data.test_adapter_only', true);
+        $this->getJson($path.'/'.$request->id.'?page=0&per_page[]=1')
+            ->assertUnprocessable()->assertJsonValidationErrors(['page', 'per_page']);
+        $this->getJson($path.'/999999?page=0')->assertNotFound();
         $detail = $this->getJson($path.'/'.$request->id)->assertOk()->assertJsonPath('data.work.maximum_attempts', 5)
             ->assertJsonPath('data.attempts.items.0.attempted_at', now()->toIso8601String());
         self::assertMatchesRegularExpression('/(?:Z|\+00:00)$/', $detail->json('data.attempts.items.0.attempted_at'));
@@ -343,6 +346,7 @@ final class ReviewReminderOperationsTest extends TestCase
         $operator = TenantAdmin::factory()->create(['tenant_id' => $other->id, 'role_id' => $role->id]);
         $this->actingAs($operator, 'tenant-api')->withHeader('X-Tenant-ID', (string) $other->id);
         $this->getJson($path.'/'.$request->id)->assertNotFound();
+        $this->getJson($path.'/'.$request->id.'?page=0')->assertNotFound();
         $this->postJson($path.'/'.$request->id.'/retry', ['reason' => 'Must not reveal another tenant'])->assertNotFound();
     }
 

@@ -12,6 +12,8 @@ interface ReviewReminderOperationsInterface
 
     public function listing(int $tenantId, int $perPage = 20): LengthAwarePaginator;
 
+    public function assertVisible(int $tenantId, int $requestId): void;
+
     public function detail(int $tenantId, int $requestId, int $perPage = 20): array;
 
     public function retry(int $tenantId, int $requestId, int $actorId, string $reason): void;

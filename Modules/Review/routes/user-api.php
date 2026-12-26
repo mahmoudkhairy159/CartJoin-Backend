@@ -25,7 +25,7 @@ Route::prefix('v1')->name('user-api.')->middleware('api')->group(function () {
         // Public — no auth.
         Route::get('reviews', [ReviewController::class, 'publicIndex'])->whereNumber('product')->name('reviews.public-index');
         Route::get('reviews/summary', [ReviewController::class, 'summary'])->whereNumber('product')->name('reviews.summary');
-        Route::get('questions', [ReviewController::class, 'publicQuestions'])->name('questions.public-index');
+        Route::get('questions', [ReviewController::class, 'publicQuestions'])->whereNumber('product')->name('questions.public-index');
 
         // Authenticated customer writes.
         Route::middleware('auth:user-api')->group(function () {

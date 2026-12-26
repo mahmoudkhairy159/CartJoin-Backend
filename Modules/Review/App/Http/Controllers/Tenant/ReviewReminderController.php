@@ -8,10 +8,10 @@ use App\Contracts\Tenancy\TenantContextInterface;
 use App\Http\Controllers\Controller;
 use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 use Modules\Review\App\Contracts\ReviewModerationServiceInterface;
 use Modules\Review\App\Contracts\ReviewReminderOperationsInterface;
 use Modules\Review\App\Http\Requests\Tenant\Reminder\RetryReviewReminderRequest;
+use Modules\Review\App\Http\Requests\Tenant\Reminder\ReviewReminderPageRequest;
 use Modules\Review\App\Http\Resources\Tenant\Reminder\ReviewReminderResource;
 use Modules\Review\App\Support\ReviewReminderMode;
 
@@ -25,10 +25,10 @@ final class ReviewReminderController extends Controller
         private readonly ReviewModerationServiceInterface $settings,
     ) {}
 
-    public function index(Request $request): JsonResponse
+    public function index(ReviewReminderPageRequest $request): JsonResponse
     {
-        $tenantId = (int) $this->context->id();
-        $rows = $this->operations->listing($tenantId, (int) $request->input('per_page', 20));
+        $tenantId = $this->context->id() ?? abort(404);
+        $rows = $this->operations->listing($tenantId, (int) $request->validated('per_page', 20));
         $mode = ReviewReminderMode::active();
         $enabled = $mode === ReviewReminderMode::TEST
             || ($mode === ReviewReminderMode::INBOX && $this->settings->inboxInvitationsEnabled($tenantId));
@@ -38,9 +38,11 @@ final class ReviewReminderController extends Controller
             'test_adapter_only' => $mode !== ReviewReminderMode::INBOX]);
     }
 
-    public function show(Request $request, int $reminder): JsonResponse
+    public function show(ReviewReminderPageRequest $request, int $reminder): JsonResponse
     {
-        return $this->successResponse($this->operations->detail((int) $this->context->id(), $reminder, (int) $request->input('per_page', 20)));
+        return $this->successResponse($this->operations->detail(
+            $this->context->id() ?? abort(404), $reminder, (int) $request->validated('per_page', 20),
+        ));
     }
 
     public function retry(RetryReviewReminderRequest $request, int $reminder): JsonResponse
