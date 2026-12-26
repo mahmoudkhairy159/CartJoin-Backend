@@ -9,8 +9,8 @@ use App\Support\ApiPagination;
 use App\Traits\ApiResponseTrait;
 use App\Traits\ResolvesTenantContext;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 use Modules\GiftCard\App\Contracts\GiftCardPurchaseInterface;
+use Modules\GiftCard\App\Http\Requests\User\GiftCardPageRequest;
 use Modules\GiftCard\App\Http\Requests\User\PurchaseGiftCardRequest;
 
 final class GiftCardPurchaseController extends Controller
@@ -19,18 +19,18 @@ final class GiftCardPurchaseController extends Controller
 
     public function __construct(private readonly GiftCardPurchaseInterface $purchases) {}
 
-    public function offers(Request $request): JsonResponse
+    public function offers(GiftCardPageRequest $request): JsonResponse
     {
         return $this->successResponse($this->purchases->offerPage(
             $this->resolvedTenantId() ?? abort(404),
-            ApiPagination::limit($request->query('per_page')),
+            ApiPagination::limit($request->validated('per_page')),
         ));
     }
 
-    public function index(Request $request): JsonResponse
+    public function index(GiftCardPageRequest $request): JsonResponse
     {
         return $this->successResponse($this->purchases->orders(
-            $this->resolvedTenantId() ?? abort(404), (int) auth('user-api')->id(), $request->integer('per_page', 20),
+            $this->resolvedTenantId() ?? abort(404), (int) auth('user-api')->id(), (int) $request->validated('per_page', 20),
         ));
     }
 

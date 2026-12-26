@@ -5,6 +5,16 @@ The checkout applies gift-card tender after discounts, tax, and shipping, then a
 authorized Wallet tender. The buyer confirms the external remainder shown by the
 quote. A zero remainder uses Payment's system-credit settlement.
 
+## Purchase and approval pagination
+
+Customer cards, customer offers, the tenant approval queue and the platform
+overview default to 15 rows. Customer and tenant purchase histories default
+to 20. Each endpoint
+accepts positive integers for `page` and `per_page` (or `perPage`) and caps
+the page size at 100. Invalid paging returns HTTP 422 after authentication.
+The signed-in actor and current store determine ownership. Platform staff
+can narrow the overview with `tenantId`.
+
 ## Issuance and delivery
 
 Tenant staff can issue a compensatory card to a recipient email or bind it to an

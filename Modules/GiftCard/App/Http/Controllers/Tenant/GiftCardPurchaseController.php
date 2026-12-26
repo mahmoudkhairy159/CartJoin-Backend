@@ -8,8 +8,8 @@ use App\Http\Controllers\Controller;
 use App\Traits\ApiResponseTrait;
 use App\Traits\ResolvesTenantContext;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 use Modules\GiftCard\App\Contracts\GiftCardPurchaseInterface;
+use Modules\GiftCard\App\Http\Requests\Tenant\GiftCardPageRequest;
 use Modules\GiftCard\App\Http\Requests\Tenant\DecideGiftCardChargebackRequest;
 use Modules\GiftCard\App\Http\Requests\Tenant\ReportGiftCardChargebackRequest;
 use Modules\GiftCard\App\Http\Requests\Tenant\SaveGiftCardOfferRequest;
@@ -39,10 +39,10 @@ final class GiftCardPurchaseController extends Controller
         ));
     }
 
-    public function index(Request $request): JsonResponse
+    public function index(GiftCardPageRequest $request): JsonResponse
     {
         return $this->successResponse($this->purchases->orders(
-            $this->resolvedTenantId() ?? abort(404), null, $request->integer('per_page', 20),
+            $this->resolvedTenantId() ?? abort(404), null, (int) $request->validated('per_page', 20),
         ));
     }
 

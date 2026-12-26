@@ -10,6 +10,7 @@ use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
 use Modules\GiftCard\App\Contracts\GiftCardOperationsInterface;
 use Modules\GiftCard\App\Contracts\GiftCardServiceInterface;
+use Modules\GiftCard\App\Http\Requests\Admin\GiftCard\PlatformOverviewRequest;
 use Modules\GiftCard\App\Http\Requests\Admin\GiftCard\PlatformReportRequest;
 
 final class GiftCardController extends Controller
@@ -18,11 +19,11 @@ final class GiftCardController extends Controller
 
     public function __construct(private GiftCardServiceInterface $service, private GiftCardOperationsInterface $operations) {}
 
-    public function overview(PlatformReportRequest $request): JsonResponse
+    public function overview(PlatformOverviewRequest $request): JsonResponse
     {
         return $this->successResponse($this->service->platformOverview(
             $request->tenantFilter(),
-            ApiPagination::limit($request->query('per_page')),
+            ApiPagination::limit($request->validated('per_page')),
         ));
     }
 

@@ -6,7 +6,7 @@ namespace Modules\GiftCard\App\Http\Requests\Admin\GiftCard;
 
 use Modules\GiftCard\App\Http\Requests\BaseGiftCardRequest;
 
-final class PlatformReportRequest extends BaseGiftCardRequest
+class PlatformReportRequest extends BaseGiftCardRequest
 {
     public function validationData(): array
     {

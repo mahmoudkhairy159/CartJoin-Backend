@@ -11,6 +11,7 @@ use Illuminate\Http\JsonResponse;
 use Modules\GiftCard\App\Contracts\GiftCardServiceInterface;
 use Modules\GiftCard\App\Contracts\GiftCardStaffServiceInterface;
 use Modules\GiftCard\App\Http\Requests\Tenant\AdjustGiftCardRequest;
+use Modules\GiftCard\App\Http\Requests\Tenant\GiftCardPageRequest;
 use Modules\GiftCard\App\Http\Requests\Tenant\GiftCardReasonRequest;
 use Modules\GiftCard\App\Http\Requests\Tenant\IssueGiftCardRequest;
 use Modules\GiftCard\App\Http\Requests\Tenant\ListGiftCardsRequest;
@@ -68,10 +69,10 @@ final class GiftCardController extends Controller
         return $this->staffResult($this->staff->adjust($this->tenantId(), $publicId, $r->validated(), $this->actor()));
     }
 
-    public function approvals(): JsonResponse
+    public function approvals(GiftCardPageRequest $request): JsonResponse
     {
         $actor = $this->actor();
-        $page = $this->staff->approvals($this->tenantId(), (int) $actor->id, $actor->hasPermission('gift-cards.approve'), (int) request('per_page', 15));
+        $page = $this->staff->approvals($this->tenantId(), (int) $actor->id, $actor->hasPermission('gift-cards.approve'), (int) $request->validated('per_page', 15));
 
         return $this->successResponse([
             'items' => GiftCardStaffApprovalResource::collection($page->items()),
