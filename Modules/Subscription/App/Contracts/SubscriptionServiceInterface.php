@@ -43,6 +43,8 @@ interface SubscriptionServiceInterface
 
     public function invoices(int $tenantId, int $perPage = 20);
 
+    public function paymentReturn(int $tenantId, string $reference): SubscriptionInvoice;
+
     public function invoice(int $tenantId, int $invoiceId): SubscriptionInvoice;
 
     public function testPayment(int $tenantId, int $invoiceId, string $eventId, bool $succeeded): SubscriptionInvoice;

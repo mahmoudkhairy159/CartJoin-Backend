@@ -66,6 +66,26 @@ final class SubscriptionLifecycleTest extends TestCase
         return $this->billing->testPayment((int) $tenant->id, $change['invoice_id'], (string) Str::uuid(), true);
     }
 
+    public function test_payment_return_only_reads_the_authenticated_tenants_invoice(): void
+    {
+        $tenant = Tenant::factory()->create();
+        $invoice = $this->activate($tenant, $this->plan());
+        $reference = (string) Str::uuid();
+        SubscriptionPaymentSession::create([
+            'tenant_id' => $tenant->id, 'invoice_id' => $invoice->id, 'public_id' => $reference,
+            'integration_id' => 123, 'status' => HostedPaymentSessionStatus::STARTING,
+        ]);
+        $url = '/api/tenant/v1/subscription/payment-returns/'.$reference;
+        $role = TenantRole::create(['tenant_id' => $tenant->id, 'permission_type' => TenantRole::PERMISSION_TYPE_ALL]);
+        $this->actingAs(TenantAdmin::factory()->owner()->create(['tenant_id' => $tenant->id, 'role_id' => $role->id]), 'tenant-api');
+        $response = $this->getJson($url)->assertOk()->assertJsonPath('data.id', $invoice->id);
+        $this->assertTrue($response->headers->hasCacheControlDirective('no-store'));
+        $other = Tenant::factory()->create();
+        $otherRole = TenantRole::create(['tenant_id' => $other->id, 'permission_type' => TenantRole::PERMISSION_TYPE_ALL]);
+        $this->actingAs(TenantAdmin::factory()->owner()->create(['tenant_id' => $other->id, 'role_id' => $otherRole->id]), 'tenant-api');
+        $this->getJson($url)->assertNotFound();
+    }
+
     public function test_plan_versions_are_immutable_after_publication(): void
     {
         $plan = $this->plan();
