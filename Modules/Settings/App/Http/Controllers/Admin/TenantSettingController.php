@@ -15,9 +15,9 @@ use Modules\Settings\App\Contracts\SettingRevisionReadInterface;
 use Modules\Settings\App\Contracts\TenantSettingServiceInterface;
 use Modules\Settings\App\Http\Requests\Admin\Settings\ImportTenantSettingRequest;
 use Modules\Settings\App\Http\Requests\Admin\Settings\UpdateTenantSettingRequest;
-use Modules\Settings\App\Services\SettingRevisions;
 use Modules\Settings\App\resources\Admin\TenantSetting\TenantSettingExportResource;
 use Modules\Settings\App\resources\Admin\TenantSetting\TenantSettingResource;
+use Modules\Settings\App\Services\SettingRevisions;
 
 /**
  * Any tenant's settings, Admin surface (REQ-032-002).
@@ -60,11 +60,7 @@ class TenantSettingController extends Controller
         } catch (ValidationException $e) {
             return $this->errorResponse($e->errors(), $e->getMessage(), 422);
         } catch (Exception $e) {
-            return $this->errorResponse(
-                [$e->getMessage()],
-                __('basemodule::app.something-went-wrong'),
-                500
-            );
+            return $this->operationFailure($e);
         }
     }
 
@@ -87,11 +83,7 @@ class TenantSettingController extends Controller
         } catch (ValidationException $e) {
             return $this->errorResponse($e->errors(), $e->getMessage(), 422);
         } catch (Exception $e) {
-            return $this->errorResponse(
-                [$e->getMessage()],
-                __('basemodule::app.something-went-wrong'),
-                500
-            );
+            return $this->operationFailure($e);
         }
     }
 
@@ -116,11 +108,7 @@ class TenantSettingController extends Controller
         } catch (ValidationException $e) {
             return $this->errorResponse($e->errors(), $e->getMessage(), 422);
         } catch (Exception $e) {
-            return $this->errorResponse(
-                [$e->getMessage()],
-                __('basemodule::app.something-went-wrong'),
-                500
-            );
+            return $this->operationFailure($e);
         }
     }
 
@@ -157,11 +145,7 @@ class TenantSettingController extends Controller
         } catch (ValidationException $e) {
             return $this->errorResponse($e->errors(), $e->getMessage(), 422);
         } catch (Exception $e) {
-            return $this->errorResponse(
-                [$e->getMessage()],
-                __('basemodule::app.something-went-wrong'),
-                500
-            );
+            return $this->operationFailure($e);
         }
     }
 }

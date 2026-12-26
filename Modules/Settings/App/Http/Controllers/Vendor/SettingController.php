@@ -79,11 +79,7 @@ class SettingController extends Controller
 
             return $this->successResponse(new VendorTenantContextResource($terms));
         } catch (Exception $e) {
-            return $this->errorResponse(
-                [$e->getMessage()],
-                __('basemodule::app.something-went-wrong'),
-                500
-            );
+            return $this->operationFailure($e);
         }
     }
 }

@@ -18,9 +18,9 @@ use Modules\Settings\App\Contracts\SettingRevisionReadInterface;
 use Modules\Settings\App\Contracts\TenantSettingServiceInterface;
 use Modules\Settings\App\Http\Requests\Tenant\Settings\ListCurrencyOptionsRequest;
 use Modules\Settings\App\Http\Requests\Tenant\Settings\UpdateTenantSettingRequest;
-use Modules\Settings\App\Services\SettingRevisions;
 use Modules\Settings\App\resources\Admin\TenantSetting\TenantSettingExportResource;
 use Modules\Settings\App\resources\Tenant\TenantSetting\TenantSettingResource;
+use Modules\Settings\App\Services\SettingRevisions;
 
 /**
  * The acting tenant's OWN settings (REQ-032-002).
@@ -80,11 +80,7 @@ class SettingController extends Controller
         } catch (ValidationException $e) {
             return $this->errorResponse($e->errors(), $e->getMessage(), 422);
         } catch (Exception $e) {
-            return $this->errorResponse(
-                [$e->getMessage()],
-                __('basemodule::app.something-went-wrong'),
-                500
-            );
+            return $this->operationFailure($e);
         }
     }
 
@@ -131,11 +127,7 @@ class SettingController extends Controller
         } catch (ValidationException $e) {
             return $this->errorResponse($e->errors(), $e->getMessage(), 422);
         } catch (Exception $e) {
-            return $this->errorResponse(
-                [$e->getMessage()],
-                __('basemodule::app.something-went-wrong'),
-                500
-            );
+            return $this->operationFailure($e);
         }
     }
 
@@ -166,11 +158,7 @@ class SettingController extends Controller
         } catch (ValidationException $e) {
             return $this->errorResponse($e->errors(), $e->getMessage(), 422);
         } catch (Exception $e) {
-            return $this->errorResponse(
-                [$e->getMessage()],
-                __('basemodule::app.something-went-wrong'),
-                500
-            );
+            return $this->operationFailure($e);
         }
     }
 }
