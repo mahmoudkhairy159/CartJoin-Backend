@@ -6,11 +6,11 @@ namespace Modules\Vendor\App\Http\Controllers\Vendor;
 
 use App\Contracts\Tenancy\TenantContextInterface;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Modules\BaseModule\App\Http\Controllers\BaseController;
 use Modules\Vendor\App\Contracts\VendorPayoutAccountServiceInterface;
 use Modules\Vendor\App\Exceptions\DuplicatePayoutAccountException;
+use Modules\Vendor\App\Http\Requests\Vendor\VendorPayoutAccount\ListVendorPayoutAccountsRequest;
 use Modules\Vendor\App\Http\Requests\Vendor\VendorPayoutAccount\StoreVendorPayoutAccountRequest;
 use Modules\Vendor\App\Http\Requests\Vendor\VendorPayoutAccount\UpdateVendorPayoutAccountRequest;
 use Modules\Vendor\App\resources\Vendor\VendorPayoutAccount\VendorPayoutAccountCollection;
@@ -29,8 +29,6 @@ class VendorPayoutAccountController extends BaseController
 {
     protected string $guard;
 
-    protected array $_config;
-
     protected ?int $vendorID;
 
     public function __construct(
@@ -39,7 +37,6 @@ class VendorPayoutAccountController extends BaseController
         $this->guard = 'vendor-api';
 
         Auth::setDefaultDriver($this->guard);
-        $this->_config = request('_config') ?? [];
         $this->vendorID = Auth::guard('vendor-api')->user()?->vendor_id;
 
         $this->middleware('auth:'.$this->guard);
@@ -99,16 +96,16 @@ class VendorPayoutAccountController extends BaseController
         return __('vendor::app.vendor.vendor_payout_accounts.not-found');
     }
 
-    public function index(Request $request): JsonResponse
+    public function index(ListVendorPayoutAccountsRequest $request): JsonResponse
     {
         try {
             // Dual-scoped: vendor_id (JWT) AND tenant_id (resolved workspace).
             $data = $this->vendorPayoutAccountService->listByVendorAndTenantId(
                 $this->vendorID,
                 $this->tenantId(),
-                $request->only(['search', 'provider', 'isVerified']),
+                $request->filters(),
                 with: ['tenant'],
-                perPage: (int) $request->get('per_page', config('app.pagination.per_page'))
+                perPage: $request->perPage()
             );
 
             return $this->successResponse(new VendorPayoutAccountCollection($data));

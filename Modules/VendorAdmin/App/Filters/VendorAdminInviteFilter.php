@@ -34,6 +34,32 @@ class VendorAdminInviteFilter extends ModelFilter
         return $this->where('role_id', $id);
     }
 
+    public function status(string $status): static
+    {
+        // Keep the same precedence as VendorAdminInviteResource, including
+        // accepted or revoked invitations whose original expiry has passed.
+        if ($status === 'accepted') {
+            return $this->whereNotNull('accepted_at');
+        }
+
+        $this->whereNull('accepted_at');
+        if ($status === 'revoked') {
+            return $this->whereNotNull('revoked_at');
+        }
+
+        $this->whereNull('revoked_at');
+        // SQL timestamps have second precision, while isPast() compares micros.
+        $cutoff = now()->ceilSecond();
+
+        if ($status === 'expired') {
+            return $this->where('expires_at', '<', $cutoff);
+        }
+
+        return $this->where(fn ($query) => $query
+            ->whereNull('expires_at')
+            ->orWhere('expires_at', '>=', $cutoff));
+    }
+
     public function dateRange($dates): static
     {
         if (is_array($dates) && count($dates) === 2) {

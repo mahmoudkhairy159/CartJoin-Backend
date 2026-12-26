@@ -6,10 +6,10 @@ namespace Modules\Vendor\App\Http\Controllers\Vendor;
 
 use App\Contracts\Tenancy\TenantContextInterface;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Modules\BaseModule\App\Http\Controllers\BaseController;
 use Modules\Vendor\App\Contracts\VendorAddressServiceInterface;
+use Modules\Vendor\App\Http\Requests\Vendor\VendorAddress\ListVendorAddressesRequest;
 use Modules\Vendor\App\Http\Requests\Vendor\VendorAddress\StoreVendorAddressRequest;
 use Modules\Vendor\App\Http\Requests\Vendor\VendorAddress\UpdateVendorAddressRequest;
 use Modules\Vendor\App\resources\Vendor\VendorAddress\VendorAddressCollection;
@@ -30,8 +30,6 @@ class VendorAddressController extends BaseController
 {
     protected string $guard;
 
-    protected array $_config;
-
     protected ?int $vendorID;
 
     public function __construct(
@@ -40,7 +38,6 @@ class VendorAddressController extends BaseController
         $this->guard = 'vendor-api';
 
         Auth::setDefaultDriver($this->guard);
-        $this->_config = request('_config') ?? [];
         $this->vendorID = Auth::guard('vendor-api')->user()?->vendor_id;
 
         $this->middleware('auth:'.$this->guard);
@@ -83,14 +80,14 @@ class VendorAddressController extends BaseController
         return __('vendor::app.vendor.vendors.not-found');
     }
 
-    public function index(Request $request): JsonResponse
+    public function index(ListVendorAddressesRequest $request): JsonResponse
     {
         try {
             $data = $this->vendorAddressService->listByVendorAndTenantId(
                 $this->vendorID,
                 $this->tenantId(),
-                $request->only(['search', 'type', 'countryId']),
-                perPage: (int) $request->get('per_page', config('app.pagination.per_page'))
+                $request->filters(),
+                perPage: $request->perPage()
             );
 
             return $this->successResponse(new VendorAddressCollection($data));

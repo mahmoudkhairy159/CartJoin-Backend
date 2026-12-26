@@ -8,9 +8,9 @@ use App\Contracts\Tenancy\TenantContextInterface;
 use App\Http\Controllers\Controller;
 use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Modules\Vendor\App\Contracts\VendorServiceInterface;
+use Modules\Vendor\App\Http\Requests\User\ListVendorsRequest;
 use Modules\Vendor\App\resources\User\Vendor\VendorCollection;
 use Modules\Vendor\App\resources\User\Vendor\VendorResource;
 
@@ -39,33 +39,21 @@ class VendorController extends Controller
         // default driver so authenticated calls still resolve their tenant.
     }
 
-    public function index(Request $request): JsonResponse
+    public function index(ListVendorsRequest $request): JsonResponse
     {
         try {
-            $tenantId = $this->resolvedTenantId();
-
-            if ($tenantId === null) {
-                return $this->errorResponse(
-                    [],
-                    __('vendor::app.admin.vendors.not-found'),
-                    404
-                );
-            }
-
             $data = $this->vendorService->listApprovedForTenant(
-                $tenantId,
-                $request->only(['search']),
+                $request->tenantId(),
+                $request->filters(),
                 with: ['translations'],
-                perPage: (int) $request->get('per_page', config('app.pagination.per_page'))
+                perPage: $request->perPage()
             );
 
             return $this->successResponse(new VendorCollection($data));
         } catch (\Exception $e) {
-            return $this->errorResponse(
-                [$e->getMessage()],
-                __('basemodule::app.something-went-wrong'),
-                500
-            );
+            report($e);
+
+            return $this->errorResponse([], __('basemodule::app.something-went-wrong'), 500);
         }
     }
 

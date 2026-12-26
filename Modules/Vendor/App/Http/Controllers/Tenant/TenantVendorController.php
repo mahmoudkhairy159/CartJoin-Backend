@@ -7,11 +7,11 @@ namespace Modules\Vendor\App\Http\Controllers\Tenant;
 use App\Contracts\Tenancy\TenantContextInterface;
 use App\Exceptions\Tenancy\TenantContextMissing;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Modules\BaseModule\App\Http\Controllers\BaseController;
 use Modules\Vendor\App\Contracts\TenantVendorServiceInterface;
 use Modules\Vendor\App\Exceptions\InvalidTenantVendorTransitionException;
+use Modules\Vendor\App\Http\Requests\Tenant\TenantVendor\ListTenantVendorsRequest;
 use Modules\Vendor\App\Http\Requests\Tenant\TenantVendor\UpdateTenantVendorCommissionRequest;
 use Modules\Vendor\App\Http\Requests\Tenant\TenantVendor\UpdateTenantVendorStatusRequest;
 use Modules\Vendor\App\Http\Requests\Tenant\UpdateVendorFulfillmentRequest;
@@ -30,15 +30,12 @@ class TenantVendorController extends BaseController
 {
     protected string $guard;
 
-    protected array $_config;
-
     public function __construct(
         protected TenantVendorServiceInterface $tenantVendorService
     ) {
         $this->guard = 'tenant-api';
 
         Auth::setDefaultDriver($this->guard);
-        $this->_config = request('_config') ?? [];
 
         $this->middleware('auth:'.$this->guard);
         $this->middleware(['tenantPermission:tenant-vendors.show'])->only(['index', 'show']);
@@ -107,17 +104,16 @@ class TenantVendorController extends BaseController
         return __('vendor::app.tenant.vendors.not-found');
     }
 
-    public function index(Request $request): JsonResponse
+    public function index(ListTenantVendorsRequest $request): JsonResponse
     {
         try {
-            $filters = $request->only(['search', 'status', 'vendorId']);
             $data = $this->tenantVendorService->listByTenantId(
                 $this->resolvedTenantId(),
-                $filters,
+                $request->filters(),
                 // Eager-load translations so `vendor.name` display avoids an N+1
                 // (REQ-030-006 — name is translatable, lives on vendor_translations).
                 with: ['vendor.translations'],
-                perPage: (int) $request->get('per_page', config('app.pagination.per_page'))
+                perPage: $request->perPage()
             );
 
             return $this->successResponse(new TenantVendorCollection($data));

@@ -40,6 +40,22 @@ final class PublicVendorAddressTest extends TestCase
         $this->withHeader('X-Tenant-ID', (string) $this->tenant->id);
     }
 
+    public function test_vendor_read_query_validates_public_search_without_exposing_owner_contact_details(): void
+    {
+        $url = '/api/user/v1/vendors';
+        $this->getJson($url.'?search[]=private&page=0&perPage=bad')->assertUnprocessable()
+            ->assertJsonPath('success', false)->assertJsonPath('statusCode', 422)->assertJsonValidationErrors(['search', 'page', 'per_page']);
+        foreach ([$this->vendor->email, $this->vendor->phone, $this->tenant->code] as $private) {
+            $this->getJson($url.'?search='.urlencode($private))->assertOk()->assertJsonPath('data.pagination.total', 0);
+        }
+        $this->getJson($url.'?search='.urlencode($this->vendor->slug).'&perPage=3')->assertOk()
+            ->assertJsonPath('data.pagination.per_page', 3)->assertJsonPath('data.pagination.total', 1);
+
+        $this->vendor->update(['slug' => str_repeat('a', 100)]);
+        $this->getJson($url.'?search='.urlencode('  '.str_repeat('a', 100).'ignored'))->assertOk()
+            ->assertJsonPath('data.pagination.total', 1)->assertJsonPath('data.data.0.id', $this->vendor->id);
+    }
+
     public function test_public_search_uses_visible_address_fields_only_and_staff_keep_contact_search(): void
     {
         $url = self::URL.'?vendor_id='.$this->vendor->id;

@@ -8,11 +8,11 @@ use App\Contracts\Tenancy\TenantContextInterface;
 use App\Http\Controllers\Controller;
 use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Modules\VendorAdmin\App\Contracts\VendorAdminInviteServiceInterface;
 use Modules\VendorAdmin\App\Exceptions\VendorAdminPrivilegeDeniedException;
 use Modules\VendorAdmin\App\Http\Requests\Vendor\VendorAdminInvite\AcceptVendorAdminInviteRequest;
+use Modules\VendorAdmin\App\Http\Requests\Vendor\VendorAdminInvite\ListVendorAdminInvitesRequest;
 use Modules\VendorAdmin\App\Http\Requests\Vendor\VendorAdminInvite\StoreVendorAdminInviteRequest;
 use Modules\VendorAdmin\App\Models\VendorAdmin;
 use Modules\VendorAdmin\App\resources\Vendor\VendorAdminInvite\VendorAdminInviteCollection;
@@ -63,18 +63,20 @@ class VendorAdminInviteController extends Controller
         return app(TenantContextInterface::class)->id() ?? (int) request()->attributes->get('vendor.tenant_id');
     }
 
-    public function index(Request $request): JsonResponse
+    public function index(ListVendorAdminInvitesRequest $request): JsonResponse
     {
         try {
             $data = $this->inviteService->listInvites(
                 (int) $this->vendorID,
-                $request->only(['search', 'roleId']),
-                (int) $request->get('per_page', config('app.pagination.per_page', 15))
+                $request->filters(),
+                (int) $request->validated('per_page', config('app.pagination.per_page', 15))
             );
 
             return $this->successResponse(new VendorAdminInviteCollection($data));
         } catch (\Exception $e) {
-            return $this->internalServerErrorResponse($e);
+            report($e);
+
+            return $this->errorResponse([], __('basemodule::app.something-went-wrong'), 500);
         }
     }
 

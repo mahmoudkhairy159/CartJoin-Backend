@@ -29,8 +29,6 @@ class VendorController extends Controller
 
     protected string $guard;
 
-    protected array $_config;
-
     protected ?int $vendorID;
 
     public function __construct(
@@ -39,7 +37,6 @@ class VendorController extends Controller
         $this->guard = 'vendor-api';
 
         Auth::setDefaultDriver($this->guard);
-        $this->_config = request('_config') ?? [];
         $this->vendorID = Auth::guard('vendor-api')->user()?->vendor_id;
 
         $this->middleware('auth:'.$this->guard);

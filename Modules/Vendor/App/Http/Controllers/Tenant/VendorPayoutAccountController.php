@@ -9,9 +9,9 @@ use App\Exceptions\Tenancy\TenantContextMissing;
 use App\Http\Controllers\Controller;
 use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Modules\Vendor\App\Contracts\VendorPayoutAccountServiceInterface;
+use Modules\Vendor\App\Http\Requests\Tenant\VendorPayoutAccount\ListVendorPayoutAccountsRequest;
 use Modules\Vendor\App\resources\Tenant\VendorPayoutAccount\VendorPayoutAccountCollection;
 use Modules\Vendor\App\resources\Tenant\VendorPayoutAccount\VendorPayoutAccountResource;
 
@@ -29,15 +29,12 @@ class VendorPayoutAccountController extends Controller
 
     protected string $guard;
 
-    protected array $_config;
-
     public function __construct(
         protected VendorPayoutAccountServiceInterface $vendorPayoutAccountService
     ) {
         $this->guard = 'tenant-api';
 
         Auth::setDefaultDriver($this->guard);
-        $this->_config = request('_config') ?? [];
 
         $this->middleware('auth:'.$this->guard);
         $this->middleware(['tenantPermission:vendor-payout-accounts.show'])->only(['index', 'show']);
@@ -58,12 +55,12 @@ class VendorPayoutAccountController extends Controller
         return $tenantId;
     }
 
-    public function index(Request $request): JsonResponse
+    public function index(ListVendorPayoutAccountsRequest $request): JsonResponse
     {
         try {
             $data = $this->vendorPayoutAccountService->listByTenantId(
                 $this->resolvedTenantId(),
-                $request->only(['search', 'vendorId', 'provider', 'isVerified']),
+                $request->filters(),
                 // Eager-load translations so `vendor.name` display avoids an N+1.
                 with: [
                     'vendor.translations',
@@ -71,16 +68,14 @@ class VendorPayoutAccountController extends Controller
                         ->where('tenant_id', $this->resolvedTenantId())
                         ->select('id', 'vendor_id'),
                 ],
-                perPage: (int) $request->get('per_page', config('app.pagination.per_page'))
+                perPage: $request->perPage()
             );
 
             return $this->successResponse(new VendorPayoutAccountCollection($data));
         } catch (\Exception $e) {
-            return $this->errorResponse(
-                [$e->getMessage()],
-                __('basemodule::app.something-went-wrong'),
-                500
-            );
+            report($e);
+
+            return $this->errorResponse([], __('basemodule::app.something-went-wrong'), 500);
         }
     }
 

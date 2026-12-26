@@ -5,10 +5,10 @@ declare(strict_types=1);
 namespace Modules\Vendor\App\Http\Controllers\Vendor;
 
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Modules\BaseModule\App\Http\Controllers\BaseController;
 use Modules\Vendor\App\Contracts\VendorDocumentServiceInterface;
+use Modules\Vendor\App\Http\Requests\Vendor\VendorDocument\ListVendorDocumentsRequest;
 use Modules\Vendor\App\Http\Requests\Vendor\VendorDocument\StoreVendorDocumentRequest;
 use Modules\Vendor\App\resources\Vendor\VendorDocument\VendorDocumentCollection;
 use Modules\Vendor\App\resources\Vendor\VendorDocument\VendorDocumentResource;
@@ -29,8 +29,6 @@ class VendorDocumentController extends BaseController
 {
     protected string $guard;
 
-    protected array $_config;
-
     protected ?int $vendorID;
 
     public function __construct(
@@ -39,7 +37,6 @@ class VendorDocumentController extends BaseController
         $this->guard = 'vendor-api';
 
         Auth::setDefaultDriver($this->guard);
-        $this->_config = request('_config') ?? [];
         $this->vendorID = Auth::guard('vendor-api')->user()?->vendor_id;
 
         $this->middleware('auth:'.$this->guard);
@@ -72,13 +69,13 @@ class VendorDocumentController extends BaseController
         return __('vendor::app.vendor.vendor_documents.not-found');
     }
 
-    public function index(Request $request): JsonResponse
+    public function index(ListVendorDocumentsRequest $request): JsonResponse
     {
         try {
             $data = $this->vendorDocumentService->listByVendorId(
                 $this->vendorID,
-                $request->only(['search', 'type', 'status', 'expiry']),
-                perPage: (int) $request->get('per_page', config('app.pagination.per_page'))
+                $request->filters(),
+                perPage: $request->perPage()
             );
 
             return $this->successResponse(new VendorDocumentCollection($data));

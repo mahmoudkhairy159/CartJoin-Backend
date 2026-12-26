@@ -118,6 +118,53 @@ class VendorPortalDualScopingTest extends TestCase
         ]);
     }
 
+    public function test_vendor_read_query_validates_filters_only_inside_an_approved_workspace(): void
+    {
+        $this->approve($this->tenantA->id);
+        $this->actingAs($this->vendorAdmin, 'vendor-api');
+        $url = '/api/vendor/v1/';
+        $this->getJson($url.'vendor-documents?status[]=2')->assertNotFound();
+        $this->withHeader('X-Tenant-ID', (string) $this->tenantA->id);
+        foreach ([
+            'vendor-documents?type=99&status[]=1&expiry=tomorrow' => ['type', 'status', 'expiry'],
+            'vendor-addresses?search[]=private&type=99&countryId=-1' => ['search', 'type', 'countryId'],
+            'vendor-payout-accounts?isVerified[]=yes&provider[]=stripe&page=0' => ['isVerified', 'provider', 'page'],
+        ] as $suffix => $fields) {
+            $this->getJson($url.$suffix)->assertUnprocessable()->assertJsonValidationErrors($fields)
+                ->assertJsonPath('success', false)->assertJsonPath('statusCode', 422);
+        }
+
+        $this->getJson($url.'vendor-documents?type=1&status=2&expiry=undated&perPage=5')
+            ->assertOk()->assertJsonPath('data.pagination.per_page', 5);
+    }
+
+    public function test_vendor_read_query_payout_boolean_aliases_follow_current_verification(): void
+    {
+        $this->approve($this->tenantA->id);
+        $this->actingAs($this->vendorAdmin, 'vendor-api')->withHeader('X-Tenant-ID', (string) $this->tenantA->id);
+        $account = VendorPayoutAccount::create([
+            'vendor_id' => $this->vendor->id,
+            'tenant_id' => $this->tenantA->id,
+            'provider' => 'stripe',
+            'external_account_reference' => 'acct_test_verification',
+        ]);
+        $url = '/api/vendor/v1/vendor-payout-accounts?provider=stripe&';
+        foreach (['isVerified=false', 'is_verified=off', 'isVerified=0'] as $query) {
+            $this->getJson($url.$query)->assertOk()->assertJsonPath('data.data.0.id', $account->id);
+        }
+        $this->getJson($url.'isVerified=true')->assertOk()->assertJsonPath('data.pagination.total', 0);
+
+        $account->forceFill([
+            'is_verified' => true,
+            'verification_version' => fake()->uuid(),
+            'verified_at' => now(),
+        ])->save();
+        foreach (['is_verified=true', 'isVerified=yes', 'isVerified=1'] as $query) {
+            $this->getJson($url.$query)->assertOk()->assertJsonPath('data.data.0.id', $account->id);
+        }
+        $this->getJson($url.'isVerified=false')->assertOk()->assertJsonPath('data.pagination.total', 0);
+    }
+
     public function test_approved_workspace_allows_vendor_portal_access(): void
     {
         $this->approve($this->tenantA->id);

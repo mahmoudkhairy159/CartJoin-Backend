@@ -8,9 +8,9 @@ use App\Http\Controllers\Controller;
 use App\Support\ApiPagination;
 use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Modules\Vendor\App\Contracts\TenantVendorServiceInterface;
+use Modules\Vendor\App\Http\Requests\Vendor\TenantVendor\ListTenantWorkspacesRequest;
 use Modules\Vendor\App\resources\Vendor\TenantVendor\TenantVendorWorkspaceResource;
 
 /**
@@ -46,15 +46,15 @@ class TenantVendorController extends Controller
     /**
      * List the acting vendor's approved tenant workspaces.
      */
-    public function index(Request $request): JsonResponse
+    public function index(ListTenantWorkspacesRequest $request): JsonResponse
     {
         try {
             $vendorId = (int) Auth::guard($this->guard)->user()->vendor_id;
             $workspaces = $this->tenantVendorService->listApprovedByVendorId(
                 $vendorId,
-                ApiPagination::limit($request->query('per_page')),
+                ApiPagination::limit($request->validated('per_page')),
             );
-            $selectedId = $request->integer('selected_tenant_id');
+            $selectedId = (int) $request->validated('selected_tenant_id', 0);
             $selected = $selectedId > 0
                 ? ($workspaces->getCollection()->firstWhere('tenant_id', $selectedId)
                     ?? $this->tenantVendorService->findApprovedWorkspace($vendorId, $selectedId))
@@ -66,11 +66,9 @@ class TenantVendorController extends Controller
                 'selected_workspace' => $selected === null ? null : new TenantVendorWorkspaceResource($selected),
             ]);
         } catch (\Exception $e) {
-            return $this->errorResponse(
-                [$e->getMessage()],
-                __('basemodule::app.something-went-wrong'),
-                500
-            );
+            report($e);
+
+            return $this->errorResponse([], __('basemodule::app.something-went-wrong'), 500);
         }
     }
 }

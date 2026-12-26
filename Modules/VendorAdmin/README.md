@@ -1,4 +1,12 @@
-# Vendor staff exports
+# Vendor staff
+
+## Invitation list
+
+`GET /api/vendor/v1/vendor-staff/invites` requires an approved workspace in `X-Tenant-ID`. The authenticated vendor owns the list. Query parameters cannot select a different vendor. Use `search` (up to 500 characters), a positive `roleId`, and `status`. The API accepts snake_case and camelCase keys. Positive `page` and `per_page` values select a page of at most 100 invitations. Malformed filters return HTTP 422 after access checks.
+
+The filter follows the same order as the status shown in the dashboard. An accepted invitation stays `accepted` even after revocation or expiry. Otherwise a revocation takes precedence over expiry. An invitation is `expired` only when its expiry is in the past. All others, including undated invitations, are `pending`. Older dashboards sometimes send the literal value `undefined` for missing filters. When the page or status has that value, the API ignores those placeholders in page, status and search. A standalone search for that word still works.
+
+## Vendor staff exports
 
 Platform administrators with `vendor-admins.export` start an export with `POST /api/admin/v1/vendor-admins/export`. The Admin dashboard sends the filters in the query string. The endpoint also accepts JSON. An optional `vendorId` limits the export to one organization.
 

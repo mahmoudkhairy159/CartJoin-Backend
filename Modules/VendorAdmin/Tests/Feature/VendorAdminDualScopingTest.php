@@ -11,6 +11,7 @@ use Modules\Vendor\App\Enums\TenantVendorStatus;
 use Modules\Vendor\App\Models\TenantVendor;
 use Modules\Vendor\App\Models\Vendor;
 use Modules\VendorAdmin\App\Models\VendorAdmin;
+use Modules\VendorAdmin\App\Models\VendorAdminInvite;
 use Modules\VendorAdmin\App\Models\VendorRole;
 use Tests\TestCase;
 
@@ -122,6 +123,58 @@ class VendorAdminDualScopingTest extends TestCase
     /**
      * 200 — an approved workspace lets a vendor-portal staff endpoint through.
      */
+    public function test_vendor_read_query_invite_filters_require_approved_workspace_and_valid_inputs(): void
+    {
+        $this->approve($this->tenantA->id);
+        $url = '/api/vendor/v1/vendor-staff/invites?status=inactive&role_id[]=1&perPage=0';
+        $this->actingAs($this->vendorAdmin, 'vendor-api');
+        $this->getJson($url)->assertNotFound();
+        $this->withHeader('X-Tenant-ID', (string) $this->tenantA->id)->getJson($url)
+            ->assertUnprocessable()->assertJsonPath('success', false)->assertJsonPath('statusCode', 422)
+            ->assertJsonValidationErrors(['status', 'roleId', 'per_page']);
+    }
+
+    public function test_vendor_read_query_invite_status_matches_resource_precedence_and_vendor_ownership(): void
+    {
+        $this->approve($this->tenantA->id);
+        $this->freezeSecond();
+        $past = now()->subDay();
+        $rows = [
+            'accepted' => ['accepted_at' => $past, 'revoked_at' => $past, 'expires_at' => $past],
+            'revoked' => ['revoked_at' => $past, 'expires_at' => $past],
+            'expired' => ['expires_at' => $past],
+            'pending' => ['expires_at' => now()],
+            'undated' => ['expires_at' => null],
+            'foreign' => ['vendor_id' => Vendor::factory()->create()->id, 'expires_at' => now()->addDay()],
+        ];
+        foreach ($rows as $name => $values) {
+            VendorAdminInvite::create([
+                'vendor_id' => $this->vendor->id, 'role_id' => $this->vendorAdmin->role_id,
+                'email' => $name.'@example.test', 'token_hash' => hash('sha256', $name), ...$values,
+            ]);
+        }
+        $this->actingAs($this->vendorAdmin, 'vendor-api')->withHeader('X-Tenant-ID', (string) $this->tenantA->id);
+        $url = '/api/vendor/v1/vendor-staff/invites';
+        $this->getJson($url.'?status=undefined')->assertOk()->assertJsonPath('data.pagination.total', 5);
+        $this->getJson($url.'?page=undefined&per_page=15&search=undefined&status=undefined')->assertOk()->assertJsonPath('data.pagination.total', 5);
+        $this->getJson($url.'?search=undefined')->assertOk()->assertJsonPath('data.pagination.total', 0);
+        foreach (['accepted', 'revoked', 'expired', 'pending'] as $status) {
+            $response = $this->getJson($url.'?status='.$status.'&vendorId=999')
+                ->assertOk()->assertJsonPath('data.pagination.total', $status === 'pending' ? 2 : 1);
+            foreach ($response->json('data.data') as $invite) {
+                $this->assertSame($status, $invite['status']);
+                $this->assertArrayNotHasKey('token_hash', $invite);
+            }
+        }
+        $this->getJson($url.'?role_id=999&perPage=3')->assertOk()
+            ->assertJsonPath('data.pagination.total', 0)->assertJsonPath('data.pagination.per_page', 3);
+
+        $this->travelTo(now()->addMicrosecond());
+        $this->getJson($url.'?status=expired')->assertOk()->assertJsonPath('data.pagination.total', 2);
+        $this->getJson($url.'?status=pending')->assertOk()->assertJsonPath('data.pagination.total', 1)
+            ->assertJsonPath('data.data.0.email', 'undated@example.test');
+    }
+
     public function test_approved_workspace_allows_vendor_portal_access(): void
     {
         $this->approve($this->tenantA->id);

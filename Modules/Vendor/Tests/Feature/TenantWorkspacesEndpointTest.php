@@ -66,6 +66,21 @@ class TenantWorkspacesEndpointTest extends TestCase
         ]);
     }
 
+    public function test_vendor_read_query_workspace_selection_accepts_only_approved_ids_and_valid_pages(): void
+    {
+        $tenant = Tenant::factory()->create();
+        $pending = Tenant::factory()->create();
+        $this->relate($this->vendor, $tenant->id, TenantVendorStatus::APPROVED);
+        $this->relate($this->vendor, $pending->id, TenantVendorStatus::PENDING);
+        $url = '/api/vendor/v1/tenant-workspaces';
+        $this->actingAs($this->vendorAdmin, 'vendor-api');
+        $this->getJson($url.'?selected_tenant_id[]=5&per_page=-1')->assertUnprocessable()
+            ->assertJsonValidationErrors(['selected_tenant_id', 'per_page']);
+        $this->getJson($url.'?selectedTenantId='.$tenant->id.'&perPage=2')->assertOk()
+            ->assertJsonPath('data.pagination.per_page', 2)->assertJsonPath('data.selected_workspace.tenant.id', $tenant->id);
+        $this->getJson($url.'?selected_tenant_id='.$pending->id)->assertOk()->assertJsonPath('data.selected_workspace', null);
+    }
+
     public function test_returns_only_approved_workspaces_without_a_tenant_header(): void
     {
         $tenantA = Tenant::create(['code' => 'WS_A', 'email' => 'ws-a@example.test', 'phone' => '+1000000301', 'is_active' => 1]);
