@@ -4,75 +4,46 @@ declare(strict_types=1);
 
 namespace Modules\TenantAdmin\App\Repositories;
 
-use Modules\Auth\App\Support\OtpHash;
+use Carbon\Carbon;
+use Modules\Auth\App\Repositories\Concerns\StoresStaffResetCodes;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
+use Modules\TenantAdmin\App\Contracts\TenantOtpRepositoryInterface;
 use Modules\TenantAdmin\App\Models\TenantOTP;
 
-class TenantOtpRepository extends CustomBaseRepository
+class TenantOtpRepository extends CustomBaseRepository implements TenantOtpRepositoryInterface
 {
+    /** @use StoresStaffResetCodes<TenantOTP> */
+    use StoresStaffResetCodes;
+
     public function model(): string
     {
         return TenantOTP::class;
     }
 
-    /**
-     * SEC-006 — only the HMAC of the code is persisted; the plaintext exists
-     * solely at generation/delivery time.
-     */
-    public function storeOtp($tenantAdminId, $otp, $expiresAt)
+    public function storeOtp(int $tenantAdminId, #[\SensitiveParameter] string $otp, Carbon $expiresAt): TenantOTP
     {
-        return $this->model::create([
-            'admin_id' => $tenantAdminId,
-            'otp' => OtpHash::make($otp),
-            'expires_at' => $expiresAt,
-        ]);
+        return $this->storeCode(['admin_id' => $tenantAdminId], $otp, $expiresAt);
     }
 
-    public function getByTenantAdminId($tenantAdminId)
+    public function getByTenantAdminId(int $tenantAdminId): ?TenantOTP
     {
-
-        $this->deleteExpired();
-
-        return $this->model::where('admin_id', $tenantAdminId)->latest()->first();
+        return $this->latestCode(['admin_id' => $tenantAdminId]);
     }
 
-    /**
-     * SEC-009 — an OTP whose attempts have reached max_attempts no longer
-     * counts as active.
-     */
-    public function checkOtpCodeExpirationByTenantAdminId($tenantAdminId)
+    public function checkOtpCodeExpirationByTenantAdminId(int $tenantAdminId): bool
     {
-        $this->deleteExpired();
+        $record = $this->getByTenantAdminId($tenantAdminId);
 
-        return $this->model::where('admin_id', $tenantAdminId)
-            ->where('expires_at', '>', now())
-            ->whereColumn('attempts', '<', 'max_attempts')
-            ->exists();
+        return $record !== null && $record->attempts < $record->max_attempts;
     }
 
-    /**
-     * SEC-009 — atomically record a failed verification attempt.
-     */
     public function incrementAttempts(TenantOTP $otp): void
     {
-        $otp->increment('attempts');
+        $this->recordFailedAttempt($otp);
     }
 
-    public function deleteExpired()
+    public function deleteAllByTenantAdminId(int $tenantAdminId): void
     {
-        $this->model::where('expires_at', '<', now())->delete();
-    }
-
-    public function deleteAllByTenantAdminId($tenantAdminId)
-    {
-        $this->model::where('admin_id', $tenantAdminId)->delete();
-    }
-
-    public function getValidOtp($tenantAdminId)
-    {
-        return $this->model->where('admin_id', $tenantAdminId)
-            ->where('expires_at', '>', now())
-            ->orderBy('created_at', 'desc')
-            ->first();
+        $this->model->newQuery()->where(['admin_id' => $tenantAdminId])->delete();
     }
 }

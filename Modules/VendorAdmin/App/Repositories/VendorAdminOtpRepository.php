@@ -5,76 +5,45 @@ declare(strict_types=1);
 namespace Modules\VendorAdmin\App\Repositories;
 
 use Carbon\Carbon;
-use Modules\Auth\App\Support\OtpHash;
+use Modules\Auth\App\Repositories\Concerns\StoresStaffResetCodes;
+use Modules\VendorAdmin\App\Contracts\VendorAdminOtpRepositoryInterface;
 use Modules\VendorAdmin\App\Models\VendorAdminOtp;
 use Prettus\Repository\Eloquent\BaseRepository;
 
-class VendorAdminOtpRepository extends BaseRepository
+class VendorAdminOtpRepository extends BaseRepository implements VendorAdminOtpRepositoryInterface
 {
+    /** @use StoresStaffResetCodes<VendorAdminOtp> */
+    use StoresStaffResetCodes;
+
     public function model(): string
     {
         return VendorAdminOtp::class;
     }
 
-    /**
-     * SEC-006 — only the HMAC of the code is persisted; the plaintext exists
-     * solely at generation/delivery time.
-     */
-    public function storeOtp(int $vendorAdminId, string $otp, Carbon $expiresAt): VendorAdminOtp
+    public function storeOtp(int $vendorAdminId, #[\SensitiveParameter] string $otp, Carbon $expiresAt): VendorAdminOtp
     {
-        return $this->model::create([
-            'vendor_admin_id' => $vendorAdminId,
-            'otp' => OtpHash::make($otp),
-            'type' => 'reset',
-            'expires_at' => $expiresAt,
-        ]);
+        return $this->storeCode(['vendor_admin_id' => $vendorAdminId, 'type' => 'reset'], $otp, $expiresAt);
     }
 
     public function getByVendorAdminId(int $vendorAdminId): ?VendorAdminOtp
     {
-        $this->deleteExpired();
-
-        return $this->model::where('vendor_admin_id', $vendorAdminId)->latest()->first();
+        return $this->latestCode(['vendor_admin_id' => $vendorAdminId, 'type' => 'reset']);
     }
 
-    /**
-     * SEC-009 — an OTP whose attempts have reached max_attempts no longer
-     * counts as active.
-     */
     public function checkOtpCodeExpirationByVendorAdminId(int $vendorAdminId): bool
     {
-        $this->deleteExpired();
+        $record = $this->getByVendorAdminId($vendorAdminId);
 
-        return $this->model::where('vendor_admin_id', $vendorAdminId)
-            ->where('expires_at', '>', now())
-            ->whereColumn('attempts', '<', 'max_attempts')
-            ->exists();
+        return $record !== null && $record->attempts < $record->max_attempts;
     }
 
-    /**
-     * SEC-009 — atomically record a failed verification attempt.
-     */
     public function incrementAttempts(VendorAdminOtp $otp): void
     {
-        $otp->increment('attempts');
-    }
-
-    public function deleteExpired(): void
-    {
-        $this->model::where('expires_at', '<', now())->delete();
+        $this->recordFailedAttempt($otp);
     }
 
     public function deleteAllByVendorAdminId(int $vendorAdminId): void
     {
-        $this->model::where('vendor_admin_id', $vendorAdminId)->delete();
+        $this->model->newQuery()->where(['vendor_admin_id' => $vendorAdminId, 'type' => 'reset'])->delete();
     }
-
-    public function getValidOtp(int $vendorAdminId): ?VendorAdminOtp
-    {
-        return $this->model::where('vendor_admin_id', $vendorAdminId)
-            ->where('expires_at', '>', now())
-            ->orderBy('created_at', 'desc')
-            ->first();
-    }
-
 }

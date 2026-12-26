@@ -7,7 +7,6 @@ namespace Modules\Auth\App\Traits;
 use Carbon\Carbon;
 use Illuminate\Notifications\Notification;
 use Modules\TenantAdmin\App\Notifications\SendTenantAdminOtpNotification;
-use Modules\TenantAdmin\App\Repositories\TenantOtpRepository;
 
 /**
  * Tenant-admin OTP adapter over the generic {@see OtpDispatchTrait}.
@@ -20,29 +19,24 @@ trait TenantAdminOtpTrait
 {
     use OtpDispatchTrait;
 
-    private function tenantOtpRepository(): TenantOtpRepository
-    {
-        return app(TenantOtpRepository::class);
-    }
-
     public function storeOtpRecord(int $ownerId, string $code, Carbon $expiry): void
     {
-        $this->tenantOtpRepository()->storeOtp($ownerId, $code, $expiry);
+        $this->tenantOtpRepository->storeOtp($ownerId, $code, $expiry);
     }
 
     public function getLatestOtpRecord(int $ownerId): ?object
     {
-        return $this->tenantOtpRepository()->getByTenantAdminId($ownerId);
+        return $this->tenantOtpRepository->getByTenantAdminId($ownerId);
     }
 
     public function hasValidOtpRecord(int $ownerId): bool
     {
-        return $this->tenantOtpRepository()->checkOtpCodeExpirationByTenantAdminId($ownerId);
+        return $this->tenantOtpRepository->checkOtpCodeExpirationByTenantAdminId($ownerId);
     }
 
     public function deleteAllOtpRecords(int $ownerId): void
     {
-        $this->tenantOtpRepository()->deleteAllByTenantAdminId($ownerId);
+        $this->tenantOtpRepository->deleteAllByTenantAdminId($ownerId);
     }
 
     public function otpResetNotification(string $code): Notification
@@ -52,7 +46,7 @@ trait TenantAdminOtpTrait
 
     public function incrementOtpAttempts(object $otp): void
     {
-        $this->tenantOtpRepository()->incrementAttempts($otp);
+        $this->tenantOtpRepository->incrementAttempts($otp);
     }
 
     // ----- Public API kept compatible with existing callers ------------------

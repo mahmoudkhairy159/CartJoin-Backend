@@ -7,6 +7,7 @@ namespace Modules\Auth\App\Services\Vendor;
 use Exception;
 use Modules\Auth\App\Contracts\Vendor\PasswordResetServiceInterface;
 use Modules\Auth\App\Traits\VendorAdminOtpTrait;
+use Modules\VendorAdmin\App\Contracts\VendorAdminOtpRepositoryInterface;
 use Modules\VendorAdmin\App\Contracts\VendorAdminRepositoryInterface;
 
 class PasswordResetService implements PasswordResetServiceInterface
@@ -14,6 +15,7 @@ class PasswordResetService implements PasswordResetServiceInterface
     use VendorAdminOtpTrait;
 
     public function __construct(
+        private readonly VendorAdminOtpRepositoryInterface $vendorOtpRepository,
         private readonly VendorAdminRepositoryInterface $vendorAdminRepository
     ) {}
 

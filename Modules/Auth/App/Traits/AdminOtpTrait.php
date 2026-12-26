@@ -6,7 +6,6 @@ namespace Modules\Auth\App\Traits;
 
 use Carbon\Carbon;
 use Illuminate\Notifications\Notification;
-use Modules\Admin\App\Repositories\AdminOtpRepository;
 use Modules\Auth\App\Notifications\Admin\SendAdminResetPasswordOtpNotification;
 
 /**
@@ -20,29 +19,24 @@ trait AdminOtpTrait
 {
     use OtpDispatchTrait;
 
-    private function adminOtpRepository(): AdminOtpRepository
-    {
-        return app(AdminOtpRepository::class);
-    }
-
     public function storeOtpRecord(int $ownerId, string $code, Carbon $expiry): void
     {
-        $this->adminOtpRepository()->storeOtp($ownerId, $code, $expiry);
+        $this->adminOtpRepository->storeOtp($ownerId, $code, $expiry);
     }
 
     public function getLatestOtpRecord(int $ownerId): ?object
     {
-        return $this->adminOtpRepository()->getByAdminId($ownerId);
+        return $this->adminOtpRepository->getByAdminId($ownerId);
     }
 
     public function hasValidOtpRecord(int $ownerId): bool
     {
-        return $this->adminOtpRepository()->checkOtpCodeExpirationByAdminId($ownerId);
+        return $this->adminOtpRepository->checkOtpCodeExpirationByAdminId($ownerId);
     }
 
     public function deleteAllOtpRecords(int $ownerId): void
     {
-        $this->adminOtpRepository()->deleteAllByAdminId($ownerId);
+        $this->adminOtpRepository->deleteAllByAdminId($ownerId);
     }
 
     public function otpResetNotification(string $code): Notification
@@ -52,7 +46,7 @@ trait AdminOtpTrait
 
     public function incrementOtpAttempts(object $otp): void
     {
-        $this->adminOtpRepository()->incrementAttempts($otp);
+        $this->adminOtpRepository->incrementAttempts($otp);
     }
 
     // ----- Public API kept compatible with existing callers ------------------

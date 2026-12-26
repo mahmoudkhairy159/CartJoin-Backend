@@ -7,7 +7,6 @@ namespace Modules\Auth\App\Traits;
 use Carbon\Carbon;
 use Illuminate\Notifications\Notification;
 use Modules\Auth\App\Notifications\Vendor\SendVendorAdminResetPasswordOtpNotification;
-use Modules\VendorAdmin\App\Repositories\VendorAdminOtpRepository;
 
 /**
  * Vendor-admin OTP adapter over the generic {@see OtpDispatchTrait}.
@@ -20,29 +19,24 @@ trait VendorAdminOtpTrait
 {
     use OtpDispatchTrait;
 
-    private function vendorOtpRepository(): VendorAdminOtpRepository
-    {
-        return app(VendorAdminOtpRepository::class);
-    }
-
     public function storeOtpRecord(int $ownerId, string $code, Carbon $expiry): void
     {
-        $this->vendorOtpRepository()->storeOtp($ownerId, $code, $expiry);
+        $this->vendorOtpRepository->storeOtp($ownerId, $code, $expiry);
     }
 
     public function getLatestOtpRecord(int $ownerId): ?object
     {
-        return $this->vendorOtpRepository()->getByVendorAdminId($ownerId);
+        return $this->vendorOtpRepository->getByVendorAdminId($ownerId);
     }
 
     public function hasValidOtpRecord(int $ownerId): bool
     {
-        return $this->vendorOtpRepository()->checkOtpCodeExpirationByVendorAdminId($ownerId);
+        return $this->vendorOtpRepository->checkOtpCodeExpirationByVendorAdminId($ownerId);
     }
 
     public function deleteAllOtpRecords(int $ownerId): void
     {
-        $this->vendorOtpRepository()->deleteAllByVendorAdminId($ownerId);
+        $this->vendorOtpRepository->deleteAllByVendorAdminId($ownerId);
     }
 
     public function otpResetNotification(string $code): Notification
@@ -52,7 +46,7 @@ trait VendorAdminOtpTrait
 
     public function incrementOtpAttempts(object $otp): void
     {
-        $this->vendorOtpRepository()->incrementAttempts($otp);
+        $this->vendorOtpRepository->incrementAttempts($otp);
     }
 
     // ----- Public API kept compatible with existing callers ------------------
