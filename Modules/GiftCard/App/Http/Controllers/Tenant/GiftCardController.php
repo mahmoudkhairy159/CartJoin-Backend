@@ -44,9 +44,7 @@ final class GiftCardController extends Controller
 
     public function show(string $publicId): JsonResponse
     {
-        return $this->successResponse(new GiftCardResource($this->service->showForTenant($this->tenantId(), $publicId)->load(
-            ['owner:id,name', 'currency:id,code'],
-        )));
+        return $this->successResponse(new GiftCardResource($this->service->showForTenant($this->tenantId(), $publicId)));
     }
 
     public function suspend(GiftCardReasonRequest $request, string $publicId): JsonResponse
@@ -101,7 +99,7 @@ final class GiftCardController extends Controller
                 __('giftcard::staff.approval_required'), 202);
         }
 
-        return $this->successResponse(new GiftCardResource($result->loadMissing(['owner:id,name', 'currency:id,code'])), '', $status);
+        return $this->successResponse(new GiftCardResource($this->service->staffResultForTenant($this->tenantId(), $result)), '', $status);
     }
 
     private function actor(): TenantAdmin

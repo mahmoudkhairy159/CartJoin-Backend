@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\GiftCard\Tests\Feature;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Modules\GiftCard\App\Contracts\GiftCardServiceInterface;
 use Modules\GiftCard\App\DTOs\GiftCardApplicationData;
 use Modules\GiftCard\App\Enums\GiftCardReservationStatus;
 use Modules\GiftCard\App\Enums\GiftCardStatus;
@@ -18,6 +19,24 @@ use Tests\TestCase;
 final class GiftCardAdministrationTest extends TestCase
 {
     use CreatesGiftCardFixtures,RefreshDatabase;
+
+    public function test_staff_references_are_loaded_only_for_the_card_tenant(): void
+    {
+        $card = $this->giftCardFixture();
+        $service = app(GiftCardServiceInterface::class);
+        $detail = $service->showForTenant((int) $card->tenant_id, (string) $card->public_id);
+        self::assertTrue($detail->relationLoaded('owner'));
+        self::assertTrue($detail->relationLoaded('currency'));
+        self::assertSame($card->currency_id, $detail->currency->id);
+
+        $result = $service->staffResultForTenant((int) $card->tenant_id, $card);
+        self::assertSame($card, $result);
+        self::assertTrue($result->relationLoaded('owner'));
+        self::assertTrue($result->relationLoaded('currency'));
+
+        $this->expectException(NotFoundHttpException::class);
+        $service->staffResultForTenant((int) $card->tenant_id + 1, $result);
+    }
 
     public function test_wrong_tenant_public_id_is_not_found(): void
     {

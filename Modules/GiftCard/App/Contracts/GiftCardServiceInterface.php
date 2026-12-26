@@ -43,6 +43,8 @@ interface GiftCardServiceInterface
 
     public function showForTenant(int $tenantId, string $publicId): GiftCard;
 
+    public function staffResultForTenant(int $tenantId, GiftCard $card): GiftCard;
+
     public function suspend(int $tenantId, string $publicId, ?TenantAdmin $actor = null, ?string $reason = null): GiftCard;
 
     public function resume(int $tenantId, string $publicId, ?TenantAdmin $actor = null, ?string $reason = null): GiftCard;

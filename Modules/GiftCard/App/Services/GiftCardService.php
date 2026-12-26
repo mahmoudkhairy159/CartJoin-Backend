@@ -175,7 +175,16 @@ final class GiftCardService implements GiftCardCheckoutInterface, GiftCardServic
 
     public function showForTenant(int $tenantId, string $publicId): GiftCard
     {
-        return $this->cards->findByPublicId($tenantId, $publicId) ?? abort(404);
+        $card = $this->cards->findByPublicId($tenantId, $publicId) ?? abort(404);
+
+        return $this->staffResultForTenant($tenantId, $card);
+    }
+
+    public function staffResultForTenant(int $tenantId, GiftCard $card): GiftCard
+    {
+        abort_unless((int) $card->tenant_id === $tenantId, 404);
+
+        return $this->cards->loadStaffReferences($card);
     }
 
     public function suspend(int $tenantId, string $publicId, ?TenantAdmin $actor = null, ?string $reason = null): GiftCard

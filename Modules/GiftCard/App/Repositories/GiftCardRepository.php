@@ -15,6 +15,11 @@ final class GiftCardRepository extends TenantScopedRepository implements GiftCar
         return GiftCard::class;
     }
 
+    public function loadStaffReferences(GiftCard $card): GiftCard
+    {
+        return $card->loadMissing(['owner:id,name', 'currency:id,code']);
+    }
+
     public function findByPublicId(int $tenantId, string $publicId, bool $lock = false): ?GiftCard
     {
         $q = $this->queryForTenant($tenantId)->where('public_id', $publicId)->whereNull('legacy_quarantined_at');
