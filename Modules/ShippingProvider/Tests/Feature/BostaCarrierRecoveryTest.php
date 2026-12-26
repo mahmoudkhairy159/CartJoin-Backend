@@ -57,6 +57,22 @@ final class BostaCarrierRecoveryTest extends TestCase
 
     private Order $order;
 
+    public function test_webhook_checks_headers_before_payload_and_validates_states_by_delivery_type(): void
+    {
+        $url = '/api/webhooks/shipping-providers/bosta';
+        $this->postJson($url, [])->assertUnauthorized();
+        $this->postJson($url, [], ['X-CartJoin-Bosta-Authorization' => 'short'])->assertUnauthorized();
+        foreach (['RTO' => 24, 'CUSTOMER_RETURN_PICKUP' => 45] as $type => $state) {
+            $this->postJson($url, [
+                'businessReference' => (string) Str::uuid(),
+                '_id' => 'test-delivery', 'trackingNumber' => self::TRACKING,
+                'state' => $state, 'timeStamp' => now()->valueOf(), 'type' => $type,
+            ], ['X-CartJoin-Bosta-Authorization' => self::SECRET])
+                ->assertUnprocessable()->assertJsonValidationErrors('state')->assertJsonPath('statusCode', 422);
+        }
+        Http::assertNothingSent();
+    }
+
     protected function setUp(): void
     {
         parent::setUp();
