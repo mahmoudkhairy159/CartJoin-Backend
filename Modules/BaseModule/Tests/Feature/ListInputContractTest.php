@@ -70,6 +70,10 @@ final class ListInputContractTest extends TestCase
         foreach ([TenantRefunds::class, BuyerRefunds::class] as $type) {
             self::assertEquals(['orderId' => '9', 'search' => 'order'], $this->filters($type, $query));
         }
+        $orders = AdminOrders::create('/', 'GET', ['sort_by' => 'grandTotal']);
+        $orders->setContainer($this->app)->setRedirector($this->app['redirect']);
+        $orders->validateResolved();
+        self::assertSame('grand_total', $orders->validated('sortBy'));
         $scope = ['user_id' => '2', 'product_id' => '7', 'vendor_id' => '4'];
         self::assertEquals(['productId' => '7'], $this->filters(VendorOrders::class, $scope));
         self::assertEquals(['productId' => '7', 'userId' => '2', 'vendorId' => '4'], $this->filters(TenantOrders::class, $scope));
@@ -88,6 +92,7 @@ final class ListInputContractTest extends TestCase
             [ListGiftCardsRequest::class, 'status', 'invalid'],
             [ListNotificationsRequest::class, 'channel', [['push']]],
             [AdminOrders::class, 'sortDirection', ['asc']],
+            [AdminOrders::class, 'sort_by', 'unknown_column'],
             [TenantOrders::class, 'search', ['x']],
             [VendorOrders::class, 'productId', ['1']],
             [AdminRefunds::class, 'status', 'invalid'],
