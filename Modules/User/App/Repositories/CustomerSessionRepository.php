@@ -4,16 +4,16 @@ declare(strict_types=1);
 
 namespace Modules\User\App\Repositories;
 
-use Modules\Notification\App\Repositories\NotificationPushEndpointRepository;
-
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
+use Modules\Notification\App\Repositories\NotificationPushEndpointRepository;
+use Modules\User\App\Contracts\CustomerSessionRepositoryInterface;
 use Modules\User\App\Enums\CustomerSessionSurface;
 use Modules\User\App\Models\CustomerSession;
 use Modules\User\App\Models\User;
 
-final class CustomerSessionRepository extends CustomBaseRepository
+final class CustomerSessionRepository extends CustomBaseRepository implements CustomerSessionRepositoryInterface
 {
     public function model(): string
     {
@@ -44,11 +44,11 @@ final class CustomerSessionRepository extends CustomBaseRepository
         return $this->currentForUser($user)->where('session_hash', hash('sha256', $identifier))->exists();
     }
 
-    public function listForUser(User $user, ?string $identifier): LengthAwarePaginator
+    public function listForUser(User $user, ?string $identifier, int $page = 1): LengthAwarePaginator
     {
         $currentHash = $identifier === null ? null : hash('sha256', $identifier);
 
-        return $this->currentForUser($user)->latest('id')->paginate(20)->through(fn (CustomerSession $session): array => [
+        return $this->currentForUser($user)->latest('id')->paginate(20, ['*'], 'page', $page)->through(fn (CustomerSession $session): array => [
             'id' => $session->id,
             'surface' => $session->surface->label(),
             'current' => $session->session_hash === $currentHash,

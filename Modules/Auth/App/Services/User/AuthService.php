@@ -20,15 +20,17 @@ use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Laravel\Socialite\Contracts\User as SocialiteUser;
 use Laravel\Socialite\Facades\Socialite;
+use Modules\AuditLog\App\Contracts\AuditLogServiceInterface;
 use Modules\Auth\App\Contracts\User\AuthServiceInterface;
 use Modules\Auth\App\Traits\IssuesJwtSessions;
-use Modules\AuditLog\App\Contracts\AuditLogServiceInterface;
 use Modules\Notification\App\Repositories\NotificationPushEndpointRepository;
+use Modules\User\App\Contracts\CustomerSessionRepositoryInterface;
 use Modules\User\App\Contracts\TenantCustomerServiceInterface;
 use Modules\User\App\Enums\CustomerSessionSurface;
+use Modules\User\App\Events\UserRegistered;
 use Modules\User\App\Models\User;
-use Modules\User\App\Repositories\CustomerSessionRepository;
 use Modules\User\App\Repositories\UserRepository;
+use Modules\Webhook\App\Contracts\WebhookPublicationInterface;
 use PHPOpenSourceSaver\JWTAuth\Facades\JWTAuth;
 
 class AuthService implements AuthServiceInterface
@@ -51,7 +53,7 @@ class AuthService implements AuthServiceInterface
     public function __construct(
         private readonly UserRepository $userRepository,
         private readonly StorefrontTenantResolver $tenantResolver,
-        private readonly CustomerSessionRepository $sessions,
+        private readonly CustomerSessionRepositoryInterface $sessions,
         private readonly CustomerAuthPolicy $policy,
     ) {}
 
@@ -168,9 +170,9 @@ class AuthService implements AuthServiceInterface
         $guard->logout();
     }
 
-    public function sessions(User $user): LengthAwarePaginator
+    public function sessions(User $user, int $page = 1): LengthAwarePaginator
     {
-        return $this->sessions->listForUser($user, $this->currentSessionIdentifier());
+        return $this->sessions->listForUser($user, $this->currentSessionIdentifier(), $page);
     }
 
     public function revokeSession(User $user, int $sessionId): bool
@@ -300,8 +302,8 @@ class AuthService implements AuthServiceInterface
                     'password' => Str::random(24),
                     'is_active' => 1,
                 ]);
-                app(\Modules\Webhook\App\Contracts\WebhookPublicationInterface::class)
-                    ->record(new \Modules\User\App\Events\UserRegistered($user));
+                app(WebhookPublicationInterface::class)
+                    ->record(new UserRegistered($user));
             }
 
             // SEC-003 — the provider bearer token is never persisted; nothing

@@ -9,6 +9,7 @@ use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Modules\Auth\App\Contracts\User\AuthServiceInterface;
+use Modules\Auth\App\Http\Requests\User\ListCustomerSessionsRequest;
 use Modules\Auth\App\Http\Requests\User\LoginRequest;
 
 final class CustomerSessionController extends Controller
@@ -57,9 +58,9 @@ final class CustomerSessionController extends Controller
         return $this->messageResponse(__('auth::app.user.logout.success'), true);
     }
 
-    public function index(Request $request): JsonResponse
+    public function index(ListCustomerSessionsRequest $request): JsonResponse
     {
-        return $this->successResponse($this->auth->sessions($request->user('user-api')))
+        return $this->successResponse($this->auth->sessions($request->user('user-api'), (int) $request->validated('page', 1)))
             ->header('Cache-Control', 'no-store');
     }
 

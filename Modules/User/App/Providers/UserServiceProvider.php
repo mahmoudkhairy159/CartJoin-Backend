@@ -11,27 +11,29 @@ use Modules\User\App\Console\Commands\AuditCustomerIdentityCommand;
 use Modules\User\App\Console\Commands\PruneUserExportJobsCommand;
 use Modules\User\App\Contracts\CentralCustomerRegistrationInterface;
 use Modules\User\App\Contracts\CohortAcquisitionReadInterface;
-use Modules\User\App\Contracts\CustomerIdentityAuditServiceInterface;
-use Modules\User\App\Contracts\CustomerDuplicateCaseServiceInterface;
 use Modules\User\App\Contracts\CustomerAccountDispositionInterface;
-use Modules\User\App\Repositories\UserAddressRepository;
-use Modules\User\App\Services\CustomerAccountDispositionService;
 use Modules\User\App\Contracts\CustomerDataExportInterface;
+use Modules\User\App\Contracts\CustomerDuplicateCaseServiceInterface;
+use Modules\User\App\Contracts\CustomerIdentityAuditServiceInterface;
+use Modules\User\App\Contracts\CustomerSessionRepositoryInterface;
 use Modules\User\App\Contracts\TenantCustomerServiceInterface;
 use Modules\User\App\Contracts\UserAddressRepositoryInterface;
 use Modules\User\App\Contracts\UserAddressServiceInterface;
 use Modules\User\App\Contracts\UserServiceInterface;
 use Modules\User\App\Jobs\PurgeErasedCustomerPhoto;
-use Modules\User\App\Models\TenantCustomer;
 use Modules\User\App\Models\CustomerSession;
+use Modules\User\App\Models\TenantCustomer;
 use Modules\User\App\Models\User;
 use Modules\User\App\Observers\CohortRelationshipObserver;
 use Modules\User\App\Observers\UserObserver;
+use Modules\User\App\Repositories\CustomerSessionRepository;
+use Modules\User\App\Repositories\UserAddressRepository;
 use Modules\User\App\Services\CentralCustomerRegistrationService;
 use Modules\User\App\Services\CohortAcquisitionReadService;
-use Modules\User\App\Services\CustomerIdentityAuditService;
-use Modules\User\App\Services\CustomerDuplicateCaseService;
+use Modules\User\App\Services\CustomerAccountDispositionService;
 use Modules\User\App\Services\CustomerDataExportService;
+use Modules\User\App\Services\CustomerDuplicateCaseService;
+use Modules\User\App\Services\CustomerIdentityAuditService;
 use Modules\User\App\Services\TenantCustomerService;
 use Modules\User\App\Services\UserAddressService;
 use Modules\User\App\Services\UserService;
@@ -83,6 +85,7 @@ class UserServiceProvider extends ServiceProvider
         );
 
         $this->app->bind(UserAddressRepositoryInterface::class, UserAddressRepository::class);
+        $this->app->bind(CustomerSessionRepositoryInterface::class, CustomerSessionRepository::class);
         $this->app->bind(
             UserAddressServiceInterface::class,
             UserAddressService::class

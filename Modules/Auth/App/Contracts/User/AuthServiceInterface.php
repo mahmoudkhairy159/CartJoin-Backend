@@ -30,7 +30,7 @@ interface AuthServiceInterface
 
     public function logoutEverywhere(int $userId, int $tokenVersion): void;
 
-    public function sessions(User $user): LengthAwarePaginator;
+    public function sessions(User $user, int $page = 1): LengthAwarePaginator;
 
     public function revokeSession(User $user, int $sessionId): bool;
 

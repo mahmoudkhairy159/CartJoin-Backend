@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace Modules\Auth\App\Guards;
 
+use Modules\User\App\Contracts\CustomerSessionRepositoryInterface;
 use Modules\User\App\Models\User;
-use Modules\User\App\Repositories\CustomerSessionRepository;
 use Modules\Vendor\App\Contracts\VendorWorkspaceReadInterface;
 use Modules\VendorAdmin\App\Models\VendorAdmin;
 use PHPOpenSourceSaver\JWTAuth\JWTGuard;
@@ -64,6 +64,6 @@ class VersionedJwtGuard extends JWTGuard
         $session = $payload->get('cjs');
 
         return ! ($user instanceof User) || $session === null
-            || (is_string($session) && app(CustomerSessionRepository::class)->active($user, $session));
+            || (is_string($session) && app(CustomerSessionRepositoryInterface::class)->active($user, $session));
     }
 }
