@@ -100,12 +100,12 @@ final class InventoryAdjustmentRepository extends CustomBaseRepository implement
 
     public function createWithItems(array $attributes, array $items): InventoryAdjustment
     {
-        $adjustment = InventoryAdjustment::create($attributes);
+        $adjustment = $this->requireStored(InventoryAdjustment::create($attributes));
         foreach ($items as $item) {
-            $adjustment->items()->create([
+            $this->requireStored($adjustment->items()->create([
                 'variant_id' => $item['variant_id'],
                 'quantity_change' => $item['quantity_change'],
-            ]);
+            ]));
         }
 
         return $adjustment;
@@ -124,11 +124,13 @@ final class InventoryAdjustmentRepository extends CustomBaseRepository implement
 
     public function recordQuantities(InventoryAdjustmentItem $item, int $before, int $after): void
     {
-        $item->update(['quantity_before' => $before, 'quantity_after' => $after]);
+        if (! $item->update(['quantity_before' => $before, 'quantity_after' => $after])) {
+            throw new \RuntimeException('Inventory adjustment quantities were not persisted.');
+        }
     }
 
     public function markApplied(InventoryAdjustment $adjustment): void
     {
-        $adjustment->update(['status' => InventoryAdjustmentStatus::APPLIED]);
+        $this->updateStoredModel($adjustment, ['status' => InventoryAdjustmentStatus::APPLIED]);
     }
 }

@@ -404,6 +404,23 @@ abstract class CustomBaseRepository extends BaseRepository implements CrudReposi
         return $query->whereRaw('1 = 0');
     }
 
+    /**
+     * Eloquent may return an unsaved model when a creating listener vetoes an insert.
+     *
+     * @template T of Model
+     *
+     * @param  T  $record
+     * @return T
+     */
+    protected function requireStored(Model $record): Model
+    {
+        if (! $record->exists) {
+            throw new \RuntimeException('Required record insert was rejected.');
+        }
+
+        return $record;
+    }
+
     /** Keep the selected model and its transaction lock. Never reselect it by ID alone. */
     protected function updateStoredModel(Model $record, array $changes): void
     {

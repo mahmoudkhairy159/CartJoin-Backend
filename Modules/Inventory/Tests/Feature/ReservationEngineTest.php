@@ -10,6 +10,7 @@ use App\Enums\Tenancy\Surface;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Modules\Cart\App\Models\Cart;
 use Modules\Inventory\App\Contracts\InventoryServiceInterface;
@@ -18,23 +19,29 @@ use Modules\Inventory\App\Enums\InventoryLocationType;
 use Modules\Inventory\App\Enums\InventoryMovementType;
 use Modules\Inventory\App\Enums\InventoryReleaseBlockReason;
 use Modules\Inventory\App\Enums\InventoryReservationStatus;
+use Modules\Inventory\App\Events\LowStockThresholdReached;
 use Modules\Inventory\App\Events\StockAdjusted;
+use Modules\Inventory\App\Events\StockReserved;
 use Modules\Inventory\App\Exceptions\InsufficientStockException;
 use Modules\Inventory\App\Models\InventoryAdjustment;
 use Modules\Inventory\App\Models\InventoryAdjustmentItem;
 use Modules\Inventory\App\Models\InventoryBalance;
 use Modules\Inventory\App\Models\InventoryLocation;
 use Modules\Inventory\App\Models\InventoryMovement;
+use Modules\Inventory\App\Models\InventoryReservation;
 use Modules\Order\App\Contracts\PhysicalHandoffReadInterface;
 use Modules\Order\App\Models\Order;
 use Modules\Shipping\App\Models\Shipment;
 use Modules\Shipping\App\Models\ShipmentFulfillmentEvidence;
 use Modules\Tenant\App\Models\Tenant;
+use PHPUnit\Framework\Attributes\DataProvider;
+use Tests\Concerns\RejectsModelWriteOnce;
 use Tests\TestCase;
 
 class ReservationEngineTest extends TestCase
 {
     use RefreshDatabase;
+    use RejectsModelWriteOnce;
 
     private InventoryServiceInterface $service;
 
@@ -326,6 +333,72 @@ class ReservationEngineTest extends TestCase
         $this->assertSame(InventoryReservationStatus::RELEASED, $reservation->status);
     }
 
+    public function test_a_recount_reads_each_locked_balance_once_and_reports_only_threshold_crossings(): void
+    {
+        $this->balance->update(['low_stock_threshold' => 8]);
+        $other = InventoryBalance::create([
+            'tenant_id' => $this->tenant->id, 'location_id' => $this->location->id,
+            'variant_id' => 2, 'on_hand' => 4, 'reserved' => 0, 'low_stock_threshold' => 8,
+        ]);
+        $adjustment = InventoryAdjustment::create([
+            'tenant_id' => $this->tenant->id, 'location_id' => $this->location->id,
+            'reason' => 'Warehouse recount', 'status' => InventoryAdjustmentStatus::PENDING,
+        ]);
+        $adjustment->items()->createMany([
+            ['variant_id' => $this->balance->variant_id, 'quantity_change' => -3],
+            ['variant_id' => $other->variant_id, 'quantity_change' => 2],
+        ]);
+        Event::fake([LowStockThresholdReached::class, StockAdjusted::class]);
+        DB::enableQueryLog();
+        try {
+            $this->service->applyAdjustment($adjustment);
+            $reads = collect(DB::getQueryLog())->filter(fn ($query) => str_starts_with($query['query'], 'select')
+                && str_contains($query['query'], 'inventory_balances'));
+        } finally {
+            DB::disableQueryLog();
+        }
+        Event::assertDispatchedTimes(LowStockThresholdReached::class, 1);
+        Event::assertDispatched(LowStockThresholdReached::class,
+            fn ($event) => $event->balance->is($this->balance) && $event->balance->available === 7);
+        $this->assertSame(6, $other->refresh()->on_hand);
+        $this->assertCount(2, $reads);
+    }
+
+    public function test_refused_hold_and_confirmation_preserve_the_balance_for_retry(): void
+    {
+        $order = $this->makeReferenceable();
+        $reserve = fn () => $this->service->reserve(1, 4, $order, (int) $this->tenant->id);
+        Event::fake([StockReserved::class]);
+        $this->rejectOnce(InventoryReservation::class, 'creating', $reserve);
+        $this->assertSame(0, $this->balance->refresh()->reserved);
+        $this->assertSame(0, InventoryReservation::count());
+        Event::assertNotDispatched(StockReserved::class);
+
+        $hold = $reserve();
+        $confirm = fn () => $this->service->confirmReservation($hold);
+        $this->rejectOnce(InventoryReservation::class, 'updating', $confirm);
+        $this->assertSame(InventoryReservationStatus::ACTIVE, $hold->refresh()->status);
+        $this->assertSame(10, $this->balance->refresh()->on_hand);
+        $this->assertSame(4, $this->balance->reserved);
+        $this->assertSame(0, InventoryMovement::count());
+
+        $confirm();
+        $confirm();
+        $this->assertSame(6, $this->balance->refresh()->on_hand);
+        $this->assertSame(0, $this->balance->reserved);
+        $this->assertSame(1, InventoryMovement::count());
+        Event::assertDispatchedTimes(StockReserved::class, 1);
+    }
+
+    public static function adjustmentWrites(): array
+    {
+        return [
+            'quantity evidence' => [InventoryAdjustmentItem::class, 'updating'],
+            'movement' => [InventoryMovement::class, 'creating'],
+            'applied status' => [InventoryAdjustment::class, 'updating'],
+        ];
+    }
+
     /**
      * applyAdjustment() applies adjustment items to the balance and marks
      * the adjustment as applied. A second call on the same adjustment is
@@ -341,7 +414,8 @@ class ReservationEngineTest extends TestCase
      *   - applyAdjustment() with +3 → on_hand = 13, status = applied
      *   - applyAdjustment() again → on_hand = 13 (no change), only one movement
      */
-    public function test_apply_adjustment_second_call_is_idempotent(): void
+    #[DataProvider('adjustmentWrites')]
+    public function test_apply_adjustment_second_call_is_idempotent(string $model, string $event): void
     {
         // Create an adjustment with one item: +3 to variant 1.
         $adjustment = InventoryAdjustment::create([
@@ -360,7 +434,13 @@ class ReservationEngineTest extends TestCase
 
         Event::fake([StockAdjusted::class]);
 
-        // First apply.
+        $this->rejectOnce($model, $event, fn () => $this->service->applyAdjustment($adjustment));
+        $this->assertSame(10, $this->balance->refresh()->on_hand);
+        $this->assertSame(InventoryAdjustmentStatus::PENDING, $adjustment->refresh()->status);
+        $this->assertSame(0, InventoryMovement::count());
+        Event::assertNotDispatched(StockAdjusted::class);
+
+        // First successful apply.
         $this->service->applyAdjustment($adjustment);
 
         $this->balance->refresh();

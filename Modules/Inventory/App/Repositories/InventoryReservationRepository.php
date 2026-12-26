@@ -35,7 +35,7 @@ final class InventoryReservationRepository extends CustomBaseRepository implemen
 
     public function createHold(InventoryBalance $balance, Model $reference, int $quantity, DateTimeInterface $expiresAt): InventoryReservation
     {
-        return InventoryReservation::create([
+        return $this->requireStored(InventoryReservation::create([
             'tenant_id' => $balance->tenant_id,
             'variant_id' => $balance->variant_id,
             'location_id' => $balance->location_id,
@@ -44,7 +44,7 @@ final class InventoryReservationRepository extends CustomBaseRepository implemen
             'quantity' => $quantity,
             'status' => InventoryReservationStatus::ACTIVE,
             'expires_at' => $expiresAt,
-        ]);
+        ]));
     }
 
     public function referenceForRelease(int $id, ?int $tenantId): InventoryReservation
@@ -68,15 +68,17 @@ final class InventoryReservationRepository extends CustomBaseRepository implemen
 
     public function blockRelease(InventoryReservation $reservation, InventoryReleaseBlockReason $reason): void
     {
-        $reservation->forceFill([
+        if (! $reservation->forceFill([
             'release_blocked_at' => $reservation->release_blocked_at ?? now(),
             'release_blocked_reason' => $reason,
-        ])->save();
+        ])->save()) {
+            throw new \RuntimeException('Reservation release block was not persisted.');
+        }
     }
 
     public function setStatus(InventoryReservation $reservation, InventoryReservationStatus $status): void
     {
-        $reservation->update(['status' => $status]);
+        $this->updateStoredModel($reservation, ['status' => $status]);
     }
 
     private function compensations(InventoryReservation $reservation): Builder

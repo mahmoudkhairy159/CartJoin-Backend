@@ -38,7 +38,7 @@ final class InventoryMovementRepository extends CustomBaseRepository implements 
         ?string $createdByType = null,
         ?int $createdById = null,
     ): InventoryMovement {
-        return InventoryMovement::create([
+        return $this->requireStored(InventoryMovement::create([
             'tenant_id' => $stock->tenant_id,
             'variant_id' => $stock->variant_id,
             'location_id' => $stock->location_id,
@@ -49,6 +49,6 @@ final class InventoryMovementRepository extends CustomBaseRepository implements 
             'reference_id' => $referenceId,
             'created_by_type' => $createdByType,
             'created_by_id' => $createdById,
-        ]);
+        ]));
     }
 }

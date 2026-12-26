@@ -29,7 +29,11 @@ grep -L "declare(strict_types=1);" Modules/Inventory/App/Providers/*.php
 ## Reservation engine regression check
 
 ```bash
-php artisan test Modules/Inventory/tests/Feature/ReservationEngineTest.php
+php artisan test Modules/Inventory/Tests/Feature/ReservationEngineTest.php
 # Concurrent-reservation race, confirm decrements both on_hand and reserved,
 # release floors at zero, adjustment idempotency — all must pass.
 ```
+
+## Recounts and reservations
+
+Run `php vendor/bin/phpunit Modules/Inventory/Tests/Feature/ReservationEngineTest.php` against the isolated test database. A rejected hold, confirmation, recount item, movement or status write must roll back the balance and ledger together. Retrying the same operation must apply the quantity once. A two-line recount reads each balance under lock once and reports only the downward threshold crossing.

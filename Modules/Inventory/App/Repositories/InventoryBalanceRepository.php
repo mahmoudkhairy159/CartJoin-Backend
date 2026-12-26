@@ -67,10 +67,10 @@ final class InventoryBalanceRepository extends CustomBaseRepository implements I
             $query->lockForUpdate();
         }
 
-        return $query->firstOrCreate(
+        return $this->requireStored($query->firstOrCreate(
             ['tenant_id' => $tenantId, 'variant_id' => $variantId, 'location_id' => $locationId],
             ['on_hand' => 0, 'reserved' => 0],
-        );
+        ));
     }
 
     public function forVariant(int $tenantId, int $variantId, ?int $locationId): ?InventoryBalance
@@ -144,6 +144,15 @@ final class InventoryBalanceRepository extends CustomBaseRepository implements I
 
     public function setLockedQuantity(InventoryBalance $balance, int $onHand): void
     {
-        $this->stock($balance)->update(['on_hand' => $onHand]);
+        if ($balance->on_hand === $onHand) {
+            return;
+        }
+        if ($this->stock($balance)->update(['on_hand' => $onHand]) !== 1) {
+            throw new \RuntimeException('The locked inventory balance could not be updated.');
+        }
+
+        // The row remains locked, so threshold checks can use this exact snapshot.
+        $balance->on_hand = $onHand;
+        $balance->syncOriginalAttribute('on_hand');
     }
 }

@@ -282,6 +282,7 @@ class InventoryService implements InventoryServiceInterface
                 return null;
             }
 
+            $decreases = [];
             foreach ($locked->items as $item) {
                 // Serialize the recount with concurrent holds and receipts before deriving its delta.
                 $balance = $this->balances->getOrCreate(
@@ -304,12 +305,15 @@ class InventoryService implements InventoryServiceInterface
                     );
                 }
 
-                $this->publishLowStockCrossing(
-                    $this->balances->reload($balance), -$realDelta, 'adjustment:'.$locked->id.':'.$item->id,
-                );
+                if ($realDelta < 0) {
+                    $decreases[$item->id] = [$balance, -$realDelta];
+                }
             }
 
             $this->adjustments->markApplied($locked);
+            foreach ($decreases as $itemId => [$balance, $decrease]) {
+                $this->publishLowStockCrossing($balance, $decrease, 'adjustment:'.$locked->id.':'.$itemId);
+            }
 
             return $locked;
         });
