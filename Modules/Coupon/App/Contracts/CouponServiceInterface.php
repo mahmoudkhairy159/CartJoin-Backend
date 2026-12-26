@@ -22,4 +22,6 @@ interface CouponServiceInterface extends BaseServiceInterface
      * "view redemption history" capability).
      */
     public function getRedemptions(int $couponId, array $filters = [], int $perPage = 15): LengthAwarePaginator;
+
+    public function getTenantRedemptions(int $tenantId, int $couponId, array $filters = [], int $perPage = 15): LengthAwarePaginator;
 }

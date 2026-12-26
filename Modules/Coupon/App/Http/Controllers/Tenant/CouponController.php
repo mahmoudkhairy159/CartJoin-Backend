@@ -259,15 +259,14 @@ class CouponController extends BaseController
     public function redemptions(Request $request, int $id): JsonResponse
     {
         try {
-            $this->requireTenantOwnership($id);
+            $coupon = $this->requireTenantOwnership($id);
 
-            $redemptions = $this->couponService->getRedemptions(
+            $redemptions = $this->couponService->getTenantRedemptions(
+                (int) $coupon->tenant_id,
                 $id,
                 $request->only(['search', 'userId', 'orderId', 'invoiceId', 'status', 'amountRange', 'dateRange']),
                 (int) $request->get('per_page', 10),
             );
-
-            $redemptions->getCollection()->load(['order:id,order_number', 'user:id,name']);
 
             return $this->successResponse(new CouponRedemptionCollection($redemptions));
         } catch (\Exception $e) {

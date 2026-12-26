@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Modules\Coupon\Tests\Feature;
 
+use Illuminate\Support\Facades\DB;
+use Modules\Coupon\App\Contracts\CouponServiceInterface;
 use Modules\Coupon\App\Enums\CouponRedemptionStatus;
 use Modules\Coupon\App\Enums\CouponType;
 use Modules\Coupon\App\Models\CouponRedemption;
@@ -178,6 +180,38 @@ class CouponControllerTest extends CouponTestCase
             ->assertStatus(422);
 
         $this->assertDatabaseHas('coupons', ['id' => $coupon->id]);
+    }
+
+    public function test_tenant_history_batches_customer_names_and_excludes_other_tenants(): void
+    {
+        $coupon = $this->makeCoupon($this->tenantA->id);
+        foreach ([$this->tenantA, $this->tenantA, $this->tenantB] as $tenant) {
+            CouponRedemption::create([
+                'coupon_id' => $coupon->id,
+                'tenant_id' => $tenant->id,
+                'user_id' => $this->customerA->id,
+                'discount_amount' => '5.00',
+                'status' => CouponRedemptionStatus::CONFIRMED->value,
+            ]);
+        }
+
+        $service = app(CouponServiceInterface::class);
+        DB::enableQueryLog();
+        try {
+            $page = $service->getTenantRedemptions($this->tenantA->id, $coupon->id);
+            self::assertSame(2, $page->total());
+            foreach ($page as $row) {
+                self::assertTrue($row->relationLoaded('user'));
+                self::assertTrue($row->relationLoaded('order'));
+                self::assertTrue($row->relationLoaded('currency'));
+                self::assertSame($this->customerA->name, $row->user->name);
+                self::assertArrayNotHasKey('email', $row->user->getAttributes());
+            }
+            self::assertCount(1, array_filter(DB::getQueryLog(), static fn ($entry) => preg_match('/from \W?users\b/i', $entry['query'])));
+        } finally {
+            DB::disableQueryLog();
+            DB::flushQueryLog();
+        }
     }
 
     public function test_tenant_can_read_its_coupon_redemption_history(): void
