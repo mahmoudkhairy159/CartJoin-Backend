@@ -175,4 +175,9 @@ class TenantVendorRepository extends CustomBaseRepository implements TenantVendo
 
         return $query->count();
     }
+
+    public function updateAssociation(TenantVendor $record, array $changes): void
+    {
+        $this->updateStoredModel($record, $changes);
+    }
 }

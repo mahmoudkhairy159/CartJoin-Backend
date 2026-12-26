@@ -46,4 +46,6 @@ interface TenantVendorRepositoryInterface extends CrudRepositoryInterface
     public function listApprovedByVendorId(int $vendorId, int $perPage): LengthAwarePaginator;
 
     public function findApprovedWorkspace(int $vendorId, int $tenantId): ?TenantVendor;
+
+    public function updateAssociation(TenantVendor $record, array $changes): void;
 }

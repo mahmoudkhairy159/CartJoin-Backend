@@ -183,7 +183,7 @@ class TenantVendorService extends BaseService implements TenantVendorServiceInte
                 $attributes['first_approved_at'] = now();
             }
 
-            $association->update($attributes);
+            $this->tenantVendorRepository->updateAssociation($association, $attributes);
             $association = $association->fresh();
 
             $transition = $this->tenantVendorRepository->recordTransition(
@@ -300,7 +300,7 @@ class TenantVendorService extends BaseService implements TenantVendorServiceInte
 
             $previous = (string) $association->commission_percentage;
             if ($previous === '' || bccomp($previous, $commissionPercentage, 2) !== 0) {
-                $association->update(['commission_percentage' => $commissionPercentage]);
+                $this->tenantVendorRepository->updateAssociation($association, ['commission_percentage' => $commissionPercentage]);
                 app(AuditLogServiceInterface::class)->recordTransactional((int) $association->tenant_id, 'tenant_vendor.commission_changed', $association, [
                     'from' => $previous === '' ? null : $previous,
                     'to' => bcadd($commissionPercentage, '0', 2),

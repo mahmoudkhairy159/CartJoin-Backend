@@ -79,4 +79,9 @@ class VendorDocumentRepository extends CustomBaseRepository implements VendorDoc
             ->when(! empty($with), fn ($q) => $q->with($with))
             ->first();
     }
+
+    public function updateStatus(VendorDocument $record, array $changes): void
+    {
+        $this->updateStoredModel($record, $changes);
+    }
 }

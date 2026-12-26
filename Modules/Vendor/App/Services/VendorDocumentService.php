@@ -267,7 +267,7 @@ class VendorDocumentService extends BaseService implements VendorDocumentService
             $document = $this->vendorDocumentRepository->lockForReview($id);
             $this->validateVerification(['status' => $status->value], $document);
             $previous = $document->status;
-            $document->update(['status' => $status->value]);
+            $this->vendorDocumentRepository->updateStatus($document, ['status' => $status->value]);
             if ($previous !== $status) {
                 $this->audit('vendor_document.reviewed', $document, ['previous_status' => $previous->value]);
             }

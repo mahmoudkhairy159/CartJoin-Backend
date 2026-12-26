@@ -23,4 +23,6 @@ interface VendorDocumentRepositoryInterface extends CrudRepositoryInterface
     ): Builder;
 
     public function findOneByVendorId(int $vendorId, int $id, array $with = []): ?VendorDocument;
+
+    public function updateStatus(VendorDocument $record, array $changes): void;
 }
