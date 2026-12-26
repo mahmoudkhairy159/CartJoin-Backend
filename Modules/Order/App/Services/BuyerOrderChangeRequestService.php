@@ -7,17 +7,17 @@ namespace Modules\Order\App\Services;
 use App\Contracts\Tenancy\TenantContextInterface;
 use DomainException;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Modules\Order\App\Contracts\BuyerOrderChangeRequestRepositoryInterface;
 use Modules\Order\App\Contracts\BuyerOrderChangeRequestServiceInterface;
+use Modules\Order\App\Contracts\OrderItemRepositoryInterface;
+use Modules\Order\App\Contracts\OrderQuantityReductionRepositoryInterface;
 use Modules\Order\App\Contracts\OrderQuantityReductionServiceInterface;
 use Modules\Order\App\Contracts\OrderRepositoryInterface;
 use Modules\Order\App\Enums\BuyerOrderChangeDecision;
 use Modules\Order\App\Models\BuyerOrderChangeRequest;
 use Modules\Order\App\Models\Order;
-use Modules\Order\App\Repositories\OrderQuantityReductionRepository;
 use Modules\Refund\App\Contracts\RefundServiceInterface;
 use Modules\Refund\App\Exceptions\InvalidRefundLineException;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
@@ -27,9 +27,10 @@ final readonly class BuyerOrderChangeRequestService implements BuyerOrderChangeR
     public function __construct(
         private TenantContextInterface $tenant,
         private OrderRepositoryInterface $orders,
+        private OrderItemRepositoryInterface $items,
         private BuyerOrderChangeRequestRepositoryInterface $requests,
         private OrderQuantityReductionServiceInterface $amendments,
-        private OrderQuantityReductionRepository $reductions,
+        private OrderQuantityReductionRepositoryInterface $reductions,
         private RefundServiceInterface $refunds,
     ) {}
 
@@ -47,22 +48,21 @@ final readonly class BuyerOrderChangeRequestService implements BuyerOrderChangeR
     {
         $tenantId = $this->tenantId();
 
-        return $this->paginate($tenantId, $this->requests->forBuyer($tenantId, $buyerId), $page);
+        return $this->requests->buyerPage($tenantId, $buyerId, $page);
     }
 
     public function forBuyerOrder(int $buyerId, int $invoiceId, int $orderId, int $page): array
     {
         $tenantId = $this->tenantId();
         $this->requests->ownedOrder($tenantId, $buyerId, $invoiceId, $orderId);
-        $requests = $this->requests->forBuyer($tenantId, $buyerId)->where('order_id', $orderId)->where('invoice_id', $invoiceId);
         $eligible = DB::transaction(function () use ($tenantId, $buyerId, $invoiceId, $orderId): array {
             $order = $this->orders->lockedForMutation($tenantId, $orderId);
-            $this->assertBuyerOwnership($order, $tenantId, $buyerId, $invoiceId);
+            $this->assertBuyerOwnership($order, $buyerId, $invoiceId);
 
             return $this->eligibleItems($order);
         }, 3);
 
-        return ['requests' => $this->paginate($tenantId, $requests, $page), 'eligible_items' => $eligible];
+        return ['requests' => $this->requests->buyerOrderPage($tenantId, $buyerId, $invoiceId, $orderId, $page), 'eligible_items' => $eligible];
     }
 
     public function submit(int $buyerId, int $invoiceId, int $orderId, array $command): array
@@ -77,7 +77,7 @@ final readonly class BuyerOrderChangeRequestService implements BuyerOrderChangeR
 
         [$receipt, $created] = DB::transaction(function () use ($tenantId, $buyerId, $invoiceId, $orderId, $reason, $key, $itemId, $quantity, $version): array {
             $order = $this->orders->lockedForMutation($tenantId, $orderId);
-            $this->assertBuyerOwnership($order, $tenantId, $buyerId, $invoiceId);
+            $this->assertBuyerOwnership($order, $buyerId, $invoiceId);
 
             $existing = $this->requests->byKey($tenantId, $buyerId, $key);
             if ($existing !== null) {
@@ -89,7 +89,7 @@ final readonly class BuyerOrderChangeRequestService implements BuyerOrderChangeR
                 return [$existing, false];
             }
 
-            $order->items()->where('tenant_id', $tenantId)->whereKey($itemId)->firstOrFail();
+            $this->items->requireLine($order, $itemId);
             $this->amendments->assertEligible($order);
             $limits = $this->refundableQuantities($order, lock: true);
             abort_if($quantity > ($limits[$itemId] ?? 0), 422, __('order::amendments.quantity-unavailable'));
@@ -112,7 +112,7 @@ final readonly class BuyerOrderChangeRequestService implements BuyerOrderChangeR
         $tenantId = $this->tenantId();
         $this->orders->findScoped($tenantId, $orderId);
 
-        return $this->paginate($tenantId, $this->requests->forOrder($tenantId, $orderId), $page);
+        return $this->requests->staffOrderPage($tenantId, $orderId, $page);
     }
 
     public function review(int $orderId, int $requestId, int $actorId, array $command): BuyerOrderChangeRequest
@@ -125,7 +125,7 @@ final readonly class BuyerOrderChangeRequestService implements BuyerOrderChangeR
 
         $receipt = DB::transaction(function () use ($tenantId, $orderId, $requestId, $actorId, $revision, $decision, $reason): BuyerOrderChangeRequest {
             $order = $this->orders->lockedForMutation($tenantId, $orderId);
-            $receipt = $this->requests->forOrder($tenantId, $orderId)->lockForUpdate()->findOrFail($requestId);
+            $receipt = $this->requests->lockedForReview($tenantId, $orderId, $requestId);
             if ($receipt->decision !== BuyerOrderChangeDecision::PENDING) {
                 abort_unless($receipt->revision === $revision + 1 && $receipt->decision === $decision
                     && (int) $receipt->reviewed_by_id === $actorId && $receipt->review_reason === $reason,
@@ -139,12 +139,12 @@ final readonly class BuyerOrderChangeRequestService implements BuyerOrderChangeR
             if ($decision === BuyerOrderChangeDecision::APPROVED) {
                 abort_unless($receipt->buyer_id !== null && (int) $order->user_id === (int) $receipt->buyer_id
                     && (int) $order->invoice_id === (int) $receipt->invoice_id
-                    && $order->invoice()->where('tenant_id', $tenantId)->where('user_id', $receipt->buyer_id)->exists(),
+                    && $this->orders->buyerOwnsInvoice($order, (int) $receipt->buyer_id),
                     409, __('order::buyer-requests.ownership-changed'));
                 try {
                     $reduction = $this->amendments->request($tenantId, $orderId, $actorId, [
                         'command_id' => $receipt->amendment_key,
-                        'expected_revision' => $this->reductions->currentRevision($this->reductions->forOrder($tenantId, $orderId)),
+                        'expected_revision' => $this->reductions->currentRevision($tenantId, $orderId),
                         'reason' => $reason ?? $receipt->reason,
                         'lines' => [['order_item_id' => (int) $receipt->order_item_id, 'quantity' => $receipt->quantity]],
                     ]);
@@ -153,7 +153,7 @@ final readonly class BuyerOrderChangeRequestService implements BuyerOrderChangeR
                 }
             }
 
-            $receipt->update([
+            $this->requests->recordDecision($receipt, [
                 'decision' => $decision, 'revision' => $revision + 1, 'reviewed_by_id' => $actorId,
                 'review_reason' => $reason, 'reviewed_at' => now(), 'quantity_reduction_id' => $reduction?->id,
             ]);
@@ -188,8 +188,7 @@ final readonly class BuyerOrderChangeRequestService implements BuyerOrderChangeR
 
     private function refundableQuantities(Order $order, bool $lock = false): array
     {
-        $items = $order->items()->where('tenant_id', $order->tenant_id)->orderBy('id')
-            ->get(['id', 'variant_id', 'quantity', 'refunded_qty']);
+        $items = $this->items->forAmendment($order);
         $remaining = $items->sum(fn ($item): int => max(0, (int) $item->quantity - (int) $item->refunded_qty));
         $lines = $items->filter(fn ($item): bool => $item->variant_id !== null && $item->quantity > $item->refunded_qty)
             ->map(fn ($item): array => ['order_item_id' => (int) $item->id, 'quantity' => min($remaining - 1, (int) $item->quantity - (int) $item->refunded_qty)])
@@ -206,18 +205,10 @@ final readonly class BuyerOrderChangeRequestService implements BuyerOrderChangeR
         return collect($paid['lines'])->mapWithKeys(fn (array $line): array => [(int) $line['order_item']->id => $line['quantity']])->all();
     }
 
-    private function paginate(int $tenantId, Builder $query, int $page): LengthAwarePaginator
-    {
-        $results = $query->latest('id')->paginate(15, ['*'], 'page', max(1, $page));
-        $this->requests->loadOutcomes($tenantId, $results->items());
-
-        return $results;
-    }
-
-    private function assertBuyerOwnership(Order $order, int $tenantId, int $buyerId, int $invoiceId): void
+    private function assertBuyerOwnership(Order $order, int $buyerId, int $invoiceId): void
     {
         abort_unless((int) $order->user_id === $buyerId && (int) $order->invoice_id === $invoiceId
-            && $order->invoice()->where('tenant_id', $tenantId)->where('user_id', $buyerId)->exists(), 404);
+            && $this->orders->buyerOwnsInvoice($order, $buyerId), 404);
     }
 
     private function tenantId(): int

@@ -5,14 +5,25 @@ declare(strict_types=1);
 namespace Modules\Order\App\Repositories;
 
 use App\Support\ApiPagination;
+use DateTimeInterface;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
+use Modules\Coupon\App\Enums\CouponRedemptionStatus;
+use Modules\Coupon\App\Models\CouponRedemption;
+use Modules\Inventory\App\Enums\InventoryReservationStatus;
+use Modules\Inventory\App\Models\InventoryReservation;
 use Modules\Order\App\Contracts\OrderRepositoryInterface;
+use Modules\Order\App\Enums\OrderStatus;
+use Modules\Order\App\Enums\PaymentStatus;
 use Modules\Order\App\Models\Order;
+use Modules\Order\App\Models\OrderNote;
+use Modules\Order\App\Models\OrderStatusHistory;
 use Modules\Tenant\App\Contracts\BranchStaffAccessInterface;
 use Modules\Tenant\App\Models\Tenant;
+use Modules\TenantAdmin\App\Models\TenantAdmin;
 
 class OrderRepository extends CustomBaseRepository implements OrderRepositoryInterface
 {
@@ -111,6 +122,134 @@ class OrderRepository extends CustomBaseRepository implements OrderRepositoryInt
     public function findScoped(int $tenantId, int $orderId): Order
     {
         return Order::where('tenant_id', $tenantId)->whereKey($orderId)->firstOrFail();
+    }
+
+    public function staffMember(int $tenantId, int $actorId): ?TenantAdmin
+    {
+        return TenantAdmin::query()->where('tenant_id', $tenantId)->find($actorId);
+    }
+
+    public function activeStaff(Order $order, int $actorId): TenantAdmin
+    {
+        return TenantAdmin::query()->where('tenant_id', $order->tenant_id)->where('is_active', 1)
+            ->where('blocked', 0)->whereNull('deleted_by_user_at')->findOrFail($actorId);
+    }
+
+    public function buyerOwnsInvoice(Order $order, int $buyerId): bool
+    {
+        return $order->invoice()->where('tenant_id', $order->tenant_id)->where('user_id', $buyerId)->exists();
+    }
+
+    public function pendingOrderCoupons(Order $order): Collection
+    {
+        return CouponRedemption::query()->where('tenant_id', $order->tenant_id)
+            ->where('order_id', $order->id)->whereNull('invoice_id')
+            ->where('status', CouponRedemptionStatus::PENDING->value)
+            ->orderBy('coupon_id')->orderBy('id')->get();
+    }
+
+    public function lockedReservations(Order $order, ?int $confirmedVariantId = null): Collection
+    {
+        $query = InventoryReservation::query()->where('tenant_id', $order->tenant_id)
+            ->where('referenceable_type', $order->getMorphClass())->where('referenceable_id', $order->id);
+        if ($confirmedVariantId !== null) {
+            $query->where('variant_id', $confirmedVariantId)->where('status', InventoryReservationStatus::CONFIRMED->value);
+        }
+
+        return $query->orderBy('id')->lockForUpdate()->get();
+    }
+
+    public function refreshLocked(Order $order): void
+    {
+        $order->refresh();
+    }
+
+    public function transition(Order $order, OrderStatus $status): void
+    {
+        $order->forceFill(['status' => $status])->save();
+    }
+
+    public function recordTransition(Order $order, array $attributes): OrderStatusHistory
+    {
+        return $order->statusHistory()->create(['tenant_id' => $order->tenant_id] + $attributes);
+    }
+
+    public function recordNote(Order $order, array $attributes): OrderNote
+    {
+        return $order->notes()->create(['tenant_id' => $order->tenant_id] + $attributes);
+    }
+
+    public function scheduleCancellationRefund(Order $order, ?string $lateCapture = null): void
+    {
+        $attributes = ['cancellation_refund_requested_at' => now(), 'cancellation_refund_retry_at' => now()];
+        if ($lateCapture !== null) {
+            $attributes['late_cancellation_capture_amount'] = $lateCapture;
+        }
+        $order->forceFill($attributes)->save();
+    }
+
+    public function flagSettlementReview(Order $order): void
+    {
+        $order->forceFill(['settlement_review_at' => now()])->save();
+    }
+
+    public function recordWalletFailure(Order $order, string $error, int $attempts, ?DateTimeInterface $retryAt): void
+    {
+        $order->forceFill([
+            'wallet_settlement_error' => $error,
+            'wallet_settlement_attempts' => $attempts,
+            'wallet_settlement_retry_at' => $retryAt,
+            'wallet_settlement_blocked_at' => $retryAt === null ? now() : null,
+        ])->save();
+    }
+
+    public function recordGiftCardFailure(Order $order, string $error, int $attempts, ?DateTimeInterface $retryAt): void
+    {
+        $order->forceFill([
+            'gift_card_settlement_error' => $error,
+            'gift_card_settlement_attempts' => $attempts,
+            'gift_card_settlement_retry_at' => $retryAt,
+            'gift_card_settlement_blocked_at' => $retryAt === null ? now() : null,
+        ])->save();
+    }
+
+    public function retryWallet(Order $order): void
+    {
+        $order->forceFill(['wallet_settlement_blocked_at' => null, 'wallet_settlement_retry_at' => now()])->save();
+    }
+
+    public function retryGiftCard(Order $order): void
+    {
+        $order->forceFill(['gift_card_settlement_blocked_at' => null, 'gift_card_settlement_retry_at' => now()])->save();
+    }
+
+    public function completeSettlement(Order $order, PaymentStatus $paymentStatus): void
+    {
+        $order->forceFill([
+            'settlement_completed_at' => now(),
+            'wallet_settlement_blocked_at' => null,
+            'wallet_settlement_error' => null,
+            'wallet_settlement_retry_at' => null,
+            'gift_card_settlement_blocked_at' => null,
+            'gift_card_settlement_error' => null,
+            'gift_card_settlement_retry_at' => null,
+            'settlement_review_at' => null,
+            'payment_status' => $paymentStatus,
+        ])->save();
+    }
+
+    public function markPaymentFailed(Order $order, bool $cancel): void
+    {
+        $state = ['payment_status' => PaymentStatus::FAILED];
+        if ($cancel) {
+            $state['status'] = OrderStatus::CANCELLED;
+        }
+        $order->forceFill($state)->save();
+    }
+
+    public function markTendersCommitted(Order $order): void
+    {
+        $order->forceFill(['internal_tenders_committed_at' => now()])->save();
     }
 
     private function invoiceReference(?int $tenantId): \Closure

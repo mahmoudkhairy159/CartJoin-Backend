@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Order\App\Repositories;
 
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Collection;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\Order\App\Contracts\OrderAddressCorrectionRepositoryInterface;
 use Modules\Order\App\Enums\OrderAddressTypeCode;
@@ -13,11 +14,6 @@ use Modules\Order\App\Models\OrderAddressCorrection;
 
 final class OrderAddressCorrectionRepository extends CustomBaseRepository implements OrderAddressCorrectionRepositoryInterface
 {
-    public const ADDRESS_FIELDS = [
-        'first_name', 'last_name', 'phone', 'address_line_1', 'address_line_2',
-        'city', 'state', 'country', 'postal_code',
-    ];
-
     public function model(): string
     {
         return OrderAddressCorrection::class;
@@ -28,7 +24,22 @@ final class OrderAddressCorrectionRepository extends CustomBaseRepository implem
         return [];
     }
 
-    public function corrections(int $tenantId, int $orderId): Builder
+    public function latestCorrection(int $tenantId, int $orderId): ?OrderAddressCorrection
+    {
+        return $this->corrections($tenantId, $orderId)->latest('revision')->first();
+    }
+
+    public function history(int $tenantId, int $orderId): Collection
+    {
+        return $this->corrections($tenantId, $orderId)->latest('revision')->limit(50)->get();
+    }
+
+    public function byCommand(int $tenantId, int $orderId, string $commandId): ?OrderAddressCorrection
+    {
+        return $this->corrections($tenantId, $orderId)->where('command_id', $commandId)->first();
+    }
+
+    private function corrections(int $tenantId, int $orderId): Builder
     {
         return OrderAddressCorrection::query()->where('tenant_id', $tenantId)->where('order_id', $orderId);
     }

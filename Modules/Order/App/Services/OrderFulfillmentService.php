@@ -12,6 +12,7 @@ use Illuminate\Support\Facades\Log;
 use Modules\Order\App\Contracts\FulfillmentPaymentPolicyInterface;
 use Modules\Order\App\Contracts\OrderFulfillmentInterface;
 use Modules\Order\App\Contracts\OrderFulfillmentRepositoryInterface;
+use Modules\Order\App\Contracts\OrderRepositoryInterface;
 use Modules\Order\App\Contracts\OrderServiceInterface;
 use Modules\Order\App\Contracts\PhysicalHandoffReadInterface;
 use Modules\Order\App\DTOs\PhysicalFulfillmentData;
@@ -27,6 +28,7 @@ final class OrderFulfillmentService implements OrderFulfillmentInterface
         private readonly TenantContextInterface $context,
         private readonly OrderFulfillmentRepositoryInterface $repository,
         private readonly OrderServiceInterface $orders,
+        private readonly OrderRepositoryInterface $orderRecords,
         private readonly FulfillmentPaymentPolicyInterface $payments,
         private readonly PhysicalHandoffReadInterface $handoffs,
     ) {}
@@ -85,7 +87,7 @@ final class OrderFulfillmentService implements OrderFulfillmentInterface
             }
             if ($proof->target !== OrderStatusCode::PROCESSING) {
                 $this->orders->prepareForDispatch($proof->tenantId, $proof->orderId);
-                $order->refresh();
+                $this->orderRecords->refreshLocked($order);
             }
             $receipt = $this->repository->recordAndTransition($order, $proof);
             DB::afterCommit(function () use ($receipt, $proof): void {

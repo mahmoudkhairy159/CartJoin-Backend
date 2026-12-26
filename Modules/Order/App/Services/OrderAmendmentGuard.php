@@ -6,17 +6,16 @@ namespace Modules\Order\App\Services;
 
 use Modules\Order\App\Contracts\OrderAmendmentGuardInterface;
 use Modules\Order\App\Contracts\OrderAmendmentShippingReadInterface;
+use Modules\Order\App\Contracts\OrderQuantityReductionRepositoryInterface;
 use Modules\Order\App\Contracts\PhysicalHandoffReadInterface;
-use Modules\Order\App\Enums\OrderQuantityReductionStatus;
 use Modules\Order\App\Enums\OrderStatus;
 use Modules\Order\App\Enums\ShippingStatus;
 use Modules\Order\App\Models\Order;
-use Modules\Order\App\Repositories\OrderQuantityReductionRepository;
 
 final readonly class OrderAmendmentGuard implements OrderAmendmentGuardInterface
 {
     public function __construct(
-        private OrderQuantityReductionRepository $reductions,
+        private OrderQuantityReductionRepositoryInterface $reductions,
         private OrderAmendmentShippingReadInterface $shipping,
         private PhysicalHandoffReadInterface $handoff,
     ) {}
@@ -37,20 +36,16 @@ final readonly class OrderAmendmentGuard implements OrderAmendmentGuardInterface
 
     public function hasPendingQuantityReduction(int $tenantId, int $orderId): bool
     {
-        return $this->reductions->forOrder($tenantId, $orderId)
-            ->whereIn('status', [OrderQuantityReductionStatus::PENDING->value, OrderQuantityReductionStatus::ATTENTION->value])->exists();
+        return $this->reductions->hasOpen($tenantId, $orderId);
     }
 
     public function ordersWithPendingQuantityReduction(int $tenantId, array $orderIds): array
     {
-        return $this->reductions->forOrders($tenantId, $orderIds)
-            ->whereIn('status', [OrderQuantityReductionStatus::PENDING->value, OrderQuantityReductionStatus::ATTENTION->value])
-            ->distinct()->pluck('order_id')->map(static fn ($id): int => (int) $id)->all();
+        return $this->reductions->ordersWithOpen($tenantId, $orderIds);
     }
 
     public function matchesPendingQuantityReduction(int $tenantId, int $orderId, int $receiptId): bool
     {
-        return $this->reductions->forOrder($tenantId, $orderId)->whereKey($receiptId)
-            ->where('status', OrderQuantityReductionStatus::PENDING->value)->exists();
+        return $this->reductions->matchesPending($tenantId, $orderId, $receiptId);
     }
 }

@@ -8,12 +8,13 @@ use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
+use Modules\Order\App\Contracts\CohortPurchaseIdentityRepositoryInterface;
 use Modules\Order\App\Enums\OrderStatus;
 use Modules\Order\App\Enums\OrderStatusCode;
 use Modules\Order\App\Models\Order;
 use Modules\Order\App\Models\OrderItem;
 
-final class CohortPurchaseIdentityRepository extends CustomBaseRepository
+final class CohortPurchaseIdentityRepository extends CustomBaseRepository implements CohortPurchaseIdentityRepositoryInterface
 {
     public function model(): string
     {

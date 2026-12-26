@@ -9,14 +9,15 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
 use Modules\Inventory\App\Contracts\InventoryServiceInterface;
 use Modules\Order\App\Contracts\EffectiveShippingAddressInterface;
+use Modules\Order\App\Contracts\OrderItemRepositoryInterface;
 use Modules\Order\App\Contracts\OrderReplacementInterface;
+use Modules\Order\App\Contracts\OrderReplacementRepositoryInterface;
 use Modules\Order\App\Contracts\OrderRepositoryInterface;
 use Modules\Order\App\Enums\OrderStatus;
 use Modules\Order\App\Enums\PaymentStatus;
 use Modules\Order\App\Enums\ShippingStatus;
 use Modules\Order\App\Exceptions\ReplacementUnavailable;
 use Modules\Order\App\Models\Order;
-use Modules\Order\App\Repositories\OrderReplacementRepository;
 use Modules\Product\App\Contracts\SellableVariantReadInterface;
 use Modules\TenantAdmin\App\Models\TenantAdmin;
 
@@ -25,7 +26,8 @@ final readonly class OrderReplacementService implements OrderReplacementInterfac
     public function __construct(
         private TenantContextInterface $context,
         private OrderRepositoryInterface $orders,
-        private OrderReplacementRepository $replacements,
+        private OrderItemRepositoryInterface $items,
+        private OrderReplacementRepositoryInterface $replacements,
         private SellableVariantReadInterface $catalog,
         private InventoryServiceInterface $inventory,
         private EffectiveShippingAddressInterface $effectiveAddress,
@@ -46,9 +48,7 @@ final readonly class OrderReplacementService implements OrderReplacementInterfac
             || ! in_array($original->payment_status, [PaymentStatus::PAID, PaymentStatus::PARTIAL_REFUND], true)) {
             throw new ReplacementUnavailable;
         }
-        $items = $original->items()->where('tenant_id', $tenantId)->whereIn('id', array_keys($quantities))
-            ->orderBy('id')->lockForUpdate()->get();
-        $addresses = $original->addresses()->where('tenant_id', $tenantId)->get();
+        $items = $this->items->lockForReplacement($original, array_keys($quantities));
         $shipping = $this->effectiveAddress->forOrder($tenantId, $originalOrderId);
         if ($items->count() !== count($quantities) || $shipping === null) {
             throw new ReplacementUnavailable;
@@ -67,7 +67,7 @@ final readonly class OrderReplacementService implements OrderReplacementInterfac
             }
         }
 
-        $replacement = $this->replacements->create([
+        $replacement = $this->replacements->createReplacement([
             'tenant_id' => $tenantId,
             'order_number' => 'RPL-'.$returnId,
             'user_id' => $original->user_id,
@@ -86,8 +86,8 @@ final readonly class OrderReplacementService implements OrderReplacementInterfac
 
         foreach ($items as $item) {
             $quantity = $quantities[(int) $item->id];
-            $replacement->items()->create([
-                'tenant_id' => $tenantId, 'vendor_id' => $vendorId, 'product_id' => $item->product_id,
+            $this->replacements->recordLine($replacement, [
+                'vendor_id' => $vendorId, 'product_id' => $item->product_id,
                 'variant_id' => $item->variant_id, 'product_name' => $item->product_name, 'variant_name' => $item->variant_name,
                 'sku' => $item->sku, 'image_url' => $item->image_url, 'quantity' => $quantity, 'unit_price' => '0.00',
                 'unit_discount' => '0.00', 'tax_amount' => '0.00', 'line_total' => '0.00',
@@ -95,12 +95,9 @@ final readonly class OrderReplacementService implements OrderReplacementInterfac
             $reservation = $this->inventory->reserve((int) $item->variant_id, $quantity, $replacement, $tenantId);
             $this->inventory->confirmReservation($reservation);
         }
-        $replacement->addresses()->create([...$shipping, 'tenant_id' => $tenantId, 'type' => 'shipping']);
-        foreach ($addresses->where('type', 'billing') as $address) {
-            $replacement->addresses()->save($address->replicate(['order_id']));
-        }
-        $replacement->statusHistory()->create([
-            'tenant_id' => $tenantId, 'from_status' => null, 'to_status' => OrderStatus::CONFIRMED->value,
+        $this->replacements->copyAddresses($original, $replacement, $shipping);
+        $this->orders->recordTransition($replacement, [
+            'from_status' => null, 'to_status' => OrderStatus::CONFIRMED->value,
             'comment' => null, 'changed_by_id' => $actor->getKey(), 'changed_by_type' => $actor->getMorphClass(),
             'created_at' => now(),
         ]);

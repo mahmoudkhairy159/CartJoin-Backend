@@ -14,7 +14,6 @@ use Modules\Order\App\Contracts\OrderAddressShippingEligibilityInterface;
 use Modules\Order\App\Contracts\OrderAmendmentGuardInterface;
 use Modules\Order\App\Contracts\OrderRepositoryInterface;
 use Modules\Order\App\Models\OrderAddressCorrection;
-use Modules\Order\App\Repositories\OrderAddressCorrectionRepository;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 
 final readonly class OrderAddressCorrectionService implements OrderAddressCorrectionServiceInterface, EffectiveShippingAddressInterface
@@ -31,7 +30,7 @@ final readonly class OrderAddressCorrectionService implements OrderAddressCorrec
     {
         $this->assertTenant($tenantId);
 
-        return $this->addresses->corrections($tenantId, $orderId)->latest('revision')->first()?->address
+        return $this->addresses->latestCorrection($tenantId, $orderId)?->address
             ?? $this->addresses->original($tenantId, $orderId);
     }
 
@@ -40,7 +39,7 @@ final readonly class OrderAddressCorrectionService implements OrderAddressCorrec
         $this->assertTenant($tenantId);
         return DB::transaction(function () use ($tenantId, $orderId): array {
             $order = $this->orders->lockedForMutation($tenantId, $orderId);
-            $receipts = $this->addresses->corrections($tenantId, $orderId)->latest('revision')->limit(50)->get();
+            $receipts = $this->addresses->history($tenantId, $orderId);
             $original = $this->addresses->original($tenantId, $orderId);
             $address = $receipts->first()?->address ?? $original;
             $editable = false;
@@ -77,15 +76,14 @@ final readonly class OrderAddressCorrectionService implements OrderAddressCorrec
 
         return DB::transaction(function () use ($tenantId, $orderId, $actorId, $command, $address, $reason, $expectedRevision, $fingerprint): OrderAddressCorrection {
             $order = $this->orders->lockedForMutation($tenantId, $orderId);
-            $history = $this->addresses->corrections($tenantId, $orderId);
-            $existing = (clone $history)->where('command_id', $command['command_id'])->first();
+            $existing = $this->addresses->byCommand($tenantId, $orderId, $command['command_id']);
             if ($existing) {
                 abort_unless(hash_equals($existing->fingerprint, $fingerprint), 409, __('order::amendments.command-conflict'));
 
                 return $existing;
             }
 
-            $last = $history->latest('revision')->first();
+            $last = $this->addresses->latestCorrection($tenantId, $orderId);
             abort_unless(($last?->revision ?? 0) === $expectedRevision, 409, __('order::amendments.revision-conflict'));
             $this->guard->assertEditable($order);
 
@@ -114,7 +112,7 @@ final readonly class OrderAddressCorrectionService implements OrderAddressCorrec
     private function normalizeAddress(array $address): array
     {
         $normalized = [];
-        foreach (OrderAddressCorrectionRepository::ADDRESS_FIELDS as $field) {
+        foreach (OrderAddressCorrectionRepositoryInterface::ADDRESS_FIELDS as $field) {
             $value = trim((string) ($address[$field] ?? ''));
             $normalized[$field] = $value === '' ? null : $value;
         }

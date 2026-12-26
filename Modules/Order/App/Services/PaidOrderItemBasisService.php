@@ -7,13 +7,13 @@ namespace Modules\Order\App\Services;
 use Illuminate\Contracts\Container\Container;
 use Modules\Loyalty\App\Contracts\LoyaltyAllocationInterface;
 use Modules\Order\App\Contracts\PaidOrderItemBasisInterface;
+use Modules\Order\App\Contracts\PaidOrderItemBasisRepositoryInterface;
 use Modules\Order\App\DTOs\PaidOrderBasisData;
 use Modules\Order\App\DTOs\PaidOrderItemBasisData;
-use Modules\Order\App\Repositories\PaidOrderItemBasisRepository;
 
 final class PaidOrderItemBasisService implements PaidOrderItemBasisInterface
 {
-    public function __construct(private readonly PaidOrderItemBasisRepository $purchases, private readonly Container $container) {}
+    public function __construct(private readonly PaidOrderItemBasisRepositoryInterface $purchases, private readonly Container $container) {}
 
     public function forOrder(int $tenantId, int $orderId): PaidOrderBasisData
     {

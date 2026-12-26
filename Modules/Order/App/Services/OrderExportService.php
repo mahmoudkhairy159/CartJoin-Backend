@@ -12,12 +12,11 @@ use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Modules\Core\App\Enums\ExportJobStatus;
-use Modules\Core\App\Models\ExportJob;
+use Modules\Order\App\Contracts\OrderExportRepositoryInterface;
 use Modules\Order\App\Contracts\OrderExportServiceInterface;
+use Modules\Order\App\Contracts\OrderRepositoryInterface;
 use Modules\Order\App\Jobs\ExportOrders;
 use Modules\Order\App\Models\OrderExportRequest;
-use Modules\Order\App\Repositories\OrderExportRepository;
-use Modules\Tenant\App\Models\Tenant;
 use Modules\Tenant\App\Contracts\BranchStaffAccessInterface;
 use Modules\TenantAdmin\App\Models\TenantAdmin;
 use RuntimeException;
@@ -25,7 +24,11 @@ use Throwable;
 
 final readonly class OrderExportService implements OrderExportServiceInterface
 {
-    public function __construct(private OrderExportRepository $repository, private TenantContextInterface $context) {}
+    public function __construct(
+        private OrderExportRepositoryInterface $repository,
+        private OrderRepositoryInterface $orders,
+        private TenantContextInterface $context,
+    ) {}
 
     public function request(int $tenantId, int $actorId, array $input): array
     {
@@ -39,9 +42,9 @@ final readonly class OrderExportService implements OrderExportServiceInterface
         $hash = hash('sha256', json_encode($input, JSON_THROW_ON_ERROR));
 
         $request = DB::transaction(function () use ($tenantId, $actorId, $key, $hash, $input): OrderExportRequest {
-            Tenant::query()->whereKey($tenantId)->lockForUpdate()->firstOrFail();
+            $this->repository->tenant($tenantId, lock: true);
             $actor = $this->actor($tenantId, $actorId);
-            $existing = $this->repository->scoped($tenantId, (int) $actor->id)->where('request_key', $key)->first();
+            $existing = $this->repository->byKey($tenantId, $actorId, $key);
             if ($existing) {
                 $this->assertBranchScope($actor, $existing);
                 abort_unless(hash_equals($existing->request_hash, $hash), 409);
@@ -49,33 +52,16 @@ final readonly class OrderExportService implements OrderExportServiceInterface
                 return $existing;
             }
 
-            $job = ExportJob::create([
-                'tenant_id' => $tenantId,
-                'actor_id' => $actor->id,
-                'actor_type' => $actor->getMorphClass(),
-                'module' => 'Order',
-                'status' => ExportJobStatus::QUEUED,
-                'expires_at' => now()->addDay(),
-            ]);
-
-            return OrderExportRequest::create([
-                'tenant_id' => $tenantId,
-                'export_job_id' => $job->id,
-                'actor_id' => $actor->id,
-                'public_id' => (string) Str::uuid(),
-                'request_key' => $key,
-                'request_hash' => $hash,
-                'filters' => $input,
-                'branch_ids' => $this->branchIds($actor),
-                'max_order_id' => $this->repository->maximumOrderId($tenantId),
-            ]);
+            return $this->repository->enqueue(
+                $actor, (string) Str::uuid(), $key, $hash, $input, $this->branchIds($actor), now()->addDay(),
+            );
         }, 3);
 
         if ($request->job->status === ExportJobStatus::QUEUED->wireName()) {
             $this->dispatch((int) $request->id);
         }
 
-        return $this->payload($request->refresh());
+        return $this->payload($this->repository->forActor($tenantId, $actorId, $request->public_id));
     }
 
     public function status(int $tenantId, int $actorId, string $id): array
@@ -106,8 +92,7 @@ final readonly class OrderExportService implements OrderExportServiceInterface
             )) {
                 return null;
             }
-            $work->update(['lease' => $lease]);
-            $job->update(['status' => ExportJobStatus::PROCESSING]);
+            $this->repository->claim($work, $lease);
 
             return $work;
         }, 3);
@@ -117,7 +102,7 @@ final readonly class OrderExportService implements OrderExportServiceInterface
 
         $path = $this->path($work);
         try {
-            $tenant = Tenant::query()->findOrFail($work->tenant_id);
+            $tenant = $this->repository->tenant((int) $work->tenant_id);
             $this->context->run($tenant, Surface::BACKGROUND_WORK, Origin::UNIT_OF_WORK, function () use ($work, $path): void {
                 $this->assertBranchScope($this->actor((int) $work->tenant_id, (int) $work->actor_id), $work);
                 $this->writeCsv($work, $path);
@@ -128,7 +113,7 @@ final readonly class OrderExportService implements OrderExportServiceInterface
                 if ($current?->lease !== $lease || ! $current->job->expires_at->isFuture()) {
                     return false;
                 }
-                $current->job->update(['status' => ExportJobStatus::COMPLETED, 'file_path' => $path]);
+                $this->repository->publish($current, $path);
 
                 return true;
             }, 3);
@@ -149,7 +134,7 @@ final readonly class OrderExportService implements OrderExportServiceInterface
 
     public function reconcile(): void
     {
-        foreach ($this->repository->expired()->limit(100)->get() as $work) {
+        foreach ($this->repository->expired() as $work) {
             DB::transaction(function () use ($work): void {
                 $current = $this->repository->work((int) $work->id);
                 if (! $current || $current->job->expires_at->isFuture()) {
@@ -158,10 +143,10 @@ final readonly class OrderExportService implements OrderExportServiceInterface
                 if ($current->lease) {
                     Storage::disk('local')->delete($this->path($current));
                 }
-                $current->job->update(['status' => ExportJobStatus::EXPIRED, 'file_path' => null]);
+                $this->repository->expire($current);
             });
         }
-        foreach ($this->repository->pending()->orderBy('id')->limit(100)->pluck('id') as $id) {
+        foreach ($this->repository->pendingIds() as $id) {
             $this->dispatch((int) $id);
         }
     }
@@ -177,7 +162,7 @@ final readonly class OrderExportService implements OrderExportServiceInterface
         try {
             $this->writeRow($stream, ['order_number', 'vendor_id', 'placed_at', 'currency', 'order_status',
                 'payment_status', 'shipping_status', 'order_total', 'refunded_total']);
-            foreach ($this->repository->orders($work)->lazyById(500, 'orders.id', 'id') as $order) {
+            foreach ($this->repository->orders($work) as $order) {
                 $this->writeRow($stream, [
                     (string) $order->order_number, (string) ($order->vendor_id ?? ''), $order->placed_at?->toIso8601String() ?? '',
                     $order->currency?->code ?? '', $order->status->value, $order->payment_status?->value ?? '',
@@ -204,7 +189,7 @@ final readonly class OrderExportService implements OrderExportServiceInterface
         DB::transaction(function () use ($id, $lease): void {
             $work = $this->repository->work($id);
             if ($work?->lease === $lease) {
-                $work->job->update(['status' => ExportJobStatus::FAILED]);
+                $this->repository->markFailed($work);
             }
         });
     }
@@ -221,7 +206,7 @@ final readonly class OrderExportService implements OrderExportServiceInterface
     private function accessible(int $tenantId, int $actorId, string $id): OrderExportRequest
     {
         $actor = $this->actor($tenantId, $actorId);
-        $work = $this->repository->scoped($tenantId, $actorId)->where('public_id', $id)->firstOrFail();
+        $work = $this->repository->forActor($tenantId, $actorId, $id);
         $this->assertBranchScope($actor, $work);
 
         return $work;
@@ -230,7 +215,7 @@ final readonly class OrderExportService implements OrderExportServiceInterface
     private function actor(int $tenantId, int $actorId): TenantAdmin
     {
         abort_unless($this->context->id() === $tenantId, 404);
-        $actor = TenantAdmin::query()->where('tenant_id', $tenantId)->find($actorId);
+        $actor = $this->orders->staffMember($tenantId, $actorId);
         abort_unless($actor && $actor->is_active && ! $actor->blocked && $actor->deleted_by_user_at === null
             && $actor->hasPermission('orders.export'), 404);
 

@@ -5,12 +5,12 @@ declare(strict_types=1);
 namespace Modules\Order\App\Services;
 
 use App\Contracts\Tenancy\TenantContextInterface;
+use Modules\Order\App\Contracts\CohortPurchaseIdentityRepositoryInterface;
 use Modules\Order\App\Contracts\CohortPurchasePlacementInterface;
-use Modules\Order\App\Repositories\CohortPurchaseIdentityRepository;
 
 final readonly class CohortPurchasePlacementService implements CohortPurchasePlacementInterface
 {
-    public function __construct(private CohortPurchaseIdentityRepository $repository, private TenantContextInterface $context) {}
+    public function __construct(private CohortPurchaseIdentityRepositoryInterface $repository, private TenantContextInterface $context) {}
 
     public function attachInvoice(int $tenantId, int $orderId, int $invoiceId): void
     {

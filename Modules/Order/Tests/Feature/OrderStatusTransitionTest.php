@@ -7,23 +7,29 @@ namespace Modules\Order\Tests\Feature;
 use App\Contracts\Tenancy\TenantContextInterface;
 use App\Enums\Tenancy\Origin;
 use App\Enums\Tenancy\Surface;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Bus;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Modules\Admin\App\Models\Admin;
 use Modules\GiftCard\App\Exceptions\GiftCardCaptureException;
 use Modules\Inventory\App\Contracts\InventoryServiceInterface;
 use Modules\Inventory\App\Exceptions\InsufficientStockException;
+use Modules\Order\App\Contracts\OrderExportServiceInterface;
+use Modules\Order\App\Contracts\OrderQuantityReductionServiceInterface;
 use Modules\Order\App\Contracts\OrderServiceInterface;
 use Modules\Order\App\Contracts\PhysicalHandoffReadInterface;
 use Modules\Order\App\Enums\OrderStatus;
 use Modules\Order\App\Enums\PaymentStatus;
 use Modules\Order\App\Enums\ShippingStatus;
 use Modules\Order\App\Exceptions\InvalidOrderStatusTransitionException;
+use Modules\Order\App\Jobs\ExportOrders;
 use Modules\Order\App\Jobs\NotifyOrderSettlementReview;
 use Modules\Order\App\Jobs\RefundCancelledOrders;
 use Modules\Order\App\Jobs\RetryOrderSettlements;
 use Modules\Order\App\Models\Order;
+use Modules\Order\App\Models\OrderExportRequest;
 use Modules\Order\App\Models\OrderItem;
 use Modules\Order\App\Models\OrderStatusHistory;
 use Modules\Payment\App\Models\Payment;
@@ -32,11 +38,13 @@ use Modules\Refund\App\Enums\RefundStatus;
 use Modules\Refund\App\Models\Refund;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\TenantAdmin\App\Models\TenantAdmin;
+use Modules\TenantAdmin\App\Models\TenantRole;
 use Modules\User\App\Models\User;
 use Modules\Vendor\App\Models\Vendor;
 use Modules\VendorAdmin\App\Models\VendorAdmin;
 use Modules\Wallet\App\Models\WalletAccount;
 use Symfony\Component\HttpKernel\Exception\HttpException;
+use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Tests\TestCase;
 
 class OrderStatusTransitionTest extends TestCase
@@ -80,6 +88,77 @@ class OrderStatusTransitionTest extends TestCase
             'shipping_status' => ShippingStatus::PENDING,
             'placed_at' => now(),
         ]);
+    }
+
+    public function test_order_persistence_contracts_resolve_the_existing_repositories(): void
+    {
+        foreach ([
+            \Modules\Order\App\Contracts\OrderExportRepositoryInterface::class => \Modules\Order\App\Repositories\OrderExportRepository::class,
+            \Modules\Order\App\Contracts\OrderQuantityReductionRepositoryInterface::class => \Modules\Order\App\Repositories\OrderQuantityReductionRepository::class,
+            \Modules\Order\App\Contracts\OrderReplacementRepositoryInterface::class => \Modules\Order\App\Repositories\OrderReplacementRepository::class,
+            \Modules\Order\App\Contracts\CohortPurchaseIdentityRepositoryInterface::class => \Modules\Order\App\Repositories\CohortPurchaseIdentityRepository::class,
+            \Modules\Order\App\Contracts\PaidOrderItemBasisRepositoryInterface::class => \Modules\Order\App\Repositories\PaidOrderItemBasisRepository::class,
+            \Modules\Order\App\Contracts\OrderItemRepositoryInterface::class => \Modules\Order\App\Repositories\OrderItemRepository::class,
+        ] as $contract => $implementation) {
+            self::assertInstanceOf($implementation, app($contract));
+        }
+    }
+
+    public function test_order_lines_in_central_recovery_must_match_the_order_tenant(): void
+    {
+        $tenantId = (int) $this->tenant->id;
+        $inventory = app(InventoryServiceInterface::class);
+        $location = $inventory->getDefaultLocation($tenantId);
+        $balance = $inventory->getOrCreateBalance(17, $location->id, $tenantId);
+        $balance->update(['on_hand' => 10]);
+        $line = $this->order->items()->create(['tenant_id' => $tenantId, 'variant_id' => 17, 'quantity' => 2, 'product_name' => 'Widget']);
+
+        app(TenantContextInterface::class)->central(function () use ($tenantId, $line, $balance): void {
+            $other = Tenant::factory()->create();
+            $this->order->items()->create(['tenant_id' => $other->id, 'variant_id' => 17, 'quantity' => 3, 'product_name' => 'Foreign']);
+            $history = app(OrderQuantityReductionServiceInterface::class)->history($tenantId, $this->order->id);
+            self::assertSame([['order_item_id' => $line->id, 'remaining' => 2]], $history['lines']);
+            app(OrderServiceInterface::class)->confirmOrder($this->order);
+            self::assertSame(8, $balance->fresh()->on_hand);
+            self::assertSame(0, $balance->fresh()->reserved);
+        });
+    }
+
+    public function test_private_order_export_is_idempotent_and_rechecks_the_requesting_actor(): void
+    {
+        Bus::fake([ExportOrders::class]);
+        Storage::fake('local');
+        $tenantId = (int) $this->tenant->id;
+        $role = TenantRole::create(['tenant_id' => $tenantId, 'permission_type' => TenantRole::PERMISSION_TYPE_ALL]);
+        $actor = TenantAdmin::factory()->owner()->create(['tenant_id' => $tenantId, 'role_id' => $role->id]);
+        $other = TenantAdmin::factory()->create(['tenant_id' => $tenantId, 'role_id' => $role->id]);
+        $exports = app(OrderExportServiceInterface::class);
+        $input = ['request_key' => (string) Str::uuid(), 'selected_ids' => [$this->order->id]];
+        $id = $exports->request($tenantId, $actor->id, $input)['job_id'];
+        self::assertSame($id, $exports->request($tenantId, $actor->id, $input)['job_id']);
+        $work = OrderExportRequest::query()->sole();
+        $exports->process($work->id);
+        $exports->process($work->id);
+        self::assertSame('COMPLETED', $exports->status($tenantId, $actor->id, $id)['status']);
+        $file = $exports->download($tenantId, $actor->id, $id);
+        self::assertStringContainsString($this->order->order_number, file_get_contents($file));
+        try {
+            $exports->download($tenantId, $other->id, $id);
+            self::fail('A second staff member downloaded a private export.');
+        } catch (ModelNotFoundException $error) {
+            self::assertSame(OrderExportRequest::class, $error->getModel());
+        }
+        $actor->forceFill(['blocked' => 1])->save();
+        try {
+            $exports->download($tenantId, $actor->id, $id);
+            self::fail('A blocked actor retained download access.');
+        } catch (NotFoundHttpException $error) {
+            self::assertSame(404, $error->getStatusCode());
+        }
+        $this->travel(2)->days();
+        $exports->reconcile();
+        self::assertFileDoesNotExist($file);
+        self::assertNull($work->fresh()->job->file_path);
     }
 
     // -----------------------------------------------------------------

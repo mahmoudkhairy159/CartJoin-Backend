@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Order\App\Repositories;
 
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
@@ -33,14 +34,44 @@ final class BuyerOrderChangeRequestRepository extends CustomBaseRepository imple
             ->where('invoice_id', $invoiceId)->whereKey($orderId)->firstOrFail();
     }
 
-    public function forBuyer(int $tenantId, int $buyerId): Builder
+    public function buyerPage(int $tenantId, int $buyerId, int $page): LengthAwarePaginator
+    {
+        return $this->requestPage($tenantId, $this->forBuyer($tenantId, $buyerId), $page);
+    }
+
+    public function buyerOrderPage(int $tenantId, int $buyerId, int $invoiceId, int $orderId, int $page): LengthAwarePaginator
+    {
+        $query = $this->forBuyer($tenantId, $buyerId)->where('order_id', $orderId)->where('invoice_id', $invoiceId);
+
+        return $this->requestPage($tenantId, $query, $page);
+    }
+
+    public function staffOrderPage(int $tenantId, int $orderId, int $page): LengthAwarePaginator
+    {
+        return $this->requestPage($tenantId, $this->forOrder($tenantId, $orderId), $page);
+    }
+
+    public function lockedForReview(int $tenantId, int $orderId, int $requestId): BuyerOrderChangeRequest
+    {
+        return $this->forOrder($tenantId, $orderId)->lockForUpdate()->findOrFail($requestId);
+    }
+
+    private function requestPage(int $tenantId, Builder $query, int $page): LengthAwarePaginator
+    {
+        $results = $query->latest('id')->paginate(15, ['*'], 'page', max(1, $page));
+        $this->loadOutcomes($tenantId, $results->items());
+
+        return $results;
+    }
+
+    private function forBuyer(int $tenantId, int $buyerId): Builder
     {
         return $this->buyerScope($tenantId, $buyerId)
             ->whereHas('order', fn (Builder $orders) => $this->ownedOrders($orders, $tenantId, $buyerId)
                 ->whereColumn('orders.invoice_id', 'buyer_order_change_requests.invoice_id'));
     }
 
-    public function forOrder(int $tenantId, int $orderId): Builder
+    private function forOrder(int $tenantId, int $orderId): Builder
     {
         return BuyerOrderChangeRequest::where('tenant_id', $tenantId)->where('order_id', $orderId);
     }
@@ -53,6 +84,11 @@ final class BuyerOrderChangeRequestRepository extends CustomBaseRepository imple
     public function record(array $attributes): BuyerOrderChangeRequest
     {
         return BuyerOrderChangeRequest::create($attributes);
+    }
+
+    public function recordDecision(BuyerOrderChangeRequest $receipt, array $attributes): void
+    {
+        $receipt->update($attributes);
     }
 
     public function loadOutcomes(int $tenantId, iterable $requests): void

@@ -4,10 +4,18 @@ declare(strict_types=1);
 
 namespace Modules\Order\App\Contracts;
 
+use DateTimeInterface;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Collection;
+use Modules\BaseModule\App\Contracts\CrudRepositoryInterface;
+use Modules\Order\App\Enums\OrderStatus;
+use Modules\Order\App\Enums\PaymentStatus;
 use Modules\Order\App\Models\Order;
+use Modules\Order\App\Models\OrderNote;
+use Modules\Order\App\Models\OrderStatusHistory;
+use Modules\TenantAdmin\App\Models\TenantAdmin;
 
-interface OrderRepositoryInterface
+interface OrderRepositoryInterface extends CrudRepositoryInterface
 {
     public function listForAdmin(array $filters, ?string $sortBy, string $sortDirection, int $perPage): LengthAwarePaginator;
 
@@ -37,4 +45,40 @@ interface OrderRepositoryInterface
 
     /** @return list<int> */
     public function idsForInvoice(int $tenantId, int $invoiceId): array;
+
+    public function staffMember(int $tenantId, int $actorId): ?TenantAdmin;
+
+    public function activeStaff(Order $order, int $actorId): TenantAdmin;
+
+    public function buyerOwnsInvoice(Order $order, int $buyerId): bool;
+
+    public function pendingOrderCoupons(Order $order): Collection;
+
+    public function lockedReservations(Order $order, ?int $confirmedVariantId = null): Collection;
+
+    public function refreshLocked(Order $order): void;
+
+    public function transition(Order $order, OrderStatus $status): void;
+
+    public function recordTransition(Order $order, array $attributes): OrderStatusHistory;
+
+    public function recordNote(Order $order, array $attributes): OrderNote;
+
+    public function scheduleCancellationRefund(Order $order, ?string $lateCapture = null): void;
+
+    public function flagSettlementReview(Order $order): void;
+
+    public function recordWalletFailure(Order $order, string $error, int $attempts, ?DateTimeInterface $retryAt): void;
+
+    public function recordGiftCardFailure(Order $order, string $error, int $attempts, ?DateTimeInterface $retryAt): void;
+
+    public function retryWallet(Order $order): void;
+
+    public function retryGiftCard(Order $order): void;
+
+    public function completeSettlement(Order $order, PaymentStatus $paymentStatus): void;
+
+    public function markPaymentFailed(Order $order, bool $cancel): void;
+
+    public function markTendersCommitted(Order $order): void;
 }

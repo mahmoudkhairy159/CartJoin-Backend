@@ -5,10 +5,13 @@ declare(strict_types=1);
 namespace Modules\Order\App\Repositories;
 
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Collection;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
+use Modules\Order\App\Contracts\OrderItemRepositoryInterface;
+use Modules\Order\App\Models\Order;
 use Modules\Order\App\Models\OrderItem;
 
-class OrderItemRepository extends CustomBaseRepository
+class OrderItemRepository extends CustomBaseRepository implements OrderItemRepositoryInterface
 {
     public function model(): string
     {
@@ -18,6 +21,28 @@ class OrderItemRepository extends CustomBaseRepository
     protected function fileFields(): array
     {
         return [];
+    }
+
+    public function forStock(Order $order): Collection
+    {
+        return $order->items()->where('tenant_id', $order->tenant_id)->orderBy('variant_id')->get();
+    }
+
+    public function forAmendment(Order $order): Collection
+    {
+        return $order->items()->where('tenant_id', $order->tenant_id)->orderBy('id')
+            ->get(['id', 'variant_id', 'quantity', 'refunded_qty']);
+    }
+
+    public function requireLine(Order $order, int $id): void
+    {
+        $order->items()->where('tenant_id', $order->tenant_id)->whereKey($id)->firstOrFail();
+    }
+
+    public function lockForReplacement(Order $order, array $ids): Collection
+    {
+        return $order->items()->where('tenant_id', $order->tenant_id)->whereIn('id', $ids)
+            ->orderBy('id')->lockForUpdate()->get();
     }
 
     /**

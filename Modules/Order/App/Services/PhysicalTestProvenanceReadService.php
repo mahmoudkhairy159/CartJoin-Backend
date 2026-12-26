@@ -7,12 +7,12 @@ namespace Modules\Order\App\Services;
 use App\Contracts\Tenancy\TenantContextInterface;
 use Carbon\CarbonInterface;
 use InvalidArgumentException;
+use Modules\Order\App\Contracts\CohortPurchaseIdentityRepositoryInterface;
 use Modules\Order\App\Contracts\PhysicalTestProvenanceReadInterface;
-use Modules\Order\App\Repositories\CohortPurchaseIdentityRepository;
 
 final readonly class PhysicalTestProvenanceReadService implements PhysicalTestProvenanceReadInterface
 {
-    public function __construct(private CohortPurchaseIdentityRepository $orders, private TenantContextInterface $context) {}
+    public function __construct(private CohortPurchaseIdentityRepositoryInterface $orders, private TenantContextInterface $context) {}
 
     public function forOrders(int $tenantId, array $orderIds, CarbonInterface $exclusiveAsOf): array
     {

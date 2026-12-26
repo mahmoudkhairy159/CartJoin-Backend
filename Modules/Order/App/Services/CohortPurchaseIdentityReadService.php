@@ -6,11 +6,11 @@ namespace Modules\Order\App\Services;
 
 use App\Contracts\Tenancy\TenantContextInterface;
 use Modules\Order\App\Contracts\CohortPurchaseIdentityReadInterface;
-use Modules\Order\App\Repositories\CohortPurchaseIdentityRepository;
+use Modules\Order\App\Contracts\CohortPurchaseIdentityRepositoryInterface;
 
 final readonly class CohortPurchaseIdentityReadService implements CohortPurchaseIdentityReadInterface
 {
-    public function __construct(private CohortPurchaseIdentityRepository $repository, private TenantContextInterface $context) {}
+    public function __construct(private CohortPurchaseIdentityRepositoryInterface $repository, private TenantContextInterface $context) {}
 
     public function chunk(?int $tenantId, ?int $vendorId, int $afterId, int $limit = 200): array
     {

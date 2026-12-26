@@ -4,35 +4,102 @@ declare(strict_types=1);
 
 namespace Modules\Order\App\Repositories;
 
+use DateTimeInterface;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Collection;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\Core\App\Enums\ExportJobStatus;
+use Modules\Core\App\Models\ExportJob;
+use Modules\Order\App\Contracts\OrderExportRepositoryInterface;
 use Modules\Order\App\Models\Order;
 use Modules\Order\App\Models\OrderExportRequest;
+use Modules\Tenant\App\Models\Tenant;
+use Modules\TenantAdmin\App\Models\TenantAdmin;
 
-final class OrderExportRepository extends CustomBaseRepository
+final class OrderExportRepository extends CustomBaseRepository implements OrderExportRepositoryInterface
 {
     public function model(): string
     {
         return OrderExportRequest::class;
     }
 
-    public function scoped(int $tenantId, int $actorId): Builder
+    public function tenant(int $tenantId, bool $lock = false): Tenant
     {
-        return OrderExportRequest::query()->where('tenant_id', $tenantId)->where('actor_id', $actorId);
+        return Tenant::query()->when($lock, fn (Builder $query) => $query->lockForUpdate())->findOrFail($tenantId);
+    }
+
+    public function enqueue(TenantAdmin $actor, string $publicId, string $key, string $hash, array $filters, ?array $branchIds, DateTimeInterface $expiresAt): OrderExportRequest
+    {
+        $tenantId = (int) $actor->tenant_id;
+        $job = ExportJob::create([
+            'tenant_id' => $tenantId,
+            'actor_id' => $actor->id,
+            'actor_type' => $actor->getMorphClass(),
+            'module' => 'Order',
+            'status' => ExportJobStatus::QUEUED,
+            'expires_at' => $expiresAt,
+        ]);
+
+        return OrderExportRequest::create([
+            'tenant_id' => $tenantId,
+            'export_job_id' => $job->id,
+            'actor_id' => $actor->id,
+            'public_id' => $publicId,
+            'request_key' => $key,
+            'request_hash' => $hash,
+            'filters' => $filters,
+            'branch_ids' => $branchIds,
+            'max_order_id' => $this->maximumOrderId($tenantId),
+        ])->setRelation('job', $job);
+    }
+
+    public function byKey(int $tenantId, int $actorId, string $key): ?OrderExportRequest
+    {
+        return $this->scoped($tenantId, $actorId)->where('request_key', $key)->first();
+    }
+
+    public function forActor(int $tenantId, int $actorId, string $publicId): OrderExportRequest
+    {
+        return $this->scoped($tenantId, $actorId)->where('public_id', $publicId)->firstOrFail();
+    }
+
+    public function claim(OrderExportRequest $work, string $lease): void
+    {
+        $work->update(['lease' => $lease]);
+        $work->job->update(['status' => ExportJobStatus::PROCESSING]);
+    }
+
+    public function publish(OrderExportRequest $work, string $path): void
+    {
+        $work->job->update(['status' => ExportJobStatus::COMPLETED, 'file_path' => $path]);
+    }
+
+    public function expire(OrderExportRequest $work): void
+    {
+        $work->job->update(['status' => ExportJobStatus::EXPIRED, 'file_path' => null]);
+    }
+
+    public function markFailed(OrderExportRequest $work): void
+    {
+        $work->job->update(['status' => ExportJobStatus::FAILED]);
+    }
+
+    private function scoped(int $tenantId, int $actorId): Builder
+    {
+        return OrderExportRequest::query()->where('tenant_id', $tenantId)->where('actor_id', $actorId)->with('job');
     }
 
     public function work(int $requestId): ?OrderExportRequest
     {
-        return OrderExportRequest::query()->lockForUpdate()->find($requestId);
+        return OrderExportRequest::query()->with('job')->lockForUpdate()->find($requestId);
     }
 
-    public function maximumOrderId(int $tenantId): int
+    private function maximumOrderId(int $tenantId): int
     {
         return (int) Order::query()->where('tenant_id', $tenantId)->max('id');
     }
 
-    public function orders(OrderExportRequest $request): Builder
+    public function orders(OrderExportRequest $request): iterable
     {
         $filters = $request->filters;
         $selected = $filters['selected_ids'] ?? [];
@@ -44,10 +111,10 @@ final class OrderExportRepository extends CustomBaseRepository
             ->when($request->branch_ids !== null, fn (Builder $query) => $query->whereIn('orders.tenant_branch_id', $request->branch_ids))
             ->when($selected !== [], fn (Builder $query) => $query->whereIn('orders.id', $selected))
             ->filter($filters)
-            ->with('currency:id,code');
+            ->with('currency:id,code')->lazyById(500, 'orders.id', 'id');
     }
 
-    public function pending(): Builder
+    public function pendingIds(): array
     {
         return OrderExportRequest::query()
             ->whereHas('job', function (Builder $query): void {
@@ -57,13 +124,13 @@ final class OrderExportRepository extends CustomBaseRepository
                             ->where('updated_at', '<=', now()->subMinutes(20))
                     );
                 });
-            });
+            })->orderBy('id')->limit(100)->pluck('id')->all();
     }
 
-    public function expired(): Builder
+    public function expired(): Collection
     {
         return OrderExportRequest::query()->whereHas('job', fn (Builder $job) => $job
             ->where('status', '<>', ExportJobStatus::EXPIRED->value)->where('expires_at', '<=', now()))
-            ->with('job');
+            ->limit(100)->get();
     }
 }

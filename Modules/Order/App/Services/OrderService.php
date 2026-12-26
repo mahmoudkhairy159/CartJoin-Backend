@@ -13,10 +13,8 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Modules\Admin\App\Models\Admin;
-use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\BaseModule\App\Services\BaseService;
 use Modules\Coupon\App\Contracts\CouponRedemptionServiceInterface;
-use Modules\Coupon\App\Enums\CouponRedemptionStatus;
 use Modules\Coupon\App\Models\CouponRedemption;
 use Modules\FlashSale\App\Contracts\FlashSaleAllocationInterface;
 use Modules\GiftCard\App\Contracts\GiftCardServiceInterface;
@@ -24,12 +22,12 @@ use Modules\GiftCard\App\Exceptions\GiftCardCaptureException;
 use Modules\GiftCard\App\Services\GiftCardService;
 use Modules\Inventory\App\Contracts\InventoryServiceInterface;
 use Modules\Inventory\App\Exceptions\InsufficientStockException;
-use Modules\Inventory\App\Models\InventoryReservation;
 use Modules\Loyalty\App\Contracts\LoyaltyCheckoutInterface;
 use Modules\Order\App\Contracts\CarrierBookingHoldInterface;
 use Modules\Order\App\Contracts\FulfillmentPaymentPolicyInterface;
 use Modules\Order\App\Contracts\OrderAmendmentGuardInterface;
 use Modules\Order\App\Contracts\OrderExportServiceInterface;
+use Modules\Order\App\Contracts\OrderItemRepositoryInterface;
 use Modules\Order\App\Contracts\OrderRepositoryInterface;
 use Modules\Order\App\Contracts\OrderServiceInterface;
 use Modules\Order\App\Contracts\PaidOrderItemBasisInterface;
@@ -47,11 +45,10 @@ use Modules\Order\App\Jobs\RefundCancelledOrders;
 use Modules\Order\App\Jobs\RetryOrderSettlements;
 use Modules\Order\App\Models\Order;
 use Modules\Order\App\Models\OrderNote;
-use Modules\Order\App\Repositories\OrderItemRepository;
 use Modules\Payment\App\Services\FlashSalePaymentState;
 use Modules\Refund\App\Contracts\RefundServiceInterface;
-use Modules\TenantAdmin\App\Models\TenantAdmin;
 use Modules\Tenant\App\Contracts\BranchStaffAccessInterface;
+use Modules\TenantAdmin\App\Models\TenantAdmin;
 use Modules\User\App\Models\User;
 use Modules\VendorAdmin\App\Models\VendorAdmin;
 use Modules\Wallet\App\Contracts\WalletCaptureRecoveryInterface;
@@ -96,11 +93,11 @@ class OrderService extends BaseService implements OrderServiceInterface
 
     public function __construct(
         protected readonly OrderRepositoryInterface $orderRepository,
-        protected readonly OrderItemRepository $orderItemRepository,
+        protected readonly OrderItemRepositoryInterface $orderItemRepository,
         protected readonly Container $container,
     ) {}
 
-    protected function getRepository(): CustomBaseRepository
+    protected function getRepository(): OrderRepositoryInterface
     {
         return $this->orderRepository;
     }
@@ -162,11 +159,10 @@ class OrderService extends BaseService implements OrderServiceInterface
             }
 
             // Update the order status
-            $order->forceFill(['status' => $to])->save();
+            $this->orderRepository->transition($order, $to);
 
             // Write status history row
-            $historyProducer = fn () => $order->statusHistory()->create([
-                'tenant_id' => $order->tenant_id,
+            $historyProducer = fn () => $this->orderRepository->recordTransition($order, [
                 'from_status' => $from->value,
                 'to_status' => $to->value,
                 'comment' => $comment,
@@ -254,7 +250,7 @@ class OrderService extends BaseService implements OrderServiceInterface
         // The caller's instance may predate a payment webhook that landed
         // after it was loaded — re-read payment_status/refunded_total so
         // the auto-refund decision below is made on current data.
-        $order->refresh();
+        $this->orderRepository->refreshLocked($order);
         $this->doReleaseHolds($order, 'order-cancelled:'.$order->id, $order->payment_status);
         if ($order->invoice_id !== null) {
             $state = $this->container->make(FlashSalePaymentState::class);
@@ -285,7 +281,7 @@ class OrderService extends BaseService implements OrderServiceInterface
         // The caller's instance may predate a payment webhook that landed
         // after it was loaded — re-read payment_status so the flash-sale
         // branch below is made on current data.
-        $order->refresh();
+        $this->orderRepository->refreshLocked($order);
         $this->doReleaseHolds($order, $reason, $order->payment_status);
 
         return $this->orderRepository->afterMutation($order);
@@ -303,9 +299,7 @@ class OrderService extends BaseService implements OrderServiceInterface
         }
 
         $inventory = $this->resolveInventoryService();
-        $reservations = InventoryReservation::query()->where('tenant_id', $order->tenant_id)
-            ->where('referenceable_type', $order->getMorphClass())
-            ->where('referenceable_id', $order->id)->orderBy('id')->lockForUpdate()->get();
+        $reservations = $this->orderRepository->lockedReservations($order);
 
         foreach ($reservations as $reservation) {
             if ($reservation->status->isActive()) {
@@ -342,10 +336,7 @@ class OrderService extends BaseService implements OrderServiceInterface
             return;
         }
 
-        $order->forceFill([
-            'cancellation_refund_requested_at' => now(),
-            'cancellation_refund_retry_at' => now(),
-        ])->save();
+        $this->orderRepository->scheduleCancellationRefund($order);
         RefundCancelledOrders::dispatch((int) $order->tenant_id, (int) $order->id)->afterCommit();
     }
 
@@ -361,11 +352,7 @@ class OrderService extends BaseService implements OrderServiceInterface
                 || $this->hasPhysicalObligation($order)) {
                 return;
             }
-            $order->forceFill([
-                'late_cancellation_capture_amount' => $capturedExternalAmount,
-                'cancellation_refund_requested_at' => now(),
-                'cancellation_refund_retry_at' => now(),
-            ])->save();
+            $this->orderRepository->scheduleCancellationRefund($order, $capturedExternalAmount);
             RefundCancelledOrders::dispatch((int) $order->tenant_id, (int) $order->id)->afterCommit();
         });
     }
@@ -401,10 +388,7 @@ class OrderService extends BaseService implements OrderServiceInterface
     /** @return Collection<int, CouponRedemption> */
     private function pendingOrderCouponRedemptions(Order $order): Collection
     {
-        return CouponRedemption::query()->where('tenant_id', $order->tenant_id)
-            ->where('order_id', $order->id)->whereNull('invoice_id')
-            ->where('status', CouponRedemptionStatus::PENDING->value)
-            ->orderBy('coupon_id')->orderBy('id')->get();
+        return $this->orderRepository->pendingOrderCoupons($order);
     }
 
     // ---------------------------------------------------------------------
@@ -501,8 +485,7 @@ class OrderService extends BaseService implements OrderServiceInterface
                 $actor = $this->authorizeTenantOrderWrite($order, $actor, 'orders.add_note');
             }
 
-            return $order->notes()->create([
-                'tenant_id' => $order->tenant_id,
+            return $this->orderRepository->recordNote($order, [
                 'body' => $body,
                 'is_internal' => $isInternal,
                 'created_by_id' => $actor->id ?? $actor->getKey() ?? null,
@@ -513,8 +496,7 @@ class OrderService extends BaseService implements OrderServiceInterface
 
     private function authorizeTenantOrderWrite(Order $order, TenantAdmin $actor, string $permission): TenantAdmin
     {
-        $staff = TenantAdmin::query()->where('tenant_id', $order->tenant_id)->where('is_active', 1)->where('blocked', 0)
-            ->whereNull('deleted_by_user_at')->findOrFail($actor->id);
+        $staff = $this->orderRepository->activeStaff($order, (int) $actor->id);
         $allowed = app(BranchStaffAccessInterface::class)->branchIdsForActor($staff);
         abort_if($allowed !== null && ! in_array($order->tenant_branch_id, $allowed, true), 404);
         abort_unless($staff->hasPermission($permission), 403);
@@ -552,9 +534,9 @@ class OrderService extends BaseService implements OrderServiceInterface
             } catch (\Throwable $error) {
                 // The savepoint rolls back all tender and inventory work. The
                 // outer order lock keeps fulfillment behind the review marker.
-                $order->refresh();
+                $this->orderRepository->refreshLocked($order);
                 if (! $order->settlement_review_at) {
-                    $order->forceFill(['settlement_review_at' => now()])->save();
+                    $this->orderRepository->flagSettlementReview($order);
                     NotifyOrderSettlementReview::dispatch((int) $order->tenant_id, (int) $order->id)->onQueue('critical')->afterCommit();
                 }
 
@@ -565,12 +547,9 @@ class OrderService extends BaseService implements OrderServiceInterface
                         'wallet-not-found', 'wallet-hold-expired', 'wallet-hold-terminal', 'wallet-tender-mismatch',
                         'wallet-currency-mismatch', 'wallet-idempotency-conflict', 'wallet-held-projection-mismatch', 'wallet-refund-in-progress',
                     ], true);
-                    $order->forceFill([
-                        'wallet_settlement_error' => $code,
-                        'wallet_settlement_attempts' => $attempts,
-                        'wallet_settlement_retry_at' => $terminal ? null : now()->addMinutes(5 * (2 ** ($attempts - 1))),
-                        'wallet_settlement_blocked_at' => $terminal ? now() : null,
-                    ])->save();
+                    $this->orderRepository->recordWalletFailure(
+                        $order, $code, $attempts, $terminal ? null : now()->addMinutes(5 * (2 ** ($attempts - 1))),
+                    );
                     $this->container->make(WalletCaptureRecoveryInterface::class)->recordFailedCapture(
                         (int) $order->tenant_id, (int) $order->id, $order->user_id === null ? null : (int) $order->user_id,
                         (int) $order->currency_id, $code,
@@ -581,12 +560,9 @@ class OrderService extends BaseService implements OrderServiceInterface
                     $terminal = $attempts >= 5 || in_array($error->reason, [
                         'reservation_expired', 'reservation_not_active', 'reservation_without_order', 'capture_amount_mismatch',
                     ], true);
-                    $order->forceFill([
-                        'gift_card_settlement_error' => $error->reason,
-                        'gift_card_settlement_attempts' => $attempts,
-                        'gift_card_settlement_retry_at' => $terminal ? null : now()->addMinutes(5 * (2 ** ($attempts - 1))),
-                        'gift_card_settlement_blocked_at' => $terminal ? now() : null,
-                    ])->save();
+                    $this->orderRepository->recordGiftCardFailure(
+                        $order, $error->reason, $attempts, $terminal ? null : now()->addMinutes(5 * (2 ** ($attempts - 1))),
+                    );
                 }
 
                 return $error;
@@ -608,7 +584,7 @@ class OrderService extends BaseService implements OrderServiceInterface
                 && $order->settlement_review_at !== null && $order->settlement_completed_at === null
                 && ! in_array($order->status, [OrderStatus::CANCELLED, OrderStatus::REFUNDED], true)
                 && $order->wallet_settlement_attempts === $expectedAttempts, 409, __('order::app.settlement-review'));
-            $order->forceFill(['wallet_settlement_blocked_at' => null, 'wallet_settlement_retry_at' => now()])->save();
+            $this->orderRepository->retryWallet($order);
             $this->addNote($order, __('order::app.wallet-settlement-retry-note', ['reason' => $reason]), true, $actor);
             RetryOrderSettlements::dispatch($tenantId, $orderId)->onQueue('critical')->afterCommit();
 
@@ -624,7 +600,7 @@ class OrderService extends BaseService implements OrderServiceInterface
                 && $order->settlement_review_at !== null && $order->settlement_completed_at === null
                 && ! in_array($order->status, [OrderStatus::CANCELLED, OrderStatus::REFUNDED], true)
                 && $order->gift_card_settlement_attempts === $expectedAttempts, 409, __('order::app.settlement-review'));
-            $order->forceFill(['gift_card_settlement_blocked_at' => null, 'gift_card_settlement_retry_at' => now()])->save();
+            $this->orderRepository->retryGiftCard($order);
             $this->addNote($order, __('giftcard::staff.settlement_retry_note', ['reason' => GiftCardService::safeReason($reason)]), true, $actor);
             RetryOrderSettlements::dispatch($tenantId, $orderId)->onQueue('critical')->afterCommit();
 
@@ -654,27 +630,16 @@ class OrderService extends BaseService implements OrderServiceInterface
             $this->container->make(FlashSaleAllocationInterface::class)->captureForOrder((int) $order->tenant_id, (int) $order->id);
         }
         $this->confirmCouponRedemptions($order);
-        $order->forceFill([
-            'settlement_completed_at' => now(),
-            'wallet_settlement_blocked_at' => null,
-            'wallet_settlement_error' => null,
-            'wallet_settlement_retry_at' => null,
-            'gift_card_settlement_blocked_at' => null,
-            'gift_card_settlement_error' => null,
-            'gift_card_settlement_retry_at' => null,
-            'settlement_review_at' => null,
-            'payment_status' => in_array($order->payment_status, [PaymentStatus::REFUNDED, PaymentStatus::PARTIAL_REFUND], true)
+        $this->orderRepository->completeSettlement($order,
+            in_array($order->payment_status, [PaymentStatus::REFUNDED, PaymentStatus::PARTIAL_REFUND], true)
                 ? $order->payment_status : PaymentStatus::PAID,
-        ])->save();
+        );
 
         // Transition to confirmed if still pending
         if ($order->status === OrderStatus::PENDING) {
-            $order->forceFill([
-                'status' => OrderStatus::CONFIRMED,
-            ])->save();
+            $this->orderRepository->transition($order, OrderStatus::CONFIRMED);
 
-            app(OrderOperationsProducerContext::class)->system(fn () => $order->statusHistory()->create([
-                'tenant_id' => $order->tenant_id,
+            app(OrderOperationsProducerContext::class)->system(fn () => $this->orderRepository->recordTransition($order, [
                 'from_status' => OrderStatus::PENDING->value,
                 'to_status' => OrderStatus::CONFIRMED->value,
                 'comment' => 'Payment confirmed via webhook.',
@@ -710,7 +675,7 @@ class OrderService extends BaseService implements OrderServiceInterface
             }
 
             if ($this->hasPhysicalObligation($order)) {
-                $order->forceFill(['payment_status' => PaymentStatus::FAILED])->save();
+                $this->orderRepository->markPaymentFailed($order, cancel: false);
                 Log::warning('Payment failed after dispatch.', ['tenant_id' => $order->tenant_id, 'order_id' => $order->id]);
 
                 return $order;
@@ -727,13 +692,9 @@ class OrderService extends BaseService implements OrderServiceInterface
             // The invoice-level CancelInvoiceWhenAllOrdersCancelled listener
             // then cancels the umbrella invoice and PaymentService refuses
             // further attempts on it — the buyer checks out again.
-            $order->forceFill([
-                'status' => OrderStatus::CANCELLED,
-                'payment_status' => PaymentStatus::FAILED,
-            ])->save();
+            $this->orderRepository->markPaymentFailed($order, cancel: true);
 
-            app(OrderOperationsProducerContext::class)->noHandoff(fn () => app(OrderOperationsProducerContext::class)->system(fn () => $order->statusHistory()->create([
-                'tenant_id' => $order->tenant_id,
+            app(OrderOperationsProducerContext::class)->noHandoff(fn () => app(OrderOperationsProducerContext::class)->system(fn () => $this->orderRepository->recordTransition($order, [
                 'from_status' => $from->value,
                 'to_status' => OrderStatus::CANCELLED->value,
                 'comment' => $reason,
@@ -781,7 +742,7 @@ class OrderService extends BaseService implements OrderServiceInterface
                 (int) $order->id, 'order-confirmed:'.$order->id, (string) $order->gift_card_total);
         }
         $this->consumeLoyaltyReservation($order);
-        $order->forceFill(['internal_tenders_committed_at' => now()])->save();
+        $this->orderRepository->markTendersCommitted($order);
     }
 
     public function mayCancel(Order $order, mixed $actor): bool
@@ -919,11 +880,8 @@ class OrderService extends BaseService implements OrderServiceInterface
             return;
         }
         $inventory = $this->resolveInventoryService();
-        $lines = $order->items()->orderBy('variant_id')->get()->groupBy('variant_id');
-        $holds = InventoryReservation::query()->where('tenant_id', $order->tenant_id)
-            ->where('referenceable_type', $order->getMorphClass())
-            ->where('referenceable_id', $order->id)
-            ->orderBy('id')->lockForUpdate()->get()->groupBy('variant_id');
+        $lines = $this->orderItemRepository->forStock($order)->groupBy('variant_id');
+        $holds = $this->orderRepository->lockedReservations($order)->groupBy('variant_id');
 
         foreach ($lines as $variantId => $items) {
             if (! $variantId) {
