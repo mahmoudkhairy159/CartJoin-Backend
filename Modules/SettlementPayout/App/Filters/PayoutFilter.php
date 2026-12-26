@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\SettlementPayout\App\Filters;
 
+use App\Support\ListDateRange;
 use EloquentFilter\ModelFilter;
 use Modules\SettlementPayout\App\Enums\PayoutStatus;
 
@@ -95,8 +96,8 @@ class PayoutFilter extends ModelFilter
 
     public function dateRange($dates): static
     {
-        if (is_array($dates) && count($dates) === 2) {
-            return $this->whereBetween('created_at', $dates);
+        if (is_array($dates)) {
+            ListDateRange::apply($this, $dates);
         }
 
         return $this;

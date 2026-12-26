@@ -67,6 +67,31 @@ final class OrderPaymentTraceTest extends TestCase
             ->assertJsonValidationErrors('orderId');
     }
 
+    public function test_payment_filters_validate_both_spellings_and_include_the_last_day(): void
+    {
+        $invoice = $this->makeInvoice($this->tenant, '100.00');
+        $payment = $this->invoicePayment($invoice, '100.00');
+        $payment->forceFill(['created_at' => '2026-11-14 23:59:59'])->save();
+        $this->invoicePayment($invoice, '90.00');
+
+        $this->actingAs($this->tenantStaff($this->tenant), 'tenant-api')
+            ->getJson(self::TENANT_PAYMENTS.'?'.http_build_query([
+                'invoice_id' => $invoice->id, 'status' => 'paid', 'provider' => 'paymob',
+                'date_range' => ['2026-11-14', '2026-11-14'], 'amountRange' => ['100.00', '110.00'],
+            ]))->assertOk()->assertJsonPath('data.pagination.total', 1)
+            ->assertJsonPath('data.data.0.id', $payment->id);
+        $this->getJson(self::TENANT_PAYMENTS.'?order_id=1&orderId=2')
+            ->assertUnprocessable()->assertJsonValidationErrors('orderId');
+        $this->actingAs($this->platformStaff(), 'admin-api')
+            ->getJson(self::ADMIN_PAYMENTS.'?search[]=x&amountRange[0][]=1&amountRange[1]=2&invoice_id[]=1')
+            ->assertUnprocessable()->assertJsonValidationErrors(['search', 'amountRange.0', 'invoiceId']);
+
+        $token = Auth::guard('user-api')->login(User::findOrFail($invoice->user_id));
+        $this->withHeader('X-Tenant-ID', (string) $this->tenant->id)->withToken($token)
+            ->getJson(self::USER_PAYMENTS.'?dateRange[]=2026-11-15&dateRange[]=2026-11-14')
+            ->assertUnprocessable()->assertJsonValidationErrors('dateRange.1');
+    }
+
     public function test_direct_legacy_payment_retains_its_amount_without_an_invoice_total(): void
     {
         $order = $this->makeOrder($this->tenant, '29.95');

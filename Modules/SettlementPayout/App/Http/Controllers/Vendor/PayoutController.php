@@ -7,12 +7,12 @@ namespace Modules\SettlementPayout\App\Http\Controllers\Vendor;
 use App\Contracts\Tenancy\TenantContextInterface;
 use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Arr;
 use Modules\SettlementPayout\App\Contracts\SellerBalanceServiceInterface;
 use Modules\SettlementPayout\App\Contracts\SettlementPayoutServiceInterface;
+use Modules\SettlementPayout\App\Http\Requests\Vendor\ListPayoutsRequest;
 use Modules\SettlementPayout\App\Http\Resources\Vendor\Payout\PayoutCollection;
 use Modules\SettlementPayout\App\Http\Resources\Vendor\Payout\PayoutResource;
 
@@ -42,13 +42,13 @@ class PayoutController extends Controller
         return (int) Auth::guard('vendor-api')->user()->vendor_id;
     }
 
-    public function index(Request $request): JsonResponse
+    public function index(ListPayoutsRequest $request): JsonResponse
     {
         $paginator = $this->service->listPayoutsForVendor(
             $this->resolvedTenantId(),
             $this->resolvedVendorId(),
-            $request->query(),
-            (int) $request->get('per_page', 15),
+            $request->filters(),
+            (int) $request->validated('per_page', 15),
             // Resolves PayoutResource's `currency` and `settlement` embeds;
             // both belongsTo, so one query each for the page rather than one
             // per row.

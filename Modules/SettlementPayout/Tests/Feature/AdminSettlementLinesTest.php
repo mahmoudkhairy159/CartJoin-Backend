@@ -137,6 +137,24 @@ class AdminSettlementLinesTest extends TestCase
         $this->getJson($url.'?per_page=0')->assertOk()->assertJsonPath('data.pagination.per_page', 1);
     }
 
+    public function test_finance_filters_reject_nested_values_and_preserve_supported_aliases(): void
+    {
+        $statement = $this->statement();
+        $this->line($statement);
+        $this->line($statement, ['line_type' => SettlementLineType::COMMISSION, 'amount' => '-0.20']);
+        $this->signIn(['settlements.show-all', 'payouts.reconcile']);
+        $url = '/api/admin/v1/settlements/'.$statement->id.'/lines';
+        $this->getJson($url.'?line_type=1')->assertOk()->assertJsonPath('data.pagination.total', 1);
+        $this->getJson($url.'?lineType[]=1&search[]=x')
+            ->assertUnprocessable()->assertJsonValidationErrors(['lineType', 'search']);
+        $this->getJson('/api/admin/v1/settlements?periodFrom[]=x&currency_id[]=1')
+            ->assertUnprocessable()->assertJsonValidationErrors(['periodFrom', 'currencyId']);
+        $this->getJson('/api/admin/v1/settlements?periodFrom=2026-12-15&period_to=2026-12-01')
+            ->assertUnprocessable()->assertJsonValidationErrors('periodTo');
+        $this->getJson('/api/admin/v1/payouts?dateRange[0][]=x&dateRange[1]=2026-11-15&amount_range[]=100')
+            ->assertUnprocessable()->assertJsonValidationErrors(['dateRange.0', 'amountRange']);
+    }
+
     public function test_morph_alias_has_a_readable_source_label(): void
     {
         $original = Relation::morphMap();

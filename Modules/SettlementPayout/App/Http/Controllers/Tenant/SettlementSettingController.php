@@ -8,11 +8,11 @@ use App\Contracts\Tenancy\TenantContextInterface;
 use App\Exceptions\Tenancy\TenantContextMissing;
 use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\Auth;
 use Modules\SettlementPayout\App\Contracts\SettlementSettingServiceInterface;
 use Modules\SettlementPayout\App\Http\Requests\Tenant\SettlementSetting\UpsertSettlementSettingRequest;
+use Modules\SettlementPayout\App\Http\Requests\Tenant\ListSettlementSettingsRequest;
 use Modules\SettlementPayout\App\Http\Resources\Tenant\SettlementSetting\SettlementSettingCollection;
 use Modules\SettlementPayout\App\Http\Resources\Tenant\SettlementSetting\SettlementSettingResource;
 
@@ -40,12 +40,12 @@ class SettlementSettingController extends Controller
         return $tenantId;
     }
 
-    public function index(Request $request): JsonResponse
+    public function index(ListSettlementSettingsRequest $request): JsonResponse
     {
         $paginator = $this->settingService->listForTenant(
             $this->resolvedTenantId(),
-            $request->query(),
-            (int) $request->get('per_page', 15),
+            $request->filters(),
+            (int) $request->validated('per_page', 15),
             // `vendor.translations` — the display name lives in
             // `vendor_translations`, so loading `vendor` alone would N+1.
             ['vendor.translations'],

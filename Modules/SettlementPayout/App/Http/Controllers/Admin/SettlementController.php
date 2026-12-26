@@ -6,10 +6,11 @@ namespace Modules\SettlementPayout\App\Http\Controllers\Admin;
 
 use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\Auth;
 use Modules\SettlementPayout\App\Contracts\SettlementPayoutServiceInterface;
+use Modules\SettlementPayout\App\Http\Requests\Admin\ListSettlementsRequest;
+use Modules\SettlementPayout\App\Http\Requests\Admin\ListSettlementLinesRequest;
 use Modules\SettlementPayout\App\Http\Resources\Admin\Settlement\SettlementCollection;
 use Modules\SettlementPayout\App\Http\Resources\Admin\Settlement\SettlementLineCollection;
 use Modules\SettlementPayout\App\Http\Resources\Admin\Settlement\SettlementResource;
@@ -38,21 +39,21 @@ class SettlementController extends Controller
         );
     }
 
-    public function lines(Request $request, int $settlement): JsonResponse
+    public function lines(ListSettlementLinesRequest $request, int $settlement): JsonResponse
     {
         return $this->successResponse(
             new SettlementLineCollection(
-                $this->service->listSettlementLinesForAdmin($settlement, $request->query(), (int) $request->query('per_page', 15)),
+                $this->service->listSettlementLinesForAdmin($settlement, $request->filters(), (int) $request->validated('per_page', 15)),
             ),
             __('settlementpayout::app.settlements.lines-retrieved'),
         );
     }
 
-    public function index(Request $request): JsonResponse
+    public function index(ListSettlementsRequest $request): JsonResponse
     {
         $paginator = $this->service->listAllSettlements(
-            $request->query(),
-            (int) $request->get('per_page', 15),
+            $request->filters(),
+            (int) $request->validated('per_page', 15),
             // Display-only enrichment: the vendor relation feeds the readable
             // vendor name on list rows (whole relation — Vendor is translatable,
             // never column-projected).

@@ -17,6 +17,7 @@ use Modules\Payment\App\Http\Requests\Api\Payment\InitiateOrderPaymentRequest;
 use Modules\Payment\App\Http\Requests\Api\Payment\ResumeInvoicePaymentRequest;
 use Modules\Payment\App\Http\Requests\Api\Payment\SimulatePaymentRequest;
 use Modules\Payment\App\Http\Requests\Api\Payment\UploadPaymentProofRequest;
+use Modules\Payment\App\Http\Requests\User\ListPaymentsRequest;
 use Modules\Payment\App\Http\Resources\Api\Payment\InvoicePaymentStatusResource;
 use Modules\Payment\App\Http\Resources\Api\Payment\PaymentCollection;
 use Modules\Payment\App\Http\Resources\Api\Payment\PaymentResource;
@@ -48,13 +49,13 @@ class PaymentController extends Controller
      * Scoping is by order ownership, not just tenant — a tenant-only filter
      * returns every other shopper's payments in the same storefront.
      */
-    public function index(Request $request): JsonResponse
+    public function index(ListPaymentsRequest $request): JsonResponse
     {
         $paginator = $this->paymentService->listPaymentsForUser(
             $this->tenantId($request),
             $this->userId(),
-            $request->query(),
-            PerPage::cap($request->get('per_page')),
+            $request->filters(),
+            PerPage::cap($request->validated('per_page')),
         );
 
         return $this->successResponse(new PaymentCollection($paginator));

@@ -11,6 +11,8 @@ use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\Auth;
 use Modules\SettlementPayout\App\Contracts\SettlementPayoutServiceInterface;
+use Modules\SettlementPayout\App\Http\Requests\Vendor\ListSettlementsRequest;
+use Modules\SettlementPayout\App\Http\Requests\Vendor\ListSettlementLinesRequest;
 use Modules\SettlementPayout\App\Http\Resources\Admin\Settlement\SettlementLineCollection;
 use Modules\SettlementPayout\App\Http\Resources\Vendor\Settlement\SettlementCollection;
 use Modules\SettlementPayout\App\Http\Resources\Vendor\Settlement\SettlementResource;
@@ -46,13 +48,13 @@ class SettlementController extends Controller
         return (int) Auth::guard('vendor-api')->user()->vendor_id;
     }
 
-    public function index(Request $request): JsonResponse
+    public function index(ListSettlementsRequest $request): JsonResponse
     {
         $paginator = $this->service->listSettlementsForVendor(
             $this->resolvedTenantId(),
             $this->resolvedVendorId(),
-            $request->query(),
-            (int) $request->get('per_page', 15),
+            $request->filters(),
+            (int) $request->validated('per_page', 15),
             // `currency` resolves SettlementResource's embed; it is a belongsTo,
             // so it costs one query for the page, not one per row.
             ['lines', 'currency'],
@@ -84,11 +86,11 @@ class SettlementController extends Controller
         );
     }
 
-    public function lines(Request $request, int $settlement): JsonResponse
+    public function lines(ListSettlementLinesRequest $request, int $settlement): JsonResponse
     {
         return $this->successResponse(
             new SettlementLineCollection($this->service->listSettlementLinesForVendor($this->resolvedTenantId(), $this->resolvedVendorId(),
-                $settlement, $request->query(), max(1, min(100, (int) $request->query('per_page', 15))))),
+                $settlement, $request->filters(), max(1, min(100, (int) $request->validated('per_page', 15))))),
             __('settlementpayout::app.settlements.lines-retrieved'),
         );
     }

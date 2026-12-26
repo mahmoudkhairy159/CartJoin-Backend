@@ -11,6 +11,7 @@ use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\Auth;
 use Modules\SettlementPayout\App\Contracts\SettlementPayoutServiceInterface;
 use Modules\SettlementPayout\App\Http\Requests\Admin\Payout\HoldPayoutRequest;
+use Modules\SettlementPayout\App\Http\Requests\Admin\ListPayoutsRequest;
 use Modules\SettlementPayout\App\Http\Resources\Admin\Payout\PayoutCollection;
 use Modules\SettlementPayout\App\Http\Resources\Admin\Payout\PayoutResource;
 use Modules\SettlementPayout\App\Http\Resources\FinancePayout\PayoutEventCollection;
@@ -33,11 +34,11 @@ class PayoutController extends Controller
         $this->middleware('permission:payouts.hold')->only(['hold', 'release']);
     }
 
-    public function index(Request $request): JsonResponse
+    public function index(ListPayoutsRequest $request): JsonResponse
     {
         $paginator = $this->service->listAllPayouts(
-            $request->query(),
-            (int) $request->get('per_page', 15),
+            $request->filters(),
+            (int) $request->validated('per_page', 15),
             // Display-only enrichment: readable vendor + settlement references
             // on list rows (settlement_number is a plain column, so it is the
             // one relation here that is safe to column-project; vendor is

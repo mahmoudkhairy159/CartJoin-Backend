@@ -8,7 +8,6 @@ use App\Contracts\Tenancy\TenantContextInterface;
 use App\Exceptions\Tenancy\TenantContextMissing;
 use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\Auth;
 use Modules\SettlementPayout\App\Contracts\SellerBalanceServiceInterface;
@@ -24,6 +23,8 @@ use Modules\SettlementPayout\App\Http\Requests\Tenant\Settlement\ApproveSettleme
 use Modules\SettlementPayout\App\Http\Requests\Tenant\Settlement\DisputeSettlementRequest;
 use Modules\SettlementPayout\App\Http\Requests\Tenant\Settlement\GenerateSettlementRequest;
 use Modules\SettlementPayout\App\Http\Requests\Tenant\Settlement\RollForwardSettlementRequest;
+use Modules\SettlementPayout\App\Http\Requests\Tenant\ListSettlementsRequest;
+use Modules\SettlementPayout\App\Http\Requests\Tenant\ListSettlementLinesRequest;
 use Modules\SettlementPayout\App\Http\Resources\Tenant\Payout\PayoutResource;
 use Modules\SettlementPayout\App\Http\Resources\Tenant\Settlement\SettlementCollection;
 use Modules\SettlementPayout\App\Http\Resources\Tenant\Settlement\SettlementGenerationRunResource;
@@ -63,12 +64,12 @@ class SettlementController extends Controller
         return $tenantId;
     }
 
-    public function index(Request $request): JsonResponse
+    public function index(ListSettlementsRequest $request): JsonResponse
     {
         $paginator = $this->service->listSettlements(
             $this->resolvedTenantId(),
-            $request->query(),
-            (int) $request->get('per_page', 15),
+            $request->filters(),
+            (int) $request->validated('per_page', 15),
             // `vendor.translations` — the display name lives in
             // `vendor_translations`, so loading `vendor` alone would N+1.
             ['lines', 'vendor.translations'],
@@ -240,11 +241,11 @@ class SettlementController extends Controller
         );
     }
 
-    public function lines(Request $request, int $settlement): JsonResponse
+    public function lines(ListSettlementLinesRequest $request, int $settlement): JsonResponse
     {
         return $this->successResponse(
             new SettlementLineCollection($this->service->listSettlementLines($this->resolvedTenantId(), $settlement,
-                $request->query(), (int) $request->query('per_page', 15))),
+                $request->filters(), (int) $request->validated('per_page', 15))),
             __('settlementpayout::app.settlements.lines-retrieved'),
         );
     }

@@ -24,6 +24,7 @@ use Modules\SettlementPayout\App\Http\Requests\Tenant\Payout\ProcessPayoutReques
 use Modules\SettlementPayout\App\Http\Requests\Tenant\Payout\RecordPaidPayoutRequest;
 use Modules\SettlementPayout\App\Http\Requests\Tenant\Payout\RecoverPayoutRequest;
 use Modules\SettlementPayout\App\Http\Requests\Tenant\Payout\VerifyPayoutEvidenceRequest;
+use Modules\SettlementPayout\App\Http\Requests\Tenant\ListPayoutsRequest;
 use Modules\SettlementPayout\App\Http\Resources\Tenant\Payout\PayoutCollection;
 use Modules\SettlementPayout\App\Http\Resources\Tenant\Payout\PayoutResource;
 use Modules\SettlementPayout\App\Http\Resources\FinancePayout\PayoutEventCollection;
@@ -62,12 +63,12 @@ class PayoutController extends Controller
         return [$user?->id, $user ? get_class($user) : null];
     }
 
-    public function index(Request $request): JsonResponse
+    public function index(ListPayoutsRequest $request): JsonResponse
     {
         $paginator = $this->service->listPayouts(
             $this->resolvedTenantId(),
-            $request->query(),
-            (int) $request->get('per_page', 15),
+            $request->filters(),
+            (int) $request->validated('per_page', 15),
             // `vendor.translations` — the display name lives in
             // `vendor_translations`, so loading `vendor` alone would N+1.
             ['settlement', 'events', 'vendor.translations'],
