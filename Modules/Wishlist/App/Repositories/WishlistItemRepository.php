@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Wishlist\App\Repositories;
 
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\Product\App\Models\ProductVariant;
@@ -13,6 +14,31 @@ use Modules\Wishlist\App\Models\WishlistItem;
 
 class WishlistItemRepository extends CustomBaseRepository implements WishlistItemRepositoryInterface
 {
+    public function page(Wishlist $wishlist, int $perPage, ?int $page): LengthAwarePaginator
+    {
+        $tenantId = $wishlist->tenant_id;
+
+        return $this->items($wishlist)->with([
+            'variant' => fn ($variant) => $variant->where('product_variants.tenant_id', $tenantId),
+            'variant.product' => fn ($product) => $product->where('products.tenant_id', $tenantId),
+            'variant.product.vendor', 'variant.product.translations', 'variant.image',
+        ])->latest('added_at')->orderByDesc('id')->paginate($perPage, page: $page);
+    }
+
+    /** Product cards need membership across the full list, including other pages. */
+    public function variantIds(Wishlist $wishlist, int $limit): array
+    {
+        return $this->items($wishlist)->orderBy('id')->limit($limit)
+            ->pluck('variant_id')->map(static fn ($id): int => (int) $id)->all();
+    }
+
+    public function remove(WishlistItem $item): bool
+    {
+        // A model listener may veto the deletion without throwing. Propagate
+        // the failure so the caller's transaction rolls back any cart insert.
+        return $item->delete() ?: throw new \RuntimeException('Could not remove the saved item.');
+    }
+
     public function model(): string
     {
         return WishlistItem::class;
@@ -54,10 +80,11 @@ class WishlistItemRepository extends CustomBaseRepository implements WishlistIte
             ->where('products.tenant_id', $tenantId);
     }
 
-    public function item(Wishlist $wishlist, int $variantId, bool $withProduct = false): ?WishlistItem
+    public function item(Wishlist $wishlist, int $variantId, bool $withProduct = false, bool $lock = false): ?WishlistItem
     {
         return $this->items($wishlist)->where('variant_id', $variantId)
-            ->when($withProduct, fn ($query) => $query->with('variant.product'))->first();
+            ->when($lock, fn (Builder $query) => $query->lockForUpdate())
+            ->when($withProduct, fn (Builder $query) => $query->with('variant.product'))->first();
     }
 
     public function itemCount(Wishlist $wishlist): int

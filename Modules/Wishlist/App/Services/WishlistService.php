@@ -8,33 +8,27 @@ use Exception;
 use Illuminate\Container\Container;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
-use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\BaseModule\App\Services\BaseService;
 use Modules\Cart\App\Contracts\CartServiceInterface;
 use Modules\Settings\App\Contracts\FeaturePolicyServiceInterface;
 use Modules\Wishlist\App\Contracts\WishlistItemRepositoryInterface;
+use Modules\Wishlist\App\Contracts\WishlistRepositoryInterface;
 use Modules\Wishlist\App\Contracts\WishlistServiceInterface;
 use Modules\Wishlist\App\Exceptions\WishlistActionRejected;
 use Modules\Wishlist\App\Exceptions\WishlistItemNotFoundException;
 use Modules\Wishlist\App\Models\Wishlist;
 use Modules\Wishlist\App\Models\WishlistItem;
-use Modules\Wishlist\App\Repositories\WishlistRepository;
 
 class WishlistService extends BaseService implements WishlistServiceInterface
 {
     public function __construct(
-        private readonly WishlistRepository $wishlistRepository,
+        private readonly WishlistRepositoryInterface $wishlistRepository,
         private readonly WishlistItemRepositoryInterface $wishlistItemRepository,
         private readonly Container $container,
         private readonly FeaturePolicyServiceInterface $featurePolicies,
     ) {}
 
-    /**
-     * Resolve the Cart port lazily so that list/add/remove work even before
-     * the Cart module ships a concrete binding (only move-to-cart needs it).
-     *
-     * @throws Exception when no Cart binding exists (Cart module not implemented).
-     */
+    /** A cart resolution failure must leave saved items accessible. */
     protected function cartService(): CartServiceInterface
     {
         try {
@@ -45,17 +39,14 @@ class WishlistService extends BaseService implements WishlistServiceInterface
         }
     }
 
-    protected function getRepository(): CustomBaseRepository
+    protected function getRepository(): WishlistRepositoryInterface
     {
         return $this->wishlistRepository;
     }
 
     public function getOrCreateForUser(int $userId, int $tenantId): Wishlist
     {
-        return Wishlist::firstOrCreate([
-            'user_id' => $userId,
-            'tenant_id' => $tenantId,
-        ]);
+        return $this->wishlistRepository->forBuyer($tenantId, $userId);
     }
 
     public function hasSavedVariant(int $userId, int $tenantId, int $variantId): bool
@@ -77,21 +68,10 @@ class WishlistService extends BaseService implements WishlistServiceInterface
     /** @return array{items: LengthAwarePaginator, variant_ids: list<int>} */
     public function list(Wishlist $wishlist, int $perPage, ?int $page = null): array
     {
-        $items = $wishlist->items()
-            ->with(['variant.product.vendor', 'variant.product.translations', 'variant.image'])
-            ->latest('added_at')
-            ->orderByDesc('id')
-            ->paginate($perPage, page: $page);
-
-        // Product cards only need membership, including variants from other pages.
-        $variantIds = $wishlist->items()
-            ->orderBy('id')
-            ->limit((int) config('wishlist.max_items', 200))
-            ->pluck('variant_id')
-            ->map(static fn ($id): int => (int) $id)
-            ->all();
-
-        return ['items' => $items, 'variant_ids' => $variantIds];
+        return [
+            'items' => $this->wishlistItemRepository->page($wishlist, $perPage, $page),
+            'variant_ids' => $this->wishlistItemRepository->variantIds($wishlist, (int) config('wishlist.max_items', 200)),
+        ];
     }
 
     /**
@@ -143,7 +123,7 @@ class WishlistService extends BaseService implements WishlistServiceInterface
             throw new WishlistItemNotFoundException;
         }
 
-        return (bool) $item->delete();
+        return $this->wishlistItemRepository->remove($item);
     }
 
     /**
@@ -156,7 +136,7 @@ class WishlistService extends BaseService implements WishlistServiceInterface
         // failed delete after a successful add would otherwise leave the
         // variant in both the cart and the wishlist.
         return DB::transaction(function () use ($wishlist, $variantId) {
-            $item = $this->wishlistItemRepository->item($wishlist, $variantId, withProduct: true);
+            $item = $this->wishlistItemRepository->item($wishlist, $variantId, withProduct: true, lock: true);
 
             if (! $item) {
                 throw new WishlistItemNotFoundException;
@@ -171,7 +151,7 @@ class WishlistService extends BaseService implements WishlistServiceInterface
             $cart = $cartService->getOrCreateForUser($wishlist->user_id, $wishlist->tenant_id);
             $cartService->addItem($cart, $variantId, 1);
 
-            return (bool) $item->delete();
+            return $this->wishlistItemRepository->remove($item);
         });
     }
 }

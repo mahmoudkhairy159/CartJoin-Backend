@@ -157,6 +157,21 @@ class WishlistControllerTest extends TestCase
         }
     }
 
+    public function test_vetoed_wishlist_deletion_rolls_back_the_cart_and_never_reports_success(): void
+    {
+        Currency::create(['code' => 'USD', 'name' => 'US Dollar', 'symbol' => '$', 'exchange_rate' => '1.00', 'is_active' => 1]);
+        $variant = $this->createActiveVariant($this->tenant->id);
+        $this->actingAs($this->user, 'user-api')->withHeader('X-Tenant-Id', (string) $this->tenant->id);
+        $this->postJson('/api/user/v1/wishlist/items', ['variant_id' => $variant->id])->assertOk();
+        WishlistItem::deleting(static fn (WishlistItem $item): bool => $item->variant_id !== $variant->id);
+
+        $url = "/api/user/v1/wishlist/items/{$variant->id}";
+        $this->postJson($url.'/move-to-cart')->assertStatus(500)->assertJsonPath('success', false);
+        $this->assertDatabaseCount('cart_items', 0);
+        $this->deleteJson($url)->assertStatus(500)->assertJsonPath('success', false);
+        $this->assertDatabaseHas('wishlist_items', ['variant_id' => $variant->id]);
+    }
+
     public function test_moving_a_saved_item_into_a_full_cart_keeps_both_lists_intact(): void
     {
         config(['cart.max_items' => 1]);
