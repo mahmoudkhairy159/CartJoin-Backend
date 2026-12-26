@@ -9,6 +9,7 @@ use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
+use Modules\Cms\App\Contracts\CmsPageRepositoryInterface;
 use Modules\Cms\App\Models\CmsPage;
 use Modules\Cms\App\Support\CmsPageSlug;
 
@@ -16,7 +17,7 @@ use Modules\Cms\App\Support\CmsPageSlug;
  * Public page reads apply an explicit tenant and publication predicate
  * alongside the model's tenant scope.
  */
-class CmsPageRepository extends CustomBaseRepository
+class CmsPageRepository extends CustomBaseRepository implements CmsPageRepositoryInterface
 {
     public function model(): string
     {

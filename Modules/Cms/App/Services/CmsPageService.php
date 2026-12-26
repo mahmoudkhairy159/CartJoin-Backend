@@ -16,8 +16,8 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
-use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\BaseModule\App\Services\BaseService;
+use Modules\Cms\App\Contracts\CmsPageRepositoryInterface;
 use Modules\Cms\App\Contracts\CmsPageServiceInterface;
 use Modules\Cms\App\Contracts\ContentBlockServiceInterface;
 use Modules\Cms\App\Enums\CmsPageStatus;
@@ -26,7 +26,6 @@ use Modules\Cms\App\Jobs\GenerateCmsPageMediaVariantsJob;
 use Modules\Cms\App\Models\CmsPage;
 use Modules\Cms\App\Models\CmsPageMedia;
 use Modules\Cms\App\Models\CmsPageRevision;
-use Modules\Cms\App\Repositories\CmsPageRepository;
 use Modules\Cms\App\Support\CmsContent;
 use Modules\Cms\App\Support\CmsPageSlug;
 use Modules\Cms\App\Support\CmsPublication;
@@ -48,7 +47,7 @@ class CmsPageService extends BaseService implements CmsPageServiceInterface
     private const PUBLIC_RELATIONS = ['translations', 'media'];
 
     public function __construct(
-        protected CmsPageRepository $cmsPageRepository,
+        protected CmsPageRepositoryInterface $cmsPageRepository,
         private readonly CmsPublication $publication,
         private readonly CmsContent $content,
         private readonly ContentBlockServiceInterface $contentBlocks,
@@ -57,7 +56,7 @@ class CmsPageService extends BaseService implements CmsPageServiceInterface
         private readonly ReferenceDataCache $referenceCache,
     ) {}
 
-    protected function getRepository(): CustomBaseRepository
+    protected function getRepository(): CmsPageRepositoryInterface
     {
         return $this->cmsPageRepository;
     }

@@ -4,12 +4,15 @@ declare(strict_types=1);
 
 namespace Modules\Cms\App\Repositories;
 
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
+use Modules\Cms\App\Contracts\ContentBlockRepositoryInterface;
 use Modules\Cms\App\Models\ContentBlock;
 use Modules\Cms\App\Models\ContentBlockPlacement;
 use Modules\Cms\App\Models\ContentBlockRevision;
 
-class ContentBlockRepository extends CustomBaseRepository
+class ContentBlockRepository extends CustomBaseRepository implements ContentBlockRepositoryInterface
 {
     public function model(): string
     {
@@ -43,7 +46,7 @@ class ContentBlockRepository extends CustomBaseRepository
      * Every active block of a tenant — lets a storefront hydrate all its
      * blocks in one request instead of one call per key.
      */
-    public function getActiveForTenant(int $tenantId, array $with = [])
+    public function getActiveForTenant(int $tenantId, array $with = []): Collection
     {
         return $this->model
             ->newQuery()
@@ -61,7 +64,7 @@ class ContentBlockRepository extends CustomBaseRepository
         return $this->applyTenantPredicate($this->model->newQuery())->whereKey($id)->lockForUpdate()->firstOrFail();
     }
 
-    public function blocksForPlacements(int $tenantId, array $ids, bool $preview, bool $lock = false)
+    public function blocksForPlacements(int $tenantId, array $ids, bool $preview, bool $lock = false): Collection
     {
         return $this->model->withoutActiveScope()
             ->where('tenant_id', $tenantId)
@@ -73,14 +76,14 @@ class ContentBlockRepository extends CustomBaseRepository
             ->get()->keyBy('id');
     }
 
-    public function revisionsForBlock(ContentBlock $block)
+    public function revisionsForBlock(ContentBlock $block): Builder
     {
         return ContentBlockRevision::query()
             ->where('tenant_id', $block->tenant_id)
             ->where('content_block_id', $block->id);
     }
 
-    public function journalPlacements(int $tenantId)
+    public function journalPlacements(int $tenantId): Builder
     {
         return ContentBlockPlacement::query()
             ->where('tenant_id', $tenantId)

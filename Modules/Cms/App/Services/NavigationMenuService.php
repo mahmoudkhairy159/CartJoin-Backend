@@ -8,9 +8,9 @@ use App\Scopes\ActiveScope;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
-use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\BaseModule\App\Services\BaseService;
 use Modules\Category\App\Models\Category;
+use Modules\Cms\App\Contracts\NavigationMenuRepositoryInterface;
 use Modules\Cms\App\Contracts\NavigationMenuServiceInterface;
 use Modules\Cms\App\Enums\NavigationMenuItemLinkType;
 use Modules\Cms\App\Models\CmsPage;
@@ -19,7 +19,6 @@ use Modules\Cms\App\Models\NavigationMenuItem;
 use Modules\Cms\App\Models\NavigationMenuItemTranslation;
 use Modules\Cms\App\Models\NavigationMenuRevision;
 use Modules\Cms\App\Models\NavigationMenuTranslation;
-use Modules\Cms\App\Repositories\NavigationMenuRepository;
 use Modules\Cms\App\Support\CmsContent;
 use Modules\Cms\App\Support\CmsPageSlug;
 use Modules\Cms\App\Support\CmsPublication;
@@ -43,13 +42,13 @@ class NavigationMenuService extends BaseService implements NavigationMenuService
     ];
 
     public function __construct(
-        protected NavigationMenuRepository $navigationMenuRepository,
+        protected NavigationMenuRepositoryInterface $navigationMenuRepository,
         private CmsPublication $publication,
         private CmsContent $content,
         private ReferenceDataCache $referenceCache,
     ) {}
 
-    protected function getRepository(): CustomBaseRepository
+    protected function getRepository(): NavigationMenuRepositoryInterface
     {
         return $this->navigationMenuRepository;
     }

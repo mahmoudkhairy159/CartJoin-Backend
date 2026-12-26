@@ -4,14 +4,16 @@ declare(strict_types=1);
 
 namespace Modules\Cms\App\Repositories;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Validation\ValidationException;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
+use Modules\Cms\App\Contracts\NavigationMenuRepositoryInterface;
 use Modules\Cms\App\Models\NavigationMenu;
 use Modules\Cms\App\Models\NavigationMenuItem;
 use Modules\Cms\App\Models\NavigationMenuItemTranslation;
 use Modules\Cms\App\Models\NavigationMenuRevision;
 
-class NavigationMenuRepository extends CustomBaseRepository
+class NavigationMenuRepository extends CustomBaseRepository implements NavigationMenuRepositoryInterface
 {
     public function model(): string
     {
@@ -89,7 +91,7 @@ class NavigationMenuRepository extends CustomBaseRepository
         return $this->applyTenantPredicate($this->model->newQuery())->whereKey($id)->lockForUpdate()->firstOrFail();
     }
 
-    public function revisionsForMenu(NavigationMenu $menu)
+    public function revisionsForMenu(NavigationMenu $menu): Builder
     {
         return NavigationMenuRevision::query()
             ->where('tenant_id', $menu->tenant_id)

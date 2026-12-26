@@ -1,0 +1,28 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\Cms\App\Contracts;
+
+use Illuminate\Database\Eloquent\Collection;
+use Modules\BaseModule\App\Contracts\CrudRepositoryInterface;
+use Modules\Cms\App\Models\CmsPage;
+
+interface CmsPageRepositoryInterface extends CrudRepositoryInterface
+{
+    public function getPublishedBySlug(int $tenantId, string $slug, array $with = []): ?CmsPage;
+
+    public function getPublishedForTenant(int $tenantId, array $with = []): Collection;
+
+    public function lockPage(int $id, array $with = []): CmsPage;
+
+    public function formerlyPublicAlias(int $tenantId, string $slug): ?object;
+
+    public function publishedById(int $tenantId, int $id, array $with = []): ?CmsPage;
+
+    public function previewById(int $tenantId, int $id, array $with = []): ?CmsPage;
+
+    public function duePageIds(int $tenantId): array;
+
+    public function reserveAliases(CmsPage $page, array $snapshot, bool $publish = false, bool $allowLegacyConflicts = false): void;
+}

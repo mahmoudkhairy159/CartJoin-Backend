@@ -8,14 +8,13 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
-use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\BaseModule\App\Services\BaseService;
+use Modules\Cms\App\Contracts\ContentBlockRepositoryInterface;
 use Modules\Cms\App\Contracts\ContentBlockServiceInterface;
 use Modules\Cms\App\Enums\ContentBlockType;
 use Modules\Cms\App\Models\ContentBlock;
 use Modules\Cms\App\Models\ContentBlockPlacement;
 use Modules\Cms\App\Models\ContentBlockRevision;
-use Modules\Cms\App\Repositories\ContentBlockRepository;
 use Modules\Cms\App\Support\CmsContent;
 use Modules\Cms\App\Support\CmsPublication;
 use Modules\Cms\App\Support\ContentBlockPresentation;
@@ -31,14 +30,14 @@ class ContentBlockService extends BaseService implements ContentBlockServiceInte
     public const DEFAULT_RELATIONS = ['translations', 'publishedRevision'];
 
     public function __construct(
-        protected ContentBlockRepository $contentBlockRepository,
+        protected ContentBlockRepositoryInterface $contentBlockRepository,
         private CmsPublication $publication,
         private ContentBlockPresentation $presentation,
         private ReferenceDataCache $referenceCache,
         private CmsContent $content,
     ) {}
 
-    protected function getRepository(): CustomBaseRepository
+    protected function getRepository(): ContentBlockRepositoryInterface
     {
         return $this->contentBlockRepository;
     }
