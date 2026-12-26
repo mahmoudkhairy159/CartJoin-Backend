@@ -12,10 +12,11 @@ use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Support\Facades\DB;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\Payment\App\Reconciliation\ReconciliationKind;
+use Modules\Refund\App\Contracts\RefundRepositoryInterface;
 use Modules\Refund\App\Enums\RefundStatus;
 use Modules\Refund\App\Models\Refund;
 
-class RefundRepository extends CustomBaseRepository
+class RefundRepository extends CustomBaseRepository implements RefundRepositoryInterface
 {
     public function standaloneRefundLegs(int $tenantId, int $orderId, int $refundId): EloquentCollection
     {
@@ -297,9 +298,36 @@ class RefundRepository extends CustomBaseRepository
             ->paginate(ApiPagination::limit($perPage));
     }
 
+    public function loadTenantDetails(Refund $refund): Refund
+    {
+        return $refund->load([
+            'items' => $this->itemsForOrder((int) $refund->tenant_id, (int) $refund->order_id),
+            'items.orderItem',
+            'statusHistory' => fn ($history) => $history->where('tenant_id', $refund->tenant_id),
+        ]);
+    }
+
+    public function loadOrderItems(int $tenantId, int $orderId, array $refunds): array
+    {
+        return (new EloquentCollection($refunds))
+            ->load(['items' => $this->itemsForOrder($tenantId, $orderId)])
+            ->all();
+    }
+
+    // Refund items carry only foreign keys. Constrain both sides of the link
+    // so a line from a different order cannot be attached to this receipt.
+    private function itemsForOrder(int $tenantId, int $orderId): \Closure
+    {
+        return static fn ($items) => $items->whereHas('orderItem', static fn ($item) => $item
+            ->where('tenant_id', $tenantId)
+            ->where('order_id', $orderId));
+    }
+
     public function findForUser(int $userId, int $tenantId, int $refundId): ?Refund
     {
-        return $this->forUser($userId, $tenantId)->find($refundId);
+        $refund = $this->forUser($userId, $tenantId)->find($refundId);
+
+        return $refund?->load(['items' => $this->itemsForOrder($tenantId, (int) $refund->order_id)]);
     }
 
     private function forUser(int $userId, int $tenantId): Builder

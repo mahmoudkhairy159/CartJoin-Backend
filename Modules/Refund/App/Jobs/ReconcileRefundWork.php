@@ -11,10 +11,10 @@ use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Modules\Refund\App\Contracts\RefundRepositoryInterface;
 use Modules\Refund\App\Contracts\RefundServiceInterface;
 use Modules\Refund\App\Enums\RefundStatus;
 use Modules\Refund\App\Models\Refund;
-use Modules\Refund\App\Repositories\RefundRepository;
 use Modules\Refund\App\Services\RefundReconciliationCheck;
 use Modules\Refund\App\Services\RefundService;
 
@@ -69,7 +69,7 @@ final class ReconcileRefundWork implements ShouldQueue, ServicesExistingTenantOb
     private function discoverAgedDispatches(): void
     {
         $cutoff = now()->subMinutes(10);
-        app(RefundRepository::class)->agedDispatchesNeedingReview($this->tenantId, $cutoff)
+        app(RefundRepositoryInterface::class)->agedDispatchesNeedingReview($this->tenantId, $cutoff)
             ->each(function (Refund $refund): void {
                 DB::transaction(function () use ($refund): void {
                     DB::table('tenants')->where('id', $this->tenantId)->lockForUpdate()->firstOrFail();

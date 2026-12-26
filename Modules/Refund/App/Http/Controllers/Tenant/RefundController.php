@@ -15,6 +15,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Storage;
 use Modules\Cart\App\Exceptions\FeatureUnavailableException;
 use Modules\Order\App\Contracts\OrderServiceInterface;
+use Modules\Refund\App\Contracts\RefundDetailReadInterface;
 use Modules\Refund\App\Contracts\RefundServiceInterface;
 use Modules\Refund\App\Http\Requests\Tenant\Refund\PreviewRefundRequest;
 use Modules\Refund\App\Http\Requests\Tenant\Refund\SettleRefundRequest;
@@ -33,6 +34,7 @@ class RefundController extends Controller
     public function __construct(
         protected readonly RefundServiceInterface $refundService,
         protected readonly OrderServiceInterface $orderService,
+        private readonly RefundDetailReadInterface $details,
     ) {
         Auth::setDefaultDriver('tenant-api');
 
@@ -81,7 +83,7 @@ class RefundController extends Controller
         }
 
         return $this->successResponse(
-            new RefundResource($found->load(['items.orderItem', 'statusHistory'])),
+            new RefundResource($this->details->tenantDetail($found)),
             __('refund::app.refunds.retrieved'),
         );
     }
@@ -127,7 +129,7 @@ class RefundController extends Controller
         }
 
         return $this->successResponse(
-            RefundResource::collection(collect($refunds)->each->load('items')),
+            RefundResource::collection($this->details->createdForOrder($order, $refunds)),
             __('refund::app.refunds.created'),
             201,
         );
@@ -185,7 +187,7 @@ class RefundController extends Controller
         }
 
         return $this->successResponse(
-            new RefundResource($settled->load(['items.orderItem', 'statusHistory'])),
+            new RefundResource($this->details->tenantDetail($settled)),
             __('refund::app.refunds.settled'),
         );
     }
@@ -209,7 +211,7 @@ class RefundController extends Controller
         );
 
         return $this->successResponse(
-            new RefundResource($verified->load(['items.orderItem', 'statusHistory'])),
+            new RefundResource($this->details->tenantDetail($verified)),
             __('refund::app.refunds.verified'),
         );
     }
@@ -236,7 +238,7 @@ class RefundController extends Controller
         );
 
         return $this->successResponse(
-            new RefundResource($withdrawn->load(['items.orderItem', 'statusHistory'])),
+            new RefundResource($this->details->tenantDetail($withdrawn)),
             __('refund::app.refunds.withdrawn'),
         );
     }
