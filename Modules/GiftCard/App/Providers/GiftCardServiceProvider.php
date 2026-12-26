@@ -8,14 +8,15 @@ use App\Jobs\Tenancy\FanOutTenantsJob;
 use Illuminate\Console\Scheduling\Schedule;
 use Modules\GiftCard\App\Console\Commands\MigrateLegacyGiftCardsCommand;
 use Modules\GiftCard\App\Console\Commands\ScrubLegacyGiftCardCodesCommand;
-use Modules\GiftCard\App\Contracts\GiftCardCheckoutInterface;
 use Modules\GiftCard\App\Contracts\GiftCardCartRepositoryInterface;
+use Modules\GiftCard\App\Contracts\GiftCardCheckoutInterface;
 use Modules\GiftCard\App\Contracts\GiftCardDeliveryInterface;
 use Modules\GiftCard\App\Contracts\GiftCardDeliveryRepositoryInterface;
 use Modules\GiftCard\App\Contracts\GiftCardEvidenceRepositoryInterface;
 use Modules\GiftCard\App\Contracts\GiftCardOperationsInterface;
 use Modules\GiftCard\App\Contracts\GiftCardOperationsRepositoryInterface;
 use Modules\GiftCard\App\Contracts\GiftCardPolicyRepositoryInterface;
+use Modules\GiftCard\App\Contracts\GiftCardPolicyServiceInterface;
 use Modules\GiftCard\App\Contracts\GiftCardPurchaseInterface;
 use Modules\GiftCard\App\Contracts\GiftCardPurchaseRepositoryInterface;
 use Modules\GiftCard\App\Contracts\GiftCardRepositoryInterface;
@@ -46,6 +47,7 @@ use Modules\GiftCard\App\Repositories\GiftCardTransactionRepository;
 use Modules\GiftCard\App\Repositories\OrderGiftCardRedemptionRepository;
 use Modules\GiftCard\App\Services\GiftCardDeliveryService;
 use Modules\GiftCard\App\Services\GiftCardOperationsService;
+use Modules\GiftCard\App\Services\GiftCardPolicyService;
 use Modules\GiftCard\App\Services\GiftCardPurchaseService;
 use Modules\GiftCard\App\Services\GiftCardService;
 use Modules\GiftCard\App\Services\GiftCardStaffService;
@@ -85,6 +87,7 @@ class GiftCardServiceProvider extends ModuleServiceProvider
 
     public function register(): void
     {
+        $this->app->bind(GiftCardPolicyServiceInterface::class, GiftCardPolicyService::class);
         parent::register();
         $this->app->bind(GiftCardCartRepositoryInterface::class, GiftCardCartRepository::class);
         $this->app->bind(GiftCardDeliveryRepositoryInterface::class, GiftCardDeliveryRepository::class);

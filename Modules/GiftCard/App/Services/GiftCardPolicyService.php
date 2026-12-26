@@ -7,14 +7,16 @@ namespace Modules\GiftCard\App\Services;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Modules\AuditLog\App\Contracts\AuditLogServiceInterface;
-use Modules\GiftCard\App\Contracts\GiftCardRepositoryInterface;
 use Modules\GiftCard\App\Contracts\GiftCardPolicyRepositoryInterface;
-use Modules\TenantAdmin\App\Models\TenantAdmin;
+use Modules\GiftCard\App\Contracts\GiftCardPolicyServiceInterface;
+use Modules\GiftCard\App\Contracts\GiftCardRepositoryInterface;
 use Modules\GiftCard\App\Enums\GiftCardPolicyStatus;
 use Modules\GiftCard\App\Enums\GiftCardType;
+use Modules\GiftCard\App\Models\GiftCard;
 use Modules\GiftCard\App\Models\GiftCardPolicy;
+use Modules\TenantAdmin\App\Models\TenantAdmin;
 
-final class GiftCardPolicyService
+final class GiftCardPolicyService implements GiftCardPolicyServiceInterface
 {
     public function __construct(private GiftCardRepositoryInterface $cards, private GiftCardPolicyRepositoryInterface $policies) {}
 
@@ -34,7 +36,7 @@ final class GiftCardPolicyService
      * Every represented card type must permit stacking. Disabling issuance
      * leaves previously issued cards spendable under their snapshotted rules.
      *
-     * @param  list<\Modules\GiftCard\App\Models\GiftCard>  $cards
+     * @param  list<GiftCard>  $cards
      */
     public function assertStacking(int $tenantId, array $cards): void
     {

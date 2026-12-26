@@ -8,16 +8,16 @@ use App\Http\Controllers\Controller;
 use App\Traits\ApiResponseTrait;
 use App\Traits\ResolvesTenantContext;
 use Illuminate\Http\JsonResponse;
+use Modules\GiftCard\App\Contracts\GiftCardPolicyServiceInterface;
 use Modules\GiftCard\App\Enums\GiftCardType;
 use Modules\GiftCard\App\Http\Requests\Tenant\UpdateGiftCardPolicyRequest;
 use Modules\GiftCard\App\Http\Resources\Tenant\GiftCardPolicyResource;
-use Modules\GiftCard\App\Services\GiftCardPolicyService;
 
 final class GiftCardPolicyController extends Controller
 {
     use ApiResponseTrait,ResolvesTenantContext;
 
-    public function __construct(private GiftCardPolicyService $service) {}
+    public function __construct(private GiftCardPolicyServiceInterface $service) {}
 
     private function tenantId(): int
     {
