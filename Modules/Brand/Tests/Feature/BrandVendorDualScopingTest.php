@@ -137,6 +137,15 @@ class BrandVendorDualScopingTest extends TestCase
 
     // ─── Dual-Scoping Contract ──────────────────────────────────────────────
 
+    public function test_reference_query_brand_search_respects_the_workspace_before_validation(): void
+    {
+        $this->approve($this->tenantA->id);
+        $url = '/api/vendor/v1/brands?search[]=bad&page=0';
+        $this->actingAs($this->vendorAdmin, 'vendor-api')->getJson($url)->assertNotFound();
+        $this->withHeader('X-Tenant-ID', (string) $this->tenantA->id)->getJson($url)->assertUnprocessable()
+            ->assertJsonValidationErrors(['search', 'page']);
+    }
+
     public function test_approved_workspace_returns_brands_for_that_tenant(): void
     {
         $this->approve($this->tenantA->id);

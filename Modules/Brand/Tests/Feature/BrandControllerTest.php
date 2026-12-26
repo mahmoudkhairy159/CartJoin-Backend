@@ -97,6 +97,18 @@ class BrandControllerTest extends TestCase
         return $brand;
     }
 
+    public function test_reference_query_storefront_brands_accept_letter_aliases_and_keep_truncating_search(): void
+    {
+        $url = '/api/user/v1/brands';
+        $this->withHeader('X-Tenant-ID', (string) $this->tenantA->id);
+        $this->getJson($url.'?name_initial=bad&sort[]=name&search[]=bad&perPage=0')->assertUnprocessable()
+            ->assertJsonValidationErrors(['name_initial', 'sort', 'search', 'per_page']);
+        $this->getJson($url.'?nameInitial=A&sort=name&search='.str_repeat('a', 110).'&perPage=7')
+            ->assertOk()->assertJsonPath('data.pagination.per_page', 7);
+        $this->actingAs($this->platformAdmin, 'admin-api')->getJson('/api/admin/v1/brands/list-dropdown?search[]=x&is_active=bad')
+            ->assertUnprocessable()->assertJsonValidationErrors(['search', 'isActive']);
+    }
+
     public function test_storefront_pages_brands_by_the_localized_name_initial_in_its_own_tenant(): void
     {
         $first = $this->createBrand($this->tenantA->id, 'First Brand');

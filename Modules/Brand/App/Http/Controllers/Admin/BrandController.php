@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Brand\App\Http\Controllers\Admin;
 
-use App\Support\AdminDropdown;
+use App\Support\ApiPagination;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Auth;
 use Modules\BaseModule\App\Http\Controllers\BaseController;
@@ -96,15 +96,15 @@ class BrandController extends BaseController
         return $this->handleIndex($request);
     }
 
-    public function listDropdown(): JsonResponse
+    public function listDropdown(AdminResourceIndexRequest $request): JsonResponse
     {
         try {
-            $filters = request()->only(['search', 'isActive', 'tenantId']);
+            $filters = $request->safe()->only(['search', 'isActive', 'tenantId']);
             $data = $this->brandService->getAll(
                 $filters,
                 with: ['translations'],
                 selected: ['id', 'tenant_id', 'image', 'is_active', 'sort_order', 'created_at'],
-                perPage: AdminDropdown::perPageFromRequestDefault(10),
+                perPage: ApiPagination::limit($request->validated('per_page'), 10),
             );
 
             return $this->successResponse(new BrandDropdownCollection($data));

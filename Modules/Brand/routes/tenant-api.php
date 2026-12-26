@@ -20,9 +20,9 @@ Route::prefix('v1')->name('tenant-api.')->group(function () {
 
     // Brands routes
     Route::controller(BrandController::class)->prefix('brands')->name('brands.')->group(function () {
-        Route::patch('/{id}/toggle-is-active', 'toggleIsActive')->name('toggleIsActive');
+        Route::patch('/{id}/toggle-is-active', 'toggleIsActive')->whereNumber('id')->name('toggleIsActive');
     });
-    Route::apiResource('brands', BrandController::class)->only(['index', 'show', 'store', 'update', 'destroy'])->names([
+    Route::apiResource('brands', BrandController::class)->whereNumber('brand')->only(['index', 'show', 'store', 'update', 'destroy'])->names([
         'index' => 'tenant-api.brands.index',
         'store' => 'tenant-api.brands.store',
         'show' => 'tenant-api.brands.show',

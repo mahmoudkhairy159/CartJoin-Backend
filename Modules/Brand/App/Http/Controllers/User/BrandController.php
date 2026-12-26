@@ -10,9 +10,9 @@ use App\Http\Controllers\Controller;
 use App\Support\ApiPagination;
 use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Modules\Brand\App\Contracts\BrandServiceInterface;
+use Modules\Brand\App\Http\Requests\User\ListBrandsRequest;
 use Modules\Brand\App\resources\User\Brand\BrandCollection;
 use Modules\Brand\App\resources\User\Brand\BrandResource;
 
@@ -48,26 +48,26 @@ class BrandController extends Controller
         return $tenantId;
     }
 
-    public function index(Request $request): JsonResponse
+    public function index(ListBrandsRequest $request): JsonResponse
     {
         try {
             $filters = ['isActive' => 1, 'tenantId' => $this->resolvedTenantId()];
-            $initial = $request->query('name_initial');
-            $search = $request->query('search');
-            if (is_string($initial) && preg_match('/^\p{L}$/u', $initial) === 1) {
+            $initial = $request->validated('name_initial');
+            $search = $request->validated('search');
+            if ($initial !== null) {
                 $filters['nameInitial'] = $initial;
             }
-            if (is_string($search) && trim($search) !== '') {
-                $filters['search'] = mb_substr(trim($search), 0, 100);
+            if ($search !== null && $search !== '') {
+                $filters['search'] = $search;
             }
 
             $data = $this->brandService->getAll(
                 $filters,
                 with: ['translations'],
                 selected: ['id', 'tenant_id', 'image', 'website_url', 'sort_order', 'is_active'],
-                sortBy: $request->query('sort') === 'name' ? 'name' : 'sort_order',
+                sortBy: $request->validated('sort') === 'name' ? 'name' : 'sort_order',
                 sortDirection: 'asc',
-                perPage: ApiPagination::limit($request->query('per_page')),
+                perPage: ApiPagination::limit($request->validated('per_page')),
             );
 
             return $this->successResponse(new BrandCollection($data));

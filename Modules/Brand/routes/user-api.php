@@ -20,7 +20,7 @@ Route::prefix('v1')->name('user-api.')->group(function () {
     // Brands routes
     Route::controller(BrandController::class)->prefix('brands')->name('brands.')->group(function () {
         Route::get('/', 'index')->name('index');
-        Route::get('/{id}', 'show')->name('show');
+        Route::get('/{id}', 'show')->whereNumber('id')->name('show');
     });
 
 });

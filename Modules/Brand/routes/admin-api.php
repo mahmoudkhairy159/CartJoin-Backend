@@ -17,9 +17,9 @@ Route::prefix('v1')->name('admin-api.')->group(function () {
     Route::controller(BrandController::class)->prefix('brands')->name('brands.')->group(function () {
         Route::get('/list-dropdown', 'listDropdown')->name('listDropdown');
         Route::get('/export', 'exportBrands')->name('export');
-        Route::patch('/{id}/toggle-is-active', 'toggleIsActive')->name('toggleIsActive');
+        Route::patch('/{id}/toggle-is-active', 'toggleIsActive')->whereNumber('id')->name('toggleIsActive');
     });
-    Route::apiResource('brands', BrandController::class)->only(['index', 'show', 'store', 'update', 'destroy'])->names([
+    Route::apiResource('brands', BrandController::class)->whereNumber('brand')->only(['index', 'show', 'store', 'update', 'destroy'])->names([
         'index' => 'admin-api.brands.index',
         'store' => 'admin-api.brands.store',
         'show' => 'admin-api.brands.show',

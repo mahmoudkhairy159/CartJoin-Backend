@@ -9,10 +9,10 @@ use App\Http\Controllers\Controller;
 use App\Traits\ApiResponseTrait;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Log;
 use Modules\Brand\App\Contracts\BrandServiceInterface;
+use Modules\Brand\App\Http\Requests\Vendor\ListBrandsRequest;
 use Modules\Brand\App\resources\Vendor\Brand\BrandCollection;
 use Modules\Brand\App\resources\Vendor\Brand\BrandResource;
 
@@ -48,7 +48,7 @@ class BrandController extends Controller
         return app(TenantContextInterface::class)->id();
     }
 
-    public function index(Request $request): JsonResponse
+    public function index(ListBrandsRequest $request): JsonResponse
     {
         try {
             $tenantId = $this->tenantId();
@@ -61,13 +61,13 @@ class BrandController extends Controller
                 [
                     'isActive' => 1,
                     'tenantId' => $tenantId,
-                    'search' => $request->string('search')->trim()->limit(150, '')->toString(),
+                    'search' => $request->validated('search'),
                 ],
                 with: ['translations'],
                 selected: ['id', 'tenant_id', 'image', 'website_url', 'sort_order', 'is_active'],
                 sortBy: 'sort_order',
                 sortDirection: 'asc',
-                perPage: (int) $request->get('per_page', config('app.pagination.per_page'))
+                perPage: (int) $request->validated('per_page', config('app.pagination.per_page'))
             );
 
             return $this->successResponse(new BrandCollection($data));
