@@ -13,6 +13,7 @@ use Illuminate\Validation\ValidationException;
 use Modules\BaseModule\App\Http\Controllers\BaseController;
 use Modules\BaseModule\App\Http\Requests\Admin\AdminResourceIndexRequest;
 use Modules\Vendor\App\Contracts\VendorServiceInterface;
+use Modules\Vendor\App\Enums\VendorExportJobType;
 use Modules\Vendor\App\Http\Requests\Admin\ExportVendorsRequest;
 use Modules\Vendor\App\Http\Requests\Admin\Vendor\ImportVendorsRequest;
 use Modules\Vendor\App\Http\Requests\Admin\Vendor\StoreVendorRequest;
@@ -212,7 +213,7 @@ class VendorController extends BaseController
     public function importPreviewStatus(string $job): JsonResponse
     {
         return $this->handleExportJobResult(
-            $this->vendorService->showExportJob($job, $this->authId()),
+            $this->vendorService->showExportJob($job, $this->authId(), VendorExportJobType::IMPORT_PREVIEW),
             errorStatus: 404,
             successStatus: 200,
         );

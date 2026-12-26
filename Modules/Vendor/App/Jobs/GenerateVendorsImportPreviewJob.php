@@ -11,12 +11,12 @@ use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
-use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Maatwebsite\Excel\Facades\Excel;
+use Modules\BaseModule\App\Jobs\Concerns\ProcessesSpreadsheetRequests;
 use Modules\Vendor\App\Enums\VendorExportJobStatus;
+use Modules\Vendor\App\Enums\VendorExportJobType;
 use Modules\Vendor\App\Imports\VendorsImportPreview;
 use Modules\Vendor\App\Models\VendorExportJob;
 use RuntimeException;
@@ -28,7 +28,7 @@ use Throwable;
  */
 final class GenerateVendorsImportPreviewJob implements RunsWithoutTenancy, ShouldQueue
 {
-    use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
+    use Dispatchable, InteractsWithQueue, ProcessesSpreadsheetRequests, Queueable, SerializesModels;
 
     public int $timeout = 900;
 
@@ -43,42 +43,16 @@ final class GenerateVendorsImportPreviewJob implements RunsWithoutTenancy, Shoul
         $this->onQueue((string) config('vendor.queues.imports', 'imports'));
     }
 
-    public function handle(): void
-    {
-        $lock = Cache::lock(static::class.':'.$this->publicId, $this->timeout + 30);
-        if (! $lock->get()) {
-            return;
-        }
-
-        try {
-            $this->generate();
-        } finally {
-            $lock->release();
-        }
-    }
-
     private function generate(): void
     {
-        $job = DB::transaction(function (): ?VendorExportJob {
-            $locked = VendorExportJob::query()
-                ->where('public_id', $this->publicId)
-                ->lockForUpdate()
-                ->first();
-
-            if ($locked === null || $locked->status->isTerminal()) {
-                return null;
-            }
-
-            $locked->update(['status' => VendorExportJobStatus::PROCESSING->value, 'started_at' => now()]);
-
-            return $locked;
-        });
+        $job = $this->claimSpreadsheet(VendorExportJob::class, VendorExportJobType::IMPORT_PREVIEW, VendorExportJobStatus::PROCESSING);
 
         if ($job === null) {
             return;
         }
 
         try {
+            $this->requireAdminPermission($job->requester_id, 'vendors.import');
             if (! Storage::disk('local')->exists($this->filePath)) {
                 throw new RuntimeException("Import file not found: {$this->filePath}");
             }
@@ -86,7 +60,7 @@ final class GenerateVendorsImportPreviewJob implements RunsWithoutTenancy, Shoul
             $import = new VendorsImportPreview($this->chunkSize, $this->override);
             Excel::import($import, $this->filePath, 'local');
 
-            $job->update([
+            $this->recordProgress($job, [
                 'status' => VendorExportJobStatus::COMPLETED->value,
                 'stats_snapshot' => ImportPreviewResponse::fromImportStats($import->getStats()),
                 'completed_at' => now(),
@@ -106,8 +80,8 @@ final class GenerateVendorsImportPreviewJob implements RunsWithoutTenancy, Shoul
 
     public function failed(Throwable $exception): void
     {
-        VendorExportJob::query()
-            ->where('public_id', $this->publicId)
+        $failed = VendorExportJob::query()
+            ->where('public_id', $this->publicId)->where('type', VendorExportJobType::IMPORT_PREVIEW)
             ->whereIn('status', [VendorExportJobStatus::QUEUED->value, VendorExportJobStatus::PROCESSING->value])
             ->update([
                 'status' => VendorExportJobStatus::FAILED->value,
@@ -115,6 +89,8 @@ final class GenerateVendorsImportPreviewJob implements RunsWithoutTenancy, Shoul
                 'error_message' => null,
             ]);
 
-        Storage::disk('local')->delete($this->filePath);
+        if ($failed) {
+            Storage::disk('local')->delete($this->filePath);
+        }
     }
 }

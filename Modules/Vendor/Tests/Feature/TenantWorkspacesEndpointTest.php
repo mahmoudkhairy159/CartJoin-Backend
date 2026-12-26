@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Vendor\Tests\Feature;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Modules\Settings\App\Contracts\VendorTenantSettingServiceInterface;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\Vendor\App\Enums\TenantVendorStatus;
 use Modules\Vendor\App\Models\TenantVendor;
@@ -143,5 +144,38 @@ class TenantWorkspacesEndpointTest extends TestCase
         $response = $this->getJson('/api/vendor/v1/tenant-workspaces');
 
         $response->assertUnauthorized();
+    }
+
+    public function test_approved_links_to_inactive_or_archived_tenants_cannot_be_listed_or_selected(): void
+    {
+        $active = Tenant::factory()->create();
+        $inactive = Tenant::factory()->create(['is_active' => 0]);
+        $archived = Tenant::factory()->create(['archived_at' => now(), 'is_active' => 1]);
+        foreach ([$inactive, $archived, $active] as $tenant) {
+            $this->relate($this->vendor, $tenant->id, TenantVendorStatus::APPROVED);
+        }
+
+        $this->actingAs($this->vendorAdmin, 'vendor-api');
+        foreach ([$inactive, $archived] as $unavailable) {
+            $this->getJson('/api/vendor/v1/tenant-workspaces?per_page=1&selected_tenant_id='.$unavailable->id)
+                ->assertOk()
+                ->assertJsonPath('data.pagination.total', 1)
+                ->assertJsonPath('data.data.0.tenant.id', $active->id)
+                ->assertJsonPath('data.selected_workspace', null);
+        }
+    }
+
+    public function test_approved_links_do_not_disclose_workspace_terms_after_the_tenant_closes(): void
+    {
+        $tenant = Tenant::factory()->create();
+        $this->relate($this->vendor, $tenant->id, TenantVendorStatus::APPROVED);
+        $terms = app(VendorTenantSettingServiceInterface::class);
+        $this->assertSame($tenant->id, $terms->termsFor($this->vendor->id, $tenant->id)['tenant_id']);
+
+        $tenant->update(['is_active' => 0]);
+        $this->assertNull($terms->termsFor($this->vendor->id, $tenant->id));
+
+        $tenant->forceFill(['is_active' => 1, 'archived_at' => now()])->save();
+        $this->assertNull($terms->termsFor($this->vendor->id, $tenant->id));
     }
 }

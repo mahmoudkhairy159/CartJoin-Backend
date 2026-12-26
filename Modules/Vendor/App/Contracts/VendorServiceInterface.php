@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Vendor\App\Contracts;
 
 use Modules\BaseModule\App\Contracts\BaseServiceInterface;
+use Modules\Vendor\App\Enums\VendorExportJobType;
 
 interface VendorServiceInterface extends BaseServiceInterface
 {
@@ -37,7 +38,7 @@ interface VendorServiceInterface extends BaseServiceInterface
     public function findBySlugApprovedForTenant(string $slug, int $tenantId, array $with = []);
 
     // Export / import-preview job polling (PERF-001)
-    public function showExportJob(string $publicId, ?int $requesterId): array;
+    public function showExportJob(string $publicId, ?int $requesterId, VendorExportJobType $expectedType = VendorExportJobType::EXPORT): array;
 
     public function downloadExportJob(string $publicId, ?int $requesterId): array;
 }

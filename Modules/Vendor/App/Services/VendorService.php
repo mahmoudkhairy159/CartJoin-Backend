@@ -14,6 +14,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use Modules\BaseModule\App\Contracts\PlatformSpreadsheetJobRepositoryInterface;
 use Modules\BaseModule\App\Services\BaseService;
 use Modules\Vendor\App\Contracts\VendorRepositoryInterface;
 use Modules\Vendor\App\Contracts\VendorServiceInterface;
@@ -31,6 +32,8 @@ class VendorService extends BaseService implements VendorServiceInterface
     use UploadFileTrait;
 
     public function __construct(
+        private readonly PlatformSpreadsheetJobRepositoryInterface $spreadsheets,
+
         protected VendorRepositoryInterface $vendorRepository
     ) {
         $this->model = new Vendor;
@@ -231,7 +234,7 @@ class VendorService extends BaseService implements VendorServiceInterface
                 ];
             }
 
-            $job = VendorExportJob::create([
+            $job = new VendorExportJob([
                 'public_id' => Str::uuid()->toString(),
                 'type' => VendorExportJobType::EXPORT->value,
                 'status' => VendorExportJobStatus::QUEUED->value,
@@ -239,6 +242,7 @@ class VendorService extends BaseService implements VendorServiceInterface
                 'filters_snapshot' => $filters,
                 'requested_at' => now(),
             ]);
+            $this->spreadsheets->enqueue($job);
 
             GenerateVendorsExportJob::dispatch($job->public_id);
 
@@ -265,10 +269,10 @@ class VendorService extends BaseService implements VendorServiceInterface
      * previously queued export/import-preview job. Scoped to the requesting
      * platform admin so no other admin can read a job that is not theirs.
      */
-    public function showExportJob(string $publicId, ?int $requesterId): array
+    public function showExportJob(string $publicId, ?int $requesterId, VendorExportJobType $expectedType = VendorExportJobType::EXPORT): array
     {
-        $job = $this->findOwnedExportJob($publicId, $requesterId);
-        if ($job === null) {
+        $job = $this->spreadsheets->owned(VendorExportJob::class, $publicId, $requesterId);
+        if ($job === null || $job->type !== $expectedType) {
             return [
                 'success' => false,
                 'message' => __('basemodule::app.not-found'),
@@ -316,7 +320,7 @@ class VendorService extends BaseService implements VendorServiceInterface
      */
     public function downloadExportJob(string $publicId, ?int $requesterId): array
     {
-        $job = $this->findOwnedExportJob($publicId, $requesterId);
+        $job = $this->spreadsheets->owned(VendorExportJob::class, $publicId, $requesterId);
         if ($job === null || $job->type !== VendorExportJobType::EXPORT) {
             return [
                 'success' => false,
@@ -348,16 +352,6 @@ class VendorService extends BaseService implements VendorServiceInterface
             'path' => $job->file_path,
             'file_name' => 'vendors_export_'.$job->public_id.'.xlsx',
         ];
-    }
-
-    private function findOwnedExportJob(string $publicId, ?int $requesterId): ?VendorExportJob
-    {
-        $job = VendorExportJob::query()->where('public_id', $publicId)->first();
-        if ($job === null || ! $job->belongsToRequester($requesterId)) {
-            return null;
-        }
-
-        return $job;
     }
 
     /**
@@ -410,13 +404,14 @@ class VendorService extends BaseService implements VendorServiceInterface
 
             $filePath = $uploadResult['file_path'];
 
-            $job = VendorExportJob::create([
+            $job = new VendorExportJob([
                 'public_id' => Str::uuid()->toString(),
                 'type' => VendorExportJobType::IMPORT_PREVIEW->value,
                 'status' => VendorExportJobStatus::QUEUED->value,
                 'requester_id' => $requesterId,
                 'requested_at' => now(),
             ]);
+            $this->spreadsheets->enqueue($job);
 
             GenerateVendorsImportPreviewJob::dispatch($job->public_id, $filePath, $chunkSize, $override);
 
@@ -431,6 +426,10 @@ class VendorService extends BaseService implements VendorServiceInterface
                 ],
             ];
         } catch (Exception $e) {
+            if (isset($filePath) && ! ($job->exists ?? false)) {
+                Storage::disk('local')->delete($filePath);
+            }
+
             return [
                 'success' => false,
                 'message' => __('vendor::app.import.failed_to_start'),

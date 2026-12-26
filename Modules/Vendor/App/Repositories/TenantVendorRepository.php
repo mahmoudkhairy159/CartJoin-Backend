@@ -161,6 +161,7 @@ class TenantVendorRepository extends CustomBaseRepository implements TenantVendo
             ->where('vendor_id', $vendorId)
             ->where('status', TenantVendorStatus::APPROVED)
             ->whereHas('vendor', fn (Builder $vendor) => $vendor->where('is_active', 1))
+            ->whereHas('tenant', fn (Builder $tenant) => $tenant->where('is_active', 1)->whereNull('archived_at'))
             ->with('tenant.translations');
     }
 

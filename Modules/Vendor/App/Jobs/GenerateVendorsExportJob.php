@@ -10,11 +10,12 @@ use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
-use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Storage;
 use Maatwebsite\Excel\Facades\Excel;
+use Modules\BaseModule\App\Jobs\Concerns\ProcessesSpreadsheetRequests;
 use Modules\Vendor\App\Enums\VendorExportJobStatus;
+use Modules\Vendor\App\Enums\VendorExportJobType;
 use Modules\Vendor\App\Exports\VendorsExport;
 use Modules\Vendor\App\Models\VendorExportJob;
 use Modules\Vendor\App\Repositories\VendorRepository;
@@ -26,7 +27,7 @@ use Throwable;
  */
 final class GenerateVendorsExportJob implements RunsWithoutTenancy, ShouldQueue
 {
-    use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
+    use Dispatchable, InteractsWithQueue, ProcessesSpreadsheetRequests, Queueable, SerializesModels;
 
     public int $timeout = 900;
 
@@ -38,42 +39,16 @@ final class GenerateVendorsExportJob implements RunsWithoutTenancy, ShouldQueue
         $this->onQueue((string) config('vendor.queues.exports', 'exports'));
     }
 
-    public function handle(): void
-    {
-        $lock = Cache::lock(static::class.':'.$this->publicId, $this->timeout + 30);
-        if (! $lock->get()) {
-            return;
-        }
-
-        try {
-            $this->generate();
-        } finally {
-            $lock->release();
-        }
-    }
-
     private function generate(): void
     {
-        $job = DB::transaction(function (): ?VendorExportJob {
-            $locked = VendorExportJob::query()
-                ->where('public_id', $this->publicId)
-                ->lockForUpdate()
-                ->first();
-
-            if ($locked === null || $locked->status->isTerminal()) {
-                return null;
-            }
-
-            $locked->update(['status' => VendorExportJobStatus::PROCESSING->value, 'started_at' => now()]);
-
-            return $locked;
-        });
+        $job = $this->claimSpreadsheet(VendorExportJob::class, VendorExportJobType::EXPORT, VendorExportJobStatus::PROCESSING);
 
         if ($job === null) {
             return;
         }
 
         try {
+            $this->requireAdminPermission($job->requester_id, 'vendors.export');
             $filters = $job->filters_snapshot ?? [];
             $export = new VendorsExport($filters, 1000);
             $disk = (string) config('vendor.export_disk', 'local');
@@ -85,7 +60,7 @@ final class GenerateVendorsExportJob implements RunsWithoutTenancy, ShouldQueue
 
             $rowCount = app(VendorRepository::class)->getVendorsCountForExport($filters);
 
-            $job->update([
+            $this->recordProgress($job, [
                 'status' => VendorExportJobStatus::COMPLETED->value,
                 'storage_disk' => $disk,
                 'file_path' => $path,
@@ -94,6 +69,9 @@ final class GenerateVendorsExportJob implements RunsWithoutTenancy, ShouldQueue
                 'expires_at' => now()->addHours((int) config('vendor.export_job_expiry_hours', 24)),
             ]);
         } catch (Throwable $e) {
+            if (isset($disk, $path)) {
+                Storage::disk($disk)->delete($path);
+            }
             Log::error('Vendor export generation failed.', [
                 'public_id' => $job->public_id,
                 'exception_type' => $e::class,
@@ -106,7 +84,7 @@ final class GenerateVendorsExportJob implements RunsWithoutTenancy, ShouldQueue
     public function failed(Throwable $exception): void
     {
         VendorExportJob::query()
-            ->where('public_id', $this->publicId)
+            ->where('public_id', $this->publicId)->where('type', VendorExportJobType::EXPORT)
             ->whereIn('status', [VendorExportJobStatus::QUEUED->value, VendorExportJobStatus::PROCESSING->value])
             ->update([
                 'status' => VendorExportJobStatus::FAILED->value,
