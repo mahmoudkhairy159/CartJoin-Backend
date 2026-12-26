@@ -8,9 +8,10 @@ use App\Support\ApiPagination;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
+use Modules\Reports\App\Contracts\BranchOperationsRepositoryInterface;
 use Modules\Tenant\App\Models\TenantBranch;
 
-final class BranchOperationsRepository extends CustomBaseRepository
+final class BranchOperationsRepository extends CustomBaseRepository implements BranchOperationsRepositoryInterface
 {
     public function model(): string
     {

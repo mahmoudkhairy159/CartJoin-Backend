@@ -17,6 +17,7 @@ use Modules\Order\App\Enums\PaymentStatus as OrderPaymentStatus;
 use Modules\Order\App\Models\Order;
 use Modules\Payment\App\Models\Payment;
 use Modules\Reports\App\Contracts\CohortReportServiceInterface;
+use Modules\Reports\App\Contracts\CommerceReportSnapshotRepositoryInterface;
 use Modules\Reports\App\Contracts\ReportServiceInterface;
 use Modules\Reports\App\Jobs\GenerateCustomerCohortSnapshot;
 use Modules\Reports\App\Models\CohortReportExport;
@@ -184,7 +185,7 @@ final class CustomerCohortPipelineTest extends TestCase
 
             return $snapshot;
         });
-        $worker = new CohortReportService(app(CohortReportRepository::class), $proxy, app(TenantContextInterface::class));
+        $worker = new CohortReportService(app(CommerceReportSnapshotRepositoryInterface::class), app(CohortReportRepository::class), $proxy, app(TenantContextInterface::class));
         Storage::disk('local')->put('unrelated-private.json', 'preserve');
         $worker->processExport($row->id);
         Storage::disk('local')->assertMissing('cohort-reports/'.$id.'-1.json');
@@ -210,7 +211,7 @@ final class CustomerCohortPipelineTest extends TestCase
 
             return $snapshot;
         });
-        $worker = new CohortReportService(app(CohortReportRepository::class), $proxy, app(TenantContextInterface::class));
+        $worker = new CohortReportService(app(CommerceReportSnapshotRepositoryInterface::class), app(CohortReportRepository::class), $proxy, app(TenantContextInterface::class));
         $worker->processExport($row->id);
         Storage::disk('local')->assertExists($path);
         self::assertSame(['status' => 'ready'], $service->exportStatus($id, 'tenant-api', $actor->id));

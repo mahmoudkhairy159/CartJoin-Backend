@@ -6,9 +6,10 @@ namespace Modules\Reports\App\Repositories;
 
 use Illuminate\Support\Facades\DB;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
+use Modules\Reports\App\Contracts\CommerceReportSnapshotRepositoryInterface;
 use Modules\Reports\App\Models\CommerceReportSnapshot;
 
-class CommerceReportSnapshotRepository extends CustomBaseRepository
+class CommerceReportSnapshotRepository extends CustomBaseRepository implements CommerceReportSnapshotRepositoryInterface
 {
     public function model(): string
     {

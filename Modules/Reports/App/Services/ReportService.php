@@ -16,6 +16,7 @@ use Illuminate\Support\Str;
 use Modules\AuditLog\App\Contracts\AuditLogServiceInterface;
 use Modules\AuditLog\App\Support\AuditProperties;
 use Modules\Reports\App\Contracts\CohortReportServiceInterface;
+use Modules\Reports\App\Contracts\CommerceReportSnapshotRepositoryInterface;
 use Modules\Reports\App\Contracts\ProfitSnapshotRefreshRepositoryInterface;
 use Modules\Reports\App\Contracts\ReportExportFileRepositoryInterface;
 use Modules\Reports\App\Contracts\ReportGeneratorInterface;
@@ -32,7 +33,6 @@ use Modules\Reports\App\Jobs\ExportTenantReportJob;
 use Modules\Reports\App\Jobs\GenerateProfitSnapshot;
 use Modules\Reports\App\Models\CommerceReportSnapshot;
 use Modules\Reports\App\Models\ReportExportFile;
-use Modules\Reports\App\Repositories\CommerceReportSnapshotRepository;
 use Modules\Reports\App\Services\Generators\ProfitReport;
 use Modules\Reports\App\Support\ReportExportMoney;
 use Modules\Search\App\Contracts\SearchServiceInterface;
@@ -45,7 +45,7 @@ class ReportService implements ReportServiceInterface
 
     /** @param array<string, ReportGeneratorInterface> $generators */
     public function __construct(
-        private readonly CommerceReportSnapshotRepository $snapshots,
+        private readonly CommerceReportSnapshotRepositoryInterface $snapshots,
         private readonly ReportExportFileRepositoryInterface $exports,
         private readonly TenantExistenceReadInterface $tenants,
         private readonly VendorWorkspaceReadInterface $vendors,

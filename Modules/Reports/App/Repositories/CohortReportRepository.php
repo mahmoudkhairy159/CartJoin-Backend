@@ -7,13 +7,14 @@ namespace Modules\Reports\App\Repositories;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
+use Modules\Reports\App\Contracts\CohortReportRepositoryInterface;
 use Modules\Reports\App\Enums\CohortWorkStatus;
 use Modules\Reports\App\Models\CohortReportExport;
 use Modules\Reports\App\Models\CohortReportGeneration;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\Vendor\App\Enums\TenantVendorStatus;
 
-final class CohortReportRepository extends CustomBaseRepository
+final class CohortReportRepository extends CustomBaseRepository implements CohortReportRepositoryInterface
 {
     public function model(): string
     {

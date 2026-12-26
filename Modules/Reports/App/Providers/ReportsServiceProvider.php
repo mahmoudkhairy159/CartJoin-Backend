@@ -8,7 +8,11 @@ use App\Contracts\Tenancy\TenantContextInterface;
 use App\Jobs\Tenancy\FanOutTenantsJob;
 use Illuminate\Console\Scheduling\Schedule;
 use Modules\Reports\App\Console\RefreshLegacyProfitSnapshots;
+use Modules\Reports\App\Contracts\BranchOperationsInterface;
+use Modules\Reports\App\Contracts\BranchOperationsRepositoryInterface;
+use Modules\Reports\App\Contracts\CohortReportRepositoryInterface;
 use Modules\Reports\App\Contracts\CohortReportServiceInterface;
+use Modules\Reports\App\Contracts\CommerceReportSnapshotRepositoryInterface;
 use Modules\Reports\App\Contracts\MerchantLifecycleAggregateInterface;
 use Modules\Reports\App\Contracts\MerchantLifecycleReportRepositoryInterface;
 use Modules\Reports\App\Contracts\MerchantLifecycleReportServiceInterface;
@@ -29,12 +33,15 @@ use Modules\Reports\App\Jobs\ReconcileMerchantLifecycleWork;
 use Modules\Reports\App\Jobs\ReconcileOrderOperationsWork;
 use Modules\Reports\App\Jobs\ReconcileReportExports;
 use Modules\Reports\App\Jobs\ReconcileShoppingFunnelWork;
+use Modules\Reports\App\Repositories\BranchOperationsRepository;
+use Modules\Reports\App\Repositories\CohortReportRepository;
 use Modules\Reports\App\Repositories\CommerceReportSnapshotRepository;
 use Modules\Reports\App\Repositories\MerchantLifecycleReportRepository;
 use Modules\Reports\App\Repositories\OrderOperationsReportRepository;
 use Modules\Reports\App\Repositories\ProfitSnapshotRefreshRepository;
 use Modules\Reports\App\Repositories\ReportExportFileRepository;
 use Modules\Reports\App\Repositories\ShoppingFunnelReportRepository;
+use Modules\Reports\App\Services\BranchOperationsService;
 use Modules\Reports\App\Services\CohortReportService;
 use Modules\Reports\App\Services\Generators\CustomerCohortGenerator;
 use Modules\Reports\App\Services\Generators\DatabaseReportGenerator;
@@ -81,7 +88,10 @@ class ReportsServiceProvider extends ModuleServiceProvider
 
     public function register(): void
     {
-        $this->app->bind(\Modules\Reports\App\Contracts\BranchOperationsInterface::class, \Modules\Reports\App\Services\BranchOperationsService::class);
+        $this->app->bind(BranchOperationsRepositoryInterface::class, BranchOperationsRepository::class);
+        $this->app->bind(CohortReportRepositoryInterface::class, CohortReportRepository::class);
+        $this->app->bind(CommerceReportSnapshotRepositoryInterface::class, CommerceReportSnapshotRepository::class);
+        $this->app->bind(BranchOperationsInterface::class, BranchOperationsService::class);
         parent::register();
         $this->app->bind(ProfitSnapshotRefreshRepositoryInterface::class, ProfitSnapshotRefreshRepository::class);
         $this->app->bind(ProfitSnapshotRefreshInterface::class, ProfitSnapshotRefreshService::class);

@@ -12,20 +12,21 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Modules\Reports\App\Contracts\CohortReportRepositoryInterface;
 use Modules\Reports\App\Contracts\CohortReportServiceInterface;
+use Modules\Reports\App\Contracts\CommerceReportSnapshotRepositoryInterface;
 use Modules\Reports\App\Contracts\ReportServiceInterface;
 use Modules\Reports\App\Enums\CohortActorType;
 use Modules\Reports\App\Enums\CohortWorkStatus;
 use Modules\Reports\App\Jobs\ExportCustomerCohortSnapshot;
 use Modules\Reports\App\Jobs\GenerateCustomerCohortSnapshot;
-use Modules\Reports\App\Repositories\CohortReportRepository;
-use Modules\Reports\App\Repositories\CommerceReportSnapshotRepository;
 use Modules\Reports\App\Services\Generators\CustomerCohortGenerator;
 use Modules\Reports\App\Support\CohortPeriod;
+use Modules\Reports\App\Support\ReportExportMoney;
 
 final readonly class CohortReportService implements CohortReportServiceInterface
 {
-    public function __construct(private CohortReportRepository $repository, private ReportServiceInterface $reports, private TenantContextInterface $context) {}
+    public function __construct(private readonly CommerceReportSnapshotRepositoryInterface $snapshots, private CohortReportRepositoryInterface $repository, private ReportServiceInterface $reports, private TenantContextInterface $context) {}
 
     public function read(?int $tenantId, ?int $vendorId, array $input): array
     {
@@ -100,7 +101,7 @@ final readonly class CohortReportService implements CohortReportServiceInterface
 
                         return;
                     }
-                    app(CommerceReportSnapshotRepository::class)->replace([
+                    $this->snapshots->replace([
                         'tenant_id' => $row->tenant_id, 'report_type' => $row->vendor_id === null ? 'customer-cohorts' : 'vendor_'.$row->vendor_id.'_customer-cohorts',
                         'period_granularity' => 'monthly', 'period_start' => $row->period_start, 'period_end' => $row->period_end,
                         'data' => ['report_type' => 'customer-cohorts', 'period_start' => $row->period_start, 'period_end' => $row->period_end, 'available' => true,
@@ -203,7 +204,7 @@ final readonly class CohortReportService implements CohortReportServiceInterface
                 throw new \RuntimeException('Snapshot changed; request a fresh export.');
             }
             $path = 'cohort-reports/'.$row->public_id.'-'.$row->attempts.'.json';
-            if (! Storage::disk('local')->put($path, json_encode(\Modules\Reports\App\Support\ReportExportMoney::format($snapshot), JSON_THROW_ON_ERROR))) {
+            if (! Storage::disk('local')->put($path, json_encode(ReportExportMoney::format($snapshot), JSON_THROW_ON_ERROR))) {
                 throw new \RuntimeException('Private export storage unavailable.');
             }
             $accepted = DB::transaction(function () use ($row, $path): bool {
