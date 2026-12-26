@@ -6,15 +6,15 @@ namespace Modules\Banner\App\Services;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Validation\ValidationException;
+use Modules\Banner\App\Contracts\BannerDestinationRepositoryInterface;
 use Modules\Banner\App\Contracts\BannerDestinationServiceInterface;
 use Modules\Banner\App\Enums\BannerDestinationType;
-use Modules\Banner\App\Repositories\BannerDestinationRepository;
 use Modules\FlashSale\App\Contracts\FlashSaleAllocationInterface;
 
 final readonly class BannerDestinationService implements BannerDestinationServiceInterface
 {
     public function __construct(
-        private BannerDestinationRepository $repository,
+        private BannerDestinationRepositoryInterface $repository,
         private FlashSaleAllocationInterface $flashSales,
     ) {}
 

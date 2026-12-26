@@ -7,6 +7,7 @@ namespace Modules\Banner\App\Repositories;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
+use Modules\Banner\App\Contracts\BannerDestinationRepositoryInterface;
 use Modules\Banner\App\Enums\BannerDestinationType;
 use Modules\Banner\App\Models\Banner;
 use Modules\Category\App\Models\Category;
@@ -15,7 +16,7 @@ use Modules\FlashSale\App\Models\FlashSale;
 use Modules\Product\App\Models\Product;
 use Prettus\Repository\Eloquent\BaseRepository;
 
-class BannerDestinationRepository extends BaseRepository
+class BannerDestinationRepository extends BaseRepository implements BannerDestinationRepositoryInterface
 {
     public function model(): string
     {

@@ -4,8 +4,12 @@ declare(strict_types=1);
 
 namespace Modules\Banner\App\Providers;
 
+use Modules\Banner\App\Contracts\BannerDestinationRepositoryInterface;
 use Modules\Banner\App\Contracts\BannerDestinationServiceInterface;
+use Modules\Banner\App\Contracts\BannerRepositoryInterface;
 use Modules\Banner\App\Contracts\BannerServiceInterface;
+use Modules\Banner\App\Repositories\BannerDestinationRepository;
+use Modules\Banner\App\Repositories\BannerRepository;
 use Modules\Banner\App\Services\BannerDestinationService;
 use Modules\Banner\App\Services\BannerService;
 use Nwidart\Modules\Support\ModuleServiceProvider;
@@ -54,6 +58,8 @@ class BannerServiceProvider extends ModuleServiceProvider
      */
     protected function registerServices(): void
     {
+        $this->app->bind(BannerDestinationRepositoryInterface::class, BannerDestinationRepository::class);
+        $this->app->bind(BannerRepositoryInterface::class, BannerRepository::class);
         $this->app->bind(BannerDestinationServiceInterface::class, BannerDestinationService::class);
         $this->app->bind(BannerServiceInterface::class, BannerService::class);
     }

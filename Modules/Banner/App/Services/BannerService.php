@@ -13,22 +13,21 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Validation\ValidationException;
 use Modules\Banner\App\Contracts\BannerDestinationServiceInterface;
+use Modules\Banner\App\Contracts\BannerRepositoryInterface;
 use Modules\Banner\App\Contracts\BannerServiceInterface;
 use Modules\Banner\App\Enums\BannerPlacement;
 use Modules\Banner\App\Models\Banner;
-use Modules\Banner\App\Repositories\BannerRepository;
 use Modules\Banner\App\resources\User\Banner\BannerResource;
-use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\BaseModule\App\Services\BaseService;
 
 class BannerService extends BaseService implements BannerServiceInterface
 {
     public function __construct(
-        protected BannerRepository $bannerRepository,
+        protected BannerRepositoryInterface $bannerRepository,
         protected BannerDestinationServiceInterface $destinations,
     ) {}
 
-    protected function getRepository(): CustomBaseRepository
+    protected function getRepository(): BannerRepositoryInterface
     {
         return $this->bannerRepository;
     }

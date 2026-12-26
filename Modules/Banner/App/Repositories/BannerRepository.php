@@ -16,6 +16,7 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
+use Modules\Banner\App\Contracts\BannerRepositoryInterface;
 use Modules\Banner\App\Enums\BannerPlacement;
 use Modules\Banner\App\Jobs\StoreBannerImageSourcesJob;
 use Modules\Banner\App\Models\Banner;
@@ -25,7 +26,7 @@ use Modules\Storefront\App\Contracts\StorefrontDesignRevisionInterface;
 use RuntimeException;
 use Throwable;
 
-class BannerRepository extends CustomBaseRepository
+class BannerRepository extends CustomBaseRepository implements BannerRepositoryInterface
 {
     private const MEDIA_FIELDS = ['image', 'mobile_image'];
 
