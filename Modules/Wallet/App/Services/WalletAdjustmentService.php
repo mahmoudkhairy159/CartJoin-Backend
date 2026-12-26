@@ -298,11 +298,11 @@ final class WalletAdjustmentService implements WalletAdjustmentServiceInterface
                 'direction' => $filters['direction'] ?? null,
             ], static fn ($value) => $value !== null && $value !== ''))
             ->with(['walletAccount.user'])
-            ->paginate(ApiPagination::limit($perPage));
+            ->paginate(ApiPagination::limit($perPage), ['*'], 'page', max(1, (int) ($filters['page'] ?? 1)));
 
         return [
             'items' => $paginator->getCollection()->all(),
-            'pagination' => ['current_page' => $paginator->currentPage(), 'last_page' => $paginator->lastPage(), 'total' => $paginator->total()],
+            'pagination' => ApiPagination::metadata($paginator),
         ];
     }
 

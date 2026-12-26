@@ -17,16 +17,21 @@ final class WalletReviewRuns
 {
     public function __construct(private readonly WalletReviewRunRepository $repository, private readonly WalletSourceOwnershipRepository $ownership) {}
 
-    public function listing(?int $tenant): array
+    public function listing(?int $tenant, int $number = 1): array
     {
-        $page = $this->repository->runs($tenant)->latest('id')->paginate(25);
+        $page = $this->repository->runs($tenant)->latest('id')->paginate(25, ['*'], 'page', $number);
 
         return ['items' => $page->items(), 'pagination' => ApiPagination::metadata($page)];
     }
 
+    public function requireRun(?int $tenant, string $publicId): object
+    {
+        return $this->repository->runs($tenant)->where('public_id', $publicId)->first() ?? throw new WalletNotFoundException;
+    }
+
     public function show(?int $tenant, string $publicId, int $page = 1): array
     {
-        $run = $this->repository->runs($tenant)->where('public_id', $publicId)->first() ?? throw new WalletNotFoundException;
+        $run = $this->requireRun($tenant, $publicId);
         $findings = $this->repository->findings($run);
         $run->finding_count = (clone $findings)->count();
         $run->findings = $findings->forPage(max(1, $page), 50)->get();

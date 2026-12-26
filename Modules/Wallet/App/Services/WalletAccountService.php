@@ -49,7 +49,7 @@ final class WalletAccountService implements WalletAccountServiceInterface
 
         return [
             'items' => $paginator->getCollection()->map(fn (WalletAccount $a) => $this->serializeAccount($a))->all(),
-            'pagination' => $this->pagination($paginator),
+            'pagination' => ApiPagination::metadata($paginator),
         ];
     }
 
@@ -69,12 +69,23 @@ final class WalletAccountService implements WalletAccountServiceInterface
         ];
     }
 
+    public function assertLedgerVisible(int $tenantId, string $publicId, ?int $userId = null): void
+    {
+        $this->ledgerAccount($tenantId, $publicId, $userId);
+    }
+
+    private function ledgerAccount(int $tenantId, string $publicId, ?int $userId): WalletAccount
+    {
+        $account = $userId === null
+            ? $this->accounts->findByPublicId($tenantId, $publicId)
+            : $this->accounts->findForUser($tenantId, $userId, $publicId);
+
+        return $account ?? throw new WalletNotFoundException;
+    }
+
     public function ownLedger(int $tenantId, int $userId, string $publicId, array $filters = []): array
     {
-        $account = $this->accounts->findForUser($tenantId, $userId, $publicId);
-        if ($account === null) {
-            throw new WalletNotFoundException;
-        }
+        $account = $this->ledgerAccount($tenantId, $publicId, $userId);
 
         return $this->ledgerPaginated($tenantId, $account->id, $filters);
     }
@@ -92,11 +103,11 @@ final class WalletAccountService implements WalletAccountServiceInterface
             ->with(['user' => fn ($q) => $q->where('tenant_id', $tenantId), 'currency'])
             ->latest('last_activity_at');
 
-        $paginator = $query->paginate(ApiPagination::limit($perPage));
+        $paginator = $query->paginate(ApiPagination::limit($perPage), ['*'], 'page', max(1, (int) ($filters['page'] ?? 1)));
 
         return [
             'items' => $paginator->getCollection()->map(fn (WalletAccount $a) => $this->serializeAccount($a, withUser: true))->all(),
-            'pagination' => $this->pagination($paginator),
+            'pagination' => ApiPagination::metadata($paginator),
         ];
     }
 
@@ -114,10 +125,7 @@ final class WalletAccountService implements WalletAccountServiceInterface
 
     public function showLedger(int $tenantId, string $publicId, array $filters = []): array
     {
-        $account = $this->accounts->findByPublicId($tenantId, $publicId);
-        if ($account === null) {
-            throw new WalletNotFoundException;
-        }
+        $account = $this->ledgerAccount($tenantId, $publicId, null);
 
         return $this->ledgerPaginated($tenantId, $account->id, $filters);
     }
@@ -195,11 +203,11 @@ final class WalletAccountService implements WalletAccountServiceInterface
             ->when($filters['date_to'] ?? null, fn ($q, $d) => is_string($d) && preg_match('/^\d{4}-\d{2}-\d{2}$/D', $d)
                 ? $q->whereDate('created_at', '<=', $d) : $q->where('created_at', '<=', $d));
 
-        $paginator = $query->paginate(ApiPagination::limit($perPage));
+        $paginator = $query->paginate(ApiPagination::limit($perPage), ['*'], 'page', max(1, (int) ($filters['page'] ?? 1)));
 
         return [
             'items' => $paginator->getCollection()->map(fn ($e) => $this->serializeEntry($e))->all(),
-            'pagination' => $this->pagination($paginator),
+            'pagination' => ApiPagination::metadata($paginator),
         ];
     }
 
@@ -256,15 +264,6 @@ final class WalletAccountService implements WalletAccountServiceInterface
             'value' => $enum->value,
             'name' => $enum->name,
             'label' => $enum->label(),
-        ];
-    }
-
-    private function pagination($paginator): array
-    {
-        return [
-            'current_page' => $paginator->currentPage(),
-            'last_page' => $paginator->lastPage(),
-            'total' => $paginator->total(),
         ];
     }
 

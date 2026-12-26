@@ -13,9 +13,11 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Modules\Wallet\App\Contracts\WalletAccountServiceInterface;
 use Modules\Wallet\App\Contracts\WalletCheckoutInterface;
+use Modules\Wallet\App\Http\Requests\User\Account\ListWalletAccountsRequest;
+use Modules\Wallet\App\Http\Requests\User\Account\ListWalletLedgerRequest;
 use Modules\Wallet\App\Http\Requests\User\Checkout\ApplyWalletRequest;
-use Modules\Wallet\App\Http\Requests\User\Checkout\WalletPreviewRequest;
 use Modules\Wallet\App\Http\Requests\User\Checkout\RemoveWalletRequest;
+use Modules\Wallet\App\Http\Requests\User\Checkout\WalletPreviewRequest;
 
 /**
  * Customer (user-api) Wallet surface.
@@ -39,13 +41,13 @@ final class WalletController extends Controller
     /**
      * List the authenticated customer's accounts for the resolved tenant.
      */
-    public function index(Request $request): JsonResponse
+    public function index(ListWalletAccountsRequest $request): JsonResponse
     {
-        $tenantId = $this->resolvedTenantId($request);
+        $tenantId = $this->resolvedTenantId();
         $userId = (int) $request->user()->id;
 
         return $this->successResponse(
-            $this->accountService->ownAccounts($tenantId, $userId, $request->only(['search', 'currency_id', 'status', 'page', 'per_page'])),
+            $this->accountService->ownAccounts($tenantId, $userId, $request->validated()),
             __('wallet::app.accounts-retrieved')
         );
     }
@@ -55,7 +57,7 @@ final class WalletController extends Controller
      */
     public function show(Request $request, string $publicId): JsonResponse
     {
-        $tenantId = $this->resolvedTenantId($request);
+        $tenantId = $this->resolvedTenantId();
         $userId = (int) $request->user()->id;
 
         return $this->successResponse(
@@ -67,13 +69,13 @@ final class WalletController extends Controller
     /**
      * Paginated semantic ledger history for one of the customer's accounts.
      */
-    public function ledger(Request $request, string $publicId): JsonResponse
+    public function ledger(ListWalletLedgerRequest $request, string $publicId): JsonResponse
     {
-        $tenantId = $this->resolvedTenantId($request);
+        $tenantId = $this->resolvedTenantId();
         $userId = (int) $request->user()->id;
 
         return $this->successResponse(
-            $this->accountService->ownLedger($tenantId, $userId, $publicId, $request->only(['entry_type', 'date_from', 'date_to', 'page', 'per_page'])),
+            $this->accountService->ownLedger($tenantId, $userId, $publicId, $request->validated()),
             __('wallet::app.ledger-retrieved')
         );
     }
@@ -84,7 +86,7 @@ final class WalletController extends Controller
     public function preview(WalletPreviewRequest $request): JsonResponse
     {
         return $this->successResponse(
-            $this->checkout->previewForUser($this->resolvedTenantId($request), (int) $request->user()->id, $request->validated()),
+            $this->checkout->previewForUser($this->resolvedTenantId(), (int) $request->user()->id, $request->validated()),
             __('wallet::app.preview-retrieved')
         );
     }
@@ -95,7 +97,7 @@ final class WalletController extends Controller
     public function apply(ApplyWalletRequest $request): JsonResponse
     {
         return $this->successResponse(
-            $this->checkout->applyForUser($this->resolvedTenantId($request), (int) $request->user()->id, (string) $request->header('Idempotency-Key'), $request->validated()),
+            $this->checkout->applyForUser($this->resolvedTenantId(), (int) $request->user()->id, (string) $request->header('Idempotency-Key'), $request->validated()),
             __('wallet::app.wallet-applied')
         );
     }
@@ -106,7 +108,7 @@ final class WalletController extends Controller
     public function remove(RemoveWalletRequest $request): JsonResponse
     {
         return $this->successResponse(
-            $this->checkout->removeForUser($this->resolvedTenantId($request), (int) $request->user()->id, (string) $request->header('Idempotency-Key'), $request->validated('hold_public_id')),
+            $this->checkout->removeForUser($this->resolvedTenantId(), (int) $request->user()->id, (string) $request->header('Idempotency-Key'), $request->validated('hold_public_id')),
             __('wallet::app.wallet-removed')
         );
     }
@@ -116,7 +118,7 @@ final class WalletController extends Controller
      * carries tenant identity via an X-Tenant-ID header (validated), never
      * from the request body.
      */
-    private function resolvedTenantId(Request $request): int
+    private function resolvedTenantId(): int
     {
         $tenantId = app(TenantContextInterface::class)->id();
 

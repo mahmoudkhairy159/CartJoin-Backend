@@ -8,6 +8,14 @@ controls, reconciliation, liability reporting, audit, and queued exports.
 See `specs/061-wallet/` for the full specification, plan, data model, API
 contracts, and task graph.
 
+## Wallet list and ledger queries
+
+Customer accounts and ledger entries are scoped to the signed-in buyer and store. Staff queries use the resolved store. A different buyer's account, a different store's account or a run outside the selected scope returns 404 even if the page or dates are invalid. Only the platform reporting guard accepts an optional tenant selector. Omit the selector for the platform view. Blank or inconsistent selectors return 422.
+
+* Lists take a positive `page`. Accounts, ledger entries, adjustments and reconciliation cases default to 15 rows and cap `per_page` at 100. Runs and cashback activity have 25 rows per page. Run detail uses `findings_page` with 50 findings per page.
+* The API accepts camelCase and snake_case aliases for supported list filters. Status, entry type, adjustment direction, case type and severity must use the numeric values from their own enums.
+* Ledger filters accept either date boundary independently. A date-only `date_to` includes the full calendar day. A date and time such as `2026-08-31 14:15:00` is an exact bound. An impossible or reversed date range returns the localized 422 validation envelope.
+
 ## Migration Safety (read before running)
 
 Wallet ships **corrective migrations** (Phase 2, T012–T022). The original

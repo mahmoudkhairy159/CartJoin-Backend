@@ -7,12 +7,15 @@ namespace Modules\Wallet\App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 use Modules\Wallet\App\Contracts\WalletReportingServiceInterface;
 use Modules\Wallet\App\DTOs\Lifecycle\WalletAccountStatusCommand;
 use Modules\Wallet\App\Exceptions\WalletNotFoundException;
 use Modules\Wallet\App\Http\Requests\Admin\Account\WalletAccountStatusRequest;
+use Modules\Wallet\App\Http\Requests\Admin\Reporting\ListWalletCasesRequest;
+use Modules\Wallet\App\Http\Requests\Admin\Reporting\ListWalletRunsRequest;
+use Modules\Wallet\App\Http\Requests\Admin\Reporting\ShowWalletRunRequest;
 use Modules\Wallet\App\Http\Requests\Admin\Reporting\WalletOverviewInsightsRequest;
+use Modules\Wallet\App\Http\Requests\Admin\Reporting\WalletOverviewRequest;
 use Modules\Wallet\App\Queries\WalletAccountStatusBreakdownQuery;
 use Modules\Wallet\App\Queries\WalletCaseBreakdownQuery;
 use Modules\Wallet\App\Queries\WalletHoldPressureQuery;
@@ -36,10 +39,10 @@ final class WalletController extends Controller
         $this->middleware('auth:admin-api');
     }
 
-    public function overview(Request $request): JsonResponse
+    public function overview(WalletOverviewRequest $request): JsonResponse
     {
         return $this->successResponse(
-            $this->reportingService->platformOverview($this->withTenantScope($request, ['currency_id'])),
+            $this->reportingService->platformOverview($request->validated()),
             __('wallet::app.overview-retrieved')
         );
     }
@@ -101,30 +104,26 @@ final class WalletController extends Controller
         return $this->successResponse($payload, __('wallet::app.overview-insights-retrieved'));
     }
 
-    public function listRuns(Request $request): JsonResponse
+    public function listRuns(ListWalletRunsRequest $request): JsonResponse
     {
-        $filters = $this->withTenantScope($request, []);
-
-        return $this->successResponse($this->reportingService->listRuns($filters['tenant_id'] ?? null), __('wallet::app.runs-retrieved'));
+        return $this->successResponse($this->reportingService->listRuns($request->reportingTenant(), (int) $request->validated('page', 1)), __('wallet::app.runs-retrieved'));
     }
 
-    public function showRun(Request $request, string $run): JsonResponse
+    public function showRun(ShowWalletRunRequest $request, string $run): JsonResponse
     {
-        $filters = $this->withTenantScope($request, []);
-
-        return $this->successResponse($this->reportingService->showRun($filters['tenant_id'] ?? null, $run, $request->integer('findings_page', 1)), __('wallet::app.runs-retrieved'));
+        return $this->successResponse($this->reportingService->showRun($request->reportingTenant(), $run, (int) $request->validated('findings_page', 1)), __('wallet::app.runs-retrieved'));
     }
 
-    public function cases(Request $request): JsonResponse
+    public function cases(ListWalletCasesRequest $request): JsonResponse
     {
         // Admin sees cross-tenant cases via platformOverview-style listing.
         return $this->successResponse(
-            $this->reportingService->platformCases($this->withTenantScope($request, ['search', 'status', 'severity', 'case_type', 'page', 'per_page'])),
+            $this->reportingService->platformCases($request->validated()),
             __('wallet::app.reconciliation-cases-retrieved')
         );
     }
 
-    public function showCase(Request $request, string $case): JsonResponse
+    public function showCase(string $case): JsonResponse
     {
         return $this->successResponse(
             $this->reportingService->showPlatformCase($case),
@@ -176,21 +175,5 @@ final class WalletController extends Controller
             )),
             __('wallet::app.account-unfrozen')
         );
-    }
-
-    /**
-     * Allowlisted filters plus the optional platform-admin tenant scope.
-     * Accepts the dashboard's `tenantId` query key (and the legacy
-     * `tenant_id`) and normalises it to `tenant_id` for the reporting service.
-     */
-    private function withTenantScope(Request $request, array $keys): array
-    {
-        $filters = $request->only($keys);
-        $tenantId = $request->input('tenantId', $request->input('tenant_id'));
-        if ($tenantId !== null && $tenantId !== '') {
-            $filters['tenant_id'] = (int) $tenantId;
-        }
-
-        return $filters;
     }
 }

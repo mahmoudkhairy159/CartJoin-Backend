@@ -61,7 +61,9 @@ interface WalletReportingServiceInterface
 
     public function startRun(int $tenant, string $key): array;
 
-    public function listRuns(?int $tenant): array;
+    public function listRuns(?int $tenant, int $page = 1): array;
+
+    public function assertRunVisible(?int $tenant, string $id): void;
 
     public function showRun(?int $tenant, string $id, int $page = 1): array;
 

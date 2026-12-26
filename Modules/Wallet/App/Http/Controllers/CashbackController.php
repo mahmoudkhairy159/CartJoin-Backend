@@ -9,9 +9,9 @@ use App\Exceptions\Tenancy\TenantContextMissing;
 use App\Http\Controllers\Controller;
 use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 use Modules\Wallet\App\Contracts\WalletCashbackInterface;
 use Modules\Wallet\App\Http\Requests\Tenant\CashbackPolicyRequest;
+use Modules\Wallet\App\Http\Requests\User\CashbackActivityRequest;
 
 final class CashbackController extends Controller
 {
@@ -32,15 +32,15 @@ final class CashbackController extends Controller
         return $this->successResponse($policy, __('wallet::app.cashback-policy'));
     }
 
-    public function activity(Request $request): JsonResponse
+    public function activity(CashbackActivityRequest $request): JsonResponse
     {
-        $activity = $this->cashback->activity($this->tenantId(), (int) $request->user('user-api')->getKey(), $request->integer('page', 1));
+        $activity = $this->cashback->activity($this->tenantId(), (int) $request->user('user-api')->getKey(), (int) $request->validated('page', 1));
 
         return $this->successResponse($activity, __('wallet::app.cashback-activity'));
     }
 
     private function tenantId(): int
     {
-        return $this->context->id() ?? throw new TenantContextMissing(static::class);
+        return $this->context->id() ?? throw new TenantContextMissing(self::class);
     }
 }

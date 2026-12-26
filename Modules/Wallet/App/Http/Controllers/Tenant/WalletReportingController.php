@@ -6,12 +6,13 @@ namespace Modules\Wallet\App\Http\Controllers\Tenant;
 
 use App\Contracts\Tenancy\TenantContextInterface;
 use App\Http\Controllers\Controller;
-use App\Support\FilterKeys;
 use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 use Modules\Wallet\App\Contracts\WalletReportingServiceInterface;
+use Modules\Wallet\App\Http\Requests\Tenant\Reporting\ListWalletCasesRequest;
+use Modules\Wallet\App\Http\Requests\Tenant\Reporting\ListWalletRunsRequest;
 use Modules\Wallet\App\Http\Requests\Tenant\Reporting\ResolveWalletCaseRequest;
+use Modules\Wallet\App\Http\Requests\Tenant\Reporting\ShowWalletRunRequest;
 use Modules\Wallet\App\Http\Requests\Tenant\Reporting\StartWalletReviewRunRequest;
 use Modules\Wallet\App\Http\Requests\Tenant\Reporting\WalletCaseCommandRequest;
 use Modules\Wallet\App\Http\Requests\Tenant\Reporting\WalletReportRequest;
@@ -33,23 +34,23 @@ final class WalletReportingController extends Controller
     public function liability(WalletReportRequest $request): JsonResponse
     {
         return $this->successResponse(
-            $this->reporting->liability($this->tenantId($request), $request->validated()),
+            $this->reporting->liability($this->tenantId(), $request->validated()),
             __('wallet::app.liability-retrieved')
         );
     }
 
-    public function cases(Request $request): JsonResponse
+    public function cases(ListWalletCasesRequest $request): JsonResponse
     {
         return $this->successResponse(
-            $this->reporting->listCases($this->tenantId($request), FilterKeys::normalize($request->only(['search', 'status', 'severity', 'case_type', 'caseType', 'page', 'per_page']))),
+            $this->reporting->listCases($this->tenantId(), $request->validated()),
             __('wallet::app.reconciliation-cases-retrieved')
         );
     }
 
-    public function showCase(Request $request, string $case): JsonResponse
+    public function showCase(string $case): JsonResponse
     {
         return $this->successResponse(
-            $this->reporting->showCase($this->tenantId($request), $case),
+            $this->reporting->showCase($this->tenantId(), $case),
             __('wallet::app.reconciliation-case-retrieved')
         );
     }
@@ -61,7 +62,7 @@ final class WalletReportingController extends Controller
 
         return $this->successResponse(
             $this->reporting->resolveCase(
-                $this->tenantId($request),
+                $this->tenantId(),
                 $case,
                 $data['resolution_note'],
                 $user ? $user::class : null,
@@ -79,51 +80,51 @@ final class WalletReportingController extends Controller
         $user = $request->user();
 
         return $this->successResponse(
-            $this->reporting->requestExport($this->tenantId($request), $data['export_type'], $data['filters'] ?? [], $user ? $user::class : null, $user ? (int) $user->id : null),
+            $this->reporting->requestExport($this->tenantId(), $data['export_type'], $data['filters'] ?? [], $user ? $user::class : null, $user ? (int) $user->id : null),
             __('wallet::app.export-queued'),
             202
         );
     }
 
-    public function showExport(Request $request, string $export): JsonResponse
+    public function showExport(string $export): JsonResponse
     {
         return $this->successResponse(
-            $this->reporting->showExport($this->tenantId($request), $export),
+            $this->reporting->showExport($this->tenantId(), $export),
             __('wallet::app.export-retrieved')
         );
     }
 
-    public function downloadExport(Request $request, string $export): StreamedResponse
+    public function downloadExport(string $export): StreamedResponse
     {
-        return $this->reporting->downloadExport($this->tenantId($request), $export);
+        return $this->reporting->downloadExport($this->tenantId(), $export);
     }
 
     public function caseCommand(WalletCaseCommandRequest $request, string $case, string $action): JsonResponse
     {
         $actor = $request->user('tenant-api');
 
-        return $this->successResponse($this->reporting->caseCommand($this->tenantId($request), $case, $action, $request->validated(),
+        return $this->successResponse($this->reporting->caseCommand($this->tenantId(), $case, $action, $request->validated(),
             $actor::class, (int) $actor->id), __('wallet::app.reconciliation-case-retrieved'));
     }
 
-    public function listRuns(Request $request): JsonResponse
+    public function listRuns(ListWalletRunsRequest $request): JsonResponse
     {
-        return $this->successResponse($this->reporting->listRuns($this->tenantId($request)), __('wallet::app.runs-retrieved'));
+        return $this->successResponse($this->reporting->listRuns($this->tenantId(), (int) $request->validated('page', 1)), __('wallet::app.runs-retrieved'));
     }
 
-    public function showRun(Request $request, string $run): JsonResponse
+    public function showRun(ShowWalletRunRequest $request, string $run): JsonResponse
     {
-        return $this->successResponse($this->reporting->showRun($this->tenantId($request), $run, $request->integer('findings_page', 1)), __('wallet::app.runs-retrieved'));
+        return $this->successResponse($this->reporting->showRun($this->tenantId(), $run, (int) $request->validated('findings_page', 1)), __('wallet::app.runs-retrieved'));
     }
 
     public function startRun(StartWalletReviewRunRequest $request): JsonResponse
     {
         $data = $request->validated();
 
-        return $this->successResponse($this->reporting->startRun($this->tenantId($request), $data['request_key']), __('wallet::app.run-queued'), 202);
+        return $this->successResponse($this->reporting->startRun($this->tenantId(), $data['request_key']), __('wallet::app.run-queued'), 202);
     }
 
-    private function tenantId(Request $request): int
+    private function tenantId(): int
     {
         return (int) app(TenantContextInterface::class)->id();
     }

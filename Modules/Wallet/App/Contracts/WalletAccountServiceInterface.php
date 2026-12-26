@@ -23,6 +23,8 @@ interface WalletAccountServiceInterface
      */
     public function ownAccount(int $tenantId, int $userId, string $publicId): array;
 
+    public function assertLedgerVisible(int $tenantId, string $publicId, ?int $userId = null): void;
+
     /**
      * Paginated semantic ledger history for one of the customer's accounts.
      *

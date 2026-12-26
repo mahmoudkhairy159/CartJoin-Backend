@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Modules\Wallet\App\Http\Controllers\Tenant;
 
-use App\Support\FilterKeys;
 use App\Contracts\Tenancy\TenantContextInterface;
 use App\Http\Controllers\Controller;
 use App\Traits\ApiResponseTrait;
@@ -13,6 +12,8 @@ use Illuminate\Http\Request;
 use Modules\Wallet\App\Contracts\WalletAccountServiceInterface;
 use Modules\Wallet\App\Contracts\WalletReportingServiceInterface;
 use Modules\Wallet\App\DTOs\Lifecycle\WalletAccountStatusCommand;
+use Modules\Wallet\App\Http\Requests\Tenant\Account\ListWalletAccountsRequest;
+use Modules\Wallet\App\Http\Requests\Tenant\Account\ListWalletLedgerRequest;
 use Modules\Wallet\App\Http\Requests\Tenant\Account\WalletAccountStatusRequest;
 
 /**
@@ -32,26 +33,26 @@ final class WalletAccountController extends Controller
         $this->middleware('auth:tenant-api');
     }
 
-    public function index(Request $request): JsonResponse
+    public function index(ListWalletAccountsRequest $request): JsonResponse
     {
         return $this->successResponse(
-            $this->accountService->listAccounts($this->tenantId($request), FilterKeys::normalize($request->only(['currency_id', 'currencyId', 'status', 'search', 'page', 'per_page']))),
+            $this->accountService->listAccounts($this->tenantId(), $request->validated()),
             __('wallet::app.accounts-retrieved')
         );
     }
 
-    public function show(Request $request, string $account): JsonResponse
+    public function show(string $account): JsonResponse
     {
         return $this->successResponse(
-            $this->accountService->showAccount($this->tenantId($request), $account),
+            $this->accountService->showAccount($this->tenantId(), $account),
             __('wallet::app.account-retrieved')
         );
     }
 
-    public function ledger(Request $request, string $account): JsonResponse
+    public function ledger(ListWalletLedgerRequest $request, string $account): JsonResponse
     {
         return $this->successResponse(
-            $this->accountService->showLedger($this->tenantId($request), $account, FilterKeys::normalize($request->only(['entry_type', 'entryType', 'date_from', 'dateFrom', 'date_to', 'dateTo', 'page', 'per_page']))),
+            $this->accountService->showLedger($this->tenantId(), $account, $request->validated()),
             __('wallet::app.ledger-retrieved')
         );
     }
@@ -106,7 +107,7 @@ final class WalletAccountController extends Controller
         $user = $request->user();
 
         return new WalletAccountStatusCommand(
-            tenantId: $this->tenantId($request),
+            tenantId: $this->tenantId(),
             accountPublicId: $account,
             reasonCode: $data['reason_code'],
             note: $data['note'] ?? null,
@@ -115,7 +116,7 @@ final class WalletAccountController extends Controller
         );
     }
 
-    private function tenantId(Request $request): int
+    private function tenantId(): int
     {
         return (int) app(TenantContextInterface::class)->id();
     }
