@@ -46,7 +46,7 @@ final readonly class CustomerDataExportService implements CustomerDataExportInte
                 return $existing;
             }
 
-            $job = UserExportJob::query()->create([
+            $job = new UserExportJob([
                 'public_id' => Str::uuid()->toString(),
                 'type' => UserExportJobType::CUSTOMER_PORTABILITY,
                 'status' => UserExportJobStatus::QUEUED,
@@ -56,6 +56,7 @@ final readonly class CustomerDataExportService implements CustomerDataExportInte
                 'requested_at' => now(),
                 'expires_at' => now()->addDay(),
             ]);
+            $this->exports->persistRequest($job);
             $this->audit->recordTransactional(null, 'customer.data_export_requested', $job, [], $actor);
             GenerateCustomerDataExport::dispatch($job->public_id)->afterCommit();
 

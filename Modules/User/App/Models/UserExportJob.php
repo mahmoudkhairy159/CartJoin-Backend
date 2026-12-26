@@ -61,15 +61,6 @@ class UserExportJob extends Model
         return $this->belongsTo(Tenant::class);
     }
 
-    /**
-     * True when the requesting actor (same guard + id) may view/download this job.
-     */
-    public function belongsToRequester(string $requesterGuard, ?int $requesterId): bool
-    {
-        return $this->requester_guard === $requesterGuard
-            && (int) $this->requester_id === (int) $requesterId;
-    }
-
     public function isExpired(): bool
     {
         return $this->expires_at !== null && $this->expires_at->isPast();

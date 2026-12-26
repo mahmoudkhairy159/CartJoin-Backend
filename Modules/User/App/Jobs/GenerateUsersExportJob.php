@@ -8,17 +8,19 @@ use App\Contracts\Tenancy\RunsWithoutTenancy;
 use App\Contracts\Tenancy\TenantContextInterface;
 use App\Enums\Tenancy\Origin;
 use App\Enums\Tenancy\Surface;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
-use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Storage;
 use Maatwebsite\Excel\Facades\Excel;
+use Modules\BaseModule\App\Jobs\Concerns\ProcessesSpreadsheetRequests;
 use Modules\TenantAdmin\App\Models\TenantAdmin;
 use Modules\User\App\Enums\UserExportJobStatus;
+use Modules\User\App\Enums\UserExportJobType;
 use Modules\User\App\Exports\UsersExport;
 use Modules\User\App\Models\UserExportJob;
 use Throwable;
@@ -32,7 +34,7 @@ use Throwable;
  */
 final class GenerateUsersExportJob implements RunsWithoutTenancy, ShouldQueue
 {
-    use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
+    use Dispatchable, InteractsWithQueue, ProcessesSpreadsheetRequests, Queueable, SerializesModels;
 
     public int $timeout = 900;
 
@@ -44,36 +46,9 @@ final class GenerateUsersExportJob implements RunsWithoutTenancy, ShouldQueue
         $this->onQueue((string) config('user.queues.exports', 'exports'));
     }
 
-    public function handle(): void
-    {
-        $lock = Cache::lock(static::class.':'.$this->publicId, $this->timeout + 30);
-        if (! $lock->get()) {
-            return;
-        }
-
-        try {
-            $this->generate();
-        } finally {
-            $lock->release();
-        }
-    }
-
     private function generate(): void
     {
-        $job = DB::transaction(function (): ?UserExportJob {
-            $locked = UserExportJob::query()
-                ->where('public_id', $this->publicId)
-                ->lockForUpdate()
-                ->first();
-
-            if ($locked === null || $locked->status->isTerminal()) {
-                return null;
-            }
-
-            $locked->update(['status' => UserExportJobStatus::PROCESSING->value, 'started_at' => now()]);
-
-            return $locked;
-        });
+        $job = $this->claimSpreadsheet(UserExportJob::class, UserExportJobType::EXPORT, UserExportJobStatus::PROCESSING);
 
         if ($job === null) {
             return;
@@ -87,6 +62,7 @@ final class GenerateUsersExportJob implements RunsWithoutTenancy, ShouldQueue
                 $context = app(TenantContextInterface::class);
                 $tenant = $context->resolve((int) $job->tenant_id, Surface::BACKGROUND_WORK);
                 $requester = TenantAdmin::query()->eligible()->where('tenant_id', $tenant->id)
+                    ->where('branch_access_restricted', 0)
                     ->find($job->requester_id);
                 if (! $requester?->hasPermission('users.export')) {
                     throw new \RuntimeException('Customer export access was revoked.');
@@ -97,10 +73,14 @@ final class GenerateUsersExportJob implements RunsWithoutTenancy, ShouldQueue
                 $rowCount = $context->run($tenant, Surface::BACKGROUND_WORK, Origin::UNIT_OF_WORK,
                     fn () => $this->storeExport($filters, $path, $disk));
             } else {
+                if ($job->requester_guard !== 'admin-api') {
+                    throw new AuthorizationException;
+                }
+                $this->requireAdminPermission($job->requester_id, 'users.export');
                 $rowCount = $this->storeExport($filters, $path, $disk);
             }
 
-            $job->update([
+            $this->recordProgress($job, [
                 'status' => UserExportJobStatus::COMPLETED->value,
                 'storage_disk' => $disk,
                 'file_path' => $path,
@@ -109,6 +89,9 @@ final class GenerateUsersExportJob implements RunsWithoutTenancy, ShouldQueue
                 'expires_at' => now()->addHours((int) config('user.export_job_expiry_hours', 24)),
             ]);
         } catch (Throwable $e) {
+            if (isset($disk, $path)) {
+                Storage::disk($disk)->delete($path);
+            }
             Log::error('User export generation failed.', [
                 'public_id' => $job->public_id,
                 'exception_type' => $e::class,
@@ -121,7 +104,7 @@ final class GenerateUsersExportJob implements RunsWithoutTenancy, ShouldQueue
     public function failed(Throwable $exception): void
     {
         UserExportJob::query()
-            ->where('public_id', $this->publicId)
+            ->where('public_id', $this->publicId)->where('type', UserExportJobType::EXPORT)
             ->whereIn('status', [UserExportJobStatus::QUEUED->value, UserExportJobStatus::PROCESSING->value])
             ->update([
                 'status' => UserExportJobStatus::FAILED->value,

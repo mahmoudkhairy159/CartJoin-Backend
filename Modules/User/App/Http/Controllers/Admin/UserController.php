@@ -14,6 +14,7 @@ use Illuminate\Support\Facades\Storage;
 use Modules\BaseModule\App\Http\Controllers\BaseController;
 use Modules\BaseModule\App\Http\Requests\Admin\AdminResourceIndexRequest;
 use Modules\User\App\Contracts\UserServiceInterface;
+use Modules\User\App\Enums\UserExportJobType;
 use Modules\User\App\Http\Requests\Admin\ExportUsersRequest;
 use Modules\User\App\Http\Requests\Admin\User\ImportUsersRequest;
 use Modules\User\App\Http\Requests\Admin\User\StoreUserRequest;
@@ -341,7 +342,7 @@ class UserController extends BaseController
     public function importPreviewStatus(string $job): JsonResponse
     {
         return $this->handleImportResult(
-            $this->userService->showExportJob($job, $this->guard, $this->authId())
+            $this->userService->showExportJob($job, $this->guard, $this->authId(), UserExportJobType::IMPORT_PREVIEW)
         );
     }
 
@@ -366,8 +367,6 @@ class UserController extends BaseController
 
     /**
      * Restore user account
-     *
-     * @param  int  $id
      */
     public function closedAccount(int $id): JsonResponse
     {

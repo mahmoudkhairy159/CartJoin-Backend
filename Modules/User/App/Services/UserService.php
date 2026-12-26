@@ -23,7 +23,9 @@ use Illuminate\Validation\ValidationException;
 use Modules\AuditLog\App\Contracts\AuditLogServiceInterface;
 use Modules\Auth\App\Contracts\User\GlobalCustomerRecoveryServiceInterface;
 use Modules\BaseModule\App\Services\BaseService;
+use Modules\User\App\Contracts\CustomerDataExportRepositoryInterface;
 use Modules\User\App\Contracts\CustomerDuplicateCaseRepositoryInterface;
+use Modules\User\App\Contracts\TenantCustomerRepositoryInterface;
 use Modules\User\App\Contracts\UserRepositoryInterface;
 use Modules\User\App\Contracts\UserServiceInterface;
 use Modules\User\App\Enums\UserExportJobStatus;
@@ -44,6 +46,10 @@ class UserService extends BaseService implements UserServiceInterface
     use UploadFileTrait;
 
     public function __construct(
+        private readonly TenantCustomerRepositoryInterface $customers,
+
+        private readonly CustomerDataExportRepositoryInterface $exports,
+
         protected UserRepositoryInterface $userRepository,
         private readonly CustomerDuplicateCaseRepositoryInterface $duplicateCases,
         private readonly GlobalCustomerRecoveryServiceInterface $recovery,
@@ -297,7 +303,7 @@ class UserService extends BaseService implements UserServiceInterface
 
             $tenantId = isset($filters['customerTenantId']) ? (int) $filters['customerTenantId'] : (isset($filters['tenantId']) ? (int) $filters['tenantId'] : null);
 
-            $job = UserExportJob::create([
+            $job = new UserExportJob([
                 'public_id' => Str::uuid()->toString(),
                 'tenant_id' => $tenantId,
                 'type' => UserExportJobType::EXPORT->value,
@@ -307,6 +313,7 @@ class UserService extends BaseService implements UserServiceInterface
                 'filters_snapshot' => $filters,
                 'requested_at' => now(),
             ]);
+            $this->exports->persistRequest($job);
 
             GenerateUsersExportJob::dispatch($job->public_id);
 
@@ -334,10 +341,10 @@ class UserService extends BaseService implements UserServiceInterface
      * actor so no other admin/tenant-admin/vendor-admin can read a job that
      * is not theirs.
      */
-    public function showExportJob(string $publicId, string $requesterGuard, ?int $requesterId): array
+    public function showExportJob(string $publicId, string $requesterGuard, ?int $requesterId, UserExportJobType $expectedType = UserExportJobType::EXPORT): array
     {
         $job = $this->findOwnedExportJob($publicId, $requesterGuard, $requesterId);
-        if ($job === null) {
+        if ($job === null || $job->type !== $expectedType) {
             return [
                 'success' => false,
                 'message' => __('basemodule::app.not-found'),
@@ -421,21 +428,7 @@ class UserService extends BaseService implements UserServiceInterface
 
     private function findOwnedExportJob(string $publicId, string $requesterGuard, ?int $requesterId): ?UserExportJob
     {
-        $query = UserExportJob::query()->where('public_id', $publicId);
-        if ($requesterGuard === 'tenant-api') {
-            $tenantId = app(TenantContextInterface::class)->id();
-            if ($tenantId === null) {
-                return null;
-            }
-            $query->where('tenant_id', $tenantId);
-        }
-
-        $job = $query->first();
-        if ($job === null || ! $job->belongsToRequester($requesterGuard, $requesterId)) {
-            return null;
-        }
-
-        return $job;
+        return $this->exports->staffJob($publicId, $requesterGuard, $requesterId, app(TenantContextInterface::class)->id());
     }
 
     /**
@@ -496,7 +489,7 @@ class UserService extends BaseService implements UserServiceInterface
 
             $filePath = $uploadResult['file_path'];
 
-            $job = UserExportJob::create([
+            $job = new UserExportJob([
                 'public_id' => Str::uuid()->toString(),
                 'tenant_id' => $tenantId,
                 'type' => UserExportJobType::IMPORT_PREVIEW->value,
@@ -505,6 +498,7 @@ class UserService extends BaseService implements UserServiceInterface
                 'requester_id' => $requesterId,
                 'requested_at' => now(),
             ]);
+            $this->exports->persistRequest($job);
 
             GenerateUsersImportPreviewJob::dispatch($job->public_id, $filePath, $chunkSize, $tenantId, $override);
 
@@ -519,6 +513,10 @@ class UserService extends BaseService implements UserServiceInterface
                 ],
             ];
         } catch (Exception $e) {
+            if (isset($filePath) && ! ($job->exists ?? false)) {
+                Storage::disk('local')->delete($filePath);
+            }
+
             return [
                 'success' => false,
                 'message' => __('user::app.import.failed_to_start'),
@@ -541,7 +539,6 @@ class UserService extends BaseService implements UserServiceInterface
 
     private function localRelationship(int $userId): TenantCustomer
     {
-        return TenantCustomer::query()->where('tenant_id', app(TenantContextInterface::class)->id())
-            ->where('user_id', $userId)->firstOrFail();
+        return $this->customers->requireRelationship(app(TenantContextInterface::class)->id(), $userId);
     }
 }

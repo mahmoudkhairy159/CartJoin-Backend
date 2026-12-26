@@ -63,4 +63,25 @@ final class CustomerDataExportRepository extends CustomBaseRepository implements
         return UserExportJob::query()->where('requester_guard', 'user-api')->whereNull('tenant_id')
             ->where('type', UserExportJobType::CUSTOMER_PORTABILITY->value);
     }
+
+    public function persistRequest(UserExportJob $job): void
+    {
+        if ($job->exists || $job->requester_id < 1 || ! $job->save()) {
+            throw new \RuntimeException('Unable to persist the customer export request.');
+        }
+    }
+
+    public function staffJob(string $publicId, string $guard, ?int $requesterId, ?int $tenantId): ?UserExportJob
+    {
+        if ($requesterId < 1 || ! in_array($guard, ['admin-api', 'tenant-api'], true)
+            || ($guard === 'tenant-api' && $tenantId < 1)) {
+            return null;
+        }
+
+        return UserExportJob::query()->where('public_id', $publicId)
+            ->where('requester_guard', $guard)->where('requester_id', $requesterId)
+            ->whereIn('type', [UserExportJobType::EXPORT->value, UserExportJobType::IMPORT_PREVIEW->value])
+            ->when($guard === 'tenant-api', fn ($query) => $query->where('tenant_id', $tenantId))
+            ->first();
+    }
 }

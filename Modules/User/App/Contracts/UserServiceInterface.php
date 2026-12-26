@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\User\App\Contracts;
 
 use Modules\BaseModule\App\Contracts\BaseServiceInterface;
+use Modules\User\App\Enums\UserExportJobType;
 
 interface UserServiceInterface extends BaseServiceInterface
 {
@@ -39,7 +40,7 @@ interface UserServiceInterface extends BaseServiceInterface
     public function updateUserLastLoginAt($user);
 
     // Export / import-preview job polling (PERF-001)
-    public function showExportJob(string $publicId, string $requesterGuard, ?int $requesterId): array;
+    public function showExportJob(string $publicId, string $requesterGuard, ?int $requesterId, UserExportJobType $expectedType = UserExportJobType::EXPORT): array;
 
     public function downloadExportJob(string $publicId, string $requesterGuard, ?int $requesterId): array;
 }

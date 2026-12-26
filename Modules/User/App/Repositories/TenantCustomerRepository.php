@@ -24,4 +24,10 @@ final class TenantCustomerRepository extends BaseRepository implements TenantCus
             'user_id' => $userId,
         ]);
     }
+
+    public function requireRelationship(?int $tenantId, int $userId): TenantCustomer
+    {
+        return TenantCustomer::query()->whereNotNull('tenant_id')->where('tenant_id', $tenantId)
+            ->where('user_id', $userId)->firstOrFail();
+    }
 }

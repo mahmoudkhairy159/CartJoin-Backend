@@ -14,6 +14,7 @@ use Illuminate\Support\Facades\Storage;
 use Modules\BaseModule\App\Http\Controllers\BaseController;
 use Modules\BaseModule\App\Http\Requests\Tenant\TenantResourceIndexRequest;
 use Modules\User\App\Contracts\UserServiceInterface;
+use Modules\User\App\Enums\UserExportJobType;
 use Modules\User\App\Http\Requests\Tenant\ExportUsersRequest;
 use Modules\User\App\Http\Requests\Tenant\User\ImportUsersRequest;
 use Modules\User\App\Http\Requests\Tenant\User\ListTenantUsersRequest;
@@ -366,7 +367,7 @@ class UserController extends BaseController
     public function importPreviewStatus(string $job): JsonResponse
     {
         return $this->handleImportResult(
-            $this->userService->showExportJob($job, $this->guard, $this->authId())
+            $this->userService->showExportJob($job, $this->guard, $this->authId(), UserExportJobType::IMPORT_PREVIEW)
         );
     }
 
