@@ -27,6 +27,32 @@ class VendorRefundScopingTest extends TestCase
         $this->refunds = app(RefundServiceInterface::class);
     }
 
+    public function test_vendor_search_matches_order_numbers_but_never_internal_refund_details(): void
+    {
+        $vendor = Vendor::factory()->create();
+        $order = $this->createOrder('40.00', null, $vendor->id);
+        $items = $this->createOrderItems($order, [
+            ['line_total' => '40.00', 'vendor_id' => $vendor->id],
+        ]);
+        $this->createPaidPayment($order, '40.00', PaymentGatewayProvider::COD);
+        $refund = $this->refunds->initiate($order, $this->linePayload($items), '40.00', $this->makeTenantAdmin())[0];
+        $refund->forceFill([
+            'reason' => 'private-customer-message',
+            'failure_reason' => 'private-service-message',
+            'provider_refund_id' => 'private-provider-reference',
+        ])->saveQuietly();
+
+        $count = fn (array $filters): int => $this->refunds->listForVendor($vendor->id, $this->tenantId, $filters)->total();
+        $this->assertSame(1, $count(['search' => $order->order_number, 'orderId' => $order->id]));
+        foreach (['private-customer-message', 'private-service-message', 'private-provider-reference'] as $value) {
+            $this->assertSame(0, $count(['search' => $value]));
+        }
+        $this->assertSame(0, $count(['orderId' => $order->id + 1]));
+        $this->assertSame(0, $count(['dateRange' => ['2001-01-01', '2001-01-02']]));
+        $date = $refund->created_at->toDateString();
+        $this->assertSame(1, $count(['dateRange' => [$date, $date]]));
+    }
+
     public function test_vendor_can_only_see_own_refunds_cross_vendor_is_404(): void
     {
         $vendorA = Vendor::factory()->create();

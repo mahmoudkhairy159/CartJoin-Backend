@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Refund\App\Repositories;
 
 use App\Support\ApiPagination;
+use App\Support\ListDateRange;
 use DateTimeInterface;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
@@ -207,19 +208,35 @@ class RefundRepository extends CustomBaseRepository implements RefundRepositoryI
 
     public function listForVendor(int $vendorId, int $tenantId, array $filters = [], int $perPage = 15): LengthAwarePaginator
     {
-        return $this->whereOwnedByVendor($vendorId, $tenantId)
-            ->with(['currency', 'order:id,order_number', 'payment:id,provider_transaction_id'])
-            ->filter($filters)
-            ->latest()
-            ->paginate(ApiPagination::limit($perPage));
+        $query = $this->vendorReferences($vendorId, $tenantId)
+            ->filter(array_intersect_key($filters, array_flip(['orderId', 'paymentId', 'status'])));
+
+        // The vendor portal searches the order number. Refund reasons and
+        // processing failures are private even when the seller owns a line.
+        $number = trim($filters['search'] ?? '');
+        if ($number !== '') {
+            $query->whereHas('order', fn ($order) => $order->where('tenant_id', $tenantId)
+                ->whereLike('order_number', "%{$number}%"));
+        }
+        if (isset($filters['dateRange'])) {
+            ListDateRange::apply($query, $filters['dateRange'], 'refunds.created_at');
+        }
+
+        return $query->latest()->paginate(ApiPagination::limit($perPage));
     }
 
     public function findForVendor(int $vendorId, int $tenantId, int $refundId): ?Refund
     {
-        return $this->whereOwnedByVendor($vendorId, $tenantId)
-            ->with(['currency', 'order:id,order_number', 'payment:id,provider_transaction_id'])
-            ->where('id', $refundId)
-            ->first();
+        return $this->vendorReferences($vendorId, $tenantId)->find($refundId);
+    }
+
+    private function vendorReferences(int $vendorId, int $tenantId): Builder
+    {
+        return $this->whereOwnedByVendor($vendorId, $tenantId)->with([
+            'currency',
+            'order' => fn ($order) => $order->where('tenant_id', $tenantId)->select('id', 'order_number'),
+            'payment' => fn ($payment) => $payment->where('tenant_id', $tenantId)->select('id', 'provider_transaction_id'),
+        ]);
     }
 
     /**
