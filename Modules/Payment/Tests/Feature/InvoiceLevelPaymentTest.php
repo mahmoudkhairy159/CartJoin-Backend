@@ -45,6 +45,7 @@ use Modules\Payment\App\Jobs\ResumeCheckoutPayments;
 use Modules\Payment\App\Models\Payment;
 use Modules\Payment\App\Models\PaymentGateway;
 use Modules\Payment\App\Models\PaymentIntent;
+use Modules\Payment\App\Models\PaymentIntentOrderAllocation;
 use Modules\Payment\App\Models\PaymentReconciliationCase;
 use Modules\Payment\App\Reconciliation\CaseLedger;
 use Modules\Payment\App\Reconciliation\ProviderObservation;
@@ -754,5 +755,61 @@ class InvoiceLevelPaymentTest extends TestCase
         }
 
         return $invoice->fresh();
+    }
+
+    public function test_a_refused_attempt_count_cannot_dead_letter_a_payment(): void
+    {
+        Http::preventStrayRequests();
+        config(['payment.test_adapter_enabled' => true, 'payment.expiry_inquiry_max_attempts' => 1]);
+        $invoice = $this->createInvoiceForOrders([$this->createOrder('20.00')]);
+        PaymentGateway::factory()->paymob()->create(['tenant_id' => $this->tenantId]);
+        $this->payments->initiate($invoice, 'paymob');
+        $this->travel(2)->hours();
+        Payment::updating(static fn (Payment $payment): bool => ! $payment->isDirty('inquiry_attempts'));
+        try {
+            $this->payments->expireStalePayments($this->tenantId);
+        } catch (\RuntimeException $e) {
+            self::assertSame('Payment changes were not persisted.', $e->getMessage());
+        }
+        self::assertSame(0, (int) Payment::sole()->inquiry_attempts);
+        $this->assertDatabaseCount('payment_reconciliation_cases', 0);
+        Http::assertNothingSent();
+    }
+
+    public function test_a_refused_allocation_rolls_back_before_contacting_the_provider(): void
+    {
+        Http::preventStrayRequests();
+        config(['payment.test_adapter_enabled' => true]);
+        $invoice = $this->createInvoiceForOrders([$this->createOrder('20.00'), $this->createOrder('15.00')]);
+        PaymentGateway::factory()->paymob()->create(['tenant_id' => $this->tenantId]);
+        PaymentIntentOrderAllocation::creating(static fn (): bool => false);
+        try {
+            $this->payments->initiate($invoice, 'paymob');
+            self::fail('An intent must preserve every allocation.');
+        } catch (\RuntimeException $e) {
+            self::assertSame('Payment allocation was not persisted.', $e->getMessage());
+        }
+        $this->assertDatabaseCount('payment_intents', 0);
+        $this->assertDatabaseCount('payments', 0);
+        Http::assertNothingSent();
+    }
+
+    public function test_one_misassigned_order_blocks_the_whole_payment_attempt(): void
+    {
+        Http::preventStrayRequests();
+        config(['payment.test_adapter_enabled' => true]);
+        $other = $this->createOrder('15.00');
+        $invoice = $this->createInvoiceForOrders([$this->createOrder('20.00'), $other]);
+        $other->forceFill(['user_id' => User::factory()->create(['tenant_id' => $this->tenantId])->id])->save();
+        PaymentGateway::factory()->paymob()->create(['tenant_id' => $this->tenantId]);
+
+        try {
+            $this->payments->initiate($invoice, 'paymob');
+            self::fail('A buyer cannot pay for a different customer.');
+        } catch (InvoicePaymentUnavailable) {
+            $this->assertDatabaseCount('payment_intents', 0);
+            $this->assertDatabaseCount('payments', 0);
+        }
+        Http::assertNothingSent();
     }
 }

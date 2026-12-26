@@ -39,4 +39,6 @@ interface PaymentIntentRepositoryInterface
     public function allocations(PaymentIntent $intent): Collection;
 
     public function changeCodIntent(Payment $payment, array $changes): void;
+
+    public function saveChanges(PaymentIntent $record, array $changes): void;
 }

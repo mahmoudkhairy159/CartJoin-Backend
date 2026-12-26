@@ -7,6 +7,7 @@ namespace Modules\Payment\App\Contracts;
 use Modules\Invoice\App\Models\Invoice;
 use Modules\Payment\App\Enums\PaymentGatewayProvider;
 use Modules\Payment\App\Models\CheckoutPaymentOperation;
+use Modules\Payment\App\Models\PaymentIntent;
 
 interface CheckoutPaymentOperationRepositoryInterface
 {
@@ -17,4 +18,6 @@ interface CheckoutPaymentOperationRepositoryInterface
     public function current(Invoice $invoice): ?CheckoutPaymentOperation;
 
     public function blockUnallocated(Invoice $invoice): void;
+
+    public function assignIntent(CheckoutPaymentOperation $operation, PaymentIntent $intent): void;
 }

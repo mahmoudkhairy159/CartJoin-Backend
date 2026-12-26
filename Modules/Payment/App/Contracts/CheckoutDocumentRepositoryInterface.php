@@ -6,10 +6,8 @@ namespace Modules\Payment\App\Contracts;
 
 use Illuminate\Database\Eloquent\Collection;
 use Modules\Invoice\App\Models\Invoice;
-use Modules\Order\App\Enums\OrderAddressTypeCode;
 use Modules\Order\App\Enums\PaymentStatusCode;
 use Modules\Order\App\Models\Order;
-use Modules\Order\App\Models\OrderAddress;
 use Modules\Payment\App\DTOs\OrderTenderTotals;
 
 interface CheckoutDocumentRepositoryInterface
@@ -42,11 +40,11 @@ interface CheckoutDocumentRepositoryInterface
 
     public function mirrorOrderStatus(int $tenantId, array $orderIds, PaymentStatusCode $status, array $extra): void;
 
-    public function orderAddress(Order $order, OrderAddressTypeCode $type): ?OrderAddress;
-
     public function loadCheckoutDetails(Invoice $invoice): void;
 
     public function isGuest(Invoice $invoice): bool;
 
     public function lockOrderOrFail(int $tenantId, int $orderId): Order;
+
+    public function recordSettlement(Order $record, array $changes): void;
 }

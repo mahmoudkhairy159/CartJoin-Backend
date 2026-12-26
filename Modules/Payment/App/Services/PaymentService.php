@@ -645,7 +645,8 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
         $allocations = [];
         $allocatedTotal = '0.00';
         foreach ($this->documents->openOrders($invoice) as $order) {
-            if ((int) $order->currency_id !== (int) $invoice->currency_id) {
+            if ((int) $order->user_id !== (int) $invoice->user_id
+                || (int) $order->currency_id !== (int) $invoice->currency_id) {
                 throw new InvoicePaymentUnavailable(__('payment::app.payment-terms-frozen'));
             }
 
@@ -667,7 +668,9 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
             throw new InvoicePaymentUnavailable(__('payment::app.payment-terms-frozen'));
         }
         $this->intentRepository->recordAllocations($intent, $allocations);
-        $operation?->update(['payment_intent_id' => $intent->id]);
+        if ($operation !== null) {
+            $this->operations->assignIntent($operation, $intent);
+        }
 
         return $intent;
     }
@@ -1199,11 +1202,11 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
             ]);
 
             // Update order payment status.
-            $order->forceFill([
+            $this->documents->recordSettlement($order, [
                 'payment_status' => OrderPaymentStatus::PAID,
                 'paid_at' => now(),
                 'settlement_requested_at' => now(),
-            ])->save();
+            ]);
 
             $this->webhooks->publishAfterCommit(new PaymentSucceeded($payment->fresh()));
         });
@@ -1291,7 +1294,7 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
                     [...$this->reconciliationPaymentSources($payment), 'payment_event_id' => (int) $event->id],
                     $review,
                 );
-                $event->update(['payload' => [...$payload,
+                $this->eventRepository->saveChanges($event, ['payload' => [...$payload,
                     '_cartjoin_reconciliation' => $review, '_cartjoin_payment_id' => (int) $payment->id]]);
             } else {
                 $this->resolveHostedIntentCase($payment, $trusted);
@@ -1571,7 +1574,7 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
         // BE-3 item 1: a recovered publication is still a publication — the
         // recovered attempt gets the same TTL as a fresh one so it cannot sit
         // PENDING forever outside the expiry sweeper's reach.
-        $intent->update([
+        $this->intentRepository->saveChanges($intent, [
             ...($intent->provider_intent_id === null ? ['provider_intent_id' => $observation->providerIntentId] : []),
             'expires_at' => now()->addMinutes(max(1, (int) config('payment.online_attempt_ttl_minutes', 60))),
         ]);
@@ -1680,7 +1683,7 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
 
                 // Unknown — leave the payment alone and count the attempt.
                 $attempts = (int) $payment->inquiry_attempts + 1;
-                $payment->forceFill(['inquiry_attempts' => $attempts, 'last_inquiry_at' => now()])->save();
+                $this->paymentRepository->saveChanges($payment, ['inquiry_attempts' => $attempts, 'last_inquiry_at' => now()]);
                 if ($attempts >= $this->inquiryLimit()) {
                     // BE-1 pattern: at the cap the sweeper stops retrying and
                     // dead-letters the attempt to the reconciliation desk
@@ -1824,12 +1827,12 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
                 return false;
             }
             $this->recordInquiryEvent($current, $observation);
-            $locked->forceFill([
+            $this->eventRepository->saveChanges($locked, [
                 'tenant_id' => (int) $payment->tenant_id,
                 'processed' => true,
                 'processed_at' => now(),
                 'payload' => [...($locked->payload ?? []), '_cartjoin_replayed_at' => now()->toISOString()],
-            ])->save();
+            ]);
 
             return true;
         }, 3);
@@ -1955,8 +1958,8 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
             'currency' => $this->resolveInvoiceCurrencyCode($invoice),
             'order_reference' => $intent->metadata['merchant_attempt_reference'],
             'apple_pay' => $applePay,
-            'shipping_data' => $this->extractInvoiceShippingData($invoice),
-            'billing_data' => $this->extractInvoiceBillingData($invoice),
+            'shipping_data' => $this->gatewayAddress($invoice, OrderAddressTypeCode::SHIPPING),
+            'billing_data' => $this->gatewayAddress($invoice, OrderAddressTypeCode::BILLING),
             ...($returnUrl !== null ? ['return_url' => $returnUrl] : []),
         ];
 
@@ -2048,7 +2051,7 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
                 || $this->attempts->hasPaymentForIntent($locked)) {
                 return;
             }
-            $locked->update([
+            $this->intentRepository->saveChanges($locked, [
                 'provider_intent_id' => $result['provider_intent_id'] ?? $locked->provider_intent_id,
                 'client_secret_reference' => $result['client_secret_reference'] ?? $locked->client_secret_reference,
                 'status' => PaymentIntentStatus::PROCESSING,
@@ -2112,7 +2115,7 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
                         && $allocations->hasHeldAllocations((int) $invoice->tenant_id, $orderIds)) {
                         $proofExpiresAt = now()->addHours(24);
                         $allocations->extendForBankProof((int) $invoice->tenant_id, $orderIds, $proofExpiresAt);
-                        $payment->update(['metadata' => [...$payment->metadata, 'proof_expires_at' => $proofExpiresAt->toISOString()]]);
+                        $this->paymentRepository->saveChanges($payment, ['metadata' => [...$payment->metadata, 'proof_expires_at' => $proofExpiresAt->toISOString()]]);
                     }
                 }
 
@@ -2303,14 +2306,16 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
                 || (string) ($normalized['provider_intent_id'] ?? '') !== (string) $intent?->provider_intent_id
                 || ! $this->matchesObservedAmount($payment, (string) $payment->amount, $normalized)) {
                 if ($payment->status === PaymentStatus::PENDING && $intent !== null) {
-                    $intent->update(['status' => PaymentIntentStatus::PROCESSING]);
+                    $this->intentRepository->saveChanges($intent, ['status' => PaymentIntentStatus::PROCESSING]);
                 }
 
                 return $status === 'succeeded' ? 'capture_terms_unverified' : 'decline_terms_unverified';
             }
             if ($status === 'succeeded' && $payment->invoice_id !== null
                 && $this->attempts->hasCapture((int) $payment->tenant_id, (int) $payment->invoice_id, (int) $payment->id)) {
-                $intent?->update(['status' => PaymentIntentStatus::PROCESSING]);
+                if ($intent !== null) {
+                    $this->intentRepository->saveChanges($intent, ['status' => PaymentIntentStatus::PROCESSING]);
+                }
 
                 return 'duplicate_invoice_capture';
             }
@@ -2554,7 +2559,7 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
             // a void_after_capture case (reused when one exists) instead.
             if ($payment->status === PaymentStatus::PAID
                 && ($payment->metadata['provider_void_recorded'] ?? false) !== true) {
-                $payment->update(['metadata' => [...($payment->metadata ?? []), 'provider_void_recorded' => true]]);
+                $this->paymentRepository->saveChanges($payment, ['metadata' => [...($payment->metadata ?? []), 'provider_void_recorded' => true]]);
                 $this->container->make(CaseLedger::class)->open(
                     'payment', (int) $payment->tenant_id, 'void_after_capture', 'payment:'.$payment->id,
                     $this->reconciliationPaymentSources($payment),
@@ -2586,79 +2591,11 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
         $this->webhooks->publishAfterCommit(new PaymentFailed($payment->fresh(), 'Payment cancelled by provider.'));
     }
 
-    /**
-     * Resolve the ISO currency code from the order's currency_id.
-     */
-    protected function resolveCurrencyCode(Order $order): string
-    {
-        // If the order has a currency relation, use it.
-        if ($order->currency_id && $order->currency) {
-            return (string) ($order->currency->code ?? 'EGP');
-        }
-
-        return 'EGP';
-    }
-
     /** Gateway-facing amount after all internal tenders have been applied. */
     protected function externalPaymentDue(Order $order): string
     {
         return bcadd((string) ($order->external_payment_due ?? $order->grand_total), '0', 2);
     }
-
-    protected function extractShippingData(Order $order): array
-    {
-        $shipping = $this->documents->orderAddress($order, OrderAddressTypeCode::SHIPPING);
-
-        if (! $shipping) {
-            return [];
-        }
-
-        return [
-            'first_name' => $shipping->first_name ?? '',
-            'last_name' => $shipping->last_name ?? '',
-            'email' => $order->user?->guest_email ?? $order->user?->email ?? '',
-            'phone_number' => $shipping->phone ?? '',
-            'city' => $shipping->city ?? '',
-            'country' => $shipping->country ?? 'EG',
-            'state' => $shipping->state ?? '',
-            'postal_code' => $shipping->postal_code ?? '',
-            'street' => $shipping->address_line_1 ?? '',
-            'building' => $shipping->address_line_2 ?? '',
-            'floor' => '',
-            'apartment' => '',
-        ];
-    }
-
-    protected function extractBillingData(Order $order): array
-    {
-        $billing = $this->documents->orderAddress($order, OrderAddressTypeCode::BILLING);
-
-        if (! $billing) {
-            return [];
-        }
-
-        return [
-            'first_name' => $billing->first_name ?? '',
-            'last_name' => $billing->last_name ?? '',
-            'email' => $order->user?->guest_email ?? $order->user?->email ?? '',
-            'phone_number' => $billing->phone ?? '',
-            'city' => $billing->city ?? '',
-            'country' => $billing->country ?? 'EG',
-            'state' => $billing->state ?? '',
-            'postal_code' => $billing->postal_code ?? '',
-            'street' => $billing->address_line_1 ?? '',
-            'building' => $billing->address_line_2 ?? '',
-            'floor' => '',
-            'apartment' => '',
-        ];
-    }
-
-    // ------------------------------------------------------------------
-    // 079-multi-vendor-checkout: Invoice-based equivalents of the helpers
-    // above. Distinct methods rather than overloads — PHP has no type-based
-    // method overloading, and the Order-based helpers stay in place
-    // unmodified for anything still operating on a single order directly.
-    // ------------------------------------------------------------------
 
     protected function resolveInvoiceCurrencyCode(Invoice $invoice): string
     {
@@ -2697,64 +2634,26 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
         return $this->documents->liveTotals($invoice)->externalDue($basis);
     }
 
-    /**
-     * Address snapshot of the invoice's first child order by `type`, read
-     * from the eager-loaded `orders.addresses` relation (loaded once in
-     * initiateOnline()) — no per-call query. All of an invoice's child
-     * orders share the same checkout-time shipping/billing address (one
-     * checkoutData payload per checkout), so the first order is exact, not
-     * an approximation.
-     */
-    protected function firstInvoiceOrderAddress(Invoice $invoice, string $type): ?object
+    /** All child orders share the checkout address snapshot, ordered by id on load. */
+    private function gatewayAddress(Invoice $invoice, OrderAddressTypeCode $type): array
     {
-        $firstOrder = $invoice->orders->sortBy('id')->first();
+        $address = $invoice->orders->first()?->addresses->firstWhere('type', $type->wireName());
 
-        return $firstOrder?->addresses->firstWhere('type', $type);
-    }
-
-    protected function extractInvoiceShippingData(Invoice $invoice): array
-    {
-        $shipping = $this->firstInvoiceOrderAddress($invoice, 'shipping');
-
-        if (! $shipping) {
+        if (! $address) {
             return [];
         }
 
         return [
-            'first_name' => $shipping->first_name ?? '',
-            'last_name' => $shipping->last_name ?? '',
+            'first_name' => $address->first_name ?? '',
+            'last_name' => $address->last_name ?? '',
             'email' => $invoice->user?->guest_email ?? $invoice->user?->email ?? '',
-            'phone_number' => $shipping->phone ?? '',
-            'city' => $shipping->city ?? '',
-            'country' => $shipping->country ?? 'EG',
-            'state' => $shipping->state ?? '',
-            'postal_code' => $shipping->postal_code ?? '',
-            'street' => $shipping->address_line_1 ?? '',
-            'building' => $shipping->address_line_2 ?? '',
-            'floor' => '',
-            'apartment' => '',
-        ];
-    }
-
-    protected function extractInvoiceBillingData(Invoice $invoice): array
-    {
-        $billing = $this->firstInvoiceOrderAddress($invoice, 'billing');
-
-        if (! $billing) {
-            return [];
-        }
-
-        return [
-            'first_name' => $billing->first_name ?? '',
-            'last_name' => $billing->last_name ?? '',
-            'email' => $invoice->user?->guest_email ?? $invoice->user?->email ?? '',
-            'phone_number' => $billing->phone ?? '',
-            'city' => $billing->city ?? '',
-            'country' => $billing->country ?? 'EG',
-            'state' => $billing->state ?? '',
-            'postal_code' => $billing->postal_code ?? '',
-            'street' => $billing->address_line_1 ?? '',
-            'building' => $billing->address_line_2 ?? '',
+            'phone_number' => $address->phone ?? '',
+            'city' => $address->city ?? '',
+            'country' => $address->country ?? 'EG',
+            'state' => $address->state ?? '',
+            'postal_code' => $address->postal_code ?? '',
+            'street' => $address->address_line_1 ?? '',
+            'building' => $address->address_line_2 ?? '',
             'floor' => '',
             'apartment' => '',
         ];

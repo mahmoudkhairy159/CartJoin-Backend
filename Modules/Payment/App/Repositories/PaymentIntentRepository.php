@@ -138,7 +138,11 @@ class PaymentIntentRepository extends CustomBaseRepository implements PaymentInt
 
     public function recordAllocations(PaymentIntent $intent, array $allocations): void
     {
-        $intent->orderAllocations()->createMany($allocations);
+        foreach ($intent->orderAllocations()->createMany($allocations) as $allocation) {
+            if (! $allocation->exists) {
+                throw new \RuntimeException('Payment allocation was not persisted.');
+            }
+        }
     }
 
     public function hasAllocations(PaymentIntent $intent): bool
@@ -155,5 +159,12 @@ class PaymentIntentRepository extends CustomBaseRepository implements PaymentInt
     {
         $this->model->newQuery()->where('tenant_id', $payment->tenant_id)->where('invoice_id', $payment->invoice_id)
             ->where('provider', PaymentGatewayProvider::COD->value)->whereKey($payment->payment_intent_id)->update($changes);
+    }
+
+    public function saveChanges(PaymentIntent $record, array $changes): void
+    {
+        if (! $record->forceFill($changes)->save()) {
+            throw new \RuntimeException('Payment intent changes were not persisted.');
+        }
     }
 }

@@ -23,4 +23,6 @@ interface PaymentEventRepositoryInterface
     public function lockForTenantOrFail(int $tenantId, int $eventId): PaymentEvent;
 
     public function orphan(int $eventId, bool $lock = false): ?PaymentEvent;
+
+    public function saveChanges(PaymentEvent $record, array $changes): void;
 }

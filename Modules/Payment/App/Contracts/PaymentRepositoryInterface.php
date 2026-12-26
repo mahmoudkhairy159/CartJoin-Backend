@@ -40,4 +40,6 @@ interface PaymentRepositoryInterface extends CrudRepositoryInterface
     public function listForUser(int $tenantId, int $userId, array $filters = [], int $perPage = 15): LengthAwarePaginator;
 
     public function lockTenant(int $tenantId): void;
+
+    public function saveChanges(Payment $record, array $changes): void;
 }

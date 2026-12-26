@@ -19,8 +19,16 @@ For pricing snapshots from version 4 onward loyalty also reduces it. Earlier
 snapshots already include loyalty in the order total. COD dispatch and
 cancellation use that same calculation for the remaining orders.
 
-Before hosted checkout sends an address, it reloads invoice orders and their
-addresses under the invoice tenant, even if a central caller preloaded them.
+Before contacting a gateway, checkout verifies that each live order belongs
+to the invoice customer and uses the invoice currency. A mismatched order
+or refused allocation rolls back the entire attempt. Hosted checkout reloads
+the buyer and the buyer's orders within the store. Shipping and billing use
+the first order's address snapshot, ordered by order ID. A missing address
+produces an empty provider field.
+
+Direct system credit records the paid order and the payment in the same
+transaction. The expiry worker defers an unsuccessful inquiry write until
+a later run. Only persisted attempts count toward the review limit.
 Reconciliation checks both payment and intent ownership before a provider
 lookup. An ambiguous callback stays unassigned for review. A replay can mark
 only a receipt belonging to its locked tenant as processed.

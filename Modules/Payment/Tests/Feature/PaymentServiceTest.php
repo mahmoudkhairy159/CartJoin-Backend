@@ -430,4 +430,18 @@ class PaymentServiceTest extends TestCase
         }
         self::assertSame($before, Payment::count());
     }
+
+    public function test_a_refused_order_update_rolls_back_system_credit(): void
+    {
+        $order = Order::factory()->create(['tenant_id' => $this->tenantId, 'grand_total' => '0.00']);
+        Order::updating(static fn (): bool => false);
+        try {
+            $this->paymentService->ensureZeroTotalSettlement($order);
+            self::fail('A settlement cannot succeed without the paid order.');
+        } catch (\RuntimeException $e) {
+            self::assertSame('Order payment status was not persisted.', $e->getMessage());
+        }
+        self::assertFalse(Payment::where('order_id', $order->id)->exists());
+        self::assertNotSame(OrderPaymentStatus::PAID, $order->refresh()->payment_status);
+    }
 }

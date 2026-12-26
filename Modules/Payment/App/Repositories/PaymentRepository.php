@@ -286,4 +286,11 @@ class PaymentRepository extends CustomBaseRepository implements PaymentRepositor
     {
         Tenant::withoutActiveScope()->whereKey($tenantId)->lockForUpdate()->firstOrFail(['id']);
     }
+
+    public function saveChanges(Payment $record, array $changes): void
+    {
+        if (! $record->forceFill($changes)->save()) {
+            throw new \RuntimeException('Payment changes were not persisted.');
+        }
+    }
 }

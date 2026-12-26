@@ -66,4 +66,11 @@ class PaymentEventRepository extends CustomBaseRepository implements PaymentEven
         return $this->model->newQuery()->whereNull('tenant_id')->where('idempotency_key', 'like', 'orphan:%')
             ->when($lock, fn ($query) => $query->lockForUpdate())->find($eventId);
     }
+
+    public function saveChanges(PaymentEvent $record, array $changes): void
+    {
+        if (! $record->forceFill($changes)->save()) {
+            throw new \RuntimeException('Payment event changes were not persisted.');
+        }
+    }
 }

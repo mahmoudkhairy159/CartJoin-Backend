@@ -11,11 +11,9 @@ use Modules\Currency\App\Models\Currency;
 use Modules\Inventory\App\Enums\InventoryReservationStatus;
 use Modules\Inventory\App\Models\InventoryReservation;
 use Modules\Invoice\App\Models\Invoice;
-use Modules\Order\App\Enums\OrderAddressTypeCode;
 use Modules\Order\App\Enums\OrderStatusCode;
 use Modules\Order\App\Enums\PaymentStatusCode;
 use Modules\Order\App\Models\Order;
-use Modules\Order\App\Models\OrderAddress;
 use Modules\Payment\App\Contracts\CheckoutDocumentRepositoryInterface;
 use Modules\Payment\App\DTOs\OrderTenderTotals;
 use Modules\Payment\App\Repositories\Queries\OrderPaymentQuery;
@@ -121,18 +119,13 @@ final class CheckoutDocumentRepository extends CustomBaseRepository implements C
             ->update(['payment_status' => $status->value] + $extra);
     }
 
-    public function orderAddress(Order $order, OrderAddressTypeCode $type): ?OrderAddress
-    {
-        return $order->addresses()->where('tenant_id', $order->tenant_id)->where('type', $type->value)->first();
-    }
-
     public function loadCheckoutDetails(Invoice $invoice): void
     {
         // A caller may have preloaded these relations in a central context.
         // Replace both collections before sending anything to the gateway.
-        $invoice->load(['orders' => fn ($orders) => $orders->where('tenant_id', $invoice->tenant_id)
+        $invoice->load(['user', 'orders' => fn ($orders) => $orders->where('tenant_id', $invoice->tenant_id)
+            ->where('user_id', $invoice->user_id)->orderBy('id')
             ->with(['addresses' => fn ($addresses) => $addresses->where('tenant_id', $invoice->tenant_id)])]);
-        $invoice->loadMissing('user');
     }
 
     public function isGuest(Invoice $invoice): bool
@@ -143,5 +136,12 @@ final class CheckoutDocumentRepository extends CustomBaseRepository implements C
     public function lockOrderOrFail(int $tenantId, int $orderId): Order
     {
         return Order::query()->where('tenant_id', $tenantId)->lockForUpdate()->findOrFail($orderId);
+    }
+
+    public function recordSettlement(Order $record, array $changes): void
+    {
+        if (! $record->forceFill($changes)->save()) {
+            throw new \RuntimeException('Order payment status was not persisted.');
+        }
     }
 }

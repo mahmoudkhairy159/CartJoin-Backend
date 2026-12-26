@@ -15,6 +15,7 @@ use Modules\Payment\App\Enums\PaymentGatewayProviderCode;
 use Modules\Payment\App\Enums\PaymentStatus;
 use Modules\Payment\App\Exceptions\InvoicePaymentUnavailable;
 use Modules\Payment\App\Models\CheckoutPaymentOperation;
+use Modules\Payment\App\Models\PaymentIntent;
 
 final class CheckoutPaymentOperationRepository extends CustomBaseRepository implements CheckoutPaymentOperationRepositoryInterface
 {
@@ -33,7 +34,7 @@ final class CheckoutPaymentOperationRepository extends CustomBaseRepository impl
     {
         $applePay = $provider === 'paymob_apple_pay';
         $method = PaymentGatewayProviderCode::tryFromWire($applePay ? 'paymob' : $provider);
-        $this->forInvoice($invoice)->create([
+        $operation = $this->forInvoice($invoice)->create([
             'tenant_id' => $invoice->tenant_id,
             'invoice_id' => $invoice->id,
             'reference' => (string) Str::uuid(),
@@ -42,6 +43,10 @@ final class CheckoutPaymentOperationRepository extends CustomBaseRepository impl
             ...($method !== null ? ['provider' => $method] : []),
             'blocked_at' => $method === null && bccomp($amount, '0.00', 2) > 0 ? now() : null,
         ]);
+
+        if (! $operation->exists) {
+            throw new \RuntimeException('Checkout operation was not persisted.');
+        }
 
         // Registered after the OrderPlaced callbacks. A crash before or during
         // delivery leaves the per-source notification receipts to the sweeper.
@@ -86,5 +91,14 @@ final class CheckoutPaymentOperationRepository extends CustomBaseRepository impl
     public function blockUnallocated(Invoice $invoice): void
     {
         $this->forInvoice($invoice)->whereNull('payment_intent_id')->update(['blocked_at' => now()]);
+    }
+
+    public function assignIntent(CheckoutPaymentOperation $operation, PaymentIntent $intent): void
+    {
+        if ((int) $operation->tenant_id !== (int) $intent->tenant_id
+            || (int) $operation->invoice_id !== (int) $intent->invoice_id
+            || ! $operation->update(['payment_intent_id' => $intent->id])) {
+            throw new \RuntimeException('Unable to associate the checkout operation with its payment intent.');
+        }
     }
 }
