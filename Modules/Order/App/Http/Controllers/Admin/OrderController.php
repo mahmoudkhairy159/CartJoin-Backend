@@ -7,10 +7,10 @@ namespace Modules\Order\App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Modules\Order\App\Contracts\AdminOrderDropdownServiceInterface;
 use Modules\Order\App\Contracts\OrderServiceInterface;
+use Modules\Order\App\Http\Requests\Admin\ListOrdersRequest;
 use Modules\Order\App\Http\Requests\Admin\Order\ListOrderDropdownRequest;
 use Modules\Order\App\Http\Resources\Admin\Order\OrderCollection;
 use Modules\Order\App\Http\Resources\Admin\Order\OrderDropdownCollection;
@@ -34,14 +34,14 @@ class OrderController extends Controller
     /**
      * List all orders across all tenants (read-only cross-tenant oversight).
      */
-    public function index(Request $request): JsonResponse
+    public function index(ListOrdersRequest $request): JsonResponse
     {
-        $filters = $request->query();
+        $filters = $request->filters();
         $paginator = $this->orderService->listForAdmin(
             filters: $filters,
-            sortBy: $request->query('sortBy'),
-            sortDirection: $request->query('sortDirection', 'desc'),
-            perPage: (int) $request->query('per_page', 15),
+            sortBy: $request->validated('sortBy'),
+            sortDirection: $request->validated('sortDirection') ?? 'desc',
+            perPage: (int) $request->validated('per_page', 15),
         );
 
         return $this->successResponse(

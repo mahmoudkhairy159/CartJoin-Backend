@@ -9,10 +9,10 @@ use App\Exceptions\Tenancy\TenantContextMissing;
 use App\Support\PerPage;
 use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\Auth;
 use Modules\Refund\App\Contracts\RefundServiceInterface;
+use Modules\Refund\App\Http\Requests\User\ListRefundsRequest;
 use Modules\Refund\App\Http\Resources\User\Refund\RefundCollection;
 use Modules\Refund\App\Http\Resources\User\Refund\RefundResource;
 
@@ -47,13 +47,13 @@ class RefundController extends Controller
         return (int) Auth::guard('user-api')->id();
     }
 
-    public function index(Request $request): JsonResponse
+    public function index(ListRefundsRequest $request): JsonResponse
     {
         $paginator = $this->refundService->listForUser(
             $this->resolvedUserId(),
             $this->resolvedTenantId(),
-            $request->query(),
-            PerPage::cap($request->get('per_page')),
+            $request->filters(),
+            PerPage::cap($request->validated('per_page')),
         );
 
         return $this->successResponse(

@@ -7,9 +7,9 @@ namespace Modules\Order\App\Http\Controllers\Vendor;
 use App\Contracts\Tenancy\TenantContextInterface;
 use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 use Modules\Order\App\Contracts\OrderServiceInterface;
 use Modules\Order\App\Enums\OrderStatus;
+use Modules\Order\App\Http\Requests\Vendor\ListOrdersRequest;
 use Modules\Order\App\Http\Requests\Vendor\Order\UpdateOrderStatusRequest;
 use Modules\Order\App\Http\Resources\Vendor\Order\OrderCollection;
 use Modules\Order\App\Http\Resources\Vendor\Order\OrderResource;
@@ -27,13 +27,13 @@ class OrderController
      * List orders that contain items owned by this vendor.
      * Returns only the vendor's own order items, PII-redacted.
      */
-    public function index(Request $request): JsonResponse
+    public function index(ListOrdersRequest $request): JsonResponse
     {
         $tenantId = $this->resolveTenantId();
         $vendorId = $this->resolveVendorId();
 
         $paginator = $this->orderService->listForVendor(
-            $tenantId, $vendorId, $request->query(), $request->integer('per_page', 15),
+            $tenantId, $vendorId, $request->filters(), (int) $request->validated('per_page', 15),
         );
 
         return $this->successResponse(

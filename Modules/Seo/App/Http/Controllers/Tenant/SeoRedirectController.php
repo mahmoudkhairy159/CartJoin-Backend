@@ -8,11 +8,11 @@ use App\Contracts\Tenancy\TenantContextInterface;
 use App\Exceptions\Tenancy\TenantContextMissing;
 use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\Auth;
 use Modules\Seo\App\Contracts\SeoServiceInterface;
 use Modules\Seo\App\Enums\SeoRedirectType;
+use Modules\Seo\App\Http\Requests\Tenant\ListRedirectsRequest;
 use Modules\Seo\App\Http\Requests\Tenant\SeoRedirect\StoreSeoRedirectRequest;
 use Modules\Seo\App\Http\Requests\Tenant\SeoRedirect\UpdateSeoRedirectRequest;
 use Modules\Seo\App\Http\Resources\Tenant\Seo\SeoRedirectCollection;
@@ -47,12 +47,12 @@ class SeoRedirectController extends Controller
         return $tenantId;
     }
 
-    public function index(Request $request): JsonResponse
+    public function index(ListRedirectsRequest $request): JsonResponse
     {
         $paginator = $this->seoService->listRedirects(
             $this->resolvedTenantId(),
-            $request->query(),
-            (int) $request->get('per_page', 15),
+            $request->filters(),
+            (int) $request->validated('per_page', 15),
         );
 
         return $this->successResponse(

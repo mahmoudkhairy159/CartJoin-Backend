@@ -14,6 +14,7 @@ use Illuminate\Support\Facades\Log;
 use Modules\Admin\App\Models\Admin;
 use Modules\Notification\App\Contracts\NotificationCampaignServiceInterface;
 use Modules\Notification\App\Contracts\NotificationServiceInterface;
+use Modules\Notification\App\Http\Requests\Admin\ListNotificationsRequest;
 use Modules\Notification\App\Http\Requests\Admin\MarkAllAsReadRequest;
 use Modules\Notification\App\Http\Requests\Admin\SendNotificationRequest;
 use Modules\Notification\App\Http\Requests\Admin\UpdateNotificationRequest;
@@ -58,16 +59,16 @@ class NotificationController extends Controller
     /**
      * Display a listing of the resource.
      */
-    public function index(Request $request)
+    public function index(ListNotificationsRequest $request)
     {
         try {
-            $filters = $request->all();
+            $filters = $request->filters();
 
             $with = ['translations', 'user', 'topic', 'users', 'users.user'];
 
             // Customers are tenant-bound, so their listing rows carry the tenant.
             // Admin/TenantAdmin recipients have no extra relation to load.
-            if (($filters['user_type'] ?? null) === User::class) {
+            if (($filters['userType'] ?? null) === User::class) {
                 $with[] = 'user.tenant';
                 $with[] = 'users.user.tenant';
             }
@@ -77,7 +78,7 @@ class NotificationController extends Controller
                 $with,
                 [],
                 ['users'],
-                (int) $request->get('per_page', 15)
+                (int) $request->validated('per_page', 15)
             );
 
             return $this->successResponse(new NotificationCollection($notifications));

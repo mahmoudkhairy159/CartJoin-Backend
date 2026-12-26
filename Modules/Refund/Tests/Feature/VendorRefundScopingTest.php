@@ -48,6 +48,13 @@ class VendorRefundScopingTest extends TestCase
             $this->assertSame(0, $count(['search' => $value]));
         }
         $this->assertSame(0, $count(['orderId' => $order->id + 1]));
+        $buyerCount = fn (string $term): int => $this->refunds->listForUser(
+            $order->user_id, $this->tenantId, ['search' => $term],
+        )->total();
+        $this->assertSame(1, $buyerCount($order->order_number));
+        $this->assertSame(1, $buyerCount('private-customer-message'));
+        $this->assertSame(0, $buyerCount('private-service-message'));
+        $this->assertSame(0, $buyerCount('private-provider-reference'));
         $this->assertSame(0, $count(['dateRange' => ['2001-01-01', '2001-01-02']]));
         $date = $refund->created_at->toDateString();
         $this->assertSame(1, $count(['dateRange' => [$date, $date]]));

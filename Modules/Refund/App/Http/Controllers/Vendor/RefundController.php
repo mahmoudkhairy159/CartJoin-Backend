@@ -34,7 +34,7 @@ class RefundController
         $paginator = $this->refundService->listForVendor(
             $vendorId,
             $tenantId,
-            $request->safe()->except(['page', 'per_page']),
+            $request->filters(),
             PerPage::cap($request->validated('per_page')),
         );
 

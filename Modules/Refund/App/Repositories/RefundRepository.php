@@ -309,10 +309,16 @@ class RefundRepository extends CustomBaseRepository implements RefundRepositoryI
 
     public function listForUser(int $userId, int $tenantId, array $filters = [], int $perPage = 15): LengthAwarePaginator
     {
-        return $this->forUser($userId, $tenantId)
-            ->filter($filters)
-            ->latest()->orderByDesc('id')
-            ->paginate(ApiPagination::limit($perPage));
+        $query = $this->forUser($userId, $tenantId)
+            ->filter(array_intersect_key($filters, array_flip(['orderId', 'paymentId', 'status'])));
+        $term = trim($filters['search'] ?? '');
+        if ($term !== '') {
+            $query->where(fn ($refund) => $refund->whereLike('reason', "%{$term}%")
+                ->orWhereHas('order', fn ($order) => $order->where('tenant_id', $tenantId)
+                    ->where('user_id', $userId)->whereLike('order_number', "%{$term}%")));
+        }
+
+        return $query->latest()->orderByDesc('id')->paginate(ApiPagination::limit($perPage));
     }
 
     public function loadTenantDetails(Refund $refund): Refund

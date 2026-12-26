@@ -4,15 +4,16 @@ declare(strict_types=1);
 
 namespace Modules\Order\App\Http\Controllers\Tenant;
 
-use Modules\Order\App\Http\Requests\Tenant\Order\RetryGiftCardSettlementRequest;
-use Modules\Order\App\Http\Requests\Tenant\Order\RetryWalletSettlementRequest;
 use App\Contracts\Tenancy\TenantContextInterface;
 use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Modules\Order\App\Contracts\OrderServiceInterface;
 use Modules\Order\App\Enums\OrderStatus;
+use Modules\Order\App\Http\Requests\Tenant\ListOrdersRequest;
 use Modules\Order\App\Http\Requests\Tenant\Order\AddNoteRequest;
+use Modules\Order\App\Http\Requests\Tenant\Order\RetryGiftCardSettlementRequest;
+use Modules\Order\App\Http\Requests\Tenant\Order\RetryWalletSettlementRequest;
 use Modules\Order\App\Http\Requests\Tenant\Order\UpdateOrderStatusRequest;
 use Modules\Order\App\Http\Resources\Tenant\Order\OrderCollection;
 use Modules\Order\App\Http\Resources\Tenant\Order\OrderResource;
@@ -28,11 +29,11 @@ class OrderController
     /**
      * List all orders for the tenant.
      */
-    public function index(Request $request): JsonResponse
+    public function index(ListOrdersRequest $request): JsonResponse
     {
         $tenantId = (int) app(TenantContextInterface::class)->id();
-        $filters = $request->query();
-        $paginator = $this->orderService->listForTenant($tenantId, $filters, $request->integer('per_page', 15));
+        $filters = $request->filters();
+        $paginator = $this->orderService->listForTenant($tenantId, $filters, (int) $request->validated('per_page', 15));
 
         return $this->successResponse(
             new OrderCollection($paginator),

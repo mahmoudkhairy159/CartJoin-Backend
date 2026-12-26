@@ -9,7 +9,6 @@ use App\Exceptions\Tenancy\TenantContextMissing;
 use App\Support\PerPage;
 use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Storage;
@@ -17,6 +16,7 @@ use Modules\Cart\App\Exceptions\FeatureUnavailableException;
 use Modules\Order\App\Contracts\OrderServiceInterface;
 use Modules\Refund\App\Contracts\RefundDetailReadInterface;
 use Modules\Refund\App\Contracts\RefundServiceInterface;
+use Modules\Refund\App\Http\Requests\Tenant\ListRefundsRequest;
 use Modules\Refund\App\Http\Requests\Tenant\Refund\PreviewRefundRequest;
 use Modules\Refund\App\Http\Requests\Tenant\Refund\SettleRefundRequest;
 use Modules\Refund\App\Http\Requests\Tenant\Refund\StoreRefundRequest;
@@ -60,12 +60,12 @@ class RefundController extends Controller
         return $tenantId;
     }
 
-    public function index(Request $request): JsonResponse
+    public function index(ListRefundsRequest $request): JsonResponse
     {
         $paginator = $this->refundService->list(
             $this->resolvedTenantId(),
-            $request->query(),
-            PerPage::cap($request->get('per_page')),
+            $request->filters(),
+            PerPage::cap($request->validated('per_page')),
         );
 
         return $this->successResponse(

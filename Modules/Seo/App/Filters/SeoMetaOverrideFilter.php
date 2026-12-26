@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Seo\App\Filters;
 
+use App\Support\ListDateRange;
 use EloquentFilter\ModelFilter;
 
 class SeoMetaOverrideFilter extends ModelFilter
@@ -37,13 +38,13 @@ class SeoMetaOverrideFilter extends ModelFilter
 
     public function noindex($value)
     {
-        return $this->where('noindex', (bool) $value);
+        return $this->where('noindex', filter_var($value, FILTER_VALIDATE_BOOLEAN));
     }
 
     public function dateRange($dates): static
     {
         if (is_array($dates) && count($dates) === 2) {
-            return $this->whereBetween('created_at', $dates);
+            ListDateRange::apply($this, $dates);
         }
 
         return $this;

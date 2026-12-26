@@ -129,6 +129,8 @@ Use one positive integer selector, `tenant_id` or `tenantId`, for a store. Omit 
 
 ## Store and customer contracts
 
+List filters are validated by the request class for the route. The [shared query request](Modules/BaseModule/App/Http/Requests/ListQueryRequest.php) accepts camelCase and snake_case query names and separates pagination and sorting from model filters. [Calendar ranges](app/Support/ListDateRange.php) accept two ordered values. Where a list uses this helper for the database query, the last calendar day is included. Explicit timestamps preserve their own cutoff. Malformed filters return the usual validation response with HTTP 422. The [request tests](Modules/BaseModule/Tests/Feature/ListInputContractTest.php) exercise the supported aliases, array shapes and workspace boundaries.
+
 - [Variant generation](Modules/Product/App/Http/Requests/Tenant/Product/GenerateVariantsRequest.php) accepts one row per attribute. Select distinct values from that store. A batch can contain up to 500 selected values and produce up to 500 combinations. Both creation and edits return translated attributes. The dashboard follows the paginated attribute list.
 - Store roles can grant `currencies.show` for reference data. Currency maintenance stays with platform administrators. Seller price changes require a variant in the current store and the seller’s own catalogue.
 - [Vendor order changes](Modules/Order/App/Services/OrderService.php) check the owner after locking the order and reload the same scoped lines as the detail page. Invoice cancellation checks the buyer and store on the child order as well as the invoice.

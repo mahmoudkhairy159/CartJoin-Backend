@@ -8,13 +8,13 @@ use App\Contracts\Tenancy\TenantContextInterface;
 use App\Exceptions\Tenancy\TenantContextMissing;
 use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\Auth;
 use Modules\Commission\App\Contracts\CommissionRuleServiceInterface;
 use Modules\Commission\App\Http\Requests\Tenant\CommissionRule\BulkCommissionRuleRequest;
 use Modules\Commission\App\Http\Requests\Tenant\CommissionRule\StoreCommissionRuleRequest;
 use Modules\Commission\App\Http\Requests\Tenant\CommissionRule\UpdateCommissionRuleRequest;
+use Modules\Commission\App\Http\Requests\Tenant\ListCommissionRulesRequest;
 use Modules\Commission\App\Http\Resources\Tenant\CommissionRule\CommissionRuleCollection;
 use Modules\Commission\App\Http\Resources\Tenant\CommissionRule\CommissionRuleResource;
 
@@ -41,12 +41,12 @@ class CommissionRuleController extends Controller
         return $tenantId;
     }
 
-    public function index(Request $request): JsonResponse
+    public function index(ListCommissionRulesRequest $request): JsonResponse
     {
         $paginator = $this->ruleService->listForTenant(
             $this->resolvedTenantId(),
-            $request->query(),
-            (int) $request->get('per_page', 15),
+            $request->filters(),
+            (int) $request->validated('per_page', 15),
         );
 
         return $this->successResponse(

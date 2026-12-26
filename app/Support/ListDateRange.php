@@ -41,6 +41,17 @@ final class ListDateRange
         }
     }
 
+    public static function through(Builder|ModelFilter $query, string $to, string $column = 'created_at'): void
+    {
+        if (preg_match('/^\d{4}-\d{2}-\d{2}$/D', $to)) {
+            $query->where($column, '<', CarbonImmutable::parse($to, 'UTC')->addDay()->toDateString());
+
+            return;
+        }
+
+        $query->where($column, '<=', $to);
+    }
+
     /** Include the whole final calendar day without truncating fractional seconds. */
     public static function apply(Builder|ModelFilter $query, array $range, string $column = 'created_at'): void
     {
@@ -50,8 +61,8 @@ final class ListDateRange
 
         [$from, $to] = array_values($range);
         if (is_string($to) && strlen($to) === 10) {
-            $until = CarbonImmutable::parse($to, 'UTC')->addDay()->toDateString();
-            $query->where($column, '>=', $from)->where($column, '<', $until);
+            $query->where($column, '>=', $from);
+            self::through($query, $to, $column);
 
             return;
         }
