@@ -9,8 +9,8 @@ use App\Traits\ApiResponseTrait;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Modules\Area\App\Http\Requests\GeoIndexRequest;
 use Modules\BaseModule\App\Contracts\BaseServiceInterface;
 use Modules\Core\App\Services\ReferenceDataCache;
 
@@ -95,22 +95,6 @@ abstract class GeoReadController extends Controller
     }
 
     /**
-     * Base filters for list endpoints. These surfaces only ever expose active
-     * reference data, so `isActive` is pinned here rather than read from input.
-     *
-     * @return array<string, mixed>
-     */
-    protected function listFilters(Request $request): array
-    {
-        return array_merge($request->only(['search']), ['isActive' => 1]);
-    }
-
-    protected function perPage(Request $request): int
-    {
-        return (int) $request->get('per_page', config('app.pagination.per_page'));
-    }
-
-    /**
      * Build the surface's collection response from a paginator.
      */
     protected function collectionResponse(mixed $data): JsonResponse
@@ -120,18 +104,18 @@ abstract class GeoReadController extends Controller
         return $this->successResponse(new $collection($data));
     }
 
-    public function index(Request $request): JsonResponse
+    public function index(GeoIndexRequest $request): JsonResponse
     {
         try {
-            $filters = $this->listFilters($request);
-            $perPage = $this->perPage($request);
+            $filters = [...$request->filters(), 'isActive' => 1];
+            $perPage = (int) $request->validated('per_page', config('app.pagination.per_page'));
             $load = fn (): LengthAwarePaginator => $this->geoService()->getAll(
                 $filters,
                 with: $this->listWith(),
                 selected: $this->listSelected(),
                 perPage: $perPage,
             );
-            $data = $filters === ['isActive' => 1] && $request->integer('page', 1) === 1
+            $data = $filters === ['isActive' => 1] && (int) $request->validated('page', 1) === 1
                 && $perPage > 0 && $perPage <= 100
                 ? app(ReferenceDataCache::class)->remember('geography', null, static::class.':'.$perPage, $load)
                 : $load();

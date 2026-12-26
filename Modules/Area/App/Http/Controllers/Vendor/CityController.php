@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Modules\Area\App\Http\Controllers\Vendor;
 
-use Illuminate\Http\Request;
 use Modules\Area\App\Contracts\CityServiceInterface;
 use Modules\Area\App\Contracts\ScopedByCountryInterface;
 use Modules\Area\App\Contracts\ScopedByStateInterface;
@@ -21,6 +20,8 @@ use Modules\Area\App\resources\Vendor\City\CityResource;
 class CityController extends GeoReadController
 {
     use ReadsByCountry, ReadsByState;
+
+    public const GEO_ID_FILTERS = ['countryId', 'stateId'];
 
     public function __construct(
         protected CityServiceInterface $cityService
@@ -66,20 +67,5 @@ class CityController extends GeoReadController
     protected function notFoundMessage(): string
     {
         return __('area::app.cities.not-found');
-    }
-
-    protected function listFilters(Request $request): array
-    {
-        $filters = parent::listFilters($request);
-
-        if ($request->filled('country_id')) {
-            $filters['countryId'] = $request->get('country_id');
-        }
-
-        if ($request->filled('state_id')) {
-            $filters['stateId'] = $request->get('state_id');
-        }
-
-        return $filters;
     }
 }

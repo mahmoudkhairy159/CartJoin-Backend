@@ -19,9 +19,9 @@ Route::prefix('v1')->name('admin-api.')->group(function () {
     Route::controller(CountryController::class)->prefix('area/countries')->name('area.countries.')->group(function () {
         Route::get('/list-dropdown', 'listDropdown')->name('listDropdown');
         Route::get('/export', 'exportCountries')->name('export');
-        Route::patch('/{id}/toggle-is-active', 'toggleIsActive')->name('toggleIsActive');
+        Route::patch('/{id}/toggle-is-active', 'toggleIsActive')->whereNumber('id')->name('toggleIsActive');
     });
-    Route::apiResource('area/countries', CountryController::class)->names([
+    Route::apiResource('area/countries', CountryController::class)->whereNumber('country')->names([
         'index' => 'area.countries.index',
         'store' => 'area.countries.store',
         'show' => 'area.countries.show',
@@ -33,10 +33,10 @@ Route::prefix('v1')->name('admin-api.')->group(function () {
     Route::controller(StateController::class)->prefix('area/states')->name('area.states.')->group(function () {
         Route::get('/list-dropdown', 'listDropdown')->name('listDropdown');
         Route::get('/export', 'exportStates')->name('export');
-        Route::get('/country/{country_id}', 'getByCountryId')->name('getByCountryId');
-        Route::patch('/{id}/toggle-is-active', 'toggleIsActive')->name('toggleIsActive');
+        Route::get('/country/{country_id}', 'getByCountryId')->whereNumber('country_id')->name('getByCountryId');
+        Route::patch('/{id}/toggle-is-active', 'toggleIsActive')->whereNumber('id')->name('toggleIsActive');
     });
-    Route::apiResource('area/states', StateController::class)->names([
+    Route::apiResource('area/states', StateController::class)->whereNumber('state')->names([
         'index' => 'area.states.index',
         'store' => 'area.states.store',
         'show' => 'area.states.show',
@@ -48,11 +48,11 @@ Route::prefix('v1')->name('admin-api.')->group(function () {
     Route::controller(CityController::class)->prefix('area/cities')->name('area.cities.')->group(function () {
         Route::get('/list-dropdown', 'listDropdown')->name('listDropdown');
         Route::get('/export', 'exportCities')->name('export');
-        Route::get('/country/{country_id}', 'getByCountryId')->name('getByCountryId');
-        Route::get('/state/{state_id}', 'getByStateId')->name('getByStateId');
-        Route::patch('/{id}/toggle-is-active', 'toggleIsActive')->name('toggleIsActive');
+        Route::get('/country/{country_id}', 'getByCountryId')->whereNumber('country_id')->name('getByCountryId');
+        Route::get('/state/{state_id}', 'getByStateId')->whereNumber('state_id')->name('getByStateId');
+        Route::patch('/{id}/toggle-is-active', 'toggleIsActive')->whereNumber('id')->name('toggleIsActive');
     });
-    Route::apiResource('area/cities', CityController::class)->names([
+    Route::apiResource('area/cities', CityController::class)->whereNumber('city')->names([
         'index' => 'area.cities.index',
         'store' => 'area.cities.store',
         'show' => 'area.cities.show',

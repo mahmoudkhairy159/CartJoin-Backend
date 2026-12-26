@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Area\App\Http\Controllers\Admin;
 
-use App\Support\AdminDropdown;
+use App\Support\ApiPagination;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Auth;
 use Modules\Area\App\Contracts\CountryServiceInterface;
@@ -94,15 +94,15 @@ class CountryController extends BaseController
         return $this->handleIndex($request);
     }
 
-    public function listDropdown(): JsonResponse
+    public function listDropdown(AdminResourceIndexRequest $request): JsonResponse
     {
         try {
-            $filters = request()->only(['search', 'isActive', 'currencyId']);
+            $filters = $request->safe()->only(['search', 'isActive', 'currencyId']);
             $data = $this->countryService->getAll(
                 $filters,
                 with: ['translations:id,country_id,locale,name'],
                 selected: ['id', 'code', 'phone_code', 'is_active'],
-                perPage: AdminDropdown::perPageFromRequestDefault(10),
+                perPage: ApiPagination::limit($request->validated('per_page'), 10),
             );
 
             return $this->successResponse(new CountryDropdownCollection($data));

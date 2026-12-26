@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Modules\Area\App\Http\Controllers\Tenant;
 
-use Illuminate\Http\Request;
 use Modules\Area\App\Contracts\CountryServiceInterface;
 use Modules\Area\App\Http\Controllers\Concerns\GeoReadController;
 use Modules\Area\App\resources\Tenant\Country\CountryCollection;
@@ -16,6 +15,8 @@ use Modules\Area\App\resources\Tenant\Country\CountryResource;
  */
 class CountryController extends GeoReadController
 {
+    public const GEO_ID_FILTERS = ['currencyId'];
+
     public function __construct(
         protected CountryServiceInterface $countryService
     ) {
@@ -50,11 +51,6 @@ class CountryController extends GeoReadController
     protected function listWith(): array
     {
         return ['translations', 'currency.translations'];
-    }
-
-    protected function listFilters(Request $request): array
-    {
-        return array_merge(parent::listFilters($request), $request->only(['currencyId']));
     }
 
     protected function notFoundMessage(): string

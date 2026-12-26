@@ -4,13 +4,14 @@ declare(strict_types=1);
 
 namespace Modules\Area\App\Http\Controllers\Admin;
 
-use App\Support\AdminDropdown;
+use App\Support\ApiPagination;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Auth;
 use Modules\Area\App\Contracts\CityServiceInterface;
 use Modules\Area\App\Http\Requests\Admin\ExportCitiesRequest;
 use Modules\Area\App\Http\Requests\Admin\City\StoreCityRequest;
 use Modules\Area\App\Http\Requests\Admin\City\UpdateCityRequest;
+use Modules\Area\App\Http\Requests\GeoPageRequest;
 use Modules\Area\App\resources\Admin\City\CityCollection;
 use Modules\Area\App\resources\Admin\City\CityDropdownCollection;
 use Modules\Area\App\resources\Admin\City\CityResource;
@@ -94,15 +95,15 @@ class CityController extends BaseController
         return $this->handleIndex($request);
     }
 
-    public function listDropdown(): JsonResponse
+    public function listDropdown(AdminResourceIndexRequest $request): JsonResponse
     {
         try {
-            $filters = request()->only(['search', 'isActive', 'countryId', 'stateId']);
+            $filters = $request->safe()->only(['search', 'isActive', 'countryId', 'stateId']);
             $data = $this->cityService->getAll(
                 $filters,
                 with: ['translations:id,city_id,locale,name'],
                 selected: ['id', 'state_id', 'country_id', 'is_active'],
-                perPage: AdminDropdown::perPageFromRequestDefault(10),
+                perPage: ApiPagination::limit($request->validated('per_page'), 10),
             );
 
             return $this->successResponse(new CityDropdownCollection($data));
@@ -111,13 +112,13 @@ class CityController extends BaseController
         }
     }
 
-    public function getByCountryId(int $countryId): JsonResponse
+    public function getByCountryId(GeoPageRequest $request, int $countryId): JsonResponse
     {
         try {
             $data = $this->cityService->getByCountryId(
                 $countryId,
                 with: ['translations', 'state.translations'],
-                perPage: AdminDropdown::perPageFromRequestDefault(10),
+                perPage: $request->perPage(10),
             );
 
             return $this->successResponse(new CityCollection($data));
@@ -126,13 +127,13 @@ class CityController extends BaseController
         }
     }
 
-    public function getByStateId(int $stateId): JsonResponse
+    public function getByStateId(GeoPageRequest $request, int $stateId): JsonResponse
     {
         try {
             $data = $this->cityService->getByStateId(
                 $stateId,
                 with: ['translations', 'country.translations'],
-                perPage: AdminDropdown::perPageFromRequestDefault(10),
+                perPage: $request->perPage(10),
             );
 
             return $this->successResponse(new CityCollection($data));

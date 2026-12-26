@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace Modules\Area\App\Http\Controllers\Concerns;
 
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 use Modules\Area\App\Contracts\ScopedByCountryInterface;
+use Modules\Area\App\Http\Requests\GeoPageRequest;
 
 /**
  * Adds GET /{resource}/country/{country_id} to a read-only geography surface.
@@ -18,14 +18,14 @@ trait ReadsByCountry
 {
     abstract protected function countryScopedService(): ScopedByCountryInterface;
 
-    public function getByCountryId(Request $request, int $countryId): JsonResponse
+    public function getByCountryId(GeoPageRequest $request, int $countryId): JsonResponse
     {
         try {
             $data = $this->countryScopedService()->getByCountryId(
                 $countryId,
                 filters: ['isActive' => 1],
                 with: $this->listWith(),
-                perPage: $this->perPage($request),
+                perPage: $request->perPage(),
             );
 
             return $this->collectionResponse($data);

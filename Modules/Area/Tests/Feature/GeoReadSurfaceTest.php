@@ -6,6 +6,7 @@ namespace Modules\Area\Tests\Feature;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Modules\Admin\App\Models\Admin;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
@@ -53,6 +54,62 @@ class GeoReadSurfaceTest extends TestCase
         ]);
 
         return (int) DB::table('countries')->where('code', $code)->value('id');
+    }
+
+    public function test_reference_query_geography_filters_are_specific_to_the_requested_resource(): void
+    {
+        $base = '/api/user/v1/area/';
+        foreach ([
+            'countries?currency_id[]=2&perPage=0' => ['currencyId', 'per_page'],
+            'states?country_id[]=1&search[]=bad' => ['countryId', 'search'],
+            'cities?countryId=bad&state_id=-1&page=0' => ['countryId', 'stateId', 'page'],
+            'cities/country/1?per_page[]=15' => ['per_page'],
+            'cities/state/2?page=0' => ['page'],
+            'states/country/1?page[]=1' => ['page'],
+        ] as $query => $fields) {
+            $this->getJson($base.$query)->assertUnprocessable()->assertJsonValidationErrors($fields)
+                ->assertJsonPath('success', false)->assertJsonPath('statusCode', 422);
+        }
+        $this->getJson($base.'countries?stateId[]=ignored&isActive=0&perPage=250')
+            ->assertOk()->assertJsonPath('data.pagination.per_page', 100)
+            ->assertJsonPath('data.pagination.total', 1);
+        $this->getJson($base.'countries?page=2&perPage=1')->assertOk()->assertJsonCount(0, 'data.data');
+        $this->getJson($base.'countries?perPage=1')->assertOk()->assertJsonPath('data.data.0.code', 'US');
+    }
+
+    public function test_reference_query_geography_parent_aliases_restrict_results_and_do_not_pollute_the_default_page(): void
+    {
+        foreach ([$this->activeCountryId, $this->inactiveCountryId] as $countryId) {
+            DB::table('states')->insert(['country_id' => $countryId, 'code' => 'S'.$countryId, 'is_active' => true]);
+        }
+        $base = '/api/user/v1/area/states';
+        foreach (['countryId', 'country_id'] as $field) {
+            $this->getJson($base.'?'.$field.'='.$this->activeCountryId)->assertOk()
+                ->assertJsonPath('data.pagination.total', 1)->assertJsonPath('data.data.0.country_id', $this->activeCountryId);
+        }
+        $this->getJson($base)->assertOk()->assertJsonPath('data.pagination.total', 2);
+    }
+
+    public function test_reference_query_geography_route_ids_are_numeric(): void
+    {
+        foreach (['countries/bad', 'cities/state/1abc', 'states/country/abc', 'cities/country/abc'] as $path) {
+            $this->getJson('/api/user/v1/area/'.$path)->assertNotFound();
+        }
+    }
+
+    public function test_reference_query_geography_admin_selectors_keep_permissions_and_validate_inputs(): void
+    {
+        $base = '/api/admin/v1/area/';
+        $this->getJson($base.'cities/list-dropdown?search[]=bad')->assertUnauthorized();
+        $this->actingAs(Admin::factory()->withPermissions(['countries.show', 'states.show', 'cities.show'])->create(), 'admin-api');
+        foreach (['countries', 'states', 'cities'] as $resource) {
+            $this->getJson($base.$resource.'/list-dropdown?search[]=bad&perPage=0')
+                ->assertUnprocessable()->assertJsonValidationErrors(['search', 'per_page']);
+        }
+        foreach (['states/country/1', 'cities/country/1', 'cities/state/1'] as $path) {
+            $this->getJson($base.$path.'?page=0&perPage[]=2')->assertUnprocessable()->assertJsonValidationErrors(['page', 'per_page']);
+            $this->getJson($base.$path)->assertOk()->assertJsonPath('data.pagination.per_page', 10);
+        }
     }
 
     public function test_public_country_list_returns_the_shared_pagination_envelope(): void

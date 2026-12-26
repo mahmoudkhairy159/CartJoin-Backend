@@ -4,13 +4,14 @@ declare(strict_types=1);
 
 namespace Modules\Area\App\Http\Controllers\Admin;
 
-use App\Support\AdminDropdown;
+use App\Support\ApiPagination;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Auth;
 use Modules\Area\App\Contracts\StateServiceInterface;
 use Modules\Area\App\Http\Requests\Admin\ExportStatesRequest;
 use Modules\Area\App\Http\Requests\Admin\State\StoreStateRequest;
 use Modules\Area\App\Http\Requests\Admin\State\UpdateStateRequest;
+use Modules\Area\App\Http\Requests\GeoPageRequest;
 use Modules\Area\App\resources\Admin\State\StateCollection;
 use Modules\Area\App\resources\Admin\State\StateDropdownCollection;
 use Modules\Area\App\resources\Admin\State\StateResource;
@@ -94,15 +95,15 @@ class StateController extends BaseController
         return $this->handleIndex($request);
     }
 
-    public function listDropdown(): JsonResponse
+    public function listDropdown(AdminResourceIndexRequest $request): JsonResponse
     {
         try {
-            $filters = request()->only(['search', 'isActive', 'countryId']);
+            $filters = $request->safe()->only(['search', 'isActive', 'countryId']);
             $data = $this->stateService->getAll(
                 $filters,
                 with: ['translations:id,state_id,locale,name'],
                 selected: ['id', 'country_id', 'code', 'is_active'],
-                perPage: AdminDropdown::perPageFromRequestDefault(10),
+                perPage: ApiPagination::limit($request->validated('per_page'), 10),
             );
 
             return $this->successResponse(new StateDropdownCollection($data));
@@ -111,13 +112,13 @@ class StateController extends BaseController
         }
     }
 
-    public function getByCountryId(int $countryId): JsonResponse
+    public function getByCountryId(GeoPageRequest $request, int $countryId): JsonResponse
     {
         try {
             $data = $this->stateService->getByCountryId(
                 $countryId,
                 with: ['translations'],
-                perPage: (int) request()->get('per_page', 10),
+                perPage: $request->perPage(10),
             );
 
             return $this->successResponse(new StateCollection($data));
