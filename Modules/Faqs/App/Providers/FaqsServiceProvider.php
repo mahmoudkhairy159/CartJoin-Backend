@@ -5,8 +5,12 @@ declare(strict_types=1);
 namespace Modules\Faqs\App\Providers;
 
 use Modules\Faqs\App\Console\Commands\RepairFaqContentCommand;
+use Modules\Faqs\App\Contracts\FaqCategoryRepositoryInterface;
 use Modules\Faqs\App\Contracts\FaqCategoryServiceInterface;
+use Modules\Faqs\App\Contracts\FaqRepositoryInterface;
 use Modules\Faqs\App\Contracts\FaqServiceInterface;
+use Modules\Faqs\App\Repositories\FaqCategoryRepository;
+use Modules\Faqs\App\Repositories\FaqRepository;
 use Modules\Faqs\App\Services\FaqCategoryService;
 use Modules\Faqs\App\Services\FaqService;
 use Nwidart\Modules\Support\ModuleServiceProvider;
@@ -50,6 +54,8 @@ class FaqsServiceProvider extends ModuleServiceProvider
      */
     protected function registerServices(): void
     {
+        $this->app->bind(FaqCategoryRepositoryInterface::class, FaqCategoryRepository::class);
+        $this->app->bind(FaqRepositoryInterface::class, FaqRepository::class);
         $this->app->bind(FaqServiceInterface::class, FaqService::class);
         $this->app->bind(FaqCategoryServiceInterface::class, FaqCategoryService::class);
     }

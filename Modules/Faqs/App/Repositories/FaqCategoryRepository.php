@@ -11,10 +11,11 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
+use Modules\Faqs\App\Contracts\FaqCategoryRepositoryInterface;
 use Modules\Faqs\App\Models\FaqCategory;
 use Modules\Faqs\App\Support\FaqContent;
 
-class FaqCategoryRepository extends CustomBaseRepository
+class FaqCategoryRepository extends CustomBaseRepository implements FaqCategoryRepositoryInterface
 {
     private const GENERAL_NAMES = ['en' => 'General', 'ar' => 'عام'];
 

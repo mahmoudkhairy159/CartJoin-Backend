@@ -11,9 +11,10 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
+use Modules\Faqs\App\Contracts\FaqRepositoryInterface;
 use Modules\Faqs\App\Models\Faq;
 
-class FaqRepository extends CustomBaseRepository
+class FaqRepository extends CustomBaseRepository implements FaqRepositoryInterface
 {
     public function __construct(
         Application $app,

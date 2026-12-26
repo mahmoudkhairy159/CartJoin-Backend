@@ -13,22 +13,21 @@ use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Maatwebsite\Excel\Facades\Excel;
-use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\BaseModule\App\Services\BaseService;
+use Modules\Faqs\App\Contracts\FaqCategoryRepositoryInterface;
 use Modules\Faqs\App\Contracts\FaqCategoryServiceInterface;
 use Modules\Faqs\App\Exports\FaqCategoriesExport;
 use Modules\Faqs\App\Models\FaqCategory;
-use Modules\Faqs\App\Repositories\FaqCategoryRepository;
 use Modules\Faqs\App\Support\FaqContent;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 class FaqCategoryService extends BaseService implements FaqCategoryServiceInterface
 {
     public function __construct(
-        protected FaqCategoryRepository $faqCategoryRepository
+        protected FaqCategoryRepositoryInterface $faqCategoryRepository
     ) {}
 
-    protected function getRepository(): CustomBaseRepository
+    protected function getRepository(): FaqCategoryRepositoryInterface
     {
         return $this->faqCategoryRepository;
     }

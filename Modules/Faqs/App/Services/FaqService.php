@@ -8,30 +8,29 @@ use App\Contracts\Tenancy\TenantContextInterface;
 use App\Support\ApiPagination;
 use Exception;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
-use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Maatwebsite\Excel\Facades\Excel;
-use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\BaseModule\App\Services\BaseService;
+use Modules\Faqs\App\Contracts\FaqCategoryRepositoryInterface;
+use Modules\Faqs\App\Contracts\FaqRepositoryInterface;
 use Modules\Faqs\App\Contracts\FaqServiceInterface;
 use Modules\Faqs\App\Exports\FaqsExport;
 use Modules\Faqs\App\Models\Faq;
-use Modules\Faqs\App\Repositories\FaqCategoryRepository;
-use Modules\Faqs\App\Repositories\FaqRepository;
 use Modules\Faqs\App\Support\FaqContent;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 class FaqService extends BaseService implements FaqServiceInterface
 {
     public function __construct(
-        protected FaqRepository $faqRepository,
-        private readonly FaqCategoryRepository $categoryRepository,
+        protected FaqRepositoryInterface $faqRepository,
+        private readonly FaqCategoryRepositoryInterface $categoryRepository,
     ) {}
 
-    protected function getRepository(): CustomBaseRepository
+    protected function getRepository(): FaqRepositoryInterface
     {
         return $this->faqRepository;
     }
