@@ -67,12 +67,12 @@ class AttributeController extends BaseController
 
     protected function indexWith(): array
     {
-        return ['attributeGroup', 'values'];
+        return ['translations', 'attributeGroup.translations', 'values.translations'];
     }
 
     protected function showWith(): array
     {
-        return ['attributeGroup', 'values'];
+        return $this->indexWith();
     }
 
     protected function createdMessage(): string

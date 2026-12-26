@@ -67,6 +67,35 @@ class AttributeValueIndexSortingTest extends TestCase
         }
     }
 
+    public function test_scoped_values_inherit_parent_ownership_on_every_operation_in_arabic(): void
+    {
+        $own = AttributeValue::firstOrFail();
+        $tenant = Tenant::factory()->create();
+        $group = AttributeGroup::create(['tenant_id' => $tenant->id, 'sort_order' => 1]);
+        $attribute = Attribute::create([
+            'tenant_id' => $tenant->id,
+            'attribute_group_id' => $group->id,
+            'type' => 1,
+            'is_filterable' => 1,
+            'is_required' => 0,
+        ]);
+        $foreign = AttributeValue::create(['attribute_id' => $attribute->id, 'sort_order' => 7]);
+        $path = '/api/tenant/v1/product/attribute-values';
+        $this->actingAs($this->tenantAdmin, 'tenant-api')->withHeader('Accept-Language', 'ar');
+        $this->getJson($path)->assertOk()->assertJsonCount(3, 'data')->assertJsonMissing(['id' => $foreign->id]);
+        $this->getJson($path.'/'.$foreign->id)->assertNotFound();
+        $this->putJson($path.'/'.$foreign->id, ['sort_order' => 0])->assertNotFound();
+        $this->putJson($path.'/'.$foreign->id, ['sort_order' => 2])->assertNotFound();
+        $this->deleteJson($path.'/'.$foreign->id)->assertNotFound();
+        $this->assertDatabaseHas('attribute_values', ['id' => $foreign->id, 'sort_order' => 7]);
+
+        $this->getJson($path.'/'.$own->id)->assertOk()->assertJsonPath('data.id', $own->id);
+        $this->putJson($path.'/'.$own->id, ['sort_order' => 9])->assertOk();
+        $this->assertDatabaseHas('attribute_values', ['id' => $own->id, 'sort_order' => 9]);
+        $this->deleteJson($path.'/'.$own->id)->assertOk();
+        $this->assertDatabaseMissing('attribute_values', ['id' => $own->id]);
+    }
+
     public function test_default_listing_answers_without_a_timestamp_column(): void
     {
         $this->actingAs($this->tenantAdmin, 'tenant-api')

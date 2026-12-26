@@ -4,8 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Product\App\Http\Controllers\Tenant;
 
-use App\Contracts\Tenancy\TenantContextInterface;
-use App\Exceptions\Tenancy\TenantContextMissing;
+use Closure;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -13,7 +12,6 @@ use Modules\BaseModule\App\Http\Controllers\BaseController;
 use Modules\Product\App\Contracts\AttributeValueServiceInterface;
 use Modules\Product\App\Http\Requests\Tenant\AttributeValue\StoreAttributeValueRequest;
 use Modules\Product\App\Http\Requests\Tenant\AttributeValue\UpdateAttributeValueRequest;
-use Modules\Product\App\Models\AttributeValue;
 use Modules\Product\App\resources\Tenant\AttributeValue\AttributeValueCollection;
 use Modules\Product\App\resources\Tenant\AttributeValue\AttributeValueResource;
 
@@ -29,6 +27,15 @@ class AttributeValueController extends BaseController
 
         $this->middleware('auth:'.$this->guard);
         $this->middleware(['tenantPermission:catalog.attributes.manage'])->only(['index', 'show', 'store', 'update', 'destroy']);
+        $this->middleware(function (Request $request, Closure $next): mixed {
+            try {
+                $this->valueService->findOneById((int) $request->route('attribute_value'));
+            } catch (\Exception $e) {
+                return $this->handleNotFoundException($e);
+            }
+
+            return $next($request);
+        })->only(['update', 'destroy']);
     }
 
     protected function getService(): AttributeValueServiceInterface
@@ -44,6 +51,11 @@ class AttributeValueController extends BaseController
     protected function collectionClass(): string
     {
         return AttributeValueCollection::class;
+    }
+
+    protected function showWith(): array
+    {
+        return ['translations'];
     }
 
     /**
@@ -77,30 +89,6 @@ class AttributeValueController extends BaseController
         return __('product::app.attribute-values.not-found');
     }
 
-    protected function resolvedTenantId(): int
-    {
-        $tenantId = app(TenantContextInterface::class)->id();
-
-        if ($tenantId === null) {
-            throw new TenantContextMissing(static::class);
-        }
-
-        return $tenantId;
-    }
-
-    /**
-     * Values inherit tenant from their parent attribute — verify ownership
-     * by walking up attribute → tenant.
-     */
-    protected function requireTenantOwnership(int $id): void
-    {
-        $value = AttributeValue::with('attribute')->findOrFail($id);
-
-        if ((int) $value->attribute?->tenant_id !== $this->resolvedTenantId()) {
-            throw new \Exception(__('basemodule::app.not-found'));
-        }
-    }
-
     public function index(Request $request): JsonResponse
     {
         // Simple list: values belonging to the tenant's attributes, in the
@@ -111,26 +99,14 @@ class AttributeValueController extends BaseController
             $sortBy = 'sort_order';
         }
 
-        $values = AttributeValue::whereHas('attribute', function ($q) {
-            $q->where('tenant_id', $this->resolvedTenantId());
-        })
-            ->with('translations')
-            ->orderBy($sortBy, $this->indexSortDirection($request))
-            ->orderBy('id', 'asc')
-            ->get();
+        $values = $this->valueService->listForTenant($sortBy, $this->indexSortDirection($request));
 
         return $this->successResponse(AttributeValueResource::collection($values));
     }
 
     public function show(int $id): JsonResponse
     {
-        try {
-            $this->requireTenantOwnership($id);
-
-            return $this->handleShow($id);
-        } catch (\Exception $e) {
-            return $this->handleNotFoundException($e);
-        }
+        return $this->handleShow($id);
     }
 
     public function store(StoreAttributeValueRequest $request): JsonResponse
@@ -140,23 +116,11 @@ class AttributeValueController extends BaseController
 
     public function update(UpdateAttributeValueRequest $request, int $id): JsonResponse
     {
-        try {
-            $this->requireTenantOwnership($id);
-
-            return $this->handleUpdate($request, $id);
-        } catch (\Exception $e) {
-            return $this->handleNotFoundException($e);
-        }
+        return $this->handleUpdate($request, $id);
     }
 
     public function destroy(int $id): JsonResponse
     {
-        try {
-            $this->requireTenantOwnership($id);
-
-            return $this->handleDestroy($id);
-        } catch (\Exception $e) {
-            return $this->handleNotFoundException($e);
-        }
+        return $this->handleDestroy($id);
     }
 }

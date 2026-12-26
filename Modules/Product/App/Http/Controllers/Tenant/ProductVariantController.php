@@ -7,6 +7,7 @@ namespace Modules\Product\App\Http\Controllers\Tenant;
 use App\Contracts\Tenancy\TenantContextInterface;
 use App\Exceptions\Tenancy\TenantContextMissing;
 use App\Support\ApiPagination;
+use Closure;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -33,6 +34,21 @@ class ProductVariantController extends BaseController
         $this->middleware('auth:'.$this->guard);
         $this->middleware(['tenantPermission:catalog.products.show'])->only(['index']);
         $this->middleware(['tenantPermission:catalog.products.update'])->only(['generate', 'update', 'destroy']);
+        // Resolve the parent after permission checks and before FormRequest validation.
+        $this->middleware(function (Request $request, Closure $next): mixed {
+            try {
+                $product = $this->productService->requireTenantProduct(
+                    $this->resolvedTenantId(),
+                    (int) $request->route('productId'),
+                );
+            } catch (\Exception $e) {
+                return $this->handleNotFoundException($e);
+            }
+
+            $request->attributes->set(Product::class, $product);
+
+            return $next($request);
+        });
     }
 
     protected function getService(): ProductVariantServiceInterface
@@ -76,22 +92,9 @@ class ProductVariantController extends BaseController
         return $tenantId;
     }
 
-    /**
-     * Ensure the product belongs to the authenticated tenant.
-     */
-    protected function loadOwnedProduct(int $productId): Product
-    {
-        $product = Product::where('id', $productId)
-            ->where('tenant_id', $this->resolvedTenantId())
-            ->firstOrFail();
-
-        return $product;
-    }
-
     public function index(Request $request, int $productId): JsonResponse
     {
         try {
-            $this->loadOwnedProduct($productId);
             $variants = $this->variantService->getForProduct(
                 $productId,
                 ApiPagination::limit($request->query('per_page')),
@@ -106,8 +109,7 @@ class ProductVariantController extends BaseController
     public function generate(int $productId, GenerateVariantsRequest $request): JsonResponse
     {
         try {
-            $product = $this->loadOwnedProduct($productId);
-            $variants = $this->variantService->generate($product, $request->input('matrix', []));
+            $variants = $this->variantService->generate($request->attributes->get(Product::class), $request->validated('matrix'));
 
             return $this->successResponse(
                 ProductVariantResource::collection($variants),
@@ -115,14 +117,13 @@ class ProductVariantController extends BaseController
                 201
             );
         } catch (\Exception $e) {
-            return $this->internalServerErrorResponse($e);
+            return $this->handleNotFoundException($e);
         }
     }
 
     public function update(int $productId, int $variantId, UpdateVariantRequest $request): JsonResponse
     {
         try {
-            $this->loadOwnedProduct($productId);
             $variant = $this->variantService->updateVariant($productId, $variantId, $request->validated());
 
             return $this->successResponse(new ProductVariantResource($variant));
@@ -134,7 +135,6 @@ class ProductVariantController extends BaseController
     public function destroy(int $productId, int $variantId): JsonResponse
     {
         try {
-            $this->loadOwnedProduct($productId);
             $this->variantService->deleteVariant($productId, $variantId);
 
             return $this->messageResponse(__('product::app.products.variant-deleted'), true, 200);

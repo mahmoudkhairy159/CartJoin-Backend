@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\DB;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\Product\App\Models\Product;
 use Modules\Product\App\Support\ProductSlug;
+use Modules\Product\App\Support\StorefrontProductProjection;
 
 class ProductRepository extends CustomBaseRepository
 {
@@ -21,6 +22,31 @@ class ProductRepository extends CustomBaseRepository
     public function model(): string
     {
         return Product::class;
+    }
+
+    public function requireTenantProduct(int $tenantId, int $productId): Product
+    {
+        return $this->model->newQuery()->where('tenant_id', $tenantId)->findOrFail($productId);
+    }
+
+    /** @param list<string> $with */
+    public function requireVendorProduct(int $tenantId, int $vendorId, int $productId, array $with = []): Product
+    {
+        return $this->model->newQuery()
+            ->where('tenant_id', $tenantId)
+            ->where('vendor_id', $vendorId)
+            ->with($with)
+            ->findOrFail($productId);
+    }
+
+    public function publishedBySlug(int $tenantId, string $slug): Product
+    {
+        return $this->model->newQuery()
+            ->where('tenant_id', $tenantId)
+            ->where('slug', $slug)
+            ->published()
+            ->with(StorefrontProductProjection::DETAIL_RELATIONS)
+            ->firstOrFail();
     }
 
     /**

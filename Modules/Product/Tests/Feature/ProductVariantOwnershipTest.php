@@ -4,10 +4,18 @@ declare(strict_types=1);
 
 namespace Modules\Product\Tests\Feature;
 
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
+use Modules\Product\App\Contracts\ProductVariantServiceInterface;
 use Modules\Product\App\Enums\ProductStatus;
 use Modules\Product\App\Enums\ProductType;
+use Modules\Product\App\Models\Attribute;
+use Modules\Product\App\Models\AttributeGroup;
+use Modules\Product\App\Models\AttributeValue;
 use Modules\Product\App\Models\Product;
+use Modules\Product\App\Models\ProductImage;
 use Modules\Product\App\Models\ProductTranslation;
 use Modules\Product\App\Models\ProductVariant;
 use Modules\Product\App\Models\ProductVariantTranslation;
@@ -128,6 +136,195 @@ class ProductVariantOwnershipTest extends TestCase
         ]);
 
         return $variant;
+    }
+
+    private function createValue(int $tenantId): AttributeValue
+    {
+        $group = AttributeGroup::create(['tenant_id' => $tenantId, 'sort_order' => 1]);
+        $attribute = Attribute::create([
+            'tenant_id' => $tenantId,
+            'attribute_group_id' => $group->id,
+            'type' => 1,
+            'is_filterable' => 1,
+            'is_required' => 0,
+        ]);
+
+        return AttributeValue::create(['attribute_id' => $attribute->id, 'sort_order' => 1]);
+    }
+
+    public function test_variant_picker_lists_translated_groups_attributes_and_values_for_multiple_dimensions(): void
+    {
+        foreach (['Size' => 'Large', 'Color' => 'Blue'] as $dimension => $label) {
+            $value = $this->createValue($this->tenant->id);
+            $value->attribute->attributeGroup->translations()->create(['locale' => 'en', 'name' => $dimension.' group']);
+            $value->attribute->translations()->create(['locale' => 'en', 'name' => $dimension]);
+            $value->translations()->create(['locale' => 'en', 'label' => $label, 'value' => $label]);
+        }
+        $this->createValue(Tenant::factory()->create()->id);
+
+        $path = '/api/tenant/v1/product/attributes';
+        $this->actingAs($this->tenantAdmin, 'tenant-api')->withHeader('Accept-Language', 'en');
+        $page = $this->getJson($path.'?sortBy=id&sortDirection=asc')->assertOk()
+            ->assertJsonCount(2, 'data.data')
+            ->assertJsonPath('data.data.0.name', 'Size')
+            ->assertJsonPath('data.data.0.attribute_group.name', 'Size group')
+            ->assertJsonPath('data.data.0.values.0.translations.en.label', 'Large')
+            ->assertJsonPath('data.data.1.translations.en.name', 'Color')
+            ->assertJsonPath('data.data.1.attribute_group.name', 'Color group')
+            ->assertJsonPath('data.data.1.values.0.value', 'Blue');
+        $this->getJson($path.'/'.$page->json('data.data.1.id'))->assertOk()
+            ->assertJsonPath('data.attribute_group.name', 'Color group')
+            ->assertJsonPath('data.values.0.label', 'Blue');
+    }
+
+    public function test_variant_generation_rejects_mixed_and_repeated_dimensions_before_creating_variants(): void
+    {
+        $size = $this->createValue($this->tenant->id);
+        $otherSize = AttributeValue::create(['attribute_id' => $size->attribute_id, 'sort_order' => 2]);
+        $color = $this->createValue($this->tenant->id);
+        $variantCount = ProductVariant::count();
+        $path = "/api/tenant/v1/product/products/{$this->productA->id}/variants/generate";
+
+        $this->actingAs($this->tenantAdmin, 'tenant-api')->withHeader('Accept-Language', 'ar');
+        $this->postJson($path, ['matrix' => [[$size->id, $color->id]]])
+            ->assertUnprocessable()->assertJsonValidationErrors([
+                'matrix.0.1' => __('product::app.products.variant-mixed-attributes', [], 'ar'),
+            ]);
+        $this->postJson($path, ['matrix' => [[$size->id], [$otherSize->id]]])
+            ->assertUnprocessable()->assertJsonValidationErrors('matrix.1');
+        $this->assertDatabaseCount('product_variants', $variantCount);
+    }
+
+    public function test_variant_generation_advances_the_sku_cursor_across_existing_suffixes_without_skipping_gaps(): void
+    {
+        $value = $this->createValue($this->tenant->id);
+        $ids = [$value->id];
+        foreach ([2, 3] as $order) {
+            $ids[] = AttributeValue::create(['attribute_id' => $value->attribute_id, 'sort_order' => $order])->id;
+        }
+        $prefix = $this->tenant->code.'-'.$this->productA->sku.'-';
+        foreach ([1, 2, 4] as $taken) {
+            $this->createVariant($this->productB, 'Taken '.$taken, $prefix.$taken, 100);
+        }
+        $probes = [];
+        DB::listen(static function (QueryExecuted $query) use (&$probes, $prefix): void {
+            if (str_contains($query->sql, 'product_variants') && str_contains(strtolower($query->sql), 'select exists')) {
+                foreach ($query->bindings as $binding) {
+                    if (is_string($binding) && str_starts_with($binding, $prefix)) {
+                        $probes[] = $binding;
+                    }
+                }
+            }
+        });
+
+        $path = "/api/tenant/v1/product/products/{$this->productA->id}/variants/generate";
+        $created = $this->actingAs($this->tenantAdmin, 'tenant-api')->postJson($path, ['matrix' => [$ids]])
+            ->assertCreated()->assertJsonCount(3, 'data')->json('data');
+        $this->assertSame([$prefix.'3', $prefix.'5', $prefix.'6'], array_column($created, 'sku'));
+        $this->assertSame([0, 1, 2], array_column($created, 'sort_order'));
+        $this->assertSame(array_map(fn (int $i): string => $prefix.$i, range(1, 6)), $probes);
+    }
+
+    public function test_scoped_generation_accepts_the_dashboard_matrix_and_rejects_foreign_values(): void
+    {
+        $own = $this->createValue($this->tenant->id);
+        $foreign = $this->createValue(Tenant::factory()->create()->id);
+        $path = "/api/tenant/v1/product/products/{$this->productA->id}/variants/generate";
+
+        $this->actingAs($this->tenantAdmin, 'tenant-api');
+        $this->postJson($path, ['matrix' => [[$own->id, $foreign->id]]])
+            ->assertUnprocessable()->assertJsonValidationErrors('matrix.0.1')->assertJsonMissingValidationErrors('matrix.0.0');
+        $this->postJson($path, ['matrix' => [[$own->id]]])->assertCreated()->assertJsonCount(1, 'data');
+        $this->assertDatabaseHas('product_variant_attributes', ['attribute_value_id' => $own->id]);
+        $this->assertDatabaseMissing('product_variant_attributes', ['attribute_value_id' => $foreign->id]);
+    }
+
+    public function test_multidimensional_variants_return_translated_attributes_on_generation_and_edit(): void
+    {
+        $matrix = [];
+        foreach (['Size' => ['Small', 'Large'], 'Color' => ['Blue', 'Green']] as $dimension => [$first, $second]) {
+            $value = $this->createValue($this->tenant->id);
+            $value->attribute->translations()->create(['locale' => 'en', 'name' => $dimension]);
+            $other = AttributeValue::create(['attribute_id' => $value->attribute_id, 'sort_order' => 2]);
+            $value->translations()->create(['locale' => 'en', 'label' => $first, 'value' => $first]);
+            $other->translations()->create(['locale' => 'en', 'label' => $second, 'value' => $second]);
+            $matrix[] = [$value->id, $other->id];
+        }
+
+        $this->actingAs($this->tenantAdmin, 'tenant-api')->withHeader('Accept-Language', 'en');
+        $path = "/api/tenant/v1/product/products/{$this->productA->id}/variants";
+        $created = $this->postJson($path.'/generate', ['matrix' => $matrix])
+            ->assertCreated()->assertJsonCount(4, 'data');
+        $this->assertEqualsCanonicalizing(['Small', 'Blue'], array_column($created->json('data.0.attribute_values'), 'label'));
+        $edited = $this->putJson($path.'/'.$created->json('data.0.id'), ['price' => 75])
+            ->assertOk()->assertJsonCount(2, 'data.attribute_values');
+        $this->assertEqualsCanonicalizing(['Size', 'Color'], collect($edited->json('data.attribute_values'))->pluck('attribute.name')->all());
+    }
+
+    public function test_scoped_generation_hides_another_stores_product(): void
+    {
+        $foreign = Product::create([
+            'tenant_id' => Tenant::factory()->create()->id,
+            'type' => ProductType::SIMPLE->value,
+            'status' => ProductStatus::DRAFT->value,
+            'sku' => 'SKU-FOREIGN',
+        ]);
+        $value = $this->createValue($this->tenant->id);
+        $variantCount = ProductVariant::count();
+        $path = "/api/tenant/v1/product/products/{$foreign->id}/variants";
+        $this->actingAs($this->tenantAdmin, 'tenant-api');
+        $this->getJson($path)->assertNotFound();
+        $this->postJson($path.'/generate', [])->assertNotFound();
+        $this->postJson($path.'/generate', ['matrix' => [[$value->id]]])->assertNotFound();
+        $this->assertDatabaseCount('product_variants', $variantCount);
+    }
+
+    public function test_scoped_generation_limits_each_batch_to_500_combinations_and_rejects_duplicate_ids(): void
+    {
+        $value = $this->createValue($this->tenant->id);
+        AttributeValue::insert(array_fill(0, 500, ['attribute_id' => $value->attribute_id, 'sort_order' => 1]));
+        $ids = AttributeValue::where('attribute_id', $value->attribute_id)->orderBy('id')->pluck('id')->all();
+        $path = "/api/tenant/v1/product/products/{$this->productA->id}/variants/generate";
+        // Keep real request validation, without writing 500 variants in a boundary test.
+        $this->mock(ProductVariantServiceInterface::class)->shouldReceive('generate')->once()->andReturn(collect());
+        $this->actingAs($this->tenantAdmin, 'tenant-api');
+        $lookups = 0;
+        DB::listen(static function (QueryExecuted $query) use (&$lookups): void {
+            if (str_contains($query->sql, 'attribute_values')) {
+                $lookups++;
+            }
+        });
+        $this->postJson($path, ['matrix' => [array_slice($ids, 0, 500)]])->assertCreated();
+        $this->assertSame(1, $lookups, 'Resolve all selected values in one scoped query.');
+        $this->postJson($path, ['matrix' => [$ids]])->assertUnprocessable()->assertJsonValidationErrors('matrix')
+            ->assertJsonPath('errors.matrix.0', __('product::app.products.variant-batch-limit', ['limit' => 500]));
+        $this->postJson($path, ['matrix' => array_chunk($ids, 1)])
+            ->assertUnprocessable()->assertJsonValidationErrors('matrix');
+        $this->postJson($path, ['matrix' => [array_slice($ids, 0, 500), [$ids[500]]]])
+            ->assertUnprocessable()->assertJsonValidationErrors('matrix');
+        $this->postJson($path, ['matrix' => array_chunk(array_slice($ids, 0, 20), 2)])
+            ->assertUnprocessable()->assertJsonValidationErrors('matrix');
+        $this->assertSame(1, $lookups, 'Oversized matrices must be rejected before any value query.');
+        $this->postJson($path, ['matrix' => [[$value->id, (string) $value->id]]])
+            ->assertUnprocessable()->assertJsonValidationErrors('matrix.0.1');
+        $this->postJson($path, ['matrix' => [[$value->id], [$value->id]]])
+            ->assertUnprocessable()->assertJsonValidationErrors('matrix.1.0');
+    }
+
+    public function test_scoped_update_rejects_another_products_image_and_another_stores_attribute(): void
+    {
+        Storage::fake('s3');
+        $foreign = $this->createValue(Tenant::factory()->create()->id);
+        $image = ProductImage::create(['product_id' => $this->productB->id, 'path' => 'product-b.jpg']);
+        $path = "/api/tenant/v1/product/products/{$this->productA->id}/variants/{$this->variantA->id}";
+        $this->actingAs($this->tenantAdmin, 'tenant-api');
+        $this->putJson($path, ['attributeValues' => [$foreign->id]])->assertUnprocessable()->assertJsonValidationErrors('attributeValues.0');
+        $this->putJson($path, ['image_id' => $image->id])->assertUnprocessable()->assertJsonValidationErrors('image_id');
+        $this->assertDatabaseMissing('product_variant_attributes', ['attribute_value_id' => $foreign->id]);
+        $this->assertNull($this->variantA->refresh()->image_id);
+        $this->withHeader('Accept-Language', 'ar')
+            ->putJson("/api/tenant/v1/product/products/{$this->productA->id}/variants/{$this->variantB->id}", ['price' => 200])
+            ->assertNotFound();
     }
 
     public function test_variant_list_pages_equal_sort_orders_within_the_requested_product(): void

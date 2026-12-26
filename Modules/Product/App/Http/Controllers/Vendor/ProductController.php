@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Modules\Product\App\Http\Controllers\Vendor;
 
 use App\Contracts\Tenancy\TenantContextInterface;
+use Closure;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -31,6 +33,15 @@ class ProductController extends BaseController
         $this->middleware(['vendorPermission:vendor.products.create'])->only(['store']);
         $this->middleware(['vendorPermission:vendor.products.update'])->only(['update']);
         $this->middleware(['vendorPermission:vendor.products.destroy'])->only(['destroy']);
+        $this->middleware(function (Request $request, Closure $next): mixed {
+            try {
+                $this->ownedProduct((int) $request->route('product'));
+            } catch (\Exception $e) {
+                return $this->handleNotFoundException($e);
+            }
+
+            return $next($request);
+        })->only(['update', 'destroy']);
     }
 
     protected function getService(): ProductServiceInterface
@@ -48,20 +59,7 @@ class ProductController extends BaseController
         return ProductCollection::class;
     }
 
-    /**
-     * Lazily resolve the tenant_id from the middleware-merged request value.
-     *
-     * The shared ResolveVendorTenantMiddleware (from Modules/Vendor) reads
-     * X-Tenant-ID, validates an approved tenant_vendors row, and merges
-     * the resolved tenant_id into the request via $request->merge().
-     * We read it here, never in the constructor — Laravel instantiates
-     * controllers once for middleware gathering before the pipeline runs,
-     * so a constructor-captured value would always be null. (See the
-     * 030-vendor-audit post-merge review for the identical bug.)
-     *
-     * Returns null when the middleware has not set a tenant (should have
-     * already 404'd, but defense in depth).
-     */
+    /** The approved workspace is resolved by middleware after construction. */
     protected function tenantId(): ?int
     {
         return app(TenantContextInterface::class)->id();
@@ -130,18 +128,15 @@ class ProductController extends BaseController
      * Vendor dual-ownership: vendor_id + tenant_id must both match.
      * Cross-vendor access returns 404 per the constitution.
      */
-    protected function requireVendorOwnership(int $id): void
+    private function ownedProduct(int $id, array $with = []): Product
     {
         $tenantId = $this->tenantId();
 
         if ($tenantId === null) {
-            abort(404);
+            throw (new ModelNotFoundException)->setModel(Product::class, [$id]);
         }
 
-        Product::where('id', $id)
-            ->where('tenant_id', $tenantId)
-            ->where('vendor_id', $this->resolvedVendorId())
-            ->firstOrFail();
+        return $this->productService->requireVendorProduct($tenantId, $this->resolvedVendorId(), $id, $with);
     }
 
     public function index(Request $request): JsonResponse
@@ -162,9 +157,7 @@ class ProductController extends BaseController
     public function show(int $id): JsonResponse
     {
         try {
-            $this->requireVendorOwnership($id);
-
-            return $this->handleShow($id);
+            return $this->successResponse(new ProductResource($this->ownedProduct($id, $this->showWith())));
         } catch (\Exception $e) {
             return $this->handleNotFoundException($e);
         }
@@ -187,23 +180,11 @@ class ProductController extends BaseController
 
     public function update(UpdateProductRequest $request, int $id): JsonResponse
     {
-        try {
-            $this->requireVendorOwnership($id);
-
-            return $this->handleUpdate($request, $id);
-        } catch (\Exception $e) {
-            return $this->handleNotFoundException($e);
-        }
+        return $this->handleUpdate($request, $id);
     }
 
     public function destroy(int $id): JsonResponse
     {
-        try {
-            $this->requireVendorOwnership($id);
-
-            return $this->handleDestroy($id);
-        } catch (\Exception $e) {
-            return $this->handleNotFoundException($e);
-        }
+        return $this->handleDestroy($id);
     }
 }

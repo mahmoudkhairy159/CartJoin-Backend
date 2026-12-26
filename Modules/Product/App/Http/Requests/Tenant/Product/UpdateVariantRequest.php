@@ -24,11 +24,11 @@ class UpdateVariantRequest extends BaseFormRequest
         $rules['compare_at_price'] = ['nullable', 'numeric', 'min:0'];
         $rules['cost_price'] = ['nullable', 'numeric', 'min:0'];
         $rules['weight'] = ['nullable', 'numeric', 'min:0'];
-        $rules['image_id'] = ['nullable', 'integer', Rule::exists('product_images', 'id')];
+        $rules['image_id'] = ['nullable', 'integer', Rule::exists('product_images', 'id')->where('product_id', (int) $this->route('productId'))];
         $rules['is_active'] = ['nullable', 'in:0,1,true,false'];
         $rules['sort_order'] = ['nullable', 'integer', 'min:1'];
         $rules['attributeValues'] = ['sometimes', 'array'];
-        $rules['attributeValues.*'] = ['integer', Rule::exists('attribute_values', 'id')];
+        $rules['attributeValues.*'] = ['integer', VariantRules::attributeValue()];
 
         return $rules;
     }
