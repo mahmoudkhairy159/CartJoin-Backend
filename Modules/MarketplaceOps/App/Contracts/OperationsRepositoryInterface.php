@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\MarketplaceOps\App\Contracts;
 
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 use Modules\MarketplaceOps\App\DTOs\OperationsContext;
 use Modules\MarketplaceOps\App\Models\PolicyAcceptance;
@@ -66,4 +67,6 @@ interface OperationsRepositoryInterface
     public function lateDispatchTarget(int $tenantId, int $vendorId, int $orderId): bool;
 
     public function caseCounts(OperationsContext $context): array;
+
+    public function requireCurrentPublicationEvidence(Builder $products): Builder;
 }

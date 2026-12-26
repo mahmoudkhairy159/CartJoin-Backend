@@ -11,6 +11,8 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use Modules\MarketplaceOps\App\Contracts\OperationsQueueRepositoryInterface;
+use Modules\MarketplaceOps\App\Contracts\OperationsRepositoryInterface;
 use Modules\MarketplaceOps\App\Contracts\OperationsServiceInterface;
 use Modules\MarketplaceOps\App\DTOs\OperationsContext;
 use Modules\MarketplaceOps\App\Enums\OperationsActorType;
@@ -22,13 +24,11 @@ use Modules\MarketplaceOps\App\Exceptions\OperationsException;
 use Modules\MarketplaceOps\App\Models\PolicyAcceptance;
 use Modules\MarketplaceOps\App\Models\ServiceCase;
 use Modules\MarketplaceOps\App\Models\ServicePolicy;
-use Modules\MarketplaceOps\App\Repositories\OperationsQueueRepository;
-use Modules\MarketplaceOps\App\Repositories\OperationsRepository;
 use Modules\Vendor\App\Enums\VendorDocumentType;
 
 final class OperationsService implements OperationsServiceInterface
 {
-    public function __construct(private readonly OperationsRepository $repository, private readonly OperationsQueueRepository $queues) {}
+    public function __construct(private readonly OperationsRepositoryInterface $repository, private readonly OperationsQueueRepositoryInterface $queues) {}
 
     public function policies(OperationsContext $context): Collection
     {

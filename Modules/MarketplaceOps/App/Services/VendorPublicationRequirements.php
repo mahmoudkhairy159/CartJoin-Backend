@@ -7,7 +7,7 @@ namespace Modules\MarketplaceOps\App\Services;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
-use Modules\MarketplaceOps\App\Repositories\OperationsRepository;
+use Modules\MarketplaceOps\App\Contracts\OperationsRepositoryInterface;
 use Modules\Product\App\Contracts\VendorOfferVisibilityInterface;
 use Modules\Product\App\Contracts\VendorPublicationRequirementsInterface;
 use Modules\Product\App\Models\Product;
@@ -15,7 +15,7 @@ use Modules\Product\App\Models\Product;
 /** Supplies operational gates to Product without making the producer depend on MarketplaceOps. */
 final class VendorPublicationRequirements implements VendorOfferVisibilityInterface, VendorPublicationRequirementsInterface
 {
-    public function __construct(private readonly OperationsRepository $repository) {}
+    public function __construct(private readonly OperationsRepositoryInterface $repository) {}
 
     public function apply(Builder $products): Builder
     {

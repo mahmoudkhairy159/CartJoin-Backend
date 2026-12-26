@@ -9,11 +9,11 @@ use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Support\Facades\DB;
 use Modules\Admin\App\Models\Admin;
 use Modules\MarketplaceOps\App\Contracts\ServiceTargetProjectorInterface;
+use Modules\MarketplaceOps\App\Contracts\ServiceTargetRepositoryInterface;
 use Modules\MarketplaceOps\App\Enums\DispatchEvidence;
 use Modules\MarketplaceOps\App\Enums\OperationsActorType;
 use Modules\MarketplaceOps\App\Enums\ServiceTargetReason;
 use Modules\MarketplaceOps\App\Models\OrderServiceTarget;
-use Modules\MarketplaceOps\App\Repositories\ServiceTargetRepository;
 use Modules\Shipping\App\Contracts\FulfillmentAssessmentServiceInterface;
 use Modules\TenantAdmin\App\Models\TenantAdmin;
 use Modules\User\App\Models\User;
@@ -22,7 +22,7 @@ use Modules\VendorAdmin\App\Models\VendorAdmin;
 /** Read-only producer evidence; never transitions orders, approves vendors or moves money. */
 final class ServiceTargetProjector implements ServiceTargetProjectorInterface
 {
-    public function __construct(private readonly ServiceTargetRepository $repository) {}
+    public function __construct(private readonly ServiceTargetRepositoryInterface $repository) {}
 
     public function project(int $tenantId, int $orderId): ?OrderServiceTarget
     {
