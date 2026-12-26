@@ -76,4 +76,7 @@ interface WalletCheckoutInterface
      * User-facing cart remove (release) adapter.
      */
     public function removeForUser(int $tenantId, int $userId, string $idempotencyKey, ?string $holdPublicId = null): array;
+
+    /** @return array{amount: string, public_id: string}|null */
+    public function cartHoldSummary(int $tenantId, int $cartId): ?array;
 }

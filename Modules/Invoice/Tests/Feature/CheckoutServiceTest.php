@@ -1234,6 +1234,11 @@ class CheckoutServiceTest extends TestCase
                 throw new \LogicException('not used');
             }
 
+            public function cartHoldSummary(int $tenantId, int $cartId): ?array
+            {
+                return ['amount' => $this->holdAmount, 'public_id' => 'test-hold'];
+            }
+
             public function activeAdjustmentForCart(int $tenantId, int $cartId, ?int $userId = null, ?int $currencyId = null): string
             {
                 return $this->holdAmount;

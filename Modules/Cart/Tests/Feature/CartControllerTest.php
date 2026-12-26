@@ -11,6 +11,7 @@ use Modules\Cart\App\Exceptions\CartItemNotFoundException;
 use Modules\Cart\App\Jobs\ExpireCartsJob;
 use Modules\Cart\App\Models\Cart;
 use Modules\Cart\App\Models\CartItem;
+use Modules\Cart\App\resources\User\Cart\CartResource;
 use Modules\Cart\Tests\Concerns\CreatesActiveVariant;
 use Modules\Currency\App\Models\Currency;
 use Modules\Inventory\App\Contracts\InventoryServiceInterface;
@@ -110,6 +111,22 @@ class CartControllerTest extends TestCase
         $this->putJson($itemPath, ['quantity' => 1], $headers)->assertOk();
         $this->deleteJson($itemPath, [], $headers)->assertOk();
         $this->assertDatabaseMissing('cart_items', ['id' => $itemId]);
+    }
+
+    public function test_cart_serialization_does_not_requery_wallet_or_loyalty(): void
+    {
+        $carts = app(CartServiceInterface::class);
+        $cart = $carts->snapshot($carts->getOrCreateForUser($this->user->id, $this->tenant->id));
+        DB::enableQueryLog();
+        try {
+            $data = (new CartResource($cart))->resolve(request());
+            $this->assertCount(0, DB::getQueryLog());
+            $this->assertSame('0.00', $data['wallet_applied']);
+            $this->assertNull($data['wallet_hold_public_id']);
+            $this->assertNull($data['loyalty_redemption']);
+        } finally {
+            DB::disableQueryLog();
+        }
     }
 
     public function test_index_requires_authentication(): void

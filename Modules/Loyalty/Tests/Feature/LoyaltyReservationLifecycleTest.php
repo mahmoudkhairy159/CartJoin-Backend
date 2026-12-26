@@ -47,6 +47,13 @@ final class LoyaltyReservationLifecycleTest extends TestCase
             ->where('tenant_id', $tenant->id)->first();
         $this->assertNotNull($reservation);
         $this->assertSame(LoyaltyReservationStatus::ACTIVE, $reservation->status);
+        $this->assertSame([
+            'points' => 500,
+            'value' => $service->activeAdjustmentForCart($tenant->id, 9001),
+        ], $service->cartRedemptionSummary($tenant->id, 9001));
+        $this->assertNull($service->cartRedemptionSummary($tenant->id + 1, 9001));
+        $this->travelTo($reservation->expires_at->copy()->addSecond());
+        $this->assertNull($service->cartRedemptionSummary($tenant->id, 9001));
     }
 
     public function test_reserve_is_idempotent_on_same_key(): void

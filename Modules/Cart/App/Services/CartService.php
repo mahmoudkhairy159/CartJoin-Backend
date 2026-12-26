@@ -340,13 +340,16 @@ class CartService extends BaseService implements CartContextInterface, CartServi
         ];
     }
 
-    private function tenderProjection(Cart $cart, string $grandTotal, bool $includeWallet = true): array
+    private function tenderProjection(Cart $cart, string $grandTotal, bool $includeWallet = true, bool $withDetails = false): array
     {
         $tenantId = (int) $cart->tenant_id;
         $cartId = (int) $cart->id;
-        $loyalty = $this->container->bound(LoyaltyCheckoutInterface::class)
-            ? $this->container->make(LoyaltyCheckoutInterface::class)->activeAdjustmentForCart($tenantId, $cartId)
-            : '0.00';
+        $loyaltyService = $this->container->bound(LoyaltyCheckoutInterface::class)
+            ? $this->container->make(LoyaltyCheckoutInterface::class) : null;
+        $redemption = $withDetails ? $loyaltyService?->cartRedemptionSummary($tenantId, $cartId) : null;
+        $loyalty = $withDetails
+            ? ($redemption['value'] ?? '0.00')
+            : ($loyaltyService?->activeAdjustmentForCart($tenantId, $cartId) ?? '0.00');
         $loyalty = $this->clampNegative($loyalty);
         $remaining = $this->clampNegative(bcsub($grandTotal, $loyalty, 2));
         $loyaltyDiscount = bcsub($grandTotal, $remaining, 2);
@@ -356,9 +359,12 @@ class CartService extends BaseService implements CartContextInterface, CartServi
             )
             : ['applications' => [], 'gift_card_total' => '0.00'];
         $remaining = $this->clampNegative(bcsub($remaining, $giftCards['gift_card_total'], 2));
-        $wallet = $includeWallet && $this->container->bound(WalletCheckoutInterface::class)
-            ? $this->container->make(WalletCheckoutInterface::class)->activeAdjustmentForCart($tenantId, $cartId)
-            : '0.00';
+        $walletService = $includeWallet && $this->container->bound(WalletCheckoutInterface::class)
+            ? $this->container->make(WalletCheckoutInterface::class) : null;
+        $hold = $withDetails ? $walletService?->cartHoldSummary($tenantId, $cartId) : null;
+        $wallet = $withDetails
+            ? ($hold['amount'] ?? '0.00')
+            : ($walletService?->activeAdjustmentForCart($tenantId, $cartId) ?? '0.00');
 
         // A held wallet amount greater than the eligible remainder needs new
         // authorization. Do not advertise it as part of the priced tender.
@@ -374,6 +380,11 @@ class CartService extends BaseService implements CartContextInterface, CartServi
             'wallet_needs_refresh' => $walletNeedsRefresh,
             'loyalty_discount_total' => $loyaltyDiscount,
             'external_payment_due' => bcsub($remaining, $wallet, 2),
+            ...($withDetails ? [
+                'wallet_applied' => $hold['amount'] ?? '0.00',
+                'wallet_hold_public_id' => $hold['public_id'] ?? null,
+                'loyalty_redemption' => $redemption,
+            ] : []),
         ];
     }
 
@@ -473,7 +484,7 @@ class CartService extends BaseService implements CartContextInterface, CartServi
             'items' => fn ($query) => $query->orderBy('created_at', 'desc'),
         ])->loadCount('items');
 
-        return $cart->setAttribute('tender_projection', $this->tenderProjection($cart, (string) $cart->grand_total));
+        return $cart->setAttribute('tender_projection', $this->tenderProjection($cart, (string) $cart->grand_total, withDetails: true));
     }
 
     public function validate(Cart $cart): CartValidationResult

@@ -80,6 +80,8 @@ final class WalletAttachOrdersSplitTest extends TestCase
     public function test_a_cart_hold_is_split_into_per_order_children_that_sum_to_the_parent(): void
     {
         $parent = $this->activeCartHold(cartId: 501, amount: '30.00');
+        $this->assertSame(['amount' => '30.00', 'public_id' => $parent->public_id], $this->service()->cartHoldSummary($this->tenant->id, 501));
+        $this->assertNull($this->service()->cartHoldSummary($this->tenant->id + 1, 501));
 
         $this->service()->attachOrders($this->splitData(cartId: 501, legs: [
             new WalletOrderTenderLeg(orderId: 9001, eligibleRemainder: '50.00', walletAmount: '20.00', externalAmount: '30.00'),
@@ -89,6 +91,7 @@ final class WalletAttachOrdersSplitTest extends TestCase
         // Parent is terminal and no longer active.
         $parent->refresh();
         $this->assertSame(WalletHoldStatus::SPLIT, $parent->status);
+        $this->assertNull($this->service()->cartHoldSummary($this->tenant->id, 501));
         $this->assertTrue($parent->status->isTerminal());
         $this->assertFalse($parent->status->countsAgainstHeld());
         $this->assertSame([9001, 9002], array_map(
