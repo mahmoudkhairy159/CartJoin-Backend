@@ -5,11 +5,12 @@ declare(strict_types=1);
 namespace Modules\Tenant\App\Repositories;
 
 use Illuminate\Support\Collection;
+use Modules\Tenant\App\Contracts\TenantDomainRepositoryInterface;
 use Modules\Tenant\App\Enums\TenantDomainStatus;
 use Modules\Tenant\App\Models\TenantDomain;
 use Prettus\Repository\Eloquent\BaseRepository;
 
-final class TenantDomainRepository extends BaseRepository
+final class TenantDomainRepository extends BaseRepository implements TenantDomainRepositoryInterface
 {
     public function model(): string
     {

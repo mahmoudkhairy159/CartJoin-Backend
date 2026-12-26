@@ -14,9 +14,10 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Modules\AuditLog\App\Contracts\AuditLogServiceInterface;
-use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\BaseModule\App\Services\BaseService;
 use Modules\Subscription\App\Contracts\EntitlementServiceInterface;
+use Modules\Subscription\App\Jobs\EvaluateSubscriptionQuotaWarning;
+use Modules\Tenant\App\Contracts\TenantBranchRepositoryInterface;
 use Modules\Tenant\App\Contracts\TenantBranchServiceInterface;
 use Modules\Tenant\App\Enums\TenantBranchExportJobStatus;
 use Modules\Tenant\App\Enums\TenantBranchExportJobType;
@@ -25,9 +26,8 @@ use Modules\Tenant\App\Exceptions\BranchLifecycleConflict;
 use Modules\Tenant\App\Jobs\GenerateTenantBranchesExportJob;
 use Modules\Tenant\App\Jobs\GenerateTenantBranchesImportPreviewJob;
 use Modules\Tenant\App\Jobs\ImportTenantBranchesJob;
-use Modules\Tenant\App\Models\TenantBranchExportJob;
 use Modules\Tenant\App\Models\TenantBranch;
-use Modules\Tenant\App\Repositories\TenantBranchRepository;
+use Modules\Tenant\App\Models\TenantBranchExportJob;
 
 class TenantBranchService extends BaseService implements TenantBranchServiceInterface
 {
@@ -38,13 +38,13 @@ class TenantBranchService extends BaseService implements TenantBranchServiceInte
     private const MAX_IMPORT_FILE_SIZE_BYTES = 10 * 1024 * 1024;
 
     public function __construct(
-        private readonly TenantBranchRepository $tenantBranchRepository,
+        private readonly TenantBranchRepositoryInterface $tenantBranchRepository,
     ) {}
 
     /**
      * {@inheritdoc}
      */
-    protected function getRepository(): CustomBaseRepository
+    protected function getRepository(): TenantBranchRepositoryInterface
     {
         return $this->tenantBranchRepository;
     }
@@ -240,6 +240,7 @@ class TenantBranchService extends BaseService implements TenantBranchServiceInte
     public function transition(int $id, ?int $tenantId, array $changes, Model $actor): Model
     {
         $tenantId ??= (int) $this->tenantBranchRepository->lifecycleBranch($id, null)->tenant_id;
+
         return DB::transaction(function () use ($id, $tenantId, $changes, $actor): Model {
             $branch = $this->tenantBranchRepository->lifecycleBranch($id, $tenantId, lock: true);
             $owner = (int) $branch->tenant_id;
@@ -284,7 +285,7 @@ class TenantBranchService extends BaseService implements TenantBranchServiceInte
                     'reason' => $changes['reason'],
                 ], $actor);
                 if ($next === TenantBranchStatus::ACTIVE && $previous !== $next && app()->bound(EntitlementServiceInterface::class)) {
-                    \Modules\Subscription\App\Jobs\EvaluateSubscriptionQuotaWarning::dispatch($owner, 'branches')->afterCommit();
+                    EvaluateSubscriptionQuotaWarning::dispatch($owner, 'branches')->afterCommit();
                 }
             }
 
@@ -295,6 +296,7 @@ class TenantBranchService extends BaseService implements TenantBranchServiceInte
     public function remove(int $id, ?int $tenantId, ?Model $actor = null): bool
     {
         $tenantId ??= (int) $this->tenantBranchRepository->lifecycleBranch($id, null)->tenant_id;
+
         return DB::transaction(function () use ($id, $tenantId, $actor): bool {
             $branch = $this->tenantBranchRepository->lifecycleBranch($id, $tenantId, lock: true);
             $blockers = $this->tenantBranchRepository->dependencies($branch);

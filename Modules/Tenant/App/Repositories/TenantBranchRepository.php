@@ -13,11 +13,12 @@ use Modules\Inventory\App\Enums\InventoryReservationStatus;
 use Modules\Order\App\Enums\OrderStatusCode;
 use Modules\Order\App\Models\Order;
 use Modules\Tenant\App\Contracts\BranchStaffAccessInterface;
+use Modules\Tenant\App\Contracts\TenantBranchRepositoryInterface;
 use Modules\Tenant\App\Enums\TenantBranchStatus;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\Tenant\App\Models\TenantBranch;
 
-class TenantBranchRepository extends CustomBaseRepository
+class TenantBranchRepository extends CustomBaseRepository implements TenantBranchRepositoryInterface
 {
     /**
      * {@inheritdoc}
@@ -79,7 +80,7 @@ class TenantBranchRepository extends CustomBaseRepository
      * Returns null when the branch does not exist or belongs to a different
      * tenant — callers report this as 404 to preserve tenant isolation.
      */
-    public function findOneByTenantId(int $tenantId, int $id, array $with = [], array $selected = [], array $withCount = [], ?TenantBranchStatus $status = null)
+    public function findOneByTenantId(int $tenantId, int $id, array $with = [], array $selected = [], array $withCount = [], ?TenantBranchStatus $status = null): ?TenantBranch
     {
         $query = $this->model->where('tenant_id', $tenantId)->where('id', $id);
         $this->restrictStaffBranches($query, $tenantId);

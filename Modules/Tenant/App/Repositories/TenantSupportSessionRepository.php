@@ -7,10 +7,11 @@ namespace Modules\Tenant\App\Repositories;
 use Illuminate\Support\Facades\DB;
 use Modules\Admin\App\Models\Admin;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
+use Modules\Tenant\App\Contracts\TenantSupportSessionRepositoryInterface;
 use Modules\Tenant\App\Enums\TenantBranchStatus;
 use Modules\Tenant\App\Models\TenantSupportSession;
 
-final class TenantSupportSessionRepository extends CustomBaseRepository
+final class TenantSupportSessionRepository extends CustomBaseRepository implements TenantSupportSessionRepositoryInterface
 {
     public function model(): string
     {

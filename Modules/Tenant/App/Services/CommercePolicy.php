@@ -8,12 +8,12 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Validation\ValidationException;
 use Modules\Subscription\App\Contracts\EntitlementServiceInterface;
 use Modules\Tenant\App\Contracts\CommercePolicyInterface;
+use Modules\Tenant\App\Contracts\CommercePolicyRepositoryInterface;
 use Modules\Tenant\App\Enums\CommerceMode;
-use Modules\Tenant\App\Repositories\CommercePolicyRepository;
 
 final readonly class CommercePolicy implements CommercePolicyInterface
 {
-    public function __construct(private CommercePolicyRepository $repository) {}
+    public function __construct(private CommercePolicyRepositoryInterface $repository) {}
 
     public function mode(int $tenantId): CommerceMode
     {

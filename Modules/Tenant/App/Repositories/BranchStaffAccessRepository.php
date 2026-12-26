@@ -6,12 +6,13 @@ namespace Modules\Tenant\App\Repositories;
 
 use Illuminate\Support\Facades\DB;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
+use Modules\Tenant\App\Contracts\BranchStaffAccessRepositoryInterface;
 use Modules\Tenant\App\Enums\TenantBranchStatus;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\Tenant\App\Models\TenantBranch;
 use Modules\TenantAdmin\App\Models\TenantAdmin;
 
-final class BranchStaffAccessRepository extends CustomBaseRepository
+final class BranchStaffAccessRepository extends CustomBaseRepository implements BranchStaffAccessRepositoryInterface
 {
     public function model(): string
     {

@@ -7,10 +7,16 @@ namespace Modules\Tenant\App\Repositories;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
+use Modules\Tenant\App\Contracts\TenantRepositoryInterface;
 use Modules\Tenant\App\Models\Tenant;
 
-class TenantRepository extends CustomBaseRepository
+class TenantRepository extends CustomBaseRepository implements TenantRepositoryInterface
 {
+    public function requireTenant(int $id): Tenant
+    {
+        return $this->model->newQuery()->findOrFail($id);
+    }
+
     public function model(): string
     {
         return Tenant::class;
@@ -49,8 +55,7 @@ class TenantRepository extends CustomBaseRepository
             'inventory_locations', 'inventory_movements', 'inventory_reservations', 'inventory_adjustments', 'inventory_transfer_requests',
         ];
 
-        return array_values(array_filter($tables, static fn (string $table): bool =>
-            Schema::hasColumn($table, 'tenant_id') && DB::table($table)->where('tenant_id', $tenantId)->exists()));
+        return array_values(array_filter($tables, static fn (string $table): bool => Schema::hasColumn($table, 'tenant_id') && DB::table($table)->where('tenant_id', $tenantId)->exists()));
     }
 
     public function revokeTenantStaffSessions(int $tenantId): void

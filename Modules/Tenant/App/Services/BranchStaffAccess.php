@@ -8,12 +8,12 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Modules\AuditLog\App\Contracts\AuditLogServiceInterface;
 use Modules\Tenant\App\Contracts\BranchStaffAccessInterface;
-use Modules\Tenant\App\Repositories\BranchStaffAccessRepository;
+use Modules\Tenant\App\Contracts\BranchStaffAccessRepositoryInterface;
 use Modules\TenantAdmin\App\Models\TenantAdmin;
 
 final readonly class BranchStaffAccess implements BranchStaffAccessInterface
 {
-    public function __construct(private BranchStaffAccessRepository $repository, private AuditLogServiceInterface $audit) {}
+    public function __construct(private BranchStaffAccessRepositoryInterface $repository, private AuditLogServiceInterface $audit) {}
 
     public function access(int $tenantId, int $staffId, TenantAdmin $actor): array
     {

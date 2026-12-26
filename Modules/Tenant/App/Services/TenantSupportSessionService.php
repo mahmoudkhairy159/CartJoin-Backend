@@ -8,15 +8,15 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Modules\Admin\App\Models\Admin;
 use Modules\AuditLog\App\Contracts\AuditLogServiceInterface;
+use Modules\Tenant\App\Contracts\TenantRepositoryInterface;
 use Modules\Tenant\App\Contracts\TenantSupportSessionInterface;
+use Modules\Tenant\App\Contracts\TenantSupportSessionRepositoryInterface;
 use Modules\Tenant\App\Models\TenantSupportSession;
-use Modules\Tenant\App\Repositories\TenantRepository;
-use Modules\Tenant\App\Repositories\TenantSupportSessionRepository;
 use Modules\Tenant\App\Support\TenantSupportAvailability;
 
 final readonly class TenantSupportSessionService implements TenantSupportSessionInterface
 {
-    public function __construct(private TenantRepository $tenants, private TenantSupportSessionRepository $sessions,
+    public function __construct(private TenantRepositoryInterface $tenants, private TenantSupportSessionRepositoryInterface $sessions,
         private AuditLogServiceInterface $audit) {}
 
     public function open(int $tenantId, Admin $requester, string $reason): TenantSupportSession

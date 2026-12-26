@@ -4,14 +4,15 @@ declare(strict_types=1);
 
 namespace Modules\Tenant\App\Repositories;
 
-use Modules\Order\App\Enums\OrderStatusCode;
 use App\Exceptions\Tenancy\TenantNotResolvable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
+use Modules\Order\App\Enums\OrderStatusCode;
+use Modules\Tenant\App\Contracts\CommercePolicyRepositoryInterface;
 use Modules\Tenant\App\Models\TenantSetting;
 use Prettus\Repository\Eloquent\BaseRepository;
 
-final class CommercePolicyRepository extends BaseRepository
+final class CommercePolicyRepository extends BaseRepository implements CommercePolicyRepositoryInterface
 {
     public function model(): string
     {

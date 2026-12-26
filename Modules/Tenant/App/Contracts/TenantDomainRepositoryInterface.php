@@ -1,0 +1,25 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\Tenant\App\Contracts;
+
+use Illuminate\Support\Collection;
+use Modules\Tenant\App\Models\TenantDomain;
+
+interface TenantDomainRepositoryInterface
+{
+    public function verifiedTenantId(string $hostname): ?int;
+
+    public function primaryHost(int $tenantId): ?string;
+
+    public function listForTenant(int $tenantId): Collection;
+
+    public function findForTenant(int $tenantId, int $id, bool $lock = false): TenantDomain;
+
+    public function lockClaim(int $tenantId, string $hostname): ?TenantDomain;
+
+    public function createClaim(array $data): TenantDomain;
+
+    public function clearPrimary(int $tenantId): void;
+}

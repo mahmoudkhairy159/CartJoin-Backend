@@ -14,6 +14,7 @@ use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Modules\BaseModule\App\Services\BaseService;
 use Modules\Core\App\Contracts\WorkingHoursServiceInterface;
+use Modules\Tenant\App\Contracts\TenantRepositoryInterface;
 use Modules\Tenant\App\Contracts\TenantServiceInterface;
 use Modules\Tenant\App\Enums\TenantExportJobStatus;
 use Modules\Tenant\App\Enums\TenantExportJobType;
@@ -23,7 +24,6 @@ use Modules\Tenant\App\Jobs\GenerateTenantsImportPreviewJob;
 use Modules\Tenant\App\Jobs\ImportTenantsJob;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\Tenant\App\Models\TenantExportJob;
-use Modules\Tenant\App\Repositories\TenantRepository;
 use Modules\TenantAdmin\App\Contracts\TenantAdminServiceInterface;
 
 class TenantService extends BaseService implements TenantServiceInterface
@@ -32,12 +32,12 @@ class TenantService extends BaseService implements TenantServiceInterface
     use UploadFileTrait;
 
     public function __construct(
-        protected TenantRepository $tenantRepository,
+        protected TenantRepositoryInterface $tenantRepository,
         protected WorkingHoursServiceInterface $workingHoursService,
         protected TenantAdminServiceInterface $tenantAdminService,
     ) {}
 
-    protected function getRepository(): TenantRepository
+    protected function getRepository(): TenantRepositoryInterface
     {
         return $this->tenantRepository;
     }
@@ -111,7 +111,7 @@ class TenantService extends BaseService implements TenantServiceInterface
 
     public function updateWorkingHours(int $id, array $data)
     {
-        $tenant = $this->tenantRepository->findOrFail($id);
+        $tenant = $this->tenantRepository->requireTenant($id);
         $this->workingHoursService->createOrUpdate($tenant, $data['working_days']);
 
         return $tenant;
@@ -124,7 +124,7 @@ class TenantService extends BaseService implements TenantServiceInterface
      */
     public function updateOwners(int $id, array $data): void
     {
-        $tenant = $this->tenantRepository->findOrFail($id);
+        $tenant = $this->tenantRepository->requireTenant($id);
 
         $this->tenantAdminService->replaceOwners((int) $tenant->id, $data['owner_ids'] ?? []);
     }

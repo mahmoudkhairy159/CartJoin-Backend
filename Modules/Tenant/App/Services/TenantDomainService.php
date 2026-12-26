@@ -11,17 +11,17 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Modules\AuditLog\App\Contracts\AuditLogServiceInterface;
+use Modules\Tenant\App\Contracts\TenantDomainRepositoryInterface;
 use Modules\Tenant\App\Contracts\TenantDomainServiceInterface;
+use Modules\Tenant\App\Contracts\TenantRepositoryInterface;
 use Modules\Tenant\App\Enums\TenantDomainStatus;
 use Modules\Tenant\App\Events\TenantCanonicalDomainChanged;
 use Modules\Tenant\App\Models\TenantDomain;
-use Modules\Tenant\App\Repositories\TenantDomainRepository;
-use Modules\Tenant\App\Repositories\TenantRepository;
 use Modules\TenantAdmin\App\Models\TenantAdmin;
 
 final readonly class TenantDomainService implements TenantDomainServiceInterface
 {
-    public function __construct(private TenantDomainRepository $domains, private TenantRepository $tenants, private AuditLogServiceInterface $audit) {}
+    public function __construct(private TenantDomainRepositoryInterface $domains, private TenantRepositoryInterface $tenants, private AuditLogServiceInterface $audit) {}
 
     public function verifiedTenantId(string $hostname): ?int
     {

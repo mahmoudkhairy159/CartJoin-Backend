@@ -9,13 +9,13 @@ use Illuminate\Support\Facades\DB;
 use Modules\Admin\App\Models\Admin;
 use Modules\AuditLog\App\Contracts\AuditLogServiceInterface;
 use Modules\Tenant\App\Contracts\TenantLifecycleServiceInterface;
+use Modules\Tenant\App\Contracts\TenantRepositoryInterface;
 use Modules\Tenant\App\Exceptions\TenantLifecycleConflict;
 use Modules\Tenant\App\Models\Tenant;
-use Modules\Tenant\App\Repositories\TenantRepository;
 
 final readonly class TenantLifecycleService implements TenantLifecycleServiceInterface
 {
-    public function __construct(private TenantRepository $tenants, private AuditLogServiceInterface $audit) {}
+    public function __construct(private TenantRepositoryInterface $tenants, private AuditLogServiceInterface $audit) {}
 
     public function state(int $tenantId): array
     {
