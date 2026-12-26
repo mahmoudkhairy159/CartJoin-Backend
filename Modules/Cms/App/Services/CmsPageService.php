@@ -141,7 +141,7 @@ class CmsPageService extends BaseService implements CmsPageServiceInterface
                 }
                 $page->fill($this->cancelledSchedule() + ['status' => CmsPageStatus::ARCHIVED->value]);
                 $this->stampUpdatedBy($page, $this->tenantActor());
-                $page->save();
+                $this->cmsPageRepository->persist($page);
                 $this->publication->changed($page, 'page.retired', ['revision' => $page->revision]);
                 if ($wasPublic) {
                     $this->refreshSitemap($tenantId);
@@ -207,7 +207,7 @@ class CmsPageService extends BaseService implements CmsPageServiceInterface
                 }
                 $page->fill($this->cancelledSchedule() + ['status' => $status->value]);
                 $this->stampUpdatedBy($page, $this->tenantActor());
-                $page->save();
+                $this->cmsPageRepository->persist($page);
                 $this->publication->changed($page, 'page.'.strtolower($status->name), ['from' => $current->value, 'to' => $status->value]);
                 if ($current === CmsPageStatus::PUBLISHED) {
                     $this->refreshSitemap((int) $page->tenant_id);
@@ -222,7 +222,7 @@ class CmsPageService extends BaseService implements CmsPageServiceInterface
     {
         return DB::transaction(function () use ($id, $reason): bool {
             $page = $this->lockPage($id);
-            $page->update($this->cancelledSchedule());
+            $this->cmsPageRepository->persist($page->fill($this->cancelledSchedule()));
             $this->publication->hold($page, $reason);
             $this->refreshSitemap((int) $page->tenant_id);
 
@@ -350,13 +350,13 @@ class CmsPageService extends BaseService implements CmsPageServiceInterface
             $this->assertReady($snapshot);
             $blocks = $this->mustResolvePlacements($page, $snapshot['blocks']);
             $this->preserveBaseline($page, $snapshot);
-            $page->update([
+            $this->cmsPageRepository->persist($page->fill([
                 'scheduled_at' => $at->utc(),
                 'scheduled_revision' => $page->workingRevision->revision,
                 'scheduled_blocks' => $blocks,
                 'scheduled_by_id' => $this->tenantActor()?->getKey(),
                 'schedule_error' => null,
-            ]);
+            ]));
             $this->publication->changed($page, 'page.scheduled', [
                 'revision' => $page->scheduled_revision,
                 'scheduled_at' => $page->scheduled_at->toIso8601String(),
@@ -370,7 +370,7 @@ class CmsPageService extends BaseService implements CmsPageServiceInterface
     {
         return DB::transaction(function () use ($id, $expected): CmsPage {
             $page = $this->lockPage($id, $expected);
-            $page->update($this->cancelledSchedule());
+            $this->cmsPageRepository->persist($page->fill($this->cancelledSchedule()));
             $this->publication->changed($page, 'page.schedule_cancelled', ['revision' => $page->revision], invalidate: false);
 
             return $page;
@@ -409,7 +409,7 @@ class CmsPageService extends BaseService implements CmsPageServiceInterface
                 } catch (ValidationException|ConflictHttpException|ModelNotFoundException $exception) {
                     $failure = $exception;
                     $page->refresh();
-                    $page->update(array_replace($this->cancelledSchedule(), ['schedule_error' => 'publication_failed']));
+                    $this->cmsPageRepository->persist($page->fill(array_replace($this->cancelledSchedule(), ['schedule_error' => 'publication_failed'])));
                     $this->publication->changed($page, 'page.schedule_failed', ['revision' => $page->revision], invalidate: false);
                 }
             }, attempts: 3);
@@ -468,9 +468,7 @@ class CmsPageService extends BaseService implements CmsPageServiceInterface
             return DB::transaction(function () use ($id, $data, &$path, &$disk): CmsPage {
                 $page = $this->lockPage($id, isset($data['revision']) ? (int) $data['revision'] : null);
                 $actor = $this->tenantActor();
-                $session = UploadSession::query()->where('tenant_id', (int) $page->tenant_id)
-                    ->where('actor_id', $actor?->getKey())->where('actor_type', $actor?->getMorphClass())
-                    ->where('model', 'CmsPageMedia')->lockForUpdate()->find($data['upload_session_id']);
+                $session = $this->cmsPageRepository->lockMediaUpload($page, $actor, $data['upload_session_id']);
 
                 if ($session === null || $session->status !== UploadSession::STATUS_OPEN || ! $session->expires_at->isFuture()
                     || $session->file_size_bytes > PresignedUploadConstants::MAX_FILE_SIZE_BYTES) {
@@ -496,7 +494,7 @@ class CmsPageService extends BaseService implements CmsPageServiceInterface
                     throw ValidationException::withMessages(['upload_session_id' => __('cms::editorial.media-store')]);
                 }
 
-                $session->update(['status' => UploadSession::STATUS_COMMITTED]);
+                $this->cmsPageRepository->persist($session->fill(['status' => UploadSession::STATUS_COMMITTED]));
                 DeleteCmsPageMediaObjectsJob::dispatch($disk, [$session->s3_key])->onQueue('maintenance')->afterCommit();
 
                 return $this->recordAttachment($page, $data, [
@@ -521,7 +519,7 @@ class CmsPageService extends BaseService implements CmsPageServiceInterface
     private function discardUncommittedUpload(string $disk, string $path): void
     {
         try {
-            if (! CmsPageMedia::query()->where('disk', $disk)->where('path', $path)->exists()) {
+            if (! $this->cmsPageRepository->mediaExists($disk, $path)) {
                 Storage::disk($disk)->delete($path);
             }
         } catch (\Throwable $exception) {
@@ -537,7 +535,7 @@ class CmsPageService extends BaseService implements CmsPageServiceInterface
             throw ValidationException::withMessages(['file' => __('cms::editorial.media-limit')]);
         }
 
-        $item = $page->media()->create($asset + ['alt_text' => $data['alt_text'] ?? null, 'sort_order' => $data['sort_order'] ?? 0]);
+        $item = $this->cmsPageRepository->createAttachment($page, $asset + ['alt_text' => $data['alt_text'] ?? null, 'sort_order' => $data['sort_order'] ?? 0]);
         $snapshot['media'][] = $this->mediaReference($item) + array_intersect_key($data, array_flip(['alt_text_en', 'alt_text_ar']));
         if (! empty($data['is_social'])) {
             $snapshot['social_image_id'] = $item->id;
@@ -694,7 +692,7 @@ class CmsPageService extends BaseService implements CmsPageServiceInterface
             $page->published_media ??= $snapshot['media'];
         }
         $page->draft_revision_id = $baseline->id;
-        $page->save();
+        $this->cmsPageRepository->persist($page);
         $page->setRelation('workingRevision', $baseline);
     }
 
@@ -712,7 +710,7 @@ class CmsPageService extends BaseService implements CmsPageServiceInterface
             $this->materialize($page, $snapshot, public: false);
         }
         $this->stampUpdatedBy($page, $actor);
-        $page->save();
+        $this->cmsPageRepository->persist($page);
         $page->touch();
         $page->setRelation('workingRevision', $version);
         $this->publication->changed($page, 'page.'.$action, $details + ['revision' => $version->revision], invalidate: false);
@@ -742,7 +740,7 @@ class CmsPageService extends BaseService implements CmsPageServiceInterface
 
         $this->materialize($page, $snapshot, public: true);
         $this->stampUpdatedBy($page, $actor);
-        $page->save();
+        $this->cmsPageRepository->persist($page);
         $this->publication->changed($page, 'page.published', [
             'revision' => $version->revision,
             'scheduled' => $scheduled,
@@ -768,7 +766,7 @@ class CmsPageService extends BaseService implements CmsPageServiceInterface
         $next = $page->revision + 1;
         $page->revision = $next;
 
-        return $page->revisions()->create([
+        return $this->cmsPageRepository->createRevision($page, [
             'revision' => $next,
             'snapshot' => $snapshot,
         ] + $this->actorAttributes('created_by', $actor));

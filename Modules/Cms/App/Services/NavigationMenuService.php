@@ -24,7 +24,6 @@ use Modules\Cms\App\Support\CmsPageSlug;
 use Modules\Cms\App\Support\CmsPublication;
 use Modules\Cms\App\Traits\StampsTenantContext;
 use Modules\Core\App\Services\ReferenceDataCache;
-use Modules\Product\App\Models\Product;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 
 class NavigationMenuService extends BaseService implements NavigationMenuServiceInterface
@@ -65,7 +64,7 @@ class NavigationMenuService extends BaseService implements NavigationMenuService
             }
             $revision = $this->recordRevision($menu);
             if ($menu->is_active) {
-                $menu->forceFill(['published_revision_id' => $revision->id])->save();
+                $this->navigationMenuRepository->persist($menu->forceFill(['published_revision_id' => $revision->id]));
             }
             $this->publication->changed($menu, 'menu.created', ['revision' => $menu->revision]);
 
@@ -105,14 +104,14 @@ class NavigationMenuService extends BaseService implements NavigationMenuService
             }
 
             if ($data !== []) {
-                $menu->update($data);
+                $this->navigationMenuRepository->persist($menu->fill($data));
             }
             if ($items !== null) {
                 $this->navigationMenuRepository->syncItems($menu, $items);
             }
             $revision = $this->recordRevision($menu);
             if ($expected === null && $menu->is_active) {
-                $menu->forceFill(['published_revision_id' => $revision->id])->save();
+                $this->navigationMenuRepository->persist($menu->forceFill(['published_revision_id' => $revision->id]));
             }
             $this->publication->changed(
                 $menu,
@@ -188,7 +187,7 @@ class NavigationMenuService extends BaseService implements NavigationMenuService
 
                 return $item;
             })->all();
-            $menu->fill($restored->payload['translations'])->save();
+            $this->navigationMenuRepository->persist($menu->fill($restored->payload['translations']));
             $this->navigationMenuRepository->syncItems($menu, $items);
             $this->recordRevision($menu);
             $this->publication->changed($menu, 'menu.restored', ['from_revision' => $restored->revision], invalidate: false);
@@ -275,8 +274,7 @@ class NavigationMenuService extends BaseService implements NavigationMenuService
             return [];
         }
 
-        return CmsPage::query()->where('tenant_id', $tenantId)->published()->whereNull('moderation_held_at')
-            ->whereIn('slug', array_unique($slugs))->with('translations')->get()
+        return $this->navigationMenuRepository->publicPages($tenantId)->whereIn('slug', array_unique($slugs))->get()
             ->mapWithKeys(fn (CmsPage $page) => [
                 $page->slug => CmsPageSlug::path($page->translate(app()->getLocale(), false)?->slug ?? $page->slug, app()->getLocale()),
             ])->all();
@@ -295,18 +293,13 @@ class NavigationMenuService extends BaseService implements NavigationMenuService
         $slugs = [];
         foreach ($idsByType as $typeValue => $ids) {
             $slugs[$typeValue] = match ($typeValue) {
-                NavigationMenuItemLinkType::CMS_PAGE->value => CmsPage::query()
-                    ->where('tenant_id', $tenantId)->published()->whereNull('moderation_held_at')
-                    ->whereKey($ids)->with('translations')->get()
+                NavigationMenuItemLinkType::CMS_PAGE->value => $this->navigationMenuRepository->publicPages($tenantId)->whereKey($ids)->get()
                     ->mapWithKeys(fn (CmsPage $page) => [$page->id => $page->translate(app()->getLocale(), false)?->slug ?? $page->slug])
                     ->all(),
-                NavigationMenuItemLinkType::CATEGORY->value => Category::withoutActiveScope()
-                    ->where('tenant_id', $tenantId)->where('is_active', 1)
-                    ->whereKey($ids)->with('translations')->get()
+                NavigationMenuItemLinkType::CATEGORY->value => $this->navigationMenuRepository->publicCategories($tenantId, $ids)->get()
                     ->mapWithKeys(fn (Category $category) => [$category->id => $category->slug ?? (string) $category->id])
                     ->all(),
-                NavigationMenuItemLinkType::PRODUCT->value => Product::query()
-                    ->where('products.tenant_id', $tenantId)->published()->whereKey($ids)->pluck('slug', 'id')->all(),
+                NavigationMenuItemLinkType::PRODUCT->value => $this->navigationMenuRepository->publicProductSlugs($tenantId, $ids),
                 default => [],
             };
         }
@@ -324,14 +317,14 @@ class NavigationMenuService extends BaseService implements NavigationMenuService
         $this->publication->assertNotHeld($menu);
         $revision = $this->navigationMenuRepository->revisionsForMenu($menu)->where('revision', $menu->revision)->first()
             ?? $this->recordRevision($menu);
-        $menu->forceFill(['is_active' => 1, 'published_revision_id' => $revision->id])->save();
+        $this->navigationMenuRepository->persist($menu->forceFill(['is_active' => 1, 'published_revision_id' => $revision->id]));
         $this->publication->changed($menu, 'menu.published', ['revision' => $menu->revision]);
     }
 
     private function unpublishLocked(NavigationMenu $menu): void
     {
         if ($menu->is_active) {
-            $menu->update(['is_active' => 0]);
+            $this->navigationMenuRepository->persist($menu->fill(['is_active' => 0]));
             $this->publication->changed($menu, 'menu.unpublished', ['revision' => $menu->revision]);
         }
     }
@@ -340,14 +333,14 @@ class NavigationMenuService extends BaseService implements NavigationMenuService
     {
         if ($menu->is_active && $menu->published_revision_id === null) {
             $revision = $this->recordRevision($menu);
-            $menu->forceFill(['published_revision_id' => $revision->id])->save();
+            $this->navigationMenuRepository->persist($menu->forceFill(['published_revision_id' => $revision->id]));
         }
     }
 
     private function recordRevision(NavigationMenu $menu): NavigationMenuRevision
     {
         $revision = (int) $menu->revision + 1;
-        $menu->forceFill(['revision' => $revision])->save();
+        $this->navigationMenuRepository->persist($menu->forceFill(['revision' => $revision]));
         $menu->load([
             'translations',
             'items' => fn ($query) => $query->withoutGlobalScope(ActiveScope::class)->with('translations'),
@@ -360,7 +353,7 @@ class NavigationMenuService extends BaseService implements NavigationMenuService
             ])->all(),
         ])->all();
 
-        return NavigationMenuRevision::create([
+        return $this->navigationMenuRepository->createRevision([
             'tenant_id' => $menu->tenant_id,
             'navigation_menu_id' => $menu->id,
             'revision' => $revision,

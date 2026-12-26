@@ -4,11 +4,15 @@ declare(strict_types=1);
 
 namespace Modules\Cms\Tests\Feature;
 
+use Illuminate\Support\Facades\DB;
 use Modules\Category\App\Models\Category;
 use Modules\Category\App\Models\CategoryTranslation;
 use Modules\Cms\App\Enums\CmsPageStatus;
 use Modules\Cms\App\Enums\NavigationMenuItemLinkType;
 use Modules\Cms\App\Models\NavigationMenu;
+use Modules\Cms\App\Models\NavigationMenuItem;
+use Modules\Cms\App\Models\NavigationMenuRevision;
+use PHPUnit\Framework\Attributes\DataProvider;
 
 /**
  * REQ-043-003 — menu CRUD, ordered nested items, and link-target resolution
@@ -635,5 +639,37 @@ class NavigationMenuControllerTest extends CmsTestCase
             ]))
             ->assertStatus(422)
             ->assertJsonValidationErrors(['items.0.url']);
+    }
+
+    public static function requiredRecords(): array
+    {
+        return [[NavigationMenuRevision::class], [NavigationMenuItem::class]];
+    }
+
+    #[DataProvider('requiredRecords')]
+    public function test_rejected_menu_records_roll_back_the_parent(string $model): void
+    {
+        $model::creating(static fn () => false);
+        $this->actingAs($this->tenantAdminA, 'tenant-api')->postJson('/api/tenant/v1/cms/navigation-menus',
+            $this->validPayload(['items' => [['label' => 'Shop', 'url' => '/products']]]))->assertServerError();
+
+        self::assertFalse(NavigationMenu::withoutActiveScope()->where('tenant_id', $this->tenantA->id)
+            ->where('location', 'header')->exists());
+    }
+
+    public function test_root_items_do_not_need_a_second_write_to_clear_their_parent(): void
+    {
+        $items = array_map(fn (int $id) => ['label' => 'Section '.$id, 'url' => '/products'], range(1, 5));
+        DB::enableQueryLog();
+        try {
+            $this->actingAs($this->tenantAdminA, 'tenant-api')->postJson('/api/tenant/v1/cms/navigation-menus',
+                $this->validPayload(['items' => $items]))->assertCreated();
+            $writes = collect(DB::getQueryLog())->filter(fn ($q) => str_starts_with(
+                strtolower(str_replace(['"', chr(96)], '', $q['query'])), 'update navigation_menu_items set'));
+            self::assertCount(0, $writes);
+        } finally {
+            DB::disableQueryLog();
+            DB::flushQueryLog();
+        }
     }
 }

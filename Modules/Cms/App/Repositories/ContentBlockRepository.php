@@ -6,11 +6,13 @@ namespace Modules\Cms\App\Repositories;
 
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Support\Facades\DB;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\Cms\App\Contracts\ContentBlockRepositoryInterface;
 use Modules\Cms\App\Models\ContentBlock;
 use Modules\Cms\App\Models\ContentBlockPlacement;
 use Modules\Cms\App\Models\ContentBlockRevision;
+use Modules\Product\App\Models\Product;
 
 class ContentBlockRepository extends CustomBaseRepository implements ContentBlockRepositoryInterface
 {
@@ -109,5 +111,66 @@ class ContentBlockRepository extends CustomBaseRepository implements ContentBloc
     public function countForExport(array $filters = []): int
     {
         return $this->model->newQuery()->filter($filters)->count();
+    }
+
+    public function persist(ContentBlock|ContentBlockRevision|ContentBlockPlacement $record): void
+    {
+        if (! $record->save()) {
+            throw new \RuntimeException('Required record was not persisted.');
+        }
+    }
+
+    public function pinnedRevisions(int $tenantId, array $placements, bool $preview): \Illuminate\Support\Collection
+    {
+        $ids = array_values(array_filter(array_column($placements, 'revision_id')));
+
+        return $ids === [] ? collect() : ContentBlockRevision::query()
+            ->where('tenant_id', $tenantId)
+            ->whereKey($ids)
+            ->when(! $preview, fn ($query) => $query->whereNotNull('published_at'))
+            ->get()
+            ->keyBy('id');
+    }
+
+    public function replacePlacements(int $tenantId, array $placements): ?ContentBlockPlacement
+    {
+        $query = $this->journalPlacements($tenantId)->reorder();
+        $subject = (clone $query)->first();
+        $query->delete();
+        foreach (array_values($placements) as $index => $placement) {
+            $created = new ContentBlockPlacement([
+                'tenant_id' => $tenantId,
+                'content_block_id' => $placement['block_id'],
+                'location' => 'journal',
+                'sort_order' => $placement['sort_order'] ?? $index,
+            ]);
+            $this->persist($created);
+            $subject ??= $created;
+        }
+
+        return $subject;
+    }
+
+    public function lockTenant(int $tenantId): void
+    {
+        DB::table('tenants')->where('id', $tenantId)->lockForUpdate()->firstOrFail();
+    }
+
+    public function clearPlacements(ContentBlock $block): void
+    {
+        ContentBlockPlacement::query()->where('tenant_id', $block->tenant_id)->where('content_block_id', $block->id)->delete();
+    }
+
+    public function countProducts(int $tenantId, array $ids): int
+    {
+        return Product::query()->where('tenant_id', $tenantId)->whereKey($ids)->count();
+    }
+
+    public function createRevision(array $attributes): ContentBlockRevision
+    {
+        $revision = new ContentBlockRevision($attributes);
+        $this->persist($revision);
+
+        return $revision;
     }
 }

@@ -5,13 +5,17 @@ declare(strict_types=1);
 namespace Modules\Cms\App\Repositories;
 
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\Cms\App\Contracts\CmsPageRepositoryInterface;
 use Modules\Cms\App\Models\CmsPage;
+use Modules\Cms\App\Models\CmsPageMedia;
+use Modules\Cms\App\Models\CmsPageRevision;
 use Modules\Cms\App\Support\CmsPageSlug;
+use Modules\Core\App\Models\UploadSession;
 
 /**
  * Public page reads apply an explicit tenant and publication predicate
@@ -189,5 +193,40 @@ class CmsPageRepository extends CustomBaseRepository implements CmsPageRepositor
     public function countForExport(array $filters = []): int
     {
         return $this->model->newQuery()->filter($filters)->count();
+    }
+
+    public function persist(CmsPage|CmsPageRevision|CmsPageMedia|UploadSession $record): void
+    {
+        if (! $record->save()) {
+            throw new \RuntimeException('Required record was not persisted.');
+        }
+    }
+
+    public function lockMediaUpload(CmsPage $page, ?Model $actor, string|int $id): ?UploadSession
+    {
+        return UploadSession::query()->where('tenant_id', $page->tenant_id)
+            ->where('actor_id', $actor?->getKey())->where('actor_type', $actor?->getMorphClass())
+            ->where('model', 'CmsPageMedia')->lockForUpdate()->find($id);
+    }
+
+    public function mediaExists(string $disk, string $path): bool
+    {
+        return CmsPageMedia::query()->where('disk', $disk)->where('path', $path)->exists();
+    }
+
+    public function createAttachment(CmsPage $page, array $values): CmsPageMedia
+    {
+        $media = $page->media()->make($values);
+        $this->persist($media);
+
+        return $media;
+    }
+
+    public function createRevision(CmsPage $page, array $values): CmsPageRevision
+    {
+        $revision = $page->revisions()->make($values);
+        $this->persist($revision);
+
+        return $revision;
     }
 }

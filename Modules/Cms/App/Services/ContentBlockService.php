@@ -91,7 +91,7 @@ class ContentBlockService extends BaseService implements ContentBlockServiceInte
             }
 
             $type = ContentBlockType::from((int) ($data['type'] ?? $block->type->value));
-            $block->fill($this->normalizeContent($data, $type, (int) $block->tenant_id))->save();
+            $this->contentBlockRepository->persist($block->fill($this->normalizeContent($data, $type, (int) $block->tenant_id)));
             $revision = $this->recordRevision($block);
             if ($expectedRevision === null && $block->is_active) {
                 $this->assertPublishable($block);
@@ -113,7 +113,7 @@ class ContentBlockService extends BaseService implements ContentBlockServiceInte
         return DB::transaction(function () use ($id): bool {
             $block = $this->contentBlockRepository->lockOne($id);
             $this->publication->assertNotHeld($block);
-            ContentBlockPlacement::query()->where('tenant_id', $block->tenant_id)->where('content_block_id', $id)->delete();
+            $this->contentBlockRepository->clearPlacements($block);
             $this->contentBlockRepository->revisionsForBlock($block)->delete();
             $deleted = parent::deleteOne($id);
             if ($deleted) {
@@ -176,7 +176,7 @@ class ContentBlockService extends BaseService implements ContentBlockServiceInte
             }
             // Restoring an older version may reference a product since deleted.
             // The public catalog lookup hides any such reference.
-            $block->fill($this->normalizeContent($attributes, ContentBlockType::from($attributes['type']), null))->save();
+            $this->contentBlockRepository->persist($block->fill($this->normalizeContent($attributes, ContentBlockType::from($attributes['type']), null)));
             $this->recordRevision($block);
             $this->publication->changed($block, 'block.restored', ['from_revision' => $restored->revision], invalidate: false);
         }, attempts: 3);
@@ -236,7 +236,7 @@ class ContentBlockService extends BaseService implements ContentBlockServiceInte
             throw ValidationException::withMessages(['blocks' => __('cms::app.publication.unpublished-blocks')]);
         }
 
-        $pinned = $this->pinnedRevisions($tenantId, $placements, $preview);
+        $pinned = $this->contentBlockRepository->pinnedRevisions($tenantId, $placements, $preview);
 
         return collect($placements)->values()->map(function (array $placement, int $index) use ($blocks, $pinned, $preview): array {
             $block = $blocks->get((int) $placement['block_id']);
@@ -262,7 +262,7 @@ class ContentBlockService extends BaseService implements ContentBlockServiceInte
         }
 
         $blocks = $this->contentBlockRepository->blocksForPlacements($tenantId, $ids, $preview);
-        $revisions = $this->pinnedRevisions($tenantId, $placements, $preview);
+        $revisions = $this->contentBlockRepository->pinnedRevisions($tenantId, $placements, $preview);
 
         $records = collect($placements)->sortBy('sort_order')
             ->map(function (array $placement) use ($blocks, $revisions, $preview): ?array {
@@ -282,18 +282,6 @@ class ContentBlockService extends BaseService implements ContentBlockServiceInte
         return $this->presentation->publicPayloads($tenantId, $records);
     }
 
-    private function pinnedRevisions(int $tenantId, array $placements, bool $preview): Collection
-    {
-        $ids = array_values(array_filter(array_column($placements, 'revision_id')));
-
-        return $ids === [] ? collect() : ContentBlockRevision::query()
-            ->where('tenant_id', $tenantId)
-            ->whereKey($ids)
-            ->when(! $preview, fn ($query) => $query->whereNotNull('published_at'))
-            ->get()
-            ->keyBy('id');
-    }
-
     public function journalPlacements(int $tenantId): array
     {
         return $this->contentBlockRepository->journalPlacements($tenantId)->limit(12)->get()
@@ -306,20 +294,9 @@ class ContentBlockService extends BaseService implements ContentBlockServiceInte
     public function setJournalPlacements(int $tenantId, array $placements): void
     {
         DB::transaction(function () use ($tenantId, $placements): void {
-            DB::table('tenants')->where('id', $tenantId)->lockForUpdate()->first();
+            $this->contentBlockRepository->lockTenant($tenantId);
             $this->validatePlacements($tenantId, $placements);
-            $query = $this->contentBlockRepository->journalPlacements($tenantId)->reorder();
-            $subject = (clone $query)->first();
-            $query->delete();
-            foreach (array_values($placements) as $index => $placement) {
-                $created = ContentBlockPlacement::create([
-                    'tenant_id' => $tenantId,
-                    'content_block_id' => $placement['block_id'],
-                    'location' => 'journal',
-                    'sort_order' => $placement['sort_order'] ?? $index,
-                ]);
-                $subject ??= $created;
-            }
+            $subject = $this->contentBlockRepository->replacePlacements($tenantId, $placements);
             if ($subject !== null) {
                 $this->publication->changed($subject, 'journal.placements-updated', ['block_ids' => $this->placementIds($placements)]);
             }
@@ -348,7 +325,7 @@ class ContentBlockService extends BaseService implements ContentBlockServiceInte
     private function unpublishLocked(ContentBlock $block): void
     {
         if ($block->is_active) {
-            $block->update(['is_active' => 0]);
+            $this->contentBlockRepository->persist($block->fill(['is_active' => 0]));
             $this->publication->changed($block, 'block.unpublished', ['revision' => $block->revision]);
         }
     }
@@ -363,9 +340,9 @@ class ContentBlockService extends BaseService implements ContentBlockServiceInte
     private function markPublished(ContentBlock $block, ContentBlockRevision $revision): void
     {
         if ($revision->published_at === null) {
-            $revision->forceFill(['published_at' => now()])->save();
+            $this->contentBlockRepository->persist($revision->forceFill(['published_at' => now()]));
         }
-        $block->forceFill(['is_active' => 1, 'published_revision_id' => $revision->id])->save();
+        $this->contentBlockRepository->persist($block->forceFill(['is_active' => 1, 'published_revision_id' => $revision->id]));
     }
 
     private function workingRevision(ContentBlock $block): ContentBlockRevision
@@ -377,10 +354,10 @@ class ContentBlockService extends BaseService implements ContentBlockServiceInte
     private function recordRevision(ContentBlock $block): ContentBlockRevision
     {
         $revision = (int) $block->revision + 1;
-        $block->forceFill(['revision' => $revision])->save();
+        $this->contentBlockRepository->persist($block->forceFill(['revision' => $revision]));
         $block->load('translations');
 
-        return ContentBlockRevision::create([
+        return $this->contentBlockRepository->createRevision([
             'tenant_id' => $block->tenant_id,
             'content_block_id' => $block->id,
             'revision' => $revision,
@@ -411,8 +388,7 @@ class ContentBlockService extends BaseService implements ContentBlockServiceInte
         }
         if (isset($data['product_ids'])) {
             $data['product_ids'] = array_map('intval', $data['product_ids']);
-            if ($tenantId !== null && $data['product_ids'] !== [] && Product::query()->where('tenant_id', $tenantId)
-                ->whereKey($data['product_ids'])->count() !== count($data['product_ids'])) {
+            if ($tenantId !== null && $data['product_ids'] !== [] && $this->contentBlockRepository->countProducts($tenantId, $data['product_ids']) !== count($data['product_ids'])) {
                 throw ValidationException::withMessages(['product_ids' => __('cms::app.publication.invalid-products')]);
             }
         }

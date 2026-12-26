@@ -7,11 +7,14 @@ namespace Modules\Cms\App\Repositories;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Validation\ValidationException;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
+use Modules\Category\App\Models\Category;
 use Modules\Cms\App\Contracts\NavigationMenuRepositoryInterface;
+use Modules\Cms\App\Models\CmsPage;
 use Modules\Cms\App\Models\NavigationMenu;
 use Modules\Cms\App\Models\NavigationMenuItem;
 use Modules\Cms\App\Models\NavigationMenuItemTranslation;
 use Modules\Cms\App\Models\NavigationMenuRevision;
+use Modules\Product\App\Models\Product;
 
 class NavigationMenuRepository extends CustomBaseRepository implements NavigationMenuRepositoryInterface
 {
@@ -113,6 +116,7 @@ class NavigationMenuRepository extends CustomBaseRepository implements Navigatio
         $existing = $this->itemQuery($menu->id)->with('translations')->get()->keyBy('id');
         $items = array_values($items);
         $parents = $this->parents($items, $existing);
+        $originalParents = [];
         $newIds = [];
 
         foreach ($items as $position => $item) {
@@ -128,7 +132,7 @@ class NavigationMenuRepository extends CustomBaseRepository implements Navigatio
             }
             $attributes['sort_order'] = $item['sort_order'] ?? $position;
             $attributes['label'] = $item['label'] ?? $labels['en']['label'] ?? $labels['ar']['label'] ?? $record->label;
-            $record->fill($attributes)->save();
+            $this->persist($record->fill($attributes));
 
             foreach ($labels as $locale => $translation) {
                 if (isset($translation['label'])) {
@@ -137,13 +141,15 @@ class NavigationMenuRepository extends CustomBaseRepository implements Navigatio
                     $record->translations()->where('locale', $locale)->delete();
                 }
             }
+            $originalParents[$position] = $record->parent_id;
             $newIds[$position] = $record->id;
         }
 
         foreach ($parents as $index => $parent) {
-            $this->itemQuery($menu->id)->whereKey($newIds[$index])->update([
-                'parent_id' => $parent === null ? null : $newIds[$parent],
-            ]);
+            $nextParent = $parent === null ? null : $newIds[$parent];
+            if ((int) $originalParents[$index] !== (int) $nextParent) {
+                $this->itemQuery($menu->id)->whereKey($newIds[$index])->update(['parent_id' => $nextParent]);
+            }
         }
         $removed = $this->itemQuery($menu->id)->whereNotIn('id', array_values($newIds));
         $this->deleteItemQuery($removed);
@@ -230,5 +236,37 @@ class NavigationMenuRepository extends CustomBaseRepository implements Navigatio
     public function countForExport(array $filters = []): int
     {
         return $this->model->newQuery()->filter($filters)->count();
+    }
+
+    public function persist(NavigationMenu|NavigationMenuItem|NavigationMenuRevision $record): void
+    {
+        if (! $record->save()) {
+            throw new \RuntimeException('Required record was not persisted.');
+        }
+    }
+
+    public function publicPages(int $tenantId): Builder
+    {
+        return CmsPage::query()->where('tenant_id', $tenantId)->published()->whereNull('moderation_held_at')
+            ->with('translations');
+    }
+
+    public function publicCategories(int $tenantId, array $ids): Builder
+    {
+        return Category::withoutActiveScope()->where('tenant_id', $tenantId)->where('is_active', 1)
+            ->whereKey($ids)->with('translations');
+    }
+
+    public function publicProductSlugs(int $tenantId, array $ids): array
+    {
+        return Product::query()->where('products.tenant_id', $tenantId)->published()->whereKey($ids)->pluck('slug', 'id')->all();
+    }
+
+    public function createRevision(array $attributes): NavigationMenuRevision
+    {
+        $revision = new NavigationMenuRevision($attributes);
+        $this->persist($revision);
+
+        return $revision;
     }
 }
