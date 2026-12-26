@@ -13,19 +13,17 @@ use Modules\AuditLog\App\Contracts\AuditLogServiceInterface;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\BaseModule\App\Services\BaseService;
 use Modules\Shipping\App\Enums\ShipmentStatus;
-use Modules\Shipping\App\Models\Shipment;
+use Modules\ShippingProvider\App\Contracts\TenantShippingProviderRepositoryInterface;
+use Modules\ShippingProvider\App\Contracts\ShippingProviderRepositoryInterface;
 use Modules\ShippingProvider\App\Contracts\ShippingProviderServiceInterface;
-use Modules\ShippingProvider\App\Models\ShipmentLabel;
 use Modules\ShippingProvider\App\Models\ShippingProvider;
 use Modules\ShippingProvider\App\Models\TenantShippingProvider;
-use Modules\ShippingProvider\App\Repositories\ShippingProviderRepository;
-use Modules\ShippingProvider\App\Repositories\TenantShippingProviderRepository;
 
 class ShippingProviderService extends BaseService implements ShippingProviderServiceInterface
 {
     public function __construct(
-        private readonly ShippingProviderRepository $providerRepository,
-        private readonly TenantShippingProviderRepository $tenantProviderRepository,
+        private readonly ShippingProviderRepositoryInterface $providerRepository,
+        private readonly TenantShippingProviderRepositoryInterface $tenantProviderRepository,
     ) {}
 
     protected function getRepository(): CustomBaseRepository
@@ -85,6 +83,11 @@ class ShippingProviderService extends BaseService implements ShippingProviderSer
         return $this->providerRepository->availableForTenant($tenantId, $search, $perPage);
     }
 
+    public function adminDetail(int $id): ShippingProvider
+    {
+        return $this->attachShowAggregates($this->providerRepository->adminDetail($id));
+    }
+
     /**
      * Detail-screen aggregates that BaseService::findOneById() has no
      * plumbing for (it supports `with`/`withCount` only).
@@ -98,21 +101,9 @@ class ShippingProviderService extends BaseService implements ShippingProviderSer
      */
     public function attachShowAggregates(ShippingProvider $provider): ShippingProvider
     {
-        $provider->loadMax('labels as last_label_at', 'created_at');
-        $provider->loadMax('rateQuotes as last_rate_quote_at', 'created_at');
-
+        $this->providerRepository->loadActivityDates($provider);
         $breakdown = array_fill_keys(ShipmentStatus::values(), 0);
-
-        $tally = Shipment::query()
-            ->whereIn(
-                'id',
-                ShipmentLabel::query()
-                    ->where('provider_id', $provider->id)
-                    ->select('shipment_id'),
-            )
-            ->groupBy('status')
-            ->selectRaw('status, COUNT(*) as aggregate')
-            ->pluck('aggregate', 'status');
+        $tally = $this->providerRepository->labelledShipmentCounts((int) $provider->id);
 
         foreach ($tally as $status => $count) {
             $key = $status instanceof ShipmentStatus ? $status->value : (int) $status;
@@ -130,34 +121,19 @@ class ShippingProviderService extends BaseService implements ShippingProviderSer
 
     public function listTenantProviders(int $tenantId, array $filters = []): LengthAwarePaginator
     {
-        $filters = array_merge($filters, ['tenantId' => $tenantId]);
-
-        return $this->tenantProviderRepository->getAll(
-            filters: $filters,
-            with: ['provider'],
-        )->paginate(15);
+        return $this->tenantProviderRepository->listForTenant($tenantId, $filters);
     }
 
     public function enableForTenant(int $tenantId, int $providerId, bool $isActive = true): TenantShippingProvider
     {
-        $provider = ShippingProvider::findOrFail($providerId);
-
-        $existing = TenantShippingProvider::query()
-            ->where('tenant_id', $tenantId)
-            ->where('provider_id', $providerId)
-            ->first();
+        $provider = $this->providerRepository->findProvider($providerId);
+        $existing = $this->tenantProviderRepository->findBinding($tenantId, $providerId);
 
         if ($existing) {
             throw new \Exception(__('shippingprovider::app.tenant.shipping_providers.already-enabled'));
         }
 
-        return DB::transaction(function () use ($tenantId, $providerId, $isActive) {
-            return TenantShippingProvider::create([
-                'tenant_id' => $tenantId,
-                'provider_id' => $providerId,
-                'is_active' => (int) $isActive,
-            ]);
-        });
+        return DB::transaction(fn () => $this->tenantProviderRepository->createBinding($tenantId, $provider, $isActive));
     }
 
     public function updateCredentials(int $tenantId, int $providerId, array $credentials): bool
@@ -219,11 +195,7 @@ class ShippingProviderService extends BaseService implements ShippingProviderSer
      */
     protected function resolveTenantBinding(int $tenantId, int $providerId, bool $lock = false): TenantShippingProvider
     {
-        $binding = TenantShippingProvider::query()
-            ->where('tenant_id', $tenantId)
-            ->where('provider_id', $providerId)
-            ->when($lock, fn ($query) => $query->lockForUpdate())
-            ->first();
+        $binding = $this->tenantProviderRepository->findBinding($tenantId, $providerId, $lock);
 
         if (! $binding) {
             throw new ModelNotFoundException(__('shippingprovider::app.tenant.shipping_providers.not-enabled'));

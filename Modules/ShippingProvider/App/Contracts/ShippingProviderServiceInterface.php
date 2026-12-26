@@ -11,6 +11,8 @@ use Modules\ShippingProvider\App\Models\TenantShippingProvider;
 
 interface ShippingProviderServiceInterface extends BaseServiceInterface
 {
+    public function adminDetail(int $id): ShippingProvider;
+
     public function availableForTenant(int $tenantId, string $search, int $perPage): LengthAwarePaginator;
 
     /**

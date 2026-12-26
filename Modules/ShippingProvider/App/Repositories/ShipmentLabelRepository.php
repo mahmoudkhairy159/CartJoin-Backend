@@ -11,11 +11,13 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\Shipping\App\Models\Shipment;
+use Modules\ShippingProvider\App\Contracts\ShipmentLabelRepositoryInterface;
 use Modules\ShippingProvider\App\Models\ShipmentLabel;
 use Modules\ShippingProvider\App\Models\ShippingProvider;
 use Modules\ShippingProvider\App\Models\TenantShippingProvider;
+use Modules\Vendor\App\Enums\TenantVendorStatus;
 
-class ShipmentLabelRepository extends CustomBaseRepository
+class ShipmentLabelRepository extends CustomBaseRepository implements ShipmentLabelRepositoryInterface
 {
     public function model(): string
     {
@@ -74,7 +76,53 @@ class ShipmentLabelRepository extends CustomBaseRepository
 
     public function existingProviderLabel(int $tenantId, int $shipmentId, int $providerId): ?ShipmentLabel
     {
-        return $this->model->newQuery()->where('tenant_id', $tenantId)->where('shipment_id', $shipmentId)->where('provider_id', $providerId)->latest('id')->first();
+        return $this->scopeForShipment($tenantId, $shipmentId)
+            ->where('provider_id', $providerId)
+            ->with('provider')
+            ->latest('id')
+            ->first();
+    }
+
+    public function vendorApproved(int $tenantId, int $vendorId): bool
+    {
+        return DB::table('tenant_vendors')
+            ->where('tenant_id', $tenantId)
+            ->where('vendor_id', $vendorId)
+            ->where('status', TenantVendorStatus::APPROVED->value)
+            ->exists();
+    }
+
+    public function vendorOwnsShipment(int $tenantId, int $vendorId, int $shipmentId): bool
+    {
+        return DB::table('shipments')
+            ->where('id', $shipmentId)
+            ->where('tenant_id', $tenantId)
+            ->where('vendor_id', $vendorId)
+            ->exists();
+    }
+
+    public function vendorLabelPurchaseEnabled(int $tenantId, int $providerId): bool
+    {
+        return TenantShippingProvider::query()
+            ->where('tenant_id', $tenantId)
+            ->where('provider_id', $providerId)
+            ->where('vendor_label_purchase_enabled', 1)
+            ->exists();
+    }
+
+    public function provider(int $providerId): ?ShippingProvider
+    {
+        return ShippingProvider::find($providerId);
+    }
+
+    public function storeManualLabel(array $data): ShipmentLabel
+    {
+        $label = $this->createOne($data);
+        if (! $label) {
+            throw new \RuntimeException(__('basemodule::app.create-failed'));
+        }
+
+        return $label->load('provider');
     }
 
     public function storeCarrierLabel(array $data): ShipmentLabel

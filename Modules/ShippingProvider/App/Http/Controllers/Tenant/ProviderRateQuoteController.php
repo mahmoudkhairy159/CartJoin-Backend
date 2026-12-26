@@ -75,7 +75,7 @@ class ProviderRateQuoteController extends BaseController
             );
 
             return $this->successResponse(
-                new ProviderRateQuoteResource($quote->load(['provider', 'currency'])),
+                new ProviderRateQuoteResource($quote),
                 __('shippingprovider::app.tenant.rate_quotes.created-successfully'),
                 201,
             );
@@ -89,7 +89,7 @@ class ProviderRateQuoteController extends BaseController
         try {
             $quote = $this->rateQuoteService->findOneForTenant((int) $this->resolvedTenantId(), $id);
 
-            return $this->successResponse(new ProviderRateQuoteResource($quote->load(['provider', 'currency'])));
+            return $this->successResponse(new ProviderRateQuoteResource($quote));
         } catch (\Exception $e) {
             return $this->handleNotFoundException($e);
         }
@@ -107,10 +107,7 @@ class ProviderRateQuoteController extends BaseController
     public function destroy(int $id): JsonResponse
     {
         try {
-            // findOneForTenant already enforced tenant scope; delete the
-            // resolved instance directly to avoid a second unscoped lookup.
-            $quote = $this->rateQuoteService->findOneForTenant((int) $this->resolvedTenantId(), $id);
-            $quote->delete();
+            $this->rateQuoteService->deleteForTenant((int) $this->resolvedTenantId(), $id);
 
             return $this->messageResponse(
                 __('shippingprovider::app.tenant.rate_quotes.deleted-successfully'),

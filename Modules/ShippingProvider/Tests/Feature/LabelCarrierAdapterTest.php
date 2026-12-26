@@ -109,6 +109,11 @@ class LabelCarrierAdapterTest extends TestCase
 
         $this->assertSame('labels/adapter-generated.pdf', $label->label_path);
         $this->assertSame('ADAPTER-TRK-1', $label->tracking_number);
+        self::assertTrue($label->relationLoaded('provider'));
+        $replayed = $service->createForShipment($this->tenant->id, $shipment->id, $data);
+        self::assertSame($label->id, $replayed->id);
+        self::assertTrue($replayed->relationLoaded('provider'));
+        self::assertSame($this->provider->id, $replayed->provider->id);
     }
 
     public function test_no_named_binding_falls_back_to_manual_fields(): void
@@ -129,6 +134,8 @@ class LabelCarrierAdapterTest extends TestCase
 
         $this->assertSame('labels/manual.pdf', $label->label_path);
         $this->assertSame('MANUAL-TRK', $label->tracking_number);
+        self::assertTrue($label->relationLoaded('provider'));
+        self::assertSame($this->provider->id, $label->provider->id);
     }
 
     public function test_uncertain_adapter_failure_does_not_fabricate_manual_success(): void

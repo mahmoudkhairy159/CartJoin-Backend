@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Modules\ShippingProvider\Tests\Feature;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Modules\Currency\App\Models\Currency;
+use Modules\ShippingProvider\App\Models\ProviderRateQuote;
 use Modules\ShippingProvider\App\Models\ShippingProvider;
 use Modules\ShippingProvider\App\Models\TenantShippingProvider;
 use Modules\Tenant\Database\Factories\TenantFactory;
@@ -47,7 +49,11 @@ final class TenantAvailableShippingProviderTest extends TestCase
             ->assertJsonPath('data.data', [['id' => $available->id, 'name' => $available->name]]);
 
         $this->postJson('/api/tenant/v1/shipping-providers/'.$available->id.'/enable', ['is_active' => false])
-            ->assertCreated();
+            ->assertCreated()
+            ->assertJsonPath('data.provider.id', $available->id)
+            ->assertJsonPath('data.provider.code', $available->code)
+            ->assertJsonPath('data.is_active', 0)
+            ->assertJsonMissingPath('data.credentials');
         $this->assertDatabaseHas('tenant_shipping_providers', [
             'tenant_id' => $tenant->id,
             'provider_id' => $available->id,
@@ -76,6 +82,43 @@ final class TenantAvailableShippingProviderTest extends TestCase
         $other = TenantFactory::new()->create();
         TenantShippingProvider::create(['tenant_id' => $other->id, 'provider_id' => $otherProvider->id, 'is_active' => 1]);
         $this->putJson('/api/tenant/v1/shipping-providers/'.$otherProvider->id.'/vendor-label-policy', ['enabled' => true])->assertNotFound();
+    }
+
+    public function test_rate_quote_detail_and_delete_use_the_authenticated_store(): void
+    {
+        $tenant = TenantFactory::new()->create();
+        $other = TenantFactory::new()->create();
+        $role = TenantRole::create([
+            'tenant_id' => $tenant->id,
+            'permission_type' => TenantRole::PERMISSION_TYPE_CUSTOM,
+            'permissions' => ['shipping-rate-quotes.create', 'shipping-rate-quotes.show', 'shipping-rate-quotes.destroy'],
+        ]);
+        $admin = TenantAdminFactory::new()->forTenant($tenant->id)->create(['role_id' => $role->id]);
+        $provider = $this->provider('quote', 1);
+        $currency = Currency::factory()->create(['code' => 'USD']);
+        $input = ['tenant_id' => $other->id, 'provider_id' => $provider->id, 'currency_id' => $currency->id, 'amount' => '12.50'];
+        $foreign = ProviderRateQuote::create($input);
+        $url = '/api/tenant/v1/shipping-rate-quotes';
+        $this->actingAs($admin, 'tenant-api');
+        $id = $this->postJson($url, $input)
+            ->assertCreated()
+            ->assertJsonPath('data.tenant_id', $tenant->id)
+            ->assertJsonPath('data.provider.code', $provider->code)
+            ->assertJsonPath('data.currency_code', 'USD')
+            ->json('data.id');
+
+        $this->getJson($url.'/'.$id)->assertOk()
+            ->assertJsonPath('data.provider.id', $provider->id)
+            ->assertJsonPath('data.currency_code', 'USD')
+            ->assertJsonPath('data.amount', '12.50')
+            ->assertJsonMissingPath('data.shipment_tracking_number');
+        $this->withHeader('Accept-Language', 'ar');
+        $this->getJson($url.'/'.$foreign->id)->assertNotFound()->assertJsonPath('statusCode', 404);
+        $this->deleteJson($url.'/'.$foreign->id)->assertNotFound()->assertJsonPath('statusCode', 404);
+        $this->deleteJson($url.'/'.$id)->assertOk()->assertJsonPath('success', true);
+        $this->deleteJson($url.'/'.$id)->assertNotFound();
+        $this->assertDatabaseMissing('provider_rate_quotes', ['id' => $id]);
+        $this->assertDatabaseHas('provider_rate_quotes', ['id' => $foreign->id, 'tenant_id' => $other->id]);
     }
 
     private function provider(string $code, int $status): ShippingProvider

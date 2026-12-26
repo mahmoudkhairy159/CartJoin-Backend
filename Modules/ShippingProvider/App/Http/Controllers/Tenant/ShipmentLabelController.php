@@ -68,7 +68,7 @@ class ShipmentLabelController extends BaseController
             );
 
             return $this->successResponse(
-                new ShipmentLabelResource($label->load('provider')),
+                new ShipmentLabelResource($label),
                 __('shippingprovider::app.tenant.labels.created-successfully'),
                 201,
             );

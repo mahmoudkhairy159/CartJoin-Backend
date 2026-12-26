@@ -16,19 +16,17 @@ use Modules\Shipping\App\Contracts\ShipmentServiceInterface;
 use Modules\Shipping\App\Enums\ShipmentStatus;
 use Modules\ShippingProvider\App\Carriers\ManualCarrier;
 use Modules\ShippingProvider\App\Carriers\TestCarrier;
+use Modules\ShippingProvider\App\Contracts\ShipmentLabelRepositoryInterface;
 use Modules\ShippingProvider\App\Contracts\CarrierInterface;
 use Modules\ShippingProvider\App\Contracts\ShipmentLabelServiceInterface;
 use Modules\ShippingProvider\App\Exceptions\VendorLabelPurchaseDisabledException;
 use Modules\ShippingProvider\App\Models\ShipmentLabel;
 use Modules\ShippingProvider\App\Models\ShippingProvider;
-use Modules\ShippingProvider\App\Models\TenantShippingProvider;
-use Modules\ShippingProvider\App\Repositories\ShipmentLabelRepository;
-use Modules\Vendor\App\Enums\TenantVendorStatus;
 
 class ShipmentLabelService extends BaseService implements ShipmentLabelServiceInterface
 {
     public function __construct(
-        private readonly ShipmentLabelRepository $labelRepository,
+        private readonly ShipmentLabelRepositoryInterface $labelRepository,
         private readonly CarrierInterface $defaultCarrier,
         private readonly ShipmentServiceInterface $shipments,
     ) {}
@@ -88,7 +86,6 @@ class ShipmentLabelService extends BaseService implements ShipmentLabelServiceIn
                 $existing = $this->labelRepository->existingProviderLabel($tenantId, $shipmentId, (int) $data['provider_id']);
                 if ($existing) {
                     if (! $shipment->tracking_number && $shipment->status->value < ShipmentStatus::DISPATCHED->value) {
-                        $existing->loadMissing('provider');
                         $this->shipments->addTracking($tenantId, $shipmentId, [
                             'carrier' => $existing->provider?->name,
                             'tracking_number' => $existing->tracking_number,
@@ -109,7 +106,7 @@ class ShipmentLabelService extends BaseService implements ShipmentLabelServiceIn
                 throw ValidationException::withMessages(['label' => __('shippingprovider::app.manual-label-required')]);
             }
             if ($carrierGenerated) {
-                $provider = ShippingProvider::findOrFail((int) $data['provider_id']);
+                $provider = $this->labelRepository->provider((int) $data['provider_id']) ?? throw new ModelNotFoundException;
                 $this->shipments->addTracking($tenantId, $shipmentId, [
                     'carrier' => $provider->name,
                     'tracking_number' => $data['tracking_number'],
@@ -120,8 +117,7 @@ class ShipmentLabelService extends BaseService implements ShipmentLabelServiceIn
                 return $label;
             }
 
-            return $this->labelRepository->createOne($data)
-                ?? throw new \Exception(__('basemodule::app.create-failed'));
+            return $this->labelRepository->storeManualLabel($data);
         });
     }
 
@@ -233,7 +229,7 @@ class ShipmentLabelService extends BaseService implements ShipmentLabelServiceIn
      */
     protected function resolveCarrierForProvider(int $providerId, ?ShippingProvider $provider = null): ?CarrierInterface
     {
-        $provider ??= ShippingProvider::find($providerId);
+        $provider ??= $this->labelRepository->provider($providerId);
         if (! $provider) {
             return null;
         }
@@ -262,13 +258,7 @@ class ShipmentLabelService extends BaseService implements ShipmentLabelServiceIn
      */
     protected function ensureVendorApproved(int $tenantId, int $vendorId): void
     {
-        $approved = DB::table('tenant_vendors')
-            ->where('tenant_id', $tenantId)
-            ->where('vendor_id', $vendorId)
-            ->where('status', TenantVendorStatus::APPROVED->value)
-            ->exists();
-
-        if (! $approved) {
+        if (! $this->labelRepository->vendorApproved($tenantId, $vendorId)) {
             throw new ModelNotFoundException(__('shippingprovider::app.vendor.labels.not-found'));
         }
     }
@@ -283,13 +273,7 @@ class ShipmentLabelService extends BaseService implements ShipmentLabelServiceIn
      */
     protected function ensureVendorOwnsShipment(int $tenantId, int $vendorId, int $shipmentId): void
     {
-        $owns = DB::table('shipments')
-            ->where('id', $shipmentId)
-            ->where('tenant_id', $tenantId)
-            ->where('vendor_id', $vendorId)
-            ->exists();
-
-        if (! $owns) {
+        if (! $this->labelRepository->vendorOwnsShipment($tenantId, $vendorId, $shipmentId)) {
             throw new ModelNotFoundException(__('shippingprovider::app.vendor.labels.not-found'));
         }
     }
@@ -304,13 +288,7 @@ class ShipmentLabelService extends BaseService implements ShipmentLabelServiceIn
      */
     protected function ensureVendorLabelPurchaseEnabled(int $tenantId, int $providerId): void
     {
-        $enabled = TenantShippingProvider::query()
-            ->where('tenant_id', $tenantId)
-            ->where('provider_id', $providerId)
-            ->where('vendor_label_purchase_enabled', 1)
-            ->exists();
-
-        if (! $enabled) {
+        if (! $this->labelRepository->vendorLabelPurchaseEnabled($tenantId, $providerId)) {
             throw new VendorLabelPurchaseDisabledException(
                 __('shippingprovider::app.vendor.labels.purchase-disabled')
             );

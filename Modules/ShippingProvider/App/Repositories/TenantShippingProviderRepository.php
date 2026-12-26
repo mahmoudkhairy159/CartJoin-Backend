@@ -4,13 +4,44 @@ declare(strict_types=1);
 
 namespace Modules\ShippingProvider\App\Repositories;
 
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
+use Modules\ShippingProvider\App\Contracts\TenantShippingProviderRepositoryInterface;
+use Modules\ShippingProvider\App\Models\ShippingProvider;
 use Modules\ShippingProvider\App\Models\TenantShippingProvider;
 
-class TenantShippingProviderRepository extends CustomBaseRepository
+class TenantShippingProviderRepository extends CustomBaseRepository implements TenantShippingProviderRepositoryInterface
 {
+    public function listForTenant(int $tenantId, array $filters): LengthAwarePaginator
+    {
+        return $this->getAll(
+            filters: [...$filters, 'tenantId' => $tenantId],
+            with: ['provider'],
+        )->where('tenant_id', $tenantId)->paginate(15);
+    }
+
+    public function findBinding(int $tenantId, int $providerId, bool $lock = false): ?TenantShippingProvider
+    {
+        return TenantShippingProvider::query()
+            ->where('tenant_id', $tenantId)
+            ->where('provider_id', $providerId)
+            ->when($lock, fn ($query) => $query->lockForUpdate())
+            ->first();
+    }
+
+    public function createBinding(int $tenantId, ShippingProvider $provider, bool $isActive): TenantShippingProvider
+    {
+        $binding = TenantShippingProvider::create([
+            'tenant_id' => $tenantId,
+            'provider_id' => $provider->id,
+            'is_active' => (int) $isActive,
+        ]);
+
+        return $binding->setRelation('provider', $provider);
+    }
+
     public function lockTenant(int $tenantId): void
     {
         DB::table('tenants')->where('id', $tenantId)->lockForUpdate()->first();

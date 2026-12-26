@@ -104,7 +104,7 @@ class TenantShippingProviderController extends BaseController
             );
 
             return $this->successResponse(
-                new TenantShippingProviderResource($binding->load('provider')),
+                new TenantShippingProviderResource($binding),
                 __('shippingprovider::app.tenant.shipping_providers.created-successfully'),
                 201,
             );
