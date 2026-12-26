@@ -29,4 +29,14 @@ class TaxRepository extends CustomBaseRepository implements TaxRepositoryInterfa
 
         return $tax->update(['is_active' => ! $tax->is_active]);
     }
+
+    public function latestActive(int $tenantId): ?Tax
+    {
+        return Tax::query()
+            ->where('tenant_id', $tenantId)
+            ->where('is_active', true)
+            ->orderByDesc('id')
+            ->first();
+
+    }
 }
