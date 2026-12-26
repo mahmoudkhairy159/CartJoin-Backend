@@ -12,25 +12,26 @@ use Modules\Commission\App\Contracts\CommissionAvailabilityInterface;
 use Modules\Commission\App\Contracts\CommissionSettlementReviewReadInterface;
 use Modules\Refund\App\Contracts\SettledRefundLinesReadInterface;
 use Modules\Refund\App\Exceptions\RefundSettlementEvidenceException;
-use Modules\SettlementPayout\App\Exceptions\SettlementPaymentEvidenceHold;
+use Modules\SettlementPayout\App\Contracts\SettlementFinanceExceptionRepositoryInterface;
 use Modules\SettlementPayout\App\Contracts\SettlementFinanceExceptionServiceInterface;
+use Modules\SettlementPayout\App\Contracts\SettlementPostingEvidenceInterface;
 use Modules\SettlementPayout\App\DTOs\SettlementGenerationData;
 use Modules\SettlementPayout\App\Enums\SettlementExceptionReason;
 use Modules\SettlementPayout\App\Enums\SettlementExceptionReviewAction;
 use Modules\SettlementPayout\App\Enums\SettlementExceptionStatus;
+use Modules\SettlementPayout\App\Exceptions\SettlementPaymentEvidenceHold;
 use Modules\SettlementPayout\App\Exceptions\SettlementSourceBlockedException;
 use Modules\SettlementPayout\App\Models\SettlementFinanceException;
-use Modules\SettlementPayout\App\Repositories\SettlementFinanceExceptionRepository;
 
 final readonly class SettlementFinanceExceptionService implements SettlementFinanceExceptionServiceInterface
 {
     public function __construct(
-        private SettlementFinanceExceptionRepository $repository,
+        private SettlementFinanceExceptionRepositoryInterface $repository,
         private CommissionSettlementReviewReadInterface $reviewEvidence,
         private SettledRefundLinesReadInterface $refunds,
         private TenantContextInterface $tenantContext,
         private CommissionAvailabilityInterface $availability,
-        private SettlementPaymentEvidenceService $paymentEvidence,
+        private SettlementPostingEvidenceInterface $paymentEvidence,
     ) {}
 
     public function list(int $tenantId, array $filters, int $perPage, int $page): LengthAwarePaginator
@@ -53,7 +54,7 @@ final readonly class SettlementFinanceExceptionService implements SettlementFina
 
         return DB::transaction(function () use ($tenantId, $id, $actorId, $action, $note): SettlementFinanceException {
             if ($action === SettlementExceptionReviewAction::APPROVE_SUBSIDY) {
-                DB::table('tenants')->where('id', $tenantId)->lockForUpdate()->first();
+                $this->repository->lockTenantForReview($tenantId);
             }
             $case = $this->repository->findForTenant($tenantId, $id, lock: true);
             $next = $case->status;
@@ -70,7 +71,6 @@ final readonly class SettlementFinanceExceptionService implements SettlementFina
                     : SettlementExceptionStatus::ACKNOWLEDGED;
             }
             $case->status = $next;
-            $case->save();
             $this->repository->recordReview($case, ['actor_id' => $actorId, 'action' => $action, 'note' => $note, 'resulting_status' => $next]);
 
             return $this->repository->loadReviewHistory($case);

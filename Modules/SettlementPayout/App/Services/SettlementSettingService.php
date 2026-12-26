@@ -7,17 +7,17 @@ namespace Modules\SettlementPayout\App\Services;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Modules\SettlementPayout\App\Contracts\SettlementCurrencyRepositoryInterface;
 use Modules\SettlementPayout\App\Contracts\SettlementGenerationServiceInterface;
 use Modules\SettlementPayout\App\Contracts\SettlementRepositoryInterface;
 use Modules\SettlementPayout\App\Contracts\SettlementSettingServiceInterface;
+use Modules\SettlementPayout\App\Contracts\TenantVendorSettlementSettingRepositoryInterface;
 use Modules\SettlementPayout\App\DTOs\SettlementGenerationData;
 use Modules\SettlementPayout\App\DTOs\SettlementPeriod;
 use Modules\SettlementPayout\App\Enums\SettlementCadence;
 use Modules\SettlementPayout\App\Enums\SettlementStatus;
 use Modules\SettlementPayout\App\Exceptions\SettlementPayoutException;
 use Modules\SettlementPayout\App\Models\TenantVendorSettlementSetting;
-use Modules\SettlementPayout\App\Repositories\SettlementCurrencyRepository;
-use Modules\SettlementPayout\App\Repositories\TenantVendorSettlementSettingRepository;
 use Modules\SettlementPayout\App\Support\SettlementMath;
 
 /**
@@ -27,11 +27,11 @@ use Modules\SettlementPayout\App\Support\SettlementMath;
 class SettlementSettingService implements SettlementSettingServiceInterface
 {
     public function __construct(
-        private readonly TenantVendorSettlementSettingRepository $settings,
+        private readonly TenantVendorSettlementSettingRepositoryInterface $settings,
         private readonly SettlementPeriodResolver $resolver,
         private readonly SettlementRepositoryInterface $settlements,
         private readonly SettlementGenerationServiceInterface $generation,
-        private readonly SettlementCurrencyRepository $currencies,
+        private readonly SettlementCurrencyRepositoryInterface $currencies,
     ) {}
 
     public function get(int $tenantId, int $vendorId, array $with = []): ?TenantVendorSettlementSetting
@@ -75,7 +75,7 @@ class SettlementSettingService implements SettlementSettingServiceInterface
             $tenantId, $vendorId, $cadence, $timezone, $closingDay, $minimum, $delay, $currencyId, $data
         ): TenantVendorSettlementSetting {
             $this->settlements->lockTenant($tenantId);
-            abort_unless($this->hasApprovedRelationship($tenantId, $vendorId), 404);
+            abort_unless($this->settings->approved($tenantId, $vendorId), 404);
             $existing = $this->settings->lockForRelationship($tenantId, $vendorId);
 
             $attributes = [
@@ -90,20 +90,12 @@ class SettlementSettingService implements SettlementSettingServiceInterface
                 'is_enabled' => (int) ($data['is_enabled'] ?? 1),
             ];
 
-            if ($existing instanceof TenantVendorSettlementSetting) {
-                if ((int) $existing->currency_id !== $currencyId) {
-                    $this->currencies->retire($existing);
-                    $existing->schedule_closed_through = null;
-                }
-                $existing->update($attributes);
-
-                return $existing->fresh();
+            if ($existing !== null && (int) $existing->currency_id !== $currencyId) {
+                $this->currencies->retire($existing);
+                $existing->schedule_closed_through = null;
             }
 
-            $created = new TenantVendorSettlementSetting($attributes);
-            $created->save();
-
-            return $created->fresh();
+            return $this->settings->saveTerms($existing ?? new TenantVendorSettlementSetting, $attributes);
         });
     }
 
@@ -123,7 +115,7 @@ class SettlementSettingService implements SettlementSettingServiceInterface
             $this->settlements->lockTenant($tenantId);
             $setting = $this->settings->lockForRelationship($tenantId, $vendorId);
             if ($setting === null || $setting->is_enabled !== 1 || $setting->closing_day === null
-                || $setting->cadence === SettlementCadence::MANUAL || ! $this->hasApprovedRelationship($tenantId, $vendorId)) {
+                || $setting->cadence === SettlementCadence::MANUAL || ! $this->settings->approved($tenantId, $vendorId)) {
                 return false;
             }
             $this->resolver->assertValidClosingDay($setting->cadence, $setting->closing_day);
@@ -171,8 +163,7 @@ class SettlementSettingService implements SettlementSettingServiceInterface
                 }
             }
 
-            $setting->schedule_closed_through = $end;
-            TenantVendorSettlementSetting::withoutTimestamps(fn () => $setting->save());
+            $this->settings->advanceSchedule($setting, $end);
 
             return true;
         }, 3);
@@ -186,14 +177,5 @@ class SettlementSettingService implements SettlementSettingServiceInterface
         $timezone = $retired['timezone'] ?? $setting?->timezone ?? 'UTC';
 
         return $this->resolver->window($timezone, $from, $to);
-    }
-
-    private function hasApprovedRelationship(int $tenantId, int $vendorId): bool
-    {
-        return DB::table('tenant_vendors')
-            ->where('tenant_id', $tenantId)
-            ->where('vendor_id', $vendorId)
-            ->where('status', 2) // APPROVED
-            ->exists();
     }
 }

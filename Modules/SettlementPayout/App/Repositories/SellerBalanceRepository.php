@@ -7,11 +7,12 @@ namespace Modules\SettlementPayout\App\Repositories;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Database\Query\JoinClause;
 use Illuminate\Support\Facades\DB;
+use Modules\SettlementPayout\App\Contracts\SellerBalanceRepositoryInterface;
 use Modules\SettlementPayout\App\Enums\PayoutEvidenceOutcome;
 use Modules\SettlementPayout\App\Enums\PayoutStatus;
 use Modules\SettlementPayout\App\Enums\SettlementStatus;
 
-class SellerBalanceRepository
+class SellerBalanceRepository implements SellerBalanceRepositoryInterface
 {
     public function statementRows(int $tenantId, int $vendorId, int $currencyId): iterable
     {

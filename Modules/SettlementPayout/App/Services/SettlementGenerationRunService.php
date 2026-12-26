@@ -64,7 +64,7 @@ final readonly class SettlementGenerationRunService implements SettlementGenerat
                     'period_start' => $from, 'period_end' => $to,
                 ] + $attempt);
             } else {
-                $run->update($attempt);
+                $this->runs->updateRun($run, $attempt);
             }
             $id = (int) $run->id;
             $revision = $run->revision;
@@ -96,7 +96,7 @@ final readonly class SettlementGenerationRunService implements SettlementGenerat
                 return;
             }
             if (! $this->allowedToGenerate($run)) {
-                $run->update(['status' => Status::FAILED, 'reason' => 'access_revoked', 'finished_at' => now()]);
+                $this->runs->updateRun($run, ['status' => Status::FAILED, 'reason' => 'access_revoked', 'finished_at' => now()]);
 
                 return;
             }
@@ -107,13 +107,13 @@ final readonly class SettlementGenerationRunService implements SettlementGenerat
                     new SettlementPeriod($run->period_start->toIso8601String(), $run->period_end->toIso8601String(), $run->timezone),
                     scheduled: false,
                 ));
-                $run->update([
+                $this->runs->updateRun($run, [
                     'status' => $result->settlement === null ? Status::NO_ACTIVITY : Status::COMPLETED,
                     'settlement_id' => $result->settlement?->id, 'finished_at' => now(),
                 ]);
             } catch (SettlementSourceBlockedException|UnresolvedCommissionCaptureException $error) {
                 $blocked = $error instanceof SettlementSourceBlockedException ? $error : $error->blocked;
-                $run->update([
+                $this->runs->updateRun($run, [
                     'status' => Status::BLOCKED, 'reason' => $error->errorCode(), 'finished_at' => now(),
                     'blocking_source' => $blocked === null ? null : [
                         'reason' => $blocked->sourceHold->reason, 'source_id' => $blocked->sourceHold->sourceId,
@@ -121,7 +121,7 @@ final readonly class SettlementGenerationRunService implements SettlementGenerat
                     ],
                 ]);
             } catch (SettlementPayoutException $error) {
-                $run->update(['status' => Status::FAILED, 'reason' => $error->errorCode(), 'finished_at' => now()]);
+                $this->runs->updateRun($run, ['status' => Status::FAILED, 'reason' => $error->errorCode(), 'finished_at' => now()]);
             }
         }, 3);
     }
@@ -132,7 +132,7 @@ final readonly class SettlementGenerationRunService implements SettlementGenerat
             $this->settlements->lockTenant($tenantId);
             $run = $this->runs->forTenant($tenantId, $id);
             if ($run->revision === $revision && $run->status === Status::QUEUED) {
-                $run->update(['status' => Status::FAILED, 'reason' => 'worker_failed', 'finished_at' => now()]);
+                $this->runs->updateRun($run, ['status' => Status::FAILED, 'reason' => 'worker_failed', 'finished_at' => now()]);
             }
         }, 3);
     }

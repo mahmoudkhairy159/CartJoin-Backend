@@ -6,10 +6,16 @@ namespace Modules\SettlementPayout\App\Repositories;
 
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
+use Modules\SettlementPayout\App\Contracts\PayoutEventRepositoryInterface;
 use Modules\SettlementPayout\App\Models\PayoutEvent;
 
-class PayoutEventRepository extends CustomBaseRepository
+class PayoutEventRepository extends CustomBaseRepository implements PayoutEventRepositoryInterface
 {
+    public function record(array $attributes): void
+    {
+        PayoutEvent::create($attributes);
+    }
+
     public function model(): string
     {
         return PayoutEvent::class;

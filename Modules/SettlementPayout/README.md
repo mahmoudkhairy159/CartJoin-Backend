@@ -11,3 +11,9 @@ Both endpoints accept positive integers for `page` and `per_page` (alias `perPag
 `GET /api/vendor/v1/settlements/{settlement}` requires `settlements.show`, an approved `X-Tenant-ID` workspace and a statement owned by the authenticated vendor in that store. The response includes lines by default. Use `include_lines=0` to omit lines while keeping payouts and currency. Both `include_lines` and `includeLines` accept `1/0`, `true/false`, `yes/no` or `on/off`. Invalid flags return 422 only after the same workspace and ownership checks as a valid request.
 
 [HTTP regression tests](Tests/Feature/SettlementReadQueryTest.php) cover both roles for history, payment scope, pagination, and vendor statement fields.
+
+## Shipping refunds and seller balances
+
+A successful refund with a positive shipping amount creates one shipping debit per refund on the vendor's statement. Item refunds and shipping refunds have separate source keys. A later close checks earlier closed periods for missing effects and leaves open gaps untouched. Replaying a close cannot duplicate the debit. A pending shipping debit reduces the available payout on an existing balance until the debit posts.
+
+Cash-on-delivery refunds require payer evidence. A verified seller-paid refund offsets the merchandise and shipping that the seller returned. A currency conflict between the refund and order or incompatible posted shipping evidence blocks the calculation with a balance conflict. Review the original payment, refund and statement before retrying. Do not edit settled lines.

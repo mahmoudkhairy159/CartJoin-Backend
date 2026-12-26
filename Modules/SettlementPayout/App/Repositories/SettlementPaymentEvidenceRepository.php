@@ -4,19 +4,22 @@ declare(strict_types=1);
 
 namespace Modules\SettlementPayout\App\Repositories;
 
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Facades\DB;
 use Modules\Commission\App\Enums\CommissionStatus;
 use Modules\Order\App\Enums\PaymentStatusCode;
 use Modules\Payment\App\Enums\PaymentGatewayProvider;
+use Modules\Refund\App\Enums\RefundDestination;
 use Modules\Refund\App\Enums\RefundStatus;
+use Modules\SettlementPayout\App\Contracts\SettlementPaymentEvidenceRepositoryInterface;
 use Modules\SettlementPayout\App\Enums\SettlementPaymentEvidenceKind as Kind;
 use Modules\SettlementPayout\App\Models\SettlementPaymentEvidence;
 
-final class SettlementPaymentEvidenceRepository
+final class SettlementPaymentEvidenceRepository implements SettlementPaymentEvidenceRepositoryInterface
 {
-    public function forTenant(int $tenantId): Builder
+    private function forTenant(int $tenantId): Builder
     {
         return SettlementPaymentEvidence::query()->where('tenant_id', $tenantId);
     }
@@ -89,7 +92,7 @@ final class SettlementPaymentEvidenceRepository
         }
     }
 
-    public function orderRefunds(int $tenantId, int $orderId): QueryBuilder
+    private function orderRefunds(int $tenantId, int $orderId): QueryBuilder
     {
         return DB::table('refunds')->where('tenant_id', $tenantId)->where('order_id', $orderId);
     }
@@ -128,7 +131,7 @@ final class SettlementPaymentEvidenceRepository
         }
     }
 
-    public function unposted(int $tenantId, int $vendorId, int $currencyId): Builder
+    private function unposted(int $tenantId, int $vendorId, int $currencyId): Builder
     {
         return $this->forTenant($tenantId)->where('vendor_id', $vendorId)->where('currency_id', $currencyId)
             ->whereNull('posted_at');
@@ -143,7 +146,7 @@ final class SettlementPaymentEvidenceRepository
             ->whereIn('line.source_type', ['sale', 'commission'])->distinct()->pluck('c.order_id')->map(intval(...))->all();
     }
 
-    public function chargebacks(int $tenantId, int $orderId): Builder
+    private function chargebacks(int $tenantId, int $orderId): Builder
     {
         return $this->approvedChargebacks($tenantId)->where('order_id', $orderId);
     }
@@ -164,7 +167,133 @@ final class SettlementPaymentEvidenceRepository
     public function postedRefundAmounts(SettlementPaymentEvidence $entry): iterable
     {
         return DB::table('settlement_lines as line')->where('line.tenant_id', $entry->tenant_id)->where('line.vendor_id', $entry->vendor_id)
-            ->where('line.currency_id', $entry->currency_id)->where('line.source_type', 'refund')
-            ->whereIn('line.source_id', DB::table('refund_items')->select('id')->where('refund_id', $entry->refund_id))->pluck('line.amount');
+            ->where('line.currency_id', $entry->currency_id)->where(function (QueryBuilder $lines) use ($entry): void {
+                $lines->where(fn (QueryBuilder $items) => $items->where('line.source_type', 'refund')
+                    ->whereIn('line.source_id', DB::table('refund_items')->select('id')->where('refund_id', $entry->refund_id)))
+                    ->orWhere(fn (QueryBuilder $shipping) => $shipping->where('line.source_type', 'refund_shipping')
+                        ->where('line.source_id', $entry->refund_id));
+            })->pluck('line.amount');
+    }
+
+    public function listForTenant(int $tenantId, array $filters, int $perPage): LengthAwarePaginator
+    {
+        return $this->forTenant($tenantId)->with('currency:id,code')
+            ->when(isset($filters['order_id']), fn ($query) => $query->where('order_id', $filters['order_id']))
+            ->when(isset($filters['kind']), fn ($query) => $query->where('kind', $filters['kind']))
+            ->when($filters['pending'] ?? false, fn ($query) => $query->whereNull('reviewed_at'))
+            ->orderByDesc('id')->paginate($perPage);
+    }
+
+    public function byReference(int $tenantId, string $reference): ?SettlementPaymentEvidence
+    {
+        return $this->forTenant($tenantId)->with('currency:id,code')->where('reference', $reference)->first();
+    }
+
+    public function decisionExists(int $tenantId, string $key): bool
+    {
+        return $this->forTenant($tenantId)->where('decision_key', $key)->exists();
+    }
+
+    public function lockForReview(int $tenantId, int $id): SettlementPaymentEvidence
+    {
+        return $this->forTenant($tenantId)->with('currency:id,code')->whereKey($id)->lockForUpdate()->firstOrFail();
+    }
+
+    public function persist(SettlementPaymentEvidence $entry): SettlementPaymentEvidence
+    {
+        $entry->save();
+
+        return $entry->loadMissing('currency:id,code');
+    }
+
+    private function chargebackCase(SettlementPaymentEvidence $row): Builder
+    {
+        return $this->chargebacks((int) $row->tenant_id, (int) $row->order_id)
+            ->where('payment_id', $row->payment_id)->where('case_reference', $row->case_reference);
+    }
+
+    public function originalChargeback(SettlementPaymentEvidence $row, array $debitKinds): ?SettlementPaymentEvidence
+    {
+        return $this->chargebackCase($row)->whereKey($row->reverses_id)->whereIn('kind', $debitKinds)->first();
+    }
+
+    public function reversedAmounts(SettlementPaymentEvidence $row, ?string $through): iterable
+    {
+        return $this->chargebackCase($row)->where('reverses_id', $row->reverses_id)
+            ->where('kind', Kind::CHARGEBACK_REVERSAL->value)
+            ->when($through !== null, fn ($query) => $query->where('effective_at', '<=', $through))
+            ->pluck('amount');
+    }
+
+    public function chargebackEffects(int $tenantId, int $orderId): iterable
+    {
+        return $this->chargebacks($tenantId, $orderId)->pluck('seller_effect');
+    }
+
+    public function sellerHasCustody(SettlementPaymentEvidence $row): bool
+    {
+        return $this->forTenant((int) $row->tenant_id)->where('payment_id', $row->payment_id)
+            ->where('order_id', $row->order_id)->where('kind', Kind::SELLER_COD->value)
+            ->where('approved', 1)->exists();
+    }
+
+    public function originalPaymentRefund(SettlementPaymentEvidence $row): ?object
+    {
+        return $this->orderRefunds((int) $row->tenant_id, (int) $row->order_id)->where('id', $row->refund_id)
+            ->where('status', RefundStatus::SUCCEEDED->value)->where('payment_id', $row->payment_id)
+            ->where('currency_id', $row->currency_id)->where('destination', RefundDestination::ORIGINAL_PAYMENT->value)
+            ->first();
+    }
+
+    public function custodyDecision(int $tenantId, int $orderId): ?SettlementPaymentEvidence
+    {
+        return $this->forTenant($tenantId)->where('decision_key', 'cod:'.$orderId)->where('approved', 1)->first();
+    }
+
+    public function firstUnprovenRefund(int $tenantId, int $orderId, array $refundIds, ?string $cutoff): ?int
+    {
+        foreach (array_chunk($refundIds, 200) as $ids) {
+            $refunds = $this->orderRefunds($tenantId, $orderId)->where('destination', RefundDestination::ORIGINAL_PAYMENT->value)
+                ->whereIn('id', $ids)->pluck('id');
+            if ($refunds->isEmpty()) {
+                continue;
+            }
+
+            // Batch the decisions for the same order and ledger cutoff, including shipping-only refunds.
+            $decisions = $this->forTenant($tenantId)->where('order_id', $orderId)->where('approved', 1)
+                ->whereIn('decision_key', $refunds->map(fn ($id) => 'refund:'.$id))
+                ->when($cutoff !== null, fn ($query) => $query->where('ledger_effective_at', '<', $cutoff))
+                ->pluck('decision_key')->flip();
+            foreach ($refunds as $id) {
+                if (! $decisions->has('refund:'.$id)) {
+                    return (int) $id;
+                }
+            }
+        }
+
+        return null;
+    }
+
+    public function pendingDebitEffects(int $tenantId, int $vendorId, int $currencyId): iterable
+    {
+        return $this->unposted($tenantId, $vendorId, $currencyId)->where('seller_effect', '<', 0)
+            ->where(fn ($query) => $query->whereNull('approved')->orWhere('approved', 1))->pluck('seller_effect');
+    }
+
+    public function approvedBefore(int $tenantId, int $vendorId, int $currencyId, string $cutoff): iterable
+    {
+        return $this->unposted($tenantId, $vendorId, $currencyId)->where('approved', 1)
+            ->where('ledger_effective_at', '<', $cutoff)->lazyById();
+    }
+
+    public function markPosted(int $tenantId, int $id): bool
+    {
+        return $this->forTenant($tenantId)->whereKey($id)->whereNull('posted_at')
+            ->where('approved', 1)->update(['posted_at' => now('UTC')]) === 1;
+    }
+
+    public function wasPosted(int $tenantId, int $id): bool
+    {
+        return $this->forTenant($tenantId)->whereKey($id)->where('approved', 1)->whereNotNull('posted_at')->exists();
     }
 }

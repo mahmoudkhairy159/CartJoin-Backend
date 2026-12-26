@@ -41,4 +41,10 @@ interface PayoutRepositoryInterface
     public function listScopedForVendor(int $tenantId, int $vendorId, array $filters = [], int $perPage = 15, array $with = []): LengthAwarePaginator;
 
     public function listAll(array $filters = [], int $perPage = 15, array $with = []): LengthAwarePaginator;
+
+    public function createPayout(array $attributes): Payout;
+
+    public function latestNumber(int $tenantId): ?string;
+
+    public function persist(Payout $record): void;
 }

@@ -11,6 +11,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\LazyCollection;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\SettlementPayout\App\Contracts\SettlementRepositoryInterface;
+use Modules\SettlementPayout\App\DTOs\SettlementGenerationData;
 use Modules\SettlementPayout\App\Enums\PayoutStatus;
 use Modules\SettlementPayout\App\Enums\SettlementStatus;
 use Modules\SettlementPayout\App\Models\Settlement;
@@ -18,6 +19,43 @@ use Modules\Vendor\App\Models\TenantVendor;
 
 class SettlementRepository extends CustomBaseRepository implements SettlementRepositoryInterface
 {
+    public function latestNumber(int $tenantId): ?string
+    {
+        return Settlement::where('tenant_id', $tenantId)->whereNotNull('settlement_number')->orderByDesc('id')->value('settlement_number');
+    }
+
+    public function persist(Settlement $record): void
+    {
+        $record->save();
+    }
+
+    public function findExactPeriod(SettlementGenerationData $data): ?Settlement
+    {
+        return Settlement::where('tenant_id', $data->tenantId)
+            ->where('vendor_id', $data->vendorId)
+            ->where('currency_id', $data->currencyId)
+            ->where('period_start', CarbonImmutable::parse($data->period->start, 'UTC')->format('Y-m-d H:i:s'))
+            ->where('period_end', CarbonImmutable::parse($data->period->end, 'UTC')->format('Y-m-d H:i:s'))
+            ->first();
+    }
+
+    /** @return array<int, string> */
+    public function deliveryTimes(int $tenantId, array $orderIds): array
+    {
+        $delivered = DB::table('order_status_history as h')
+            ->whereIn('h.order_id', $orderIds)->where('h.tenant_id', $tenantId)
+            ->where('h.to_status', 'delivered')->groupBy('h.order_id')
+            ->selectRaw('h.order_id, MAX(h.created_at) as delivered_at')
+            ->pluck('delivered_at', 'h.order_id')->filter()->all();
+        $missing = array_diff($orderIds, array_keys($delivered));
+        if ($missing === []) {
+            return $delivered;
+        }
+
+        return $delivered + DB::table('orders')->whereIn('id', $missing)->where('tenant_id', $tenantId)
+            ->whereNotNull('settlement_completed_at')->pluck('settlement_completed_at', 'id')->all();
+    }
+
     public function lockTenant(int $tenantId): void
     {
         abort_unless(DB::table('tenants')->where('id', $tenantId)->lockForUpdate()->first(), 404);
@@ -209,5 +247,12 @@ class SettlementRepository extends CustomBaseRepository implements SettlementRep
             ->with($with)
             ->orderByDesc('period_end')
             ->paginate(ApiPagination::limit($perPage));
+    }
+
+    public function reload(Settlement $statement): Settlement
+    {
+        return Settlement::query()->where('tenant_id', $statement->tenant_id)
+            ->where('vendor_id', $statement->vendor_id)->where('currency_id', $statement->currency_id)
+            ->findOrFail($statement->id);
     }
 }

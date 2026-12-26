@@ -10,13 +10,19 @@ use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
+use Modules\SettlementPayout\App\Contracts\SettlementFinanceExceptionRepositoryInterface;
 use Modules\SettlementPayout\App\Enums\SettlementExceptionReason;
 use Modules\SettlementPayout\App\Enums\SettlementExceptionStatus;
 use Modules\SettlementPayout\App\Models\SettlementFinanceException;
 use Modules\SettlementPayout\App\Models\SettlementFinanceExceptionReview;
 
-final class SettlementFinanceExceptionRepository extends CustomBaseRepository
+final class SettlementFinanceExceptionRepository extends CustomBaseRepository implements SettlementFinanceExceptionRepositoryInterface
 {
+    public function lockTenantForReview(int $tenantId): void
+    {
+        DB::table('tenants')->where('id', $tenantId)->lockForUpdate()->first(['id']);
+    }
+
     public function model(): string
     {
         return SettlementFinanceException::class;
@@ -78,6 +84,7 @@ final class SettlementFinanceExceptionRepository extends CustomBaseRepository
 
     public function recordReview(SettlementFinanceException $exception, array $review): void
     {
+        $exception->save();
         SettlementFinanceExceptionReview::query()->create($review + ['tenant_id' => $exception->tenant_id, 'exception_id' => $exception->id]);
     }
 

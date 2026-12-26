@@ -214,4 +214,14 @@ final class PayoutReconciliationRepository extends CustomBaseRepository implemen
     {
         return PayoutReconciliationEntry::query()->where('tenant_id', $tenantId);
     }
+
+    public function persistImport(PayoutReconciliationImport $import): void
+    {
+        $import->save();
+    }
+
+    public function persistClassification(PayoutReconciliationEntry $entry): void
+    {
+        $entry->save();
+    }
 }

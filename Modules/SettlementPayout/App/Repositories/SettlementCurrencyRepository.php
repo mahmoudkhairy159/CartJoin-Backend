@@ -5,12 +5,18 @@ declare(strict_types=1);
 namespace Modules\SettlementPayout\App\Repositories;
 
 use Illuminate\Support\Facades\DB;
+use Modules\SettlementPayout\App\Contracts\SettlementCurrencyRepositoryInterface;
 use Modules\SettlementPayout\App\Enums\SettlementCadence;
 use Modules\SettlementPayout\App\Models\Settlement;
 use Modules\SettlementPayout\App\Models\TenantVendorSettlementSetting;
 
-class SettlementCurrencyRepository
+class SettlementCurrencyRepository implements SettlementCurrencyRepositoryInterface
 {
+    public function existsForId(int $currencyId): bool
+    {
+        return DB::table('currencies')->where('id', $currencyId)->exists();
+    }
+
     public function retire(TenantVendorSettlementSetting $setting): void
     {
         DB::table('settlement_currency_wind_downs')->updateOrInsert([

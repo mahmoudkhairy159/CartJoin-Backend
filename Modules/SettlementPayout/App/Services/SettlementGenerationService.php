@@ -10,12 +10,16 @@ use Illuminate\Support\Facades\DB;
 use Modules\Commission\App\Contracts\CommissionServiceInterface;
 use Modules\Commission\App\Contracts\CommissionSettlementReviewReadInterface;
 use Modules\Commission\App\Exceptions\CommissionSettlementSourceHold;
-use Modules\Refund\App\Enums\RefundStatus;
 use Modules\Refund\App\Exceptions\RefundSettlementEvidenceException;
 use Modules\SettlementPayout\App\Contracts\MerchantStatementReconciliationInterface;
 use Modules\SettlementPayout\App\Contracts\PayoutHoldPolicyInterface;
+use Modules\SettlementPayout\App\Contracts\SettlementCurrencyRepositoryInterface;
 use Modules\SettlementPayout\App\Contracts\SettlementFinanceExceptionServiceInterface;
 use Modules\SettlementPayout\App\Contracts\SettlementGenerationServiceInterface;
+use Modules\SettlementPayout\App\Contracts\SettlementLineRepositoryInterface;
+use Modules\SettlementPayout\App\Contracts\SettlementPostingEvidenceInterface;
+use Modules\SettlementPayout\App\Contracts\SettlementRepositoryInterface;
+use Modules\SettlementPayout\App\Contracts\TenantVendorSettlementSettingRepositoryInterface;
 use Modules\SettlementPayout\App\DTOs\SettlementGenerationData;
 use Modules\SettlementPayout\App\DTOs\SettlementGenerationResult;
 use Modules\SettlementPayout\App\DTOs\SettlementPeriod;
@@ -31,10 +35,6 @@ use Modules\SettlementPayout\App\Exceptions\UnresolvedCommissionCaptureException
 use Modules\SettlementPayout\App\Models\Settlement;
 use Modules\SettlementPayout\App\Models\SettlementLine;
 use Modules\SettlementPayout\App\Models\TenantVendorSettlementSetting;
-use Modules\SettlementPayout\App\Repositories\SettlementCurrencyRepository;
-use Modules\SettlementPayout\App\Repositories\SettlementLineRepository;
-use Modules\SettlementPayout\App\Repositories\SettlementRepository;
-use Modules\SettlementPayout\App\Repositories\TenantVendorSettlementSettingRepository;
 use Modules\SettlementPayout\App\Support\SettlementMath;
 use Modules\SettlementPayout\App\Support\SourceEventKeyBuilder;
 
@@ -49,15 +49,15 @@ use Modules\SettlementPayout\App\Support\SourceEventKeyBuilder;
 class SettlementGenerationService implements SettlementGenerationServiceInterface
 {
     public function __construct(
-        private readonly SettlementRepository $settlements,
-        private readonly SettlementLineRepository $lines,
-        private readonly TenantVendorSettlementSettingRepository $settings,
+        private readonly SettlementRepositoryInterface $settlements,
+        private readonly SettlementLineRepositoryInterface $lines,
+        private readonly TenantVendorSettlementSettingRepositoryInterface $settings,
         private readonly CommissionServiceInterface $commission,
         private readonly MerchantStatementReconciliationInterface $reconciliation,
         private readonly CommissionSettlementReviewReadInterface $reviewEvidence,
         private readonly SettlementFinanceExceptionServiceInterface $financeExceptions,
-        private readonly SettlementCurrencyRepository $currencies,
-        private readonly SettlementPaymentEvidenceService $paymentEvidence,
+        private readonly SettlementCurrencyRepositoryInterface $currencies,
+        private readonly SettlementPostingEvidenceInterface $paymentEvidence,
         private readonly PayoutHoldPolicyInterface $payoutHold,
     ) {}
 
@@ -138,12 +138,7 @@ class SettlementGenerationService implements SettlementGenerationServiceInterfac
 
     private function findExistingOrOverlap(SettlementGenerationData $data): ?Settlement
     {
-        $existing = Settlement::where('tenant_id', $data->tenantId)
-            ->where('vendor_id', $data->vendorId)
-            ->where('currency_id', $data->currencyId)
-            ->where('period_start', CarbonImmutable::parse($data->period->start, 'UTC')->format('Y-m-d H:i:s'))
-            ->where('period_end', CarbonImmutable::parse($data->period->end, 'UTC')->format('Y-m-d H:i:s'))
-            ->first();
+        $existing = $this->settlements->findExactPeriod($data);
         if ($existing !== null) {
             return $existing;
         }
@@ -173,13 +168,7 @@ class SettlementGenerationService implements SettlementGenerationServiceInterfac
 
     private function assertApprovedRelationship(int $tenantId, int $vendorId): void
     {
-        $approved = DB::table('tenant_vendors')
-            ->where('tenant_id', $tenantId)
-            ->where('vendor_id', $vendorId)
-            ->where('status', 2) // APPROVED
-            ->exists();
-
-        if (! $approved) {
+        if (! $this->settings->approved($tenantId, $vendorId)) {
             abort(404);
         }
     }
@@ -201,11 +190,13 @@ class SettlementGenerationService implements SettlementGenerationServiceInterfac
                 throw new SettlementSourceBlockedException($hold, $from, $to);
             }
             array_push($sources, ...$this->unacceptedSources($data, $candidates));
+            // Include header-only shipping in custody checks and replay late refunds from closed periods.
+            array_push($sources, ...$this->shippingRefundSources($data, $from, $to));
         }
         $orderIds = array_values(array_unique(array_filter(array_column($sources, 'order_id'))));
         $refundAmounts = [];
         foreach ($sources as $source) {
-            if ($source['kind'] === 'refund') {
+            if (in_array($source['kind'], ['refund', 'refund_shipping'], true)) {
                 $id = (int) $source['refund_id'];
                 $refundAmounts[$id] = SettlementMath::add($refundAmounts[$id] ?? '0.00', $source['amount']);
             }
@@ -240,14 +231,6 @@ class SettlementGenerationService implements SettlementGenerationServiceInterfac
                     && in_array((int) $source['order_id'], $heldOrderIds, true)
                     && in_array($source['kind'], ['sale', 'commission', 'coupon_funding', 'price_list_funding'], true));
             }));
-        }
-
-        // BE-4: a refunded shipping amount on a vendor-fulfilled order
-        // produces a vendor settlement debit the same way line refunds do
-        // (the commission clawback path reads refund_items only and never
-        // saw the header-level shipping column).
-        foreach ($this->shippingRefundSources($data) as $shippingSource) {
-            $sources[] = $shippingSource;
         }
 
         // Carry-forward: a pending signed carry line from a prior negative/
@@ -334,10 +317,15 @@ class SettlementGenerationService implements SettlementGenerationServiceInterfac
         }
 
         // Consume carry-forward once.
-        foreach ($carries as $carry) {
-            $amount = $carry->balanceToCarry();
-            $key = SourceEventKeyBuilder::forCarryForward($data->tenantId, (int) $carry->id);
-            if (! $this->lines->existsForSourceKey($data->tenantId, $key)) {
+        foreach ($carries->chunk(200) as $batch) {
+            $keys = $batch->map(fn (Settlement $carry) => SourceEventKeyBuilder::forCarryForward($data->tenantId, (int) $carry->id))->all();
+            $accepted = $this->lines->acceptedSources($data->tenantId, $keys);
+            foreach ($batch as $index => $carry) {
+                $key = $keys[$index];
+                if (isset($accepted[$key])) {
+                    continue;
+                }
+                $amount = $carry->balanceToCarry();
                 $this->writeLine(
                     statement: $statement,
                     data: $data,
@@ -376,7 +364,7 @@ class SettlementGenerationService implements SettlementGenerationServiceInterfac
         $this->maybeRecordCarryForward($statement, $terms['minimum_payout_amount'] ?? '0.00');
         $statement->closed_at = now();
         $statement->status = SettlementStatus::CLOSED;
-        $statement->save();
+        $this->settlements->persist($statement);
 
         $settled = $this->commission->markSettled(
             $data->tenantId,
@@ -393,8 +381,8 @@ class SettlementGenerationService implements SettlementGenerationServiceInterfac
         $this->reconciliation->recordGenerated($statement, $sourceManifest);
 
         return $hasActivity
-            ? SettlementGenerationResult::created($statement->fresh())
-            : SettlementGenerationResult::zero($statement->fresh());
+            ? SettlementGenerationResult::created($this->settlements->reload($statement))
+            : SettlementGenerationResult::zero($this->settlements->reload($statement));
 
     }
 
@@ -427,21 +415,9 @@ class SettlementGenerationService implements SettlementGenerationServiceInterfac
         $held = [];
 
         foreach (array_chunk($orderIds, 200) as $chunk) {
-            $delivered = DB::table('order_status_history as h')
-                ->whereIn('h.order_id', $chunk)
-                ->where('h.tenant_id', $data->tenantId)
-                ->where('h.to_status', 'delivered')
-                ->groupBy('h.order_id')
-                ->selectRaw('h.order_id, MAX(h.created_at) as delivered_at')
-                ->pluck('delivered_at', 'h.order_id');
-            $completed = DB::table('orders as o')
-                ->whereIn('o.id', $chunk)
-                ->where('o.tenant_id', $data->tenantId)
-                ->whereNotNull('o.settlement_completed_at')
-                ->pluck('o.settlement_completed_at', 'o.id');
-
+            $times = $this->settlements->deliveryTimes($data->tenantId, $chunk);
             foreach ($chunk as $orderId) {
-                $anchor = $delivered->get($orderId) ?? $completed->get($orderId);
+                $anchor = $times[$orderId] ?? null;
                 if ($anchor !== null && CarbonImmutable::parse($anchor, 'UTC')->gt($cutoff)) {
                     $held[] = $orderId;
                 }
@@ -460,30 +436,16 @@ class SettlementGenerationService implements SettlementGenerationServiceInterfac
      *
      * @return list<array<string, mixed>>
      */
-    private function shippingRefundSources(SettlementGenerationData $data): array
+    private function shippingRefundSources(SettlementGenerationData $data, string $from, string $to): array
     {
-        $from = CarbonImmutable::parse($data->period->start, 'UTC')->format('Y-m-d H:i:s');
-        $to = CarbonImmutable::parse($data->period->end, 'UTC')->format('Y-m-d H:i:s');
-
-        $rows = DB::table('refunds as r')
-            ->join('orders as o', fn ($join) => $join->on('o.id', '=', 'r.order_id')->on('o.tenant_id', '=', 'r.tenant_id'))
-            ->where('r.tenant_id', $data->tenantId)
-            ->where('r.currency_id', $data->currencyId)
-            ->where('r.status', RefundStatus::SUCCEEDED->value)
-            ->where('o.vendor_id', $data->vendorId)
-            ->where('r.shipping_amount', '>', 0)
-            ->whereRaw('COALESCE(r.settled_at, r.updated_at) >= ?', [$from])
-            ->whereRaw('COALESCE(r.settled_at, r.updated_at) < ?', [$to])
-            ->get(['r.id', 'r.order_id', 'r.shipping_amount', DB::raw('COALESCE(r.settled_at, r.updated_at) as effective_at')]);
+        $rows = $this->lines->unpostedShippingRefunds($data->tenantId, $data->vendorId, $data->currencyId,
+            CarbonImmutable::parse($from, 'UTC')->utc()->format('Y-m-d H:i:s'),
+            CarbonImmutable::parse($to, 'UTC')->utc()->format('Y-m-d H:i:s'));
 
         $sources = [];
 
         foreach ($rows as $row) {
             $key = SourceEventKeyBuilder::forFinancialSource($data->tenantId, 'refund_shipping', (int) $row->id);
-            if ($this->lines->existsForSourceKey($data->tenantId, $key)) {
-                continue;
-            }
-
             $sources[] = [
                 'id' => (int) $row->id,
                 'kind' => 'refund_shipping',
@@ -581,7 +543,7 @@ class SettlementGenerationService implements SettlementGenerationServiceInterfac
             'carry_forward_amount' => '0.00',
             'status' => SettlementStatus::GENERATING,
         ]);
-        $statement->save();
+        $this->settlements->persist($statement);
 
         return $statement;
     }
@@ -619,7 +581,7 @@ class SettlementGenerationService implements SettlementGenerationServiceInterfac
             },
             'metadata' => $metadata,
         ]);
-        $line->save();
+        $this->lines->persist($line);
 
         return $line;
     }
@@ -638,7 +600,7 @@ class SettlementGenerationService implements SettlementGenerationServiceInterfac
         }
 
         $statement->carry_forward_amount = SettlementMath::normalizeScale($statement->net_amount);
-        $statement->save();
+        $this->settlements->persist($statement);
         // The balance is not another financial effect on this statement. Its
         // one incoming line is created only when a later period consumes it.
     }
@@ -665,10 +627,7 @@ class SettlementGenerationService implements SettlementGenerationServiceInterfac
     private function nextSettlementNumber(int $tenantId): string
     {
         $prefix = (string) config('settlementpayout.numbers.settlement_prefix', 'STL-');
-        $latest = Settlement::where('tenant_id', $tenantId)
-            ->whereNotNull('settlement_number')
-            ->orderByDesc('id')
-            ->value('settlement_number');
+        $latest = $this->settlements->latestNumber($tenantId);
         $next = $latest === null ? 1 : ((int) ltrim((string) str_replace($prefix, '', $latest), '0') + 1);
 
         return $prefix.str_pad((string) $next, 8, '0', STR_PAD_LEFT);

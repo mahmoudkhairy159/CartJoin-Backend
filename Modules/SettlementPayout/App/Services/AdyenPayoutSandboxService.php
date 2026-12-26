@@ -10,19 +10,19 @@ use Illuminate\Http\Client\RequestException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Modules\SettlementPayout\App\Contracts\AdyenPayoutSandboxServiceInterface;
+use Modules\SettlementPayout\App\Contracts\PayoutSandboxRepositoryInterface;
 use Modules\SettlementPayout\App\Contracts\SettlementPayoutServiceInterface;
 use Modules\SettlementPayout\App\Contracts\SettlementRepositoryInterface;
 use Modules\SettlementPayout\App\Enums\PayoutSandboxStatus as Status;
 use Modules\SettlementPayout\App\Jobs\ProcessAdyenSandboxPayout;
 use Modules\SettlementPayout\App\Models\Payout;
 use Modules\SettlementPayout\App\Models\PayoutSandboxAttempt;
-use Modules\SettlementPayout\App\Repositories\PayoutSandboxRepository;
 use Modules\SettlementPayout\App\Support\AdyenSandboxTransfers;
 
 final readonly class AdyenPayoutSandboxService implements AdyenPayoutSandboxServiceInterface
 {
     public function __construct(
-        private PayoutSandboxRepository $attempts,
+        private PayoutSandboxRepositoryInterface $attempts,
         private SettlementPayoutServiceInterface $payouts,
         private SettlementRepositoryInterface $settlements,
         private TenantContextInterface $context,
@@ -39,7 +39,7 @@ final readonly class AdyenPayoutSandboxService implements AdyenPayoutSandboxServ
             if ($attempt === null) {
                 $payout = $this->payouts->eligibleSandboxPayout($tenantId, $payoutId);
                 $this->checkPayoutBinding($payout, $configuration);
-                $attempt = $this->attempts->create([
+                $attempt = $this->attempts->createAttempt([
                     'tenant_id' => $tenantId, 'payout_id' => $payoutId, 'reference' => (string) Str::uuid(),
                     'source_account' => $configuration['source_account'], 'transfer_instrument' => $configuration['transfer_instrument'],
                     'verification_version' => $payout->destination_verification_version,
@@ -77,7 +77,9 @@ final readonly class AdyenPayoutSandboxService implements AdyenPayoutSandboxServ
             $this->checkPayoutBinding($payout, $configuration);
             abort_unless($attempt->verification_version === $payout->destination_verification_version
                 && $attempt->amount_minor === (int) bcmul($payout->amount, '100', 0), 409);
-            $attempt->update(['status' => Status::UNKNOWN, 'first_send_at' => now()]);
+            $attempt->status = Status::UNKNOWN;
+            $attempt->first_send_at = now();
+            $this->attempts->persist($attempt);
 
             return [$attempt, true];
         }, 3);
@@ -136,7 +138,7 @@ final readonly class AdyenPayoutSandboxService implements AdyenPayoutSandboxServ
                 || ($data['counterparty']['transferInstrumentId'] ?? null) !== $attempt->transfer_instrument
                 || ($data['amount']['currency'] ?? null) !== 'EUR' || ($data['amount']['value'] ?? null) !== $attempt->amount_minor
                 || ($data['category'] ?? null) !== 'bank' || ($data['direction'] ?? null) !== 'outgoing') {
-                $attempt->save();
+                $this->attempts->persist($attempt);
 
                 return;
             }
@@ -157,7 +159,7 @@ final readonly class AdyenPayoutSandboxService implements AdyenPayoutSandboxServ
                 $attempt->provider_sequence = $sequence;
                 $attempt->status = $observed;
             }
-            $attempt->save();
+            $this->attempts->persist($attempt);
         }, 3);
     }
 

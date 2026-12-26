@@ -13,11 +13,13 @@ use Modules\Commission\App\DTOs\CommissionAdjustmentData;
 use Modules\Commission\App\Enums\CommissionAdjustmentType;
 use Modules\Commission\App\Models\CommissionAdjustment;
 use Modules\SettlementPayout\App\Contracts\MerchantStatementReconciliationInterface;
+use Modules\SettlementPayout\App\Contracts\PayoutEventRepositoryInterface;
+use Modules\SettlementPayout\App\Contracts\PayoutRepositoryInterface;
 use Modules\SettlementPayout\App\Contracts\SellerBalanceServiceInterface;
 use Modules\SettlementPayout\App\Contracts\SettlementLineRepositoryInterface;
 use Modules\SettlementPayout\App\Contracts\SettlementPayoutServiceInterface;
-use Modules\SettlementPayout\App\Contracts\PayoutRepositoryInterface;
 use Modules\SettlementPayout\App\Contracts\SettlementRepositoryInterface;
+use Modules\SettlementPayout\App\Contracts\TenantVendorSettlementSettingRepositoryInterface;
 use Modules\SettlementPayout\App\DTOs\ManualPayoutData;
 use Modules\SettlementPayout\App\DTOs\PayoutEvidenceData;
 use Modules\SettlementPayout\App\DTOs\PayoutRecoveryData;
@@ -37,10 +39,7 @@ use Modules\SettlementPayout\App\Exceptions\PayoutRecoveryConflictException;
 use Modules\SettlementPayout\App\Exceptions\SellerBalanceConflictException;
 use Modules\SettlementPayout\App\Exceptions\SettlementPayoutException;
 use Modules\SettlementPayout\App\Models\Payout;
-use Modules\SettlementPayout\App\Models\PayoutEvent;
 use Modules\SettlementPayout\App\Models\Settlement;
-use Modules\SettlementPayout\App\Repositories\PayoutEventRepository;
-use Modules\SettlementPayout\App\Repositories\TenantVendorSettlementSettingRepository;
 use Modules\SettlementPayout\App\Support\PayoutBankIdentity;
 use Modules\SettlementPayout\App\Support\SettlementMath;
 use Modules\SettlementPayout\App\Support\SourceEventKeyBuilder;
@@ -58,8 +57,8 @@ class SettlementPayoutService implements SettlementPayoutServiceInterface
     public function __construct(
         private readonly SettlementRepositoryInterface $settlements,
         private readonly PayoutRepositoryInterface $payouts,
-        private readonly PayoutEventRepository $events,
-        private readonly TenantVendorSettlementSettingRepository $settings,
+        private readonly PayoutEventRepositoryInterface $events,
+        private readonly TenantVendorSettlementSettingRepositoryInterface $settings,
         private readonly VendorPayoutAccountServiceInterface $payoutAccounts,
         private readonly CommissionServiceInterface $commission,
         private readonly SettlementLineRepositoryInterface $lines,
@@ -127,11 +126,11 @@ class SettlementPayoutService implements SettlementPayoutServiceInterface
             $statement->approved_by_id = $data->actorId;
             $statement->approved_by_type = $data->actorType;
             $statement->approval_note = $this->sanitizeText($data->note);
-            $statement->save();
+            $this->settlements->persist($statement);
 
             $payout = $this->createPayout($statement, $account, $key);
             $statement->status = SettlementStatus::PAYOUT_PENDING;
-            $statement->save();
+            $this->settlements->persist($statement);
 
             $this->recordEvent($payout, PayoutEventType::CREATED, $key, [
                 'request_fingerprint' => $fingerprints[0],
@@ -166,9 +165,9 @@ class SettlementPayoutService implements SettlementPayoutServiceInterface
             $statement->disputed_at = now();
             $statement->disputed_by_id = $actorId;
             $statement->disputed_by_type = $actorType;
-            $statement->save();
+            $this->settlements->persist($statement);
 
-            return $statement->fresh();
+            return $this->settlements->reload($statement);
         });
     }
 
@@ -201,7 +200,7 @@ class SettlementPayoutService implements SettlementPayoutServiceInterface
             $statement->balance_rolled_forward_at = now();
             $statement->balance_rolled_forward_by_id = $actorId;
             $statement->balance_roll_forward_reason = $reason;
-            $statement->save();
+            $this->settlements->persist($statement);
 
             return $statement;
         }, 3);
@@ -220,9 +219,9 @@ class SettlementPayoutService implements SettlementPayoutServiceInterface
             }
 
             $statement->status = SettlementStatus::CLOSED;
-            $statement->save();
+            $this->settlements->persist($statement);
 
-            return $statement->fresh();
+            return $this->settlements->reload($statement);
         });
     }
 
@@ -339,7 +338,7 @@ class SettlementPayoutService implements SettlementPayoutServiceInterface
                 $payout->evidence_outcome = null;
                 $payout->evidence_verified_at = null;
                 $payout->evidence_verified_by_id = null;
-                $payout->save();
+                $this->payouts->persist($payout);
 
                 return $payout;
             }, [$bankAccount]);
@@ -356,7 +355,7 @@ class SettlementPayoutService implements SettlementPayoutServiceInterface
 
                 $payout->status = PayoutStatus::OUTCOME_UNKNOWN;
                 $payout->failure_reason = $this->sanitizeText($reason);
-                $payout->save();
+                $this->payouts->persist($payout);
 
                 return $payout;
             });
@@ -406,7 +405,7 @@ class SettlementPayoutService implements SettlementPayoutServiceInterface
                     if ($payout->status === PayoutStatus::PENDING && $data->outcome === PayoutEvidenceOutcome::PAID) {
                         $payout->status = PayoutStatus::OUTCOME_UNKNOWN;
                     }
-                    $payout->save();
+                    $this->payouts->persist($payout);
 
                     return $payout;
                 }, $payload);
@@ -440,11 +439,11 @@ class SettlementPayoutService implements SettlementPayoutServiceInterface
                 $payout->note = $this->sanitizeText($data->note);
                 $payout->status = PayoutStatus::PAID;
                 $payout->paid_at = now();
-                $payout->save();
+                $this->payouts->persist($payout);
 
                 $statement->status = SettlementStatus::PAID;
                 $statement->paid_at = now();
-                $statement->save();
+                $this->settlements->persist($statement);
 
                 return $payout;
             });
@@ -460,7 +459,7 @@ class SettlementPayoutService implements SettlementPayoutServiceInterface
                 $payout->failure_code = $this->sanitizeText($code);
                 $payout->failure_reason = $this->sanitizeText($reason);
                 $payout->failed_at = now();
-                $payout->save();
+                $this->payouts->persist($payout);
 
                 return $payout;
             });
@@ -475,7 +474,7 @@ class SettlementPayoutService implements SettlementPayoutServiceInterface
                 $payout->status = PayoutStatus::PENDING;
                 $payout->failure_code = null;
                 $payout->failure_reason = null;
-                $payout->save();
+                $this->payouts->persist($payout);
 
                 return $payout;
             });
@@ -499,7 +498,7 @@ class SettlementPayoutService implements SettlementPayoutServiceInterface
                 $payout->held_at = now();
                 $payout->held_by_id = $actorId;
                 $payout->held_by_type = $actorType;
-                $payout->save();
+                $this->payouts->persist($payout);
 
                 return $payout;
             });
@@ -519,7 +518,7 @@ class SettlementPayoutService implements SettlementPayoutServiceInterface
                     $this->assertNoPlatformHold($payout);
                 }
                 $payout->status = $payout->transfer_cycle > 0 ? PayoutStatus::OUTCOME_UNKNOWN : PayoutStatus::PENDING;
-                $payout->save();
+                $this->payouts->persist($payout);
 
                 return $payout;
             });
@@ -538,7 +537,7 @@ class SettlementPayoutService implements SettlementPayoutServiceInterface
                 $payout->status = PayoutStatus::CANCELLED;
                 $payout->cancelled_at = now();
                 $payout->note = $this->sanitizeText($reason);
-                $payout->save();
+                $this->payouts->persist($payout);
 
                 return $payout;
             });
@@ -682,13 +681,7 @@ class SettlementPayoutService implements SettlementPayoutServiceInterface
      */
     private function assertApprovedRelationship(int $tenantId, int $vendorId): void
     {
-        $approved = DB::table('tenant_vendors')
-            ->where('tenant_id', $tenantId)
-            ->where('vendor_id', $vendorId)
-            ->where('status', 2)
-            ->exists();
-
-        if (! $approved) {
+        if (! $this->settings->approved($tenantId, $vendorId)) {
             abort(404, __('settlementpayout::app.errors.settlement-not-found'));
         }
     }
@@ -843,7 +836,7 @@ class SettlementPayoutService implements SettlementPayoutServiceInterface
             throw IneligibleApprovalException::reason(__('settlementpayout::app.errors.account-not-verified'));
         }
 
-        return Payout::create([
+        return $this->payouts->createPayout([
             'tenant_id' => $statement->tenant_id,
             'vendor_id' => $statement->vendor_id,
             'settlement_id' => $statement->id,
@@ -936,12 +929,7 @@ class SettlementPayoutService implements SettlementPayoutServiceInterface
 
     private function assertTransferRelationship(int $tenantId, int $vendorId): void
     {
-        $withinTransaction = DB::transactionLevel() > 0;
-        $vendor = DB::table('vendors')->where('id', $vendorId)
-            ->when($withinTransaction, fn ($query) => $query->lockForUpdate())->first(['is_active']);
-        $link = DB::table('tenant_vendors')->where('tenant_id', $tenantId)->where('vendor_id', $vendorId)
-            ->when($withinTransaction, fn ($query) => $query->lockForUpdate())->first(['status']);
-        if ((int) ($vendor->is_active ?? 0) !== 1 || (int) ($link->status ?? 0) !== 2) {
+        if (! $this->settings->eligibleForTransfer($tenantId, $vendorId, DB::transactionLevel() > 0)) {
             throw IneligibleApprovalException::reason(__('settlementpayout::app.errors.unapproved-relationship'));
         }
     }
@@ -1101,7 +1089,7 @@ class SettlementPayoutService implements SettlementPayoutServiceInterface
 
     private function recordEvent(Payout $payout, PayoutEventType $type, string $idempotencyKey, array $metadata): void
     {
-        PayoutEvent::create([
+        $this->events->record([
             'tenant_id' => $payout->tenant_id,
             'payout_id' => $payout->id,
             'event_type' => $type,
@@ -1134,10 +1122,7 @@ class SettlementPayoutService implements SettlementPayoutServiceInterface
     private function nextPayoutNumber(int $tenantId): string
     {
         $prefix = (string) config('settlementpayout.numbers.payout_prefix', 'PAY-');
-        $latest = Payout::where('tenant_id', $tenantId)
-            ->whereNotNull('payout_number')
-            ->orderByDesc('id')
-            ->value('payout_number');
+        $latest = $this->payouts->latestNumber($tenantId);
         $next = $latest === null ? 1 : ((int) ltrim((string) str_replace($prefix, '', $latest), '0') + 1);
 
         return $prefix.str_pad((string) $next, 8, '0', STR_PAD_LEFT);

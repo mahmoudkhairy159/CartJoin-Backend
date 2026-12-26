@@ -51,4 +51,8 @@ interface PayoutReconciliationRepositoryInterface
     public function returnedAmounts(int $tenantId, int $payoutId): iterable;
 
     public function createReturnPosting(array $data): PayoutReturnPosting;
+
+    public function persistImport(PayoutReconciliationImport $import): void;
+
+    public function persistClassification(PayoutReconciliationEntry $entry): void;
 }

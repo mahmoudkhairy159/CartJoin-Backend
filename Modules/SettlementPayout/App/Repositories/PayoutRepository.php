@@ -18,6 +18,21 @@ use Modules\Vendor\App\Models\TenantVendor;
 
 class PayoutRepository extends CustomBaseRepository implements PayoutRepositoryInterface
 {
+    public function createPayout(array $attributes): Payout
+    {
+        return Payout::create($attributes);
+    }
+
+    public function latestNumber(int $tenantId): ?string
+    {
+        return Payout::where('tenant_id', $tenantId)->whereNotNull('payout_number')->orderByDesc('id')->value('payout_number');
+    }
+
+    public function persist(Payout $record): void
+    {
+        $record->save();
+    }
+
     public function model(): string
     {
         return Payout::class;

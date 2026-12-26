@@ -12,23 +12,31 @@ use Modules\SettlementPayout\App\Contracts\AdyenPayoutSandboxServiceInterface;
 use Modules\SettlementPayout\App\Contracts\MerchantLifecycleStatementReadInterface;
 use Modules\SettlementPayout\App\Contracts\MerchantStatementEvidenceRepositoryInterface;
 use Modules\SettlementPayout\App\Contracts\MerchantStatementReconciliationInterface;
+use Modules\SettlementPayout\App\Contracts\PayoutEventRepositoryInterface;
 use Modules\SettlementPayout\App\Contracts\PayoutHoldPolicyInterface;
 use Modules\SettlementPayout\App\Contracts\PayoutReconciliationRepositoryInterface;
 use Modules\SettlementPayout\App\Contracts\PayoutReconciliationServiceInterface;
+use Modules\SettlementPayout\App\Contracts\PayoutRepositoryInterface;
+use Modules\SettlementPayout\App\Contracts\PayoutSandboxRepositoryInterface;
+use Modules\SettlementPayout\App\Contracts\SellerBalanceRepositoryInterface;
 use Modules\SettlementPayout\App\Contracts\SellerBalanceServiceInterface;
+use Modules\SettlementPayout\App\Contracts\SettlementCurrencyRepositoryInterface;
+use Modules\SettlementPayout\App\Contracts\SettlementFinanceExceptionRepositoryInterface;
 use Modules\SettlementPayout\App\Contracts\SettlementFinanceExceptionServiceInterface;
 use Modules\SettlementPayout\App\Contracts\SettlementGenerationRunRepositoryInterface;
 use Modules\SettlementPayout\App\Contracts\SettlementGenerationRunServiceInterface;
 use Modules\SettlementPayout\App\Contracts\SettlementGenerationServiceInterface;
 use Modules\SettlementPayout\App\Contracts\SettlementLineRepositoryInterface;
+use Modules\SettlementPayout\App\Contracts\SettlementPaymentEvidenceRepositoryInterface;
 use Modules\SettlementPayout\App\Contracts\SettlementPaymentEvidenceServiceInterface;
 use Modules\SettlementPayout\App\Contracts\SettlementPayoutServiceInterface;
-use Modules\SettlementPayout\App\Contracts\PayoutRepositoryInterface;
+use Modules\SettlementPayout\App\Contracts\SettlementPostingEvidenceInterface;
 use Modules\SettlementPayout\App\Contracts\SettlementRepositoryInterface;
 use Modules\SettlementPayout\App\Contracts\SettlementSettingServiceInterface;
 use Modules\SettlementPayout\App\Contracts\StatementExportRepositoryInterface;
 use Modules\SettlementPayout\App\Contracts\StatementExportServiceInterface;
 use Modules\SettlementPayout\App\Contracts\StatementLedgerRepositoryInterface;
+use Modules\SettlementPayout\App\Contracts\TenantVendorSettlementSettingRepositoryInterface;
 use Modules\SettlementPayout\App\Jobs\DiscoverDueSettlementPeriodsJob;
 use Modules\SettlementPayout\App\Jobs\DiscoverSubsidyFinanceExceptionsJob;
 use Modules\SettlementPayout\App\Jobs\RepairFinanceStatementExports;
@@ -37,8 +45,12 @@ use Modules\SettlementPayout\App\Repositories\PayoutEventRepository;
 use Modules\SettlementPayout\App\Repositories\PayoutReconciliationRepository;
 use Modules\SettlementPayout\App\Repositories\PayoutRepository;
 use Modules\SettlementPayout\App\Repositories\PayoutSandboxRepository;
+use Modules\SettlementPayout\App\Repositories\SellerBalanceRepository;
+use Modules\SettlementPayout\App\Repositories\SettlementCurrencyRepository;
+use Modules\SettlementPayout\App\Repositories\SettlementFinanceExceptionRepository;
 use Modules\SettlementPayout\App\Repositories\SettlementGenerationRunRepository;
 use Modules\SettlementPayout\App\Repositories\SettlementLineRepository;
+use Modules\SettlementPayout\App\Repositories\SettlementPaymentEvidenceRepository;
 use Modules\SettlementPayout\App\Repositories\SettlementRepository;
 use Modules\SettlementPayout\App\Repositories\StatementExportRepository;
 use Modules\SettlementPayout\App\Repositories\StatementLedgerRepository;
@@ -114,6 +126,14 @@ class SettlementPayoutServiceProvider extends ModuleServiceProvider
      */
     protected function registerServices(): void
     {
+        $this->app->bind(PayoutSandboxRepositoryInterface::class, PayoutSandboxRepository::class);
+        $this->app->bind(SellerBalanceRepositoryInterface::class, SellerBalanceRepository::class);
+        $this->app->bind(SettlementCurrencyRepositoryInterface::class, SettlementCurrencyRepository::class);
+        $this->app->bind(SettlementPaymentEvidenceRepositoryInterface::class, SettlementPaymentEvidenceRepository::class);
+        $this->app->bind(TenantVendorSettlementSettingRepositoryInterface::class, TenantVendorSettlementSettingRepository::class);
+        $this->app->bind(SettlementFinanceExceptionRepositoryInterface::class, SettlementFinanceExceptionRepository::class);
+        $this->app->bind(PayoutEventRepositoryInterface::class, PayoutEventRepository::class);
+        $this->app->bind(SettlementPostingEvidenceInterface::class, SettlementPaymentEvidenceService::class);
         $this->app->bind(StatementExportRepositoryInterface::class, StatementExportRepository::class);
         $this->app->bind(StatementLedgerRepositoryInterface::class, StatementLedgerRepository::class);
         $this->app->bind(StatementExportServiceInterface::class, StatementExportService::class);
@@ -126,14 +146,8 @@ class SettlementPayoutServiceProvider extends ModuleServiceProvider
         $this->app->bind(SettlementRepositoryInterface::class, SettlementRepository::class);
         $this->app->bind(SettlementLineRepositoryInterface::class, SettlementLineRepository::class);
 
-        // Internal repositories — bound so the container can inject them.
-        $this->app->bind(TenantVendorSettlementSettingRepository::class);
-        $this->app->bind(SettlementRepository::class);
-        $this->app->bind(SettlementLineRepository::class);
         $this->app->bind(PayoutRepositoryInterface::class, PayoutRepository::class);
-        $this->app->bind(PayoutSandboxRepository::class);
         $this->app->bind(AdyenPayoutSandboxServiceInterface::class, AdyenPayoutSandboxService::class);
-        $this->app->bind(PayoutEventRepository::class);
 
         // Internal support.
         $this->app->bind(SettlementPeriodResolver::class);

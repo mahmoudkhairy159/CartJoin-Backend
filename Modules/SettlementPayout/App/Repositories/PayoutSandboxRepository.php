@@ -6,10 +6,16 @@ namespace Modules\SettlementPayout\App\Repositories;
 
 use Illuminate\Support\Facades\DB;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
+use Modules\SettlementPayout\App\Contracts\PayoutSandboxRepositoryInterface;
 use Modules\SettlementPayout\App\Models\PayoutSandboxAttempt;
 
-final class PayoutSandboxRepository extends CustomBaseRepository
+final class PayoutSandboxRepository extends CustomBaseRepository implements PayoutSandboxRepositoryInterface
 {
+    public function createAttempt(array $attributes): PayoutSandboxAttempt
+    {
+        return $this->create($attributes);
+    }
+
     public function model(): string
     {
         return PayoutSandboxAttempt::class;
@@ -41,5 +47,10 @@ final class PayoutSandboxRepository extends CustomBaseRepository
             'tenant_id' => $attempt->tenant_id, 'attempt_id' => $attempt->id, 'sequence' => $sequence,
             'body_digest' => $digest, 'received_at' => now(),
         ]) === 1;
+    }
+
+    public function persist(PayoutSandboxAttempt $attempt): void
+    {
+        $attempt->save();
     }
 }

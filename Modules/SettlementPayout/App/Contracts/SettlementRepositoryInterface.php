@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\SettlementPayout\App\Contracts;
 
 use Illuminate\Support\LazyCollection;
+use Modules\SettlementPayout\App\DTOs\SettlementGenerationData;
 use Modules\SettlementPayout\App\Models\Settlement;
 
 interface SettlementRepositoryInterface
@@ -34,4 +35,16 @@ interface SettlementRepositoryInterface
     public function listAll(array $filters = [], int $perPage = 15, array $with = []);
 
     public function findForAdmin(int $id, array $with = []): ?Settlement;
+
+    public function latestNumber(int $tenantId): ?string;
+
+    public function persist(Settlement $record): void;
+
+    public function findExactPeriod(SettlementGenerationData $data): ?Settlement;
+
+    public function deliveryTimes(int $tenantId, array $orderIds): array;
+
+    public function earlierClosedPeriods(int $tenantId, int $vendorId, int $currencyId, string $before): LazyCollection;
+
+    public function reload(Settlement $statement): Settlement;
 }

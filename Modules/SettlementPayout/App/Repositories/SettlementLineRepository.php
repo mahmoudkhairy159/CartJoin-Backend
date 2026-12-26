@@ -15,11 +15,17 @@ use Modules\Commission\App\Enums\CommissionStatus;
 use Modules\Refund\App\Enums\RefundStatus;
 use Modules\SettlementPayout\App\Contracts\SettlementLineRepositoryInterface;
 use Modules\SettlementPayout\App\Enums\SettlementLineType;
+use Modules\SettlementPayout\App\Exceptions\SellerBalanceConflictException;
 use Modules\SettlementPayout\App\Models\SettlementLine;
 use Modules\SettlementPayout\App\Support\SourceEventKeyBuilder;
 
 class SettlementLineRepository extends CustomBaseRepository implements SettlementLineRepositoryInterface
 {
+    public function persist(SettlementLine $line): void
+    {
+        $line->save();
+    }
+
     public function postedSourceSelection(int $tenantId, int $vendorId, int $currencyId): SettlementSourceSelection
     {
         $lines = DB::table('settlement_lines as posted')->join('settlements as closed', function ($join): void {
@@ -135,15 +141,43 @@ class SettlementLineRepository extends CustomBaseRepository implements Settlemen
         return [];
     }
 
-    /**
-     * Does a line with this deterministic source-event key already exist for
-     * the tenant? (generation idempotency control — REQ-058-003).
-     */
-    public function existsForSourceKey(int $tenantId, string $sourceEventKey): bool
+    public function unpostedShippingRefunds(int $tenantId, int $vendorId, int $currencyId, string $from, string $to): iterable
     {
-        return SettlementLine::where('tenant_id', $tenantId)
-            ->where('source_event_key', $sourceEventKey)
-            ->exists();
+        $prefix = substr(SourceEventKeyBuilder::forFinancialSource($tenantId, 'refund_shipping', 0), 0, -1);
+        $key = in_array(DB::connection()->getDriverName(), ['mysql', 'mariadb'], true)
+            ? 'CONCAT(?, r.id)' : '(? || r.id)';
+
+        // Query both affected currencies so a mismatched refund cannot leave the
+        // original order payable or create a debit in a different currency.
+        $rows = DB::table('refunds as r')
+            ->join('orders as o', fn ($join) => $join->on('o.id', '=', 'r.order_id')->on('o.tenant_id', '=', 'r.tenant_id'))
+            ->leftJoin('settlement_lines as posted', fn ($join) => $join->on('posted.tenant_id', '=', 'r.tenant_id')
+                ->whereRaw('posted.source_event_key = '.$key, [$prefix]))
+            ->where('r.tenant_id', $tenantId)
+            ->where(fn (Builder $currency) => $currency->where('r.currency_id', $currencyId)->orWhere('o.currency_id', $currencyId))
+            ->where('r.status', RefundStatus::SUCCEEDED->value)->where('o.vendor_id', $vendorId)
+            ->where('r.shipping_amount', '>', 0)
+            ->whereRaw('COALESCE(r.settled_at, r.updated_at) >= ?', [$from])
+            ->whereRaw('COALESCE(r.settled_at, r.updated_at) < ?', [$to])
+            ->where(function (Builder $pending): void {
+                $pending->whereNull('posted.id')->orWhereNull('o.currency_id')->orWhereNull('r.currency_id')
+                    ->orWhereColumn('o.currency_id', '!=', 'r.currency_id')
+                    ->orWhereNull('posted.currency_id')->orWhereColumn('posted.currency_id', '!=', 'r.currency_id')
+                    ->orWhereNull('posted.vendor_id')->orWhereColumn('posted.vendor_id', '!=', 'o.vendor_id')
+                    ->orWhereNull('posted.source_id')->orWhereColumn('posted.source_id', '!=', 'r.id')
+                    ->orWhereNull('posted.source_type')->orWhere('posted.source_type', '!=', 'refund_shipping')
+                    ->orWhere('posted.line_type', '!=', SettlementLineType::REFUND->value)
+                    ->orWhereRaw('posted.amount != -r.shipping_amount');
+            })->orderBy('r.id')
+            ->get(['r.id', 'r.order_id', 'r.shipping_amount', 'r.currency_id', 'o.currency_id as order_currency_id',
+                'posted.id as posted_id', DB::raw('COALESCE(r.settled_at, r.updated_at) as effective_at')]);
+
+        foreach ($rows as $row) {
+            if ($row->posted_id !== null || (int) $row->order_currency_id !== (int) $row->currency_id) {
+                throw new SellerBalanceConflictException(__('settlementpayout::app.errors.seller-balance-incomplete'));
+            }
+            yield $row;
+        }
     }
 
     /** @return array<string, SettlementLine> */

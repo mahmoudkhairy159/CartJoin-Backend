@@ -9,43 +9,42 @@ use Illuminate\Support\Facades\DB;
 use Modules\Commission\App\Contracts\CommissionServiceInterface;
 use Modules\Commission\App\Exceptions\CommissionSettlementSourceHold;
 use Modules\Refund\App\Exceptions\RefundSettlementEvidenceException;
+use Modules\SettlementPayout\App\Contracts\SellerBalanceRepositoryInterface;
 use Modules\SettlementPayout\App\Contracts\SellerBalanceServiceInterface;
+use Modules\SettlementPayout\App\Contracts\SettlementCurrencyRepositoryInterface;
+use Modules\SettlementPayout\App\Contracts\SettlementLineRepositoryInterface;
+use Modules\SettlementPayout\App\Contracts\SettlementPaymentEvidenceRepositoryInterface;
+use Modules\SettlementPayout\App\Contracts\SettlementPostingEvidenceInterface;
 use Modules\SettlementPayout\App\Contracts\SettlementRepositoryInterface;
+use Modules\SettlementPayout\App\Contracts\TenantVendorSettlementSettingRepositoryInterface;
 use Modules\SettlementPayout\App\Enums\PayoutStatus;
 use Modules\SettlementPayout\App\Enums\SettlementLineType;
 use Modules\SettlementPayout\App\Enums\SettlementStatus;
 use Modules\SettlementPayout\App\Exceptions\SellerBalanceConflictException;
 use Modules\SettlementPayout\App\Exceptions\SettlementPaymentEvidenceHold;
 use Modules\SettlementPayout\App\Models\Settlement;
-use Modules\SettlementPayout\App\Repositories\SellerBalanceRepository;
-use Modules\SettlementPayout\App\Repositories\SettlementCurrencyRepository;
-use Modules\SettlementPayout\App\Repositories\SettlementLineRepository;
-use Modules\SettlementPayout\App\Repositories\SettlementPaymentEvidenceRepository;
-use Modules\SettlementPayout\App\Repositories\TenantVendorSettlementSettingRepository;
 use Modules\SettlementPayout\App\Support\SettlementMath;
 use Modules\SettlementPayout\App\Support\SourceEventKeyBuilder;
-use Modules\Vendor\App\Enums\TenantVendorStatus;
 
 class SellerBalanceService implements SellerBalanceServiceInterface
 {
     public function __construct(
-        private readonly SellerBalanceRepository $balances,
+        private readonly SellerBalanceRepositoryInterface $balances,
         private readonly SettlementRepositoryInterface $settlements,
-        private readonly TenantVendorSettlementSettingRepository $settings,
-        private readonly SettlementCurrencyRepository $currencies,
+        private readonly TenantVendorSettlementSettingRepositoryInterface $settings,
+        private readonly SettlementCurrencyRepositoryInterface $currencies,
         private readonly CommissionServiceInterface $commission,
-        private readonly SettlementPaymentEvidenceService $paymentEvidence,
-        private readonly SettlementPaymentEvidenceRepository $evidence,
-        private readonly SettlementLineRepository $lines,
+        private readonly SettlementPostingEvidenceInterface $paymentEvidence,
+        private readonly SettlementPaymentEvidenceRepositoryInterface $evidence,
+        private readonly SettlementLineRepositoryInterface $lines,
     ) {}
 
     public function show(int $tenantId, int $vendorId, int $currencyId): array
     {
         return DB::transaction(function () use ($tenantId, $vendorId, $currencyId): array {
             $this->settlements->lockTenant($tenantId);
-            abort_unless(DB::table('currencies')->where('id', $currencyId)->exists(), 404);
-            abort_unless(DB::table('tenant_vendors')->where('tenant_id', $tenantId)->where('vendor_id', $vendorId)
-                ->where('status', TenantVendorStatus::APPROVED->value)->exists(), 404);
+            abort_unless($this->currencies->existsForId($currencyId), 404);
+            abort_unless($this->settings->approved($tenantId, $vendorId), 404);
             $setting = $this->settings->findForRelationship($tenantId, $vendorId);
             $windDown = $setting !== null && (int) $setting->currency_id !== $currencyId;
             abort_if($windDown && $this->currencies->windDownTerms($setting, $currencyId) === null, 404);
@@ -161,6 +160,12 @@ class SellerBalanceService implements SellerBalanceServiceInterface
                 CarbonImmutable::now('UTC')->addMicrosecond()->format('Y-m-d\TH:i:s.uP'),
                 selection: $this->lines->postedSourceSelection($tenantId, $vendorId, $currencyId));
             $refunds = array_filter($sources, static fn (array $source): bool => $source['kind'] === 'refund');
+            $shippingDebits = '0.00';
+            $now = CarbonImmutable::now('UTC')->addMicrosecond()->format('Y-m-d H:i:s.u');
+            foreach ($this->lines->unpostedShippingRefunds($tenantId, $vendorId, $currencyId, '1000-01-01 00:00:00', $now) as $row) {
+                $shippingDebits = SettlementMath::add($shippingDebits, (string) $row->shipping_amount);
+                $refunds[] = ['order_id' => (int) $row->order_id, 'refund_id' => (int) $row->id];
+            }
             $orders = array_values(array_unique(array_column($refunds, 'order_id')));
             $this->paymentEvidence->assertCustody($tenantId, $orders, array_values(array_unique(array_column($refunds, 'refund_id'))));
             $this->paymentEvidence->assertRefundCoverage($tenantId, $orders);
@@ -204,6 +209,7 @@ class SellerBalanceService implements SellerBalanceServiceInterface
                 if (isset($posted[$commission])) {
                     throw $this->incomplete();
                 }
+
                 continue;
             }
             $group = $source['refund_id'].':'.$source['order_item_id'];
@@ -211,7 +217,7 @@ class SellerBalanceService implements SellerBalanceServiceInterface
         }
 
         // A fee credit cannot fund another refund or payout before it posts.
-        $debits = '0.00';
+        $debits = $shippingDebits;
         foreach ($refunds as $net) {
             $debits = SettlementMath::add($debits, $this->positive(bcsub('0', $net, 2)));
         }

@@ -50,6 +50,7 @@ final readonly class PayoutReconciliationService implements PayoutReconciliation
                 if (! hash_equals($import->content_hash, $contentHash)) {
                     throw new PayoutReconciliationConflictException(__('settlementpayout::app.reconciliation.statement-conflict'));
                 }
+
                 return $import;
             }
 
@@ -69,7 +70,7 @@ final readonly class PayoutReconciliationService implements PayoutReconciliation
             } else {
                 $this->dispatch($tenantId, $import->id, $import->dispatch_version);
             }
-            $import->save();
+            $this->repository->persistImport($import);
 
             return $import;
         }, 3);
@@ -99,7 +100,7 @@ final readonly class PayoutReconciliationService implements PayoutReconciliation
             if ($import->completed_at === null) {
                 $import->failed_at = null;
                 $import->dispatch_version++;
-                $import->save();
+                $this->repository->persistImport($import);
                 $this->dispatch($tenantId, $id, $import->dispatch_version);
             }
 
@@ -226,7 +227,7 @@ final readonly class PayoutReconciliationService implements PayoutReconciliation
                 $this->classifyWithPeers($entry, $import->account_reference);
             }
             $import->completed_at = now();
-            $import->save();
+            $this->repository->persistImport($import);
         }, 3);
     }
 
@@ -238,7 +239,7 @@ final readonly class PayoutReconciliationService implements PayoutReconciliation
             $import = $this->repository->findImport($tenantId, $importId, lock: true);
             if ($import->dispatch_version === $dispatchVersion && $import->completed_at === null && $import->failed_at === null) {
                 $import->failed_at = now();
-                $import->save();
+                $this->repository->persistImport($import);
             }
         }, 3);
     }
@@ -295,7 +296,7 @@ final readonly class PayoutReconciliationService implements PayoutReconciliation
         $entry->candidate_payout_id = $identity['id'];
         $entry->classification_key = $key;
         $entry->classified_at = now();
-        $entry->save();
+        $this->repository->persistClassification($entry);
     }
 
     private function findings(PayoutReconciliationEntry $entry, ?object $proof, ?string $account): array

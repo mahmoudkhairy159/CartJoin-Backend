@@ -35,4 +35,9 @@ final class SettlementGenerationRunRepository extends CustomBaseRepository imple
     {
         return SettlementGenerationRun::create($attributes);
     }
+
+    public function updateRun(SettlementGenerationRun $run, array $changes): void
+    {
+        $run->update($changes);
+    }
 }

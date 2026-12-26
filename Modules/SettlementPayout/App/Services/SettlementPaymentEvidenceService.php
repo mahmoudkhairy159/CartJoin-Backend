@@ -9,29 +9,23 @@ use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
 use Modules\Payment\App\Enums\PaymentGatewayProvider;
-use Modules\Refund\App\Enums\RefundDestination;
-use Modules\Refund\App\Enums\RefundStatus;
+use Modules\SettlementPayout\App\Contracts\SettlementPaymentEvidenceRepositoryInterface;
 use Modules\SettlementPayout\App\Contracts\SettlementPaymentEvidenceServiceInterface;
+use Modules\SettlementPayout\App\Contracts\SettlementPostingEvidenceInterface;
 use Modules\SettlementPayout\App\Contracts\SettlementRepositoryInterface;
 use Modules\SettlementPayout\App\Enums\SettlementPaymentEvidenceKind as Kind;
 use Modules\SettlementPayout\App\Exceptions\SettlementPaymentEvidenceHold;
 use Modules\SettlementPayout\App\Models\SettlementPaymentEvidence;
-use Modules\SettlementPayout\App\Repositories\SettlementPaymentEvidenceRepository;
 use Modules\SettlementPayout\App\Support\SettlementMath;
 use Modules\SettlementPayout\App\Support\SourceEventKeyBuilder;
 
-final readonly class SettlementPaymentEvidenceService implements SettlementPaymentEvidenceServiceInterface
+final readonly class SettlementPaymentEvidenceService implements SettlementPaymentEvidenceServiceInterface, SettlementPostingEvidenceInterface
 {
-    public function __construct(private SettlementRepositoryInterface $settlements, private SettlementPaymentEvidenceRepository $evidence) {}
+    public function __construct(private SettlementRepositoryInterface $settlements, private SettlementPaymentEvidenceRepositoryInterface $evidence) {}
 
     public function list(int $tenantId, array $filters): LengthAwarePaginator
     {
-        return $this->evidence->forTenant($tenantId)
-            ->with('currency:id,code')
-            ->when(isset($filters['order_id']), fn ($query) => $query->where('order_id', $filters['order_id']))
-            ->when(isset($filters['kind']), fn ($query) => $query->where('kind', $filters['kind']))
-            ->when($filters['pending'] ?? false, fn ($query) => $query->whereNull('reviewed_at'))
-            ->orderByDesc('id')->paginate(ApiPagination::limit($filters['per_page'] ?? 20));
+        return $this->evidence->listForTenant($tenantId, $filters, ApiPagination::limit($filters['per_page'] ?? 20));
     }
 
     public function submit(int $tenantId, int $actorId, array $input): SettlementPaymentEvidence
@@ -57,12 +51,12 @@ final readonly class SettlementPaymentEvidenceService implements SettlementPayme
                 'amount' => SettlementMath::normalizeScale($input['amount']),
                 'effective_at' => CarbonImmutable::parse($input['effective_at'])->utc()->format('Y-m-d H:i:s'),
             ];
-            $existing = $this->evidence->forTenant($tenantId)->where('reference', $attributes['reference'])->first();
+            $existing = $this->evidence->byReference($tenantId, $attributes['reference']);
             if ($existing !== null) {
                 $inputRecord = new SettlementPaymentEvidence($attributes);
                 $this->require($existing->only(array_keys($attributes)) == $inputRecord->only(array_keys($attributes)), 'reference-conflict');
 
-                return $existing->load('currency:id,code');
+                return $existing;
             }
 
             $entry = new SettlementPaymentEvidence($attributes);
@@ -78,13 +72,13 @@ final readonly class SettlementPaymentEvidenceService implements SettlementPayme
                 Kind::CHARGEBACK_REVERSAL => null,
             };
             if ($key !== null) {
-                $this->require(! $this->evidence->forTenant($tenantId)->where('decision_key', $key)->exists(), 'reference-conflict');
+                $this->require(! $this->evidence->decisionExists($tenantId, $key), 'reference-conflict');
             }
             $ledgerTime = $this->ledgerTime($entry, $payment);
             $entry->forceFill(['decision_key' => $key, 'seller_effect' => $effect, 'submitted_by_id' => $actorId,
-                'submitted_at' => now('UTC'), 'ledger_effective_at' => $ledgerTime])->save();
+                'submitted_at' => now('UTC'), 'ledger_effective_at' => $ledgerTime]);
 
-            return $entry->load('currency:id,code');
+            return $this->evidence->persist($entry);
         });
     }
 
@@ -92,12 +86,12 @@ final readonly class SettlementPaymentEvidenceService implements SettlementPayme
     {
         return DB::transaction(function () use ($tenantId, $actorId, $id, $approved, $note): SettlementPaymentEvidence {
             $this->settlements->lockTenant($tenantId);
-            $row = $this->evidence->forTenant($tenantId)->whereKey($id)->lockForUpdate()->firstOrFail();
+            $row = $this->evidence->lockForReview($tenantId, $id);
             $this->require((int) $row->submitted_by_id !== $actorId, 'independent-review');
             if ($row->reviewed_at !== null) {
                 $this->require($approved === $row->approved && $note === $row->review_note, 'reference-conflict');
 
-                return $row->load('currency:id,code');
+                return $row;
             }
             if ($approved) {
                 $order = $this->evidence->order($tenantId, (int) $row->order_id);
@@ -111,9 +105,9 @@ final readonly class SettlementPaymentEvidenceService implements SettlementPayme
                 'approved' => $approved, 'reviewed_by_id' => $actorId, 'reviewed_at' => $now, 'review_note' => $note,
                 'decision_key' => $approved ? $row->decision_key : null,
                 'posted_at' => $approved && SettlementMath::cmp($row->seller_effect, '0') === 0 ? $now : null,
-            ])->save();
+            ]);
 
-            return $row->load('currency:id,code');
+            return $this->evidence->persist($row);
         });
     }
 
@@ -161,16 +155,11 @@ final readonly class SettlementPaymentEvidenceService implements SettlementPayme
         $this->require(SettlementMath::cmp($row->amount, (string) $capture) <= 0, 'amount-conflict');
         if ($row->kind !== Kind::CHARGEBACK) {
             $debitKinds = $row->kind === Kind::SECOND_CHARGEBACK ? [Kind::CHARGEBACK->value] : [Kind::CHARGEBACK->value, Kind::SECOND_CHARGEBACK->value];
-            $case = $this->evidence->chargebacks((int) $row->tenant_id, (int) $row->order_id)
-                ->where('payment_id', $row->payment_id)->where('case_reference', $row->case_reference);
-            $original = (clone $case)->whereKey($row->reverses_id)->whereIn('kind', $debitKinds)->first();
+            $original = $this->evidence->originalChargeback($row, $debitKinds);
             $this->require($original !== null && $row->effective_at->gte($original->effective_at), 'invalid-reversal');
             $reversed = '0.00';
-            $credits = $case->where('reverses_id', $original->id)->where('kind', Kind::CHARGEBACK_REVERSAL->value);
-            if ($row->kind === Kind::SECOND_CHARGEBACK) {
-                $credits->where('effective_at', '<=', $row->effective_at->utc()->format('Y-m-d H:i:s'));
-            }
-            foreach ($credits->pluck('amount') as $amount) {
+            $through = $row->kind === Kind::SECOND_CHARGEBACK ? $row->effective_at->utc()->format('Y-m-d H:i:s') : null;
+            foreach ($this->evidence->reversedAmounts($row, $through) as $amount) {
                 $reversed = bcadd($reversed, (string) $amount, 2);
             }
             if ($row->kind === Kind::CHARGEBACK_REVERSAL) {
@@ -185,7 +174,7 @@ final readonly class SettlementPaymentEvidenceService implements SettlementPayme
         $gross = $this->saleGross($row);
         $this->require(SettlementMath::cmp($row->amount, $gross) <= 0, 'amount-conflict');
         $remaining = bcsub($gross, $this->refundGross((int) $row->tenant_id, (int) $row->order_id), 2);
-        foreach ($this->evidence->chargebacks((int) $row->tenant_id, (int) $row->order_id)->pluck('seller_effect') as $effect) {
+        foreach ($this->evidence->chargebackEffects((int) $row->tenant_id, (int) $row->order_id) as $effect) {
             $remaining = bcadd($remaining, (string) $effect, 2);
         }
         $this->require(SettlementMath::cmp($row->amount, $remaining) <= 0, 'amount-conflict');
@@ -220,14 +209,11 @@ final readonly class SettlementPaymentEvidenceService implements SettlementPayme
 
     private function codRefundEffect(SettlementPaymentEvidence $row): string
     {
-        $custody = $this->evidence->forTenant((int) $row->tenant_id)->where('payment_id', $row->payment_id)->where('order_id', $row->order_id)
-            ->where('kind', Kind::SELLER_COD->value)->where('approved', 1)->first();
-        $refund = $this->evidence->orderRefunds((int) $row->tenant_id, (int) $row->order_id)->where('id', $row->refund_id)
-            ->where('status', RefundStatus::SUCCEEDED->value)->where('payment_id', $row->payment_id)->where('currency_id', $row->currency_id)
-            ->where('destination', RefundDestination::ORIGINAL_PAYMENT->value)->first();
-        $this->require($custody !== null && $refund !== null && $refund->settled_at !== null
+        $refund = $this->evidence->originalPaymentRefund($row);
+        $this->require($this->evidence->sellerHasCustody($row) && $refund !== null && $refund->settled_at !== null
             && $row->effective_at->gte(CarbonImmutable::parse($refund->created_at, 'UTC')->startOfSecond()), 'invalid-payment');
         $gross = $this->refundGross((int) $row->tenant_id, (int) $row->order_id, (int) $row->refund_id);
+        $gross = SettlementMath::add($gross, (string) ($refund->shipping_amount ?? '0.00'));
         $this->require(SettlementMath::cmp($row->amount, (string) $refund->amount) === 0
             && SettlementMath::cmp($gross, $row->amount) <= 0, 'amount-conflict');
 
@@ -240,8 +226,7 @@ final readonly class SettlementPaymentEvidenceService implements SettlementPayme
         // Retain the separate date on which the external proof recorded cash movement.
         $source = match ($row->kind) {
             Kind::SELLER_COD => $payment->paid_at,
-            Kind::SELLER_COD_REFUND, Kind::MARKETPLACE_COD_REFUND => $this->evidence->orderRefunds((int) $row->tenant_id, (int) $row->order_id)
-                ->where('id', $row->refund_id)->value('settled_at'),
+            Kind::SELLER_COD_REFUND, Kind::MARKETPLACE_COD_REFUND => $this->evidence->originalPaymentRefund($row)->settled_at,
             default => $row->effective_at,
         };
 
@@ -271,7 +256,7 @@ final readonly class SettlementPaymentEvidenceService implements SettlementPayme
     public function assertCustody(int $tenantId, array $orderIds, array $refundIds, ?string $periodEnd = null): void
     {
         foreach ($this->evidence->codOrders($tenantId, $orderIds) as $orderId) {
-            $custody = $this->evidence->forTenant($tenantId)->where('decision_key', 'cod:'.$orderId)->where('approved', 1)->first();
+            $custody = $this->evidence->custodyDecision($tenantId, (int) $orderId);
             if ($custody === null || ($periodEnd !== null && $custody->kind === Kind::SELLER_COD && $custody->posted_at === null
                     && $custody->ledger_effective_at->gte(CarbonImmutable::parse($periodEnd)))) {
                 throw new SettlementPaymentEvidenceHold('unproven_cod_custody', (int) $orderId, (int) $orderId);
@@ -279,15 +264,10 @@ final readonly class SettlementPaymentEvidenceService implements SettlementPayme
             if ($custody->kind !== Kind::SELLER_COD || $refundIds === []) {
                 continue;
             }
-            foreach (array_chunk($refundIds, 200) as $ids) {
-                $refunds = $this->evidence->orderRefunds($tenantId, (int) $orderId)->where('destination', RefundDestination::ORIGINAL_PAYMENT->value)
-                    ->whereIn('id', $ids)->pluck('id');
-                foreach ($refunds as $refundId) {
-                    if (! $this->evidence->forTenant($tenantId)->where('decision_key', 'refund:'.$refundId)->where('approved', 1)
-                        ->when($periodEnd !== null, fn ($query) => $query->where('ledger_effective_at', '<', CarbonImmutable::parse($periodEnd)->utc()->format('Y-m-d H:i:s')))->exists()) {
-                        throw new SettlementPaymentEvidenceHold('unproven_cod_refund_payer', (int) $refundId, (int) $orderId);
-                    }
-                }
+            $cutoff = $periodEnd !== null ? CarbonImmutable::parse($periodEnd)->utc()->format('Y-m-d H:i:s') : null;
+            $unproven = $this->evidence->firstUnprovenRefund($tenantId, (int) $orderId, $refundIds, $cutoff);
+            if ($unproven !== null) {
+                throw new SettlementPaymentEvidenceHold('unproven_cod_refund_payer', $unproven, (int) $orderId);
             }
         }
     }
@@ -325,8 +305,7 @@ final readonly class SettlementPaymentEvidenceService implements SettlementPayme
     public function pendingDebits(int $tenantId, int $vendorId, int $currencyId): string
     {
         $debits = '0.00';
-        foreach ($this->evidence->unposted($tenantId, $vendorId, $currencyId)
-            ->where('seller_effect', '<', 0)->where(fn ($query) => $query->whereNull('approved')->orWhere('approved', 1))->pluck('seller_effect') as $effect) {
+        foreach ($this->evidence->pendingDebitEffects($tenantId, $vendorId, $currencyId) as $effect) {
             $debits = bcsub($debits, (string) $effect, 2);
         }
 
@@ -336,11 +315,12 @@ final readonly class SettlementPaymentEvidenceService implements SettlementPayme
     public function postingSources(int $tenantId, int $vendorId, int $currencyId, string $end, array $refundAmounts): iterable
     {
         $cutoff = CarbonImmutable::parse($end, 'UTC')->format('Y-m-d H:i:s');
-        foreach ($this->evidence->unposted($tenantId, $vendorId, $currencyId)->where('approved', 1)->where('ledger_effective_at', '<', $cutoff)->lazyById() as $row) {
+        foreach ($this->evidence->approvedBefore($tenantId, $vendorId, $currencyId, $cutoff) as $row) {
             if ($row->kind === Kind::SELLER_COD_REFUND && ! $this->hasMatchingRefundDebits($row, $refundAmounts)) {
                 if (isset($refundAmounts[$row->refund_id])) {
                     throw new SettlementPaymentEvidenceHold('cod_refund_allocation_mismatch', (int) $row->id, (int) $row->order_id);
                 }
+
                 continue;
             }
             $kind = match ($row->kind) {
@@ -371,15 +351,14 @@ final readonly class SettlementPaymentEvidenceService implements SettlementPayme
 
     public function markPosted(int $tenantId, int $id): void
     {
-        $updated = $this->evidence->forTenant($tenantId)->whereKey($id)->whereNull('posted_at')->where('approved', 1)->update(['posted_at' => now('UTC')]);
-        if ($updated !== 1) {
+        if (! $this->evidence->markPosted($tenantId, $id)) {
             throw new \LogicException('Payment evidence was already posted.');
         }
     }
 
     public function wasPosted(int $tenantId, int $id): bool
     {
-        return $this->evidence->forTenant($tenantId)->whereKey($id)->where('approved', 1)->whereNotNull('posted_at')->exists();
+        return $this->evidence->wasPosted($tenantId, $id);
     }
 
     private function require(bool $condition, string $message): void
