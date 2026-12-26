@@ -143,7 +143,7 @@ class OrderResource extends JsonResource
             // Umbrella invoice reference (079-multi-vendor-checkout). The
             // vendor invoice surface (`invoices.show`) re-scopes lines to
             // `invoice_items.vendor_id`, so exposing the id is safe.
-            'invoice_id' => $this->invoice_id,
+            'invoice_id' => $this->resource->relationLoaded('invoice') ? $this->invoice?->id : $this->invoice_id,
             'invoice_number' => $this->whenLoaded('invoice', fn () => $this->invoice?->invoice_number),
             'status_history' => $this->whenLoaded('statusHistory'),
             'created_at' => $this->created_at,

@@ -46,7 +46,7 @@ class OrderController
     public function show(Request $request, int $id): JsonResponse
     {
         $tenantId = (int) app(TenantContextInterface::class)->id();
-        $order = $this->orderService->findOneForTenant($tenantId, $id)->load('invoice');
+        $order = $this->orderService->tenantDetail($tenantId, $id);
 
         return $this->successResponse(
             new OrderResource($order),

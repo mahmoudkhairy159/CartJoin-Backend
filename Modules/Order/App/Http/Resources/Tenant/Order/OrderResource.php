@@ -77,10 +77,7 @@ class OrderResource extends JsonResource
                 $this->resource->relationLoaded('notes'),
                 fn () => $this->resource->getAttribute('notes'),
             ),
-            // 079-multi-vendor-checkout: orders.invoice_id is now a real FK
-            // (Order::invoice() BelongsTo) — no more lazy cross-module
-            // lookup needed.
-            'invoice_id' => $this->invoice_id,
+            'invoice_id' => $this->resource->relationLoaded('invoice') ? $this->invoice?->id : ($this->tenant_invoice_id ?? null),
             'invoice_number' => $this->whenLoaded('invoice', fn () => $this->invoice?->invoice_number),
             'created_at' => $this->created_at,
             'updated_at' => $this->updated_at,

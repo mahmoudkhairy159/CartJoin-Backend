@@ -9,11 +9,12 @@ use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
+use Modules\Order\App\Contracts\OrderRepositoryInterface;
 use Modules\Order\App\Models\Order;
 use Modules\Tenant\App\Contracts\BranchStaffAccessInterface;
 use Modules\Tenant\App\Models\Tenant;
 
-class OrderRepository extends CustomBaseRepository
+class OrderRepository extends CustomBaseRepository implements OrderRepositoryInterface
 {
     private const LIST_COLUMNS = [
         'orders.id', 'orders.tenant_id', 'orders.user_id', 'orders.vendor_id', 'orders.currency_id',
@@ -40,7 +41,7 @@ class OrderRepository extends CustomBaseRepository
     {
         $query = $this->getAll(
             filters: array_merge($filters, ['tenantId' => $tenantId]),
-            with: $this->listRelations(),
+            with: $this->listRelations($tenantId),
             selected: self::LIST_COLUMNS,
         )->where('orders.tenant_id', $tenantId);
         $branches = app(BranchStaffAccessInterface::class)->currentBranchIds($tenantId);
@@ -58,7 +59,7 @@ class OrderRepository extends CustomBaseRepository
 
         $query = $this->getAll(
             filters: array_intersect_key($filters, array_flip(['status', 'paymentStatus', 'shippingStatus', 'currencyId', 'amountRange', 'dateRange'])),
-            with: $this->listRelations(),
+            with: $this->listRelations($tenantId),
             selected: self::LIST_COLUMNS,
         )->where('orders.tenant_id', $tenantId)->where('orders.vendor_id', $vendorId);
         if (is_string($filters['search'] ?? null) && trim($filters['search']) !== '') {
@@ -75,11 +76,11 @@ class OrderRepository extends CustomBaseRepository
             ->paginate(ApiPagination::limit($perPage));
     }
 
-    private function listRelations(): array
+    private function listRelations(?int $tenantId = null): array
     {
         return [
             'user' => fn ($query) => $query->select('id', 'name'),
-            'invoice' => fn ($query) => $query->select('id', 'invoice_number'),
+            'invoice' => $this->invoiceReference($tenantId),
             'currency' => fn ($query) => $query->select('id', 'code', 'symbol')->with('translations:currency_id,locale,name'),
         ];
     }
@@ -112,12 +113,78 @@ class OrderRepository extends CustomBaseRepository
         return Order::where('tenant_id', $tenantId)->whereKey($orderId)->firstOrFail();
     }
 
-    public function findForTenantStaff(int $tenantId, int $orderId): Order
+    private function invoiceReference(?int $tenantId): \Closure
+    {
+        return static fn ($query) => $query->select('id', 'invoice_number')
+            ->when($tenantId !== null, fn ($invoice) => $invoice->where('tenant_id', $tenantId));
+    }
+
+    private function orderRelations(int $tenantId): array
+    {
+        $inTenant = static fn ($query) => $query->where('tenant_id', $tenantId);
+
+        return ['items' => $inTenant, 'addresses' => $inTenant, 'statusHistory' => $inTenant];
+    }
+
+    public function loadMissingItems(Order $order): void
+    {
+        $order->loadMissing(['items' => fn ($items) => $items->where('tenant_id', $order->tenant_id)]);
+    }
+
+    public function afterMutation(Order $order): Order
+    {
+        return Order::where('tenant_id', $order->tenant_id)
+            ->with($this->orderRelations((int) $order->tenant_id))
+            ->findOrFail($order->getKey());
+    }
+
+    public function withTenantInvoiceId(Order $order): Order
+    {
+        // Mutation responses include an ID, but omit the invoice number.
+        if ($order->invoice_id !== null) {
+            $order->loadAggregate([
+                'invoice as tenant_invoice_id' => fn ($query) => $query->where('tenant_id', $order->tenant_id),
+            ], 'id');
+        }
+
+        return $order;
+    }
+
+    public function idsForInvoice(int $tenantId, int $invoiceId): array
+    {
+        return Order::where('tenant_id', $tenantId)->where('invoice_id', $invoiceId)
+            ->pluck('id')->map(fn ($id): int => (int) $id)->all();
+    }
+
+    public function listForUser(int $userId, int $tenantId, array $filters, int $perPage): LengthAwarePaginator
+    {
+        return $this->getAll(
+            filters: [...$filters, 'tenantId' => $tenantId, 'userId' => $userId],
+            with: $this->orderRelations($tenantId),
+        )->where('orders.tenant_id', $tenantId)->where('orders.user_id', $userId)
+            ->paginate(ApiPagination::limit($perPage));
+    }
+
+    public function findForUser(int $userId, int $tenantId, int $id): ?Order
+    {
+        return Order::where('tenant_id', $tenantId)->where('user_id', $userId)
+            ->with($this->orderRelations($tenantId) + ['notes' => fn ($query) => $query->where('tenant_id', $tenantId)])
+            ->find($id);
+    }
+
+    public function findForTenantStaff(int $tenantId, int $orderId, bool $withInvoice = false): Order
     {
         $branches = app(BranchStaffAccessInterface::class)->currentBranchIds($tenantId);
+        $relations = $this->orderRelations($tenantId) + [
+            'user', 'vendor.translations', 'notes' => fn ($query) => $query->where('tenant_id', $tenantId),
+        ];
+        if ($withInvoice) {
+            $relations['invoice'] = $this->invoiceReference($tenantId);
+        }
 
         return Order::where('tenant_id', $tenantId)
             ->when($branches !== null, fn ($query) => $query->whereIn('tenant_branch_id', $branches))
+            ->with($relations)
             ->findOrFail($orderId);
     }
 
@@ -130,15 +197,11 @@ class OrderRepository extends CustomBaseRepository
                 'user',
                 // Resolves OrderResource's `currency` embed.
                 'currency',
-                'items' => fn ($query) => $query->where('vendor_id', $vendorId),
-                'addresses',
-                'statusHistory',
-                // Money trail + umbrella invoice, mirroring the admin show
-                // (`OrderController::show`) so the vendor resource can embed
-                // `payments` / `invoice_id` — the order already belongs to
-                // this vendor, so no extra scoping is required here.
-                'payments',
-                'invoice',
+                'items' => fn ($query) => $query->where('tenant_id', $tenantId)->where('vendor_id', $vendorId),
+                'addresses' => fn ($query) => $query->where('tenant_id', $tenantId),
+                'statusHistory' => fn ($query) => $query->where('tenant_id', $tenantId),
+                'payments' => fn ($query) => $query->where('payments.tenant_id', $tenantId),
+                'invoice' => $this->invoiceReference($tenantId),
             ])
             ->first();
     }

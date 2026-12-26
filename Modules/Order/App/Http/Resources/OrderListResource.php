@@ -18,7 +18,7 @@ final class OrderListResource extends JsonResource
             'user_id' => $this->when(! $vendorView, $this->user_id),
             'vendor_id' => $this->vendor_id,
             'order_number' => $this->order_number,
-            'invoice_id' => $this->invoice_id,
+            'invoice_id' => $this->resource->relationLoaded('invoice') ? $this->invoice?->id : $this->invoice_id,
             'invoice_number' => $this->whenLoaded('invoice', fn () => $this->invoice?->invoice_number),
             'status' => $this->status?->value,
             'payment_status' => $this->payment_status?->value,

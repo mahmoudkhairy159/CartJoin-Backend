@@ -13,11 +13,11 @@ use Illuminate\Support\Str;
 use Modules\Order\App\Contracts\BuyerOrderChangeRequestRepositoryInterface;
 use Modules\Order\App\Contracts\BuyerOrderChangeRequestServiceInterface;
 use Modules\Order\App\Contracts\OrderQuantityReductionServiceInterface;
+use Modules\Order\App\Contracts\OrderRepositoryInterface;
 use Modules\Order\App\Enums\BuyerOrderChangeDecision;
 use Modules\Order\App\Models\BuyerOrderChangeRequest;
 use Modules\Order\App\Models\Order;
 use Modules\Order\App\Repositories\OrderQuantityReductionRepository;
-use Modules\Order\App\Repositories\OrderRepository;
 use Modules\Refund\App\Contracts\RefundServiceInterface;
 use Modules\Refund\App\Exceptions\InvalidRefundLineException;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
@@ -26,7 +26,7 @@ final readonly class BuyerOrderChangeRequestService implements BuyerOrderChangeR
 {
     public function __construct(
         private TenantContextInterface $tenant,
-        private OrderRepository $orders,
+        private OrderRepositoryInterface $orders,
         private BuyerOrderChangeRequestRepositoryInterface $requests,
         private OrderQuantityReductionServiceInterface $amendments,
         private OrderQuantityReductionRepository $reductions,

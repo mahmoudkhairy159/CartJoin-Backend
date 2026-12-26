@@ -44,6 +44,9 @@ interface OrderServiceInterface extends BaseServiceInterface
     /** Find a single order scoped to a tenant (throws if not found or wrong tenant). */
     public function findOneForTenant(int $tenantId, int $id): Order;
 
+    /** Tenant show includes an invoice reference. Mutation reads omit this relation. */
+    public function tenantDetail(int $tenantId, int $id): Order;
+
     public function findForConfirmation(int $id, ?int $tenantId): Order;
 
     /**
