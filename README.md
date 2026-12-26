@@ -104,6 +104,10 @@ The API shares a database and isolates tenant records at three levels.
 
 Auth runs on four JWT guards (`admin-api`, `tenant-api`, `vendor-api`, `user-api`), each with its own config-driven RBAC catalogue.
 
+## Cart expiry
+
+Cart line updates and removals require a matching buyer, store and active cart. A stale line returns 404. The mutation rechecks ownership and expiry after taking the cart lock. The scheduled cleaner limits each batch to the job's store and rechecks expiry when deleting, so a renewed cart survives even when the batch already contains its ID.
+
 ## Product gallery
 
 The Tenant Dashboard sends one gallery image at a time. Each file must be JPEG, PNG, WebP, GIF or BMP and no larger than 5 MiB. Reordering takes a list of distinct positive image IDs. Invalid submissions return 422. The product must belong to the current store, and a missing image or an image from another product returns 404 on deletion in either language. The separate product create and edit forms have their own upload rules.
