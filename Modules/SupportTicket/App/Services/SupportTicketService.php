@@ -17,6 +17,7 @@ use Illuminate\Validation\ValidationException;
 use Maatwebsite\Excel\Facades\Excel;
 use Modules\Admin\App\Models\Admin;
 use Modules\Order\App\Models\Order;
+use Modules\SupportTicket\App\Contracts\SupportTicketRepositoryInterface;
 use Modules\SupportTicket\App\Contracts\SupportTicketServiceInterface;
 use Modules\SupportTicket\App\Enums\SupportTicketActivityType as Activity;
 use Modules\SupportTicket\App\Enums\SupportTicketPriority as Priority;
@@ -27,7 +28,6 @@ use Modules\SupportTicket\App\Exports\SupportTicketReportExport;
 use Modules\SupportTicket\App\Models\SupportTicket;
 use Modules\SupportTicket\App\Models\SupportTicketActivity;
 use Modules\SupportTicket\App\Models\SupportTicketAttachment;
-use Modules\SupportTicket\App\Repositories\SupportTicketRepository;
 use Modules\SupportTicket\App\Support\SupportTicketActors;
 use Modules\TenantAdmin\App\Models\TenantAdmin;
 use Modules\User\App\Models\TenantCustomer;
@@ -38,7 +38,7 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 final class SupportTicketService implements SupportTicketServiceInterface
 {
     public function __construct(
-        private readonly SupportTicketRepository $tickets,
+        private readonly SupportTicketRepositoryInterface $tickets,
         private readonly TenantContextInterface $context,
         private readonly SupportTicketAttachments $attachments,
         private readonly SupportTicketNotifications $notifications,

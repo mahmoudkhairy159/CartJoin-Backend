@@ -8,11 +8,12 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
+use Modules\SupportTicket\App\Contracts\SupportTicketRepositoryInterface;
 use Modules\SupportTicket\App\Enums\SupportTicketVisibility;
 use Modules\SupportTicket\App\Models\SupportTicket;
 use Modules\User\App\Models\User;
 
-class SupportTicketRepository extends CustomBaseRepository
+class SupportTicketRepository extends CustomBaseRepository implements SupportTicketRepositoryInterface
 {
     public function model(): string
     {
