@@ -26,6 +26,11 @@ final class ResourceIndexInputTest extends TestCase
             if (! is_subclass_of($name, \Modules\BaseModule\App\Http\Requests\ResourceIndexRequest::class)) {
                 continue;
             }
+            // This nested action also requires a bound owner. UserControllerTest
+            // covers its successful, malformed and foreign requests over HTTP.
+            if ($name === \Modules\User\App\Http\Requests\Tenant\User\ListTenantUsersRequest::class) {
+                continue;
+            }
             $guards[$name] = true;
             $products = str_ends_with($class, '\\ProductController');
             $request = $name::create('/', 'GET', [

@@ -138,6 +138,15 @@ class UserControllerTest extends TestCase
         $this->getJson('/api/tenant/v1/users')->assertUnauthorized();
     }
 
+    public function test_tenant_user_list_rejects_a_foreign_store_before_filter_validation(): void
+    {
+        $this->actingAs($this->tenantAdminFor($this->tenantA), 'tenant-api');
+        $path = '/api/tenant/v1/users/tenant/';
+        $this->getJson($path.$this->tenantB->id.'?search[]=invalid')->assertNotFound();
+        $this->getJson($path.$this->tenantA->id.'?search[]=invalid')->assertUnprocessable();
+        $this->getJson($path.$this->tenantA->id)->assertOk();
+    }
+
     public function test_tenant_show_on_own_user_returns_200(): void
     {
         $tenantAdmin = $this->tenantAdminFor($this->tenantA);

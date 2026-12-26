@@ -16,6 +16,7 @@ use Modules\BaseModule\App\Http\Requests\Tenant\TenantResourceIndexRequest;
 use Modules\User\App\Contracts\UserServiceInterface;
 use Modules\User\App\Http\Requests\Tenant\ExportUsersRequest;
 use Modules\User\App\Http\Requests\Tenant\User\ImportUsersRequest;
+use Modules\User\App\Http\Requests\Tenant\User\ListTenantUsersRequest;
 use Modules\User\App\Http\Requests\Tenant\User\StoreUserRequest;
 use Modules\User\App\Http\Requests\Tenant\User\UpdateUserRequest;
 use Modules\User\App\resources\Tenant\User\UserCollection;
@@ -178,17 +179,9 @@ class UserController extends BaseController
      * List users for a specific tenant. Tenant admins may only target their
      * own tenant — wrong-tenant requests return 404, never 403 (Principle I).
      */
-    public function indexTenantUsers(TenantResourceIndexRequest $request, $tenantId): JsonResponse
+    public function indexTenantUsers(ListTenantUsersRequest $request, $tenantId): JsonResponse
     {
         try {
-            if ((int) $tenantId !== (int) $this->resolvedTenantId()) {
-                return $this->errorResponse(
-                    [],
-                    __('basemodule::app.not-found'),
-                    404
-                );
-            }
-
             $filters = $this->indexFilters($request);
             $perPage = (int) $request->validated('per_page', 10);
             $data = $this->userService->getAllTenantUsers(
