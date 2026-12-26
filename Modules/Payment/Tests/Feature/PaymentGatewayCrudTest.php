@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Modules\Payment\Tests\Feature;
 
-use Modules\Payment\App\Enums\PaymentGatewayProviderCode;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -13,6 +12,7 @@ use Modules\Currency\App\Models\Currency;
 use Modules\Payment\App\Contracts\PaymentGatewayServiceInterface;
 use Modules\Payment\App\Contracts\PaymentServiceInterface;
 use Modules\Payment\App\Enums\PaymentGatewayProvider;
+use Modules\Payment\App\Enums\PaymentGatewayProviderCode;
 use Modules\Payment\App\Enums\PaymentIntentStatus;
 use Modules\Payment\App\Models\PaymentGateway;
 use Modules\Payment\App\Models\PaymentIntent;
@@ -174,5 +174,53 @@ class PaymentGatewayCrudTest extends TestCase
         ]);
 
         $this->assertEquals(2, PaymentGateway::where('provider', PaymentGatewayProviderCode::COD->value)->count());
+    }
+
+    public function test_gateway_update_cannot_claim_success_after_rejected_deactivation(): void
+    {
+        $gateway = PaymentGateway::factory()->paymob()->create(['tenant_id' => $this->tenantId, 'is_active' => 1]);
+        PaymentGateway::updating(fn () => false);
+        try {
+            app(PaymentGatewayServiceInterface::class)->updateForTenant(['is_active' => 0], $gateway->id, $this->tenantId);
+            $this->fail('A rejected gateway update must fail.');
+        } catch (\RuntimeException $error) {
+            $this->assertSame('Unable to update the payment gateway.', $error->getMessage());
+        }
+        $this->assertTrue((bool) $gateway->fresh()->is_active);
+    }
+
+    public function test_rejected_gateway_insert_is_a_persistence_error(): void
+    {
+        PaymentGateway::creating(fn () => false);
+        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessage('Unable to create the payment gateway.');
+        app(PaymentGatewayServiceInterface::class)->createForTenant([
+            'provider' => PaymentGatewayProvider::COD->value, 'label' => 'COD', 'is_active' => 1,
+        ], $this->tenantId);
+    }
+
+    public function test_rejected_gateway_delete_is_never_reported_as_success(): void
+    {
+        $gateway = PaymentGateway::factory()->cod()->create(['tenant_id' => $this->tenantId, 'is_active' => 1]);
+        PaymentGateway::deleting(fn () => false);
+        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessage('Unable to delete the payment gateway.');
+        app(PaymentGatewayServiceInterface::class)->deleteForTenant($gateway->id, $this->tenantId);
+    }
+
+    public function test_paymob_gateway_cannot_be_deleted_while_hosted_attempt_is_waiting_for_payment(): void
+    {
+        $paymob = PaymentGateway::factory()->paymob()->create(['tenant_id' => $this->tenantId, 'is_active' => 1]);
+        $intent = PaymentIntent::create([
+            'tenant_id' => $this->tenantId,
+            'provider' => PaymentGatewayProvider::PAYMOB->value,
+            'amount' => '12.00',
+            'currency_id' => Currency::factory()->create()->id,
+            'status' => PaymentIntentStatus::REQUIRES_ACTION,
+        ]);
+
+        $gatewayService = app(PaymentGatewayServiceInterface::class);
+        $this->expectException(\InvalidArgumentException::class);
+        $gatewayService->deleteForTenant($paymob->id, $this->tenantId);
     }
 }

@@ -151,3 +151,7 @@ requires independent matching provider evidence.
 The payment suite uses the local gateway simulator and a stateful HTTP
 fake. It exercises dropped responses, duplicate delivery, reconciliation,
 the decline window and hold release without contacting the provider.
+
+## Gateway lifecycle
+
+Deletion locks the tenant before the gateway, matching payment initiation and credential replacement. A Paymob hosted intent also protects the gateway while the first payment is pending. Deactivate gateways with history to retain credentials for refunds and delayed callbacks. A rejected create, update or delete cannot produce a success receipt. [Gateway tests](Tests/Feature/PaymentGatewayCrudTest.php) exercise rejected writes, config redaction and open attempts.

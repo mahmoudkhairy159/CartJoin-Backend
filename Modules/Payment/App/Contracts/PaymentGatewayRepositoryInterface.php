@@ -20,7 +20,7 @@ interface PaymentGatewayRepositoryInterface extends CrudRepositoryInterface
 
     public function updateLockedGateway(PaymentGateway $gateway, array $data): PaymentGateway;
 
-    public function delete(int $id): bool;
+    public function deleteLockedGateway(PaymentGateway $gateway): void;
 
     public function getActive(int $tenantId): Collection;
 

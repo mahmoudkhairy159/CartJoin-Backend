@@ -91,7 +91,7 @@ final readonly class PaymentDeclineRecovery
                 return;
             }
             if (($locked->metadata['checkout_closed_by_provider'] ?? false) !== true) {
-                $locked->update(['metadata' => [...($locked->metadata ?? []), 'checkout_closed_by_provider' => true]]);
+                $this->payments->saveChanges($locked, ['metadata' => [...($locked->metadata ?? []), 'checkout_closed_by_provider' => true]]);
             }
             $this->record($locked);
         }, 3);

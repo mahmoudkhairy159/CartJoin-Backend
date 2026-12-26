@@ -134,20 +134,20 @@ class PaymentGatewayService extends BaseService implements PaymentGatewayService
 
     public function deleteForTenant(int $id, int $tenantId): bool
     {
-        $gateway = $this->repository->findById($id, $tenantId);
+        return DB::transaction(function () use ($id, $tenantId): bool {
+            $this->payments->lockTenant($tenantId);
+            $gateway = $this->repository->findById($id, $tenantId, lock: true);
+            // Keep credentials available for refunds and delayed callbacks.
+            if ($this->attempts->hasGatewayHistory($tenantId, $gateway->provider)
+                || ($gateway->provider === PaymentGatewayProvider::PAYMOB && $this->intents->hasOpenHostedAttempt($tenantId))) {
+                throw new \InvalidArgumentException(
+                    'This gateway has payment history and cannot be deleted. Deactivate it instead.'
+                );
+            }
 
-        // Hard-deleting removes the encrypted credentials outright. Any
-        // payment ever captured through this gateway (of any status, not
-        // just in-flight) may still need webhook verification or a refund
-        // dispatch — deleting the row would permanently strand that
-        // capability. Deactivating (is_active = false) is the safe way to
-        // stop new checkout selection (BUG-008).
-        if ($this->attempts->hasGatewayHistory($tenantId, $gateway->provider)) {
-            throw new \InvalidArgumentException(
-                'This gateway has payment history and cannot be deleted. Deactivate it instead.'
-            );
-        }
+            $this->repository->deleteLockedGateway($gateway);
 
-        return $this->repository->delete($id);
+            return true;
+        }, attempts: 3);
     }
 }

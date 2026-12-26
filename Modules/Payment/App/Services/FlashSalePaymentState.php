@@ -99,7 +99,7 @@ final class FlashSalePaymentState
         $metadata['initial_cod_amount'] ??= (string) $payment->amount;
 
         if (($metadata['has_order_allocations'] ?? false) === true) {
-            $payment->update(['status' => PaymentStatus::FAILED, 'metadata' => $metadata]);
+            $this->payments->saveChanges($payment, ['status' => PaymentStatus::FAILED, 'metadata' => $metadata]);
             $this->intents->changeCodIntent($payment, ['status' => PaymentIntentStatusCode::CANCELLED->value]);
             $paymentId = (int) $payment->id;
             DB::afterCommit(function () use ($tenantId, $invoiceId, $paymentId): void {
@@ -119,19 +119,21 @@ final class FlashSalePaymentState
         }
 
         if (bccomp($due, '0.00', 2) > 0) {
-            $payment->update(['amount' => $due, 'metadata' => $metadata]);
+            $this->payments->saveChanges($payment, ['amount' => $due, 'metadata' => $metadata]);
             $this->intents->changeCodIntent($payment, ['amount' => $due]);
 
             return;
         }
 
-        $payment->update(['status' => PaymentStatus::FAILED, 'metadata' => $metadata]);
+        $this->payments->saveChanges($payment, ['status' => PaymentStatus::FAILED, 'metadata' => $metadata]);
         $this->intents->changeCodIntent($payment, ['status' => PaymentIntentStatusCode::CANCELLED->value]);
         $invoice = $this->documents->invoice($tenantId, $invoiceId);
         if ($invoice !== null && $this->documents->hasLiveOrders($invoice)) {
             app(PaymentInitiatorInterface::class)->initiate($invoice);
             $settlement = $this->attempts->latestSystemCredit($tenantId, $invoiceId);
-            $settlement?->update(['metadata' => [...($settlement->metadata ?? []), 'initial_cod_amount' => $metadata['initial_cod_amount']]]);
+            if ($settlement !== null) {
+                $this->payments->saveChanges($settlement, ['metadata' => [...($settlement->metadata ?? []), 'initial_cod_amount' => $metadata['initial_cod_amount']]]);
+            }
         }
     }
 }

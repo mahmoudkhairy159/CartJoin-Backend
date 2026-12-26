@@ -46,23 +46,23 @@ class PaymentGatewayRepository extends CustomBaseRepository implements PaymentGa
 
     public function create(array $data): PaymentGateway
     {
-        return parent::createOne($data);
+        return parent::createOne($data) ?: throw new \RuntimeException('Unable to create the payment gateway.');
     }
 
     public function updateLockedGateway(PaymentGateway $gateway, array $data): PaymentGateway
     {
-        $gateway->fill($data)->saveOrFail();
+        if (! $gateway->fill($data)->save()) {
+            throw new \RuntimeException('Unable to update the payment gateway.');
+        }
 
         return $gateway;
     }
 
-    /**
-     * $id is untyped for the same reason as update() above —
-     * BaseRepository::delete($id) leaves it untyped.
-     */
-    public function delete($id): bool
+    public function deleteLockedGateway(PaymentGateway $gateway): void
     {
-        return parent::deleteOne((int) $id);
+        if (! $gateway->delete()) {
+            throw new \RuntimeException('Unable to delete the payment gateway.');
+        }
     }
 
     public function getActive(int $tenantId): Collection
