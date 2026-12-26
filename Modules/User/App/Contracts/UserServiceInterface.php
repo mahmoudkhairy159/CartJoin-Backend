@@ -8,6 +8,8 @@ use Modules\BaseModule\App\Contracts\BaseServiceInterface;
 
 interface UserServiceInterface extends BaseServiceInterface
 {
+    public function requireTenantCustomer(?int $tenantId, int $userId): void;
+
     // Entity-specific list variants
     public function getAllTenantUsers(int $tenantId, array $filters = [], array $with = [], array $selected = [], ?string $sortBy = null, string $sortDirection = 'desc', $perPage = 15, array $withCount = []);
 

@@ -9,10 +9,10 @@ use App\Traits\ApiResponseTrait;
 use Exception;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\ValidationException;
 use Modules\User\App\Contracts\UserAddressServiceInterface;
+use Modules\User\App\Http\Requests\User\UserAddress\ListUserAddressesRequest;
 use Modules\User\App\Http\Requests\User\UserAddress\StoreUserAddressRequest;
 use Modules\User\App\Http\Requests\User\UserAddress\UpdateUserAddressRequest;
 use Modules\User\App\resources\User\UserAddress\UserAddressCollection;
@@ -23,8 +23,6 @@ class UserAddressController extends Controller
     use ApiResponseTrait;
 
     protected string $guard;
-
-    private const AREA_RELATIONS = ['country.translations', 'state.translations', 'city.translations'];
 
     public function __construct(
         protected UserAddressServiceInterface $userAddressService,
@@ -50,37 +48,32 @@ class UserAddressController extends Controller
      */
     protected function handleNotFound(Exception $e): JsonResponse
     {
-        if ($e instanceof ModelNotFoundException || str_contains(strtolower($e->getMessage()), 'not found')) {
+        if ($e instanceof ModelNotFoundException) {
             return $this->errorResponse([], __('basemodule::app.not-found'), 404);
         }
 
-        return $this->errorResponse(
-            [$e->getMessage() ?? ''],
-            __('basemodule::app.something-went-wrong'),
-            500,
-        );
+        report($e);
+
+        return $this->errorResponse([], __('basemodule::app.something-went-wrong'), 500);
     }
 
     /**
      * GET /me/addresses — list the authenticated customer's own addresses.
      */
-    public function index(Request $request): JsonResponse
+    public function index(ListUserAddressesRequest $request): JsonResponse
     {
         try {
             $addresses = $this->userAddressService->listForUser(
                 $this->ownerId(),
-                $request->only(['search', 'type']),
-                with: self::AREA_RELATIONS,
-                perPage: (int) $request->get('per_page', 15),
+                $request->safe()->only(['search', 'type']),
+                perPage: (int) ($request->validated('per_page') ?? 15),
             );
 
             return $this->successResponse(new UserAddressCollection($addresses));
         } catch (Exception $e) {
-            return $this->errorResponse(
-                [$e->getMessage() ?? ''],
-                __('basemodule::app.something-went-wrong'),
-                500,
-            );
+            report($e);
+
+            return $this->errorResponse([], __('basemodule::app.something-went-wrong'), 500);
         }
     }
 
@@ -96,7 +89,7 @@ class UserAddressController extends Controller
             );
 
             return $this->successResponse(
-                new UserAddressResource($address->load(self::AREA_RELATIONS)),
+                new UserAddressResource($address),
                 __('user::app.users.addresses.created-successfully'),
                 201,
             );
@@ -112,7 +105,7 @@ class UserAddressController extends Controller
     public function show(int $id): JsonResponse
     {
         try {
-            $address = $this->userAddressService->findOneForUser($this->ownerId(), $id, self::AREA_RELATIONS);
+            $address = $this->userAddressService->findOneForUser($this->ownerId(), $id);
 
             return $this->successResponse(new UserAddressResource($address));
         } catch (Exception $e) {
@@ -134,7 +127,7 @@ class UserAddressController extends Controller
             );
 
             return $this->successResponse(
-                new UserAddressResource($address->load(self::AREA_RELATIONS)),
+                new UserAddressResource($address),
                 __('user::app.users.addresses.updated-successfully'),
             );
         } catch (ValidationException $e) {
@@ -174,7 +167,7 @@ class UserAddressController extends Controller
             $address = $this->userAddressService->setDefaultShipping($this->ownerId(), $id);
 
             return $this->successResponse(
-                new UserAddressResource($address->load(self::AREA_RELATIONS)),
+                new UserAddressResource($address),
                 __('user::app.users.addresses.default-shipping-set'),
             );
         } catch (Exception $e) {
@@ -192,7 +185,7 @@ class UserAddressController extends Controller
             $address = $this->userAddressService->setDefaultBilling($this->ownerId(), $id);
 
             return $this->successResponse(
-                new UserAddressResource($address->load(self::AREA_RELATIONS)),
+                new UserAddressResource($address),
                 __('user::app.users.addresses.default-billing-set'),
             );
         } catch (Exception $e) {

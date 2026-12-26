@@ -120,19 +120,9 @@ class UserController extends BaseController
         return __('user::app.users.store-access-revoked');
     }
 
-    /**
-     * Verify the record belongs to the authenticated tenant.
-     * Throws a message containing "not found" so the base handleNotFoundException()
-     * maps it to a 404 (never 403) — cross-tenant existence cannot be enumerated
-     * (Constitution Principle I).
-     */
     protected function requireTenantOwnership(int $id): void
     {
-        $user = $this->userService->findOneById($id);
-
-        if (! $user->tenantCustomers()->where('tenant_customers.tenant_id', $this->resolvedTenantId())->exists()) {
-            throw new \Exception(__('basemodule::app.not-found'));
-        }
+        $this->userService->requireTenantCustomer($this->resolvedTenantId(), $id);
     }
 
     public function listDropdown()

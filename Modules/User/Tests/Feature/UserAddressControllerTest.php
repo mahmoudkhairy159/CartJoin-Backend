@@ -104,6 +104,17 @@ class UserAddressControllerTest extends TestCase
         ]);
     }
 
+    public function test_invalid_address_filters_use_the_validation_envelope_in_both_locales(): void
+    {
+        $this->actingAs($this->owner, 'user-api');
+        foreach (['ar', 'en'] as $locale) {
+            $this->getJson('/api/user/v1/me/addresses?search[]=text&type=999&page=-1&per_page[]=1', [
+                'Accept-Language' => $locale,
+            ])->assertUnprocessable()->assertJsonPath('success', false)
+                ->assertJsonPath('statusCode', 422)->assertJsonValidationErrors(['search', 'type', 'page', 'per_page']);
+        }
+    }
+
     public function test_index_lists_only_the_owners_addresses(): void
     {
         $mine = $this->createAddress($this->owner, 'Mine');
@@ -139,6 +150,11 @@ class UserAddressControllerTest extends TestCase
             ->assertJsonPath('data.city.name', 'Nasr City')
             ->assertJsonPath('data.address', $fields['address']);
         $id = $created->json('data.id');
+
+        foreach (['shipping', 'billing'] as $kind) {
+            $this->postJson("$url/$id/set-default-$kind", [], ['Accept-Language' => 'en'])
+                ->assertOk()->assertJsonPath('data.city.name', 'Nasr City');
+        }
         $this->getJson($url, ['Accept-Language' => 'ar'])
             ->assertOk()
             ->assertJsonPath('data.data.0.country_id', $country->id)
