@@ -4,14 +4,19 @@ declare(strict_types=1);
 
 namespace Modules\Wallet\App\Repositories;
 
-use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
+use Modules\Wallet\App\Contracts\WalletReconciliationCaseRepositoryInterface;
+use Modules\Wallet\App\Enums\WalletAdjustmentStatus;
+use Modules\Wallet\App\Enums\WalletReconciliationStatus;
 use Modules\Wallet\App\Models\WalletReconciliationCase;
 use Modules\Wallet\App\Repositories\Concerns\TenantScopedRepository;
 
 /**
  * WalletReconciliationCase repository (T032).
  */
-final class WalletReconciliationCaseRepository extends TenantScopedRepository
+final class WalletReconciliationCaseRepository extends TenantScopedRepository implements WalletReconciliationCaseRepositoryInterface
 {
     public function model(): string
     {
@@ -37,16 +42,89 @@ final class WalletReconciliationCaseRepository extends TenantScopedRepository
         return $result;
     }
 
-    public function caseQueryForTenant(int $tenantId): Builder
+    public function platformTenant(string $publicId): ?int
     {
-        return $this->queryForTenant($tenantId)->latest();
+        $tenantId = DB::table('wallet_reconciliation_cases')->where('public_id', $publicId)->value('tenant_id');
+
+        return $tenantId === null ? null : (int) $tenantId;
+    }
+
+    /** Only the permission-gated platform list can omit the tenant. */
+    public function page(?int $tenantId, array $filters, int $page, int $perPage): LengthAwarePaginator
+    {
+        $cases = $tenantId === null ? WalletReconciliationCase::query() : $this->queryForTenant($tenantId);
+
+        return $cases->latest()->orderByDesc('id')
+            ->addSelect(['wallet_reconciliation_cases.*', 'account_public_id' => DB::table('wallet_accounts')->select('public_id')
+                ->whereColumn('wallet_accounts.id', 'wallet_reconciliation_cases.wallet_account_id')
+                ->whereColumn('wallet_accounts.tenant_id', 'wallet_reconciliation_cases.tenant_id')->limit(1)])
+            ->filter(array_filter([
+                'search' => $filters['search'] ?? null,
+                'status' => $filters['status'] ?? null,
+                'severity' => $filters['severity'] ?? null,
+                'caseType' => $filters['case_type'] ?? null,
+            ], static fn ($value) => $value !== null && $value !== ''))
+            ->paginate($perPage, ['*'], 'page', $page);
+    }
+
+    public function timeline(int $tenantId, int $caseId): Collection
+    {
+        $events = DB::table('wallet_reconciliation_case_events')
+            ->where('tenant_id', $tenantId)->where('case_id', $caseId)
+            ->orderBy('id')->get(['action', 'actor_id', 'evidence', 'created_at']);
+        $references = [];
+        foreach ($events as $index => $event) {
+            $event->evidence = json_decode($event->evidence, true, flags: JSON_THROW_ON_ERROR);
+            if ($event->action === 'compensation-request' && isset($event->evidence['adjustment_public_id'])) {
+                $references[$index] = $event->evidence['adjustment_public_id'];
+            }
+        }
+        if ($references === []) {
+            return $events;
+        }
+
+        $adjustments = DB::table('wallet_adjustment_requests as a')
+            ->leftJoin('wallet_ledger_entries as l', function ($join) {
+                $join->on('l.id', '=', 'a.ledger_entry_id')->on('l.tenant_id', '=', 'a.tenant_id');
+            })
+            ->where('a.tenant_id', $tenantId)
+            ->whereIn('a.public_id', array_unique($references))
+            ->get(['a.public_id', 'a.status', 'l.public_id as ledger_public_id'])
+            ->keyBy('public_id');
+
+        foreach ($references as $index => $publicId) {
+            $event = $events->get($index);
+            $event->adjustment = $adjustments->get($publicId);
+            if ($event->adjustment === null) {
+                unset($event->evidence['adjustment_public_id']);
+            }
+        }
+
+        return $events;
+    }
+
+    public function hasBlockingCompensation(int $tenantId, int $caseId): bool
+    {
+        $references = DB::table('wallet_reconciliation_case_events')
+            ->where('tenant_id', $tenantId)->where('case_id', $caseId)
+            ->where('action', 'compensation-request')->pluck('evidence')
+            ->map(static fn (string $value) => json_decode($value, true, flags: JSON_THROW_ON_ERROR)['adjustment_public_id'] ?? null)
+            ->filter()->unique()->values();
+
+        return $references->isNotEmpty() && DB::table('wallet_adjustment_requests')
+            ->where('tenant_id', $tenantId)->whereIn('public_id', $references)
+            ->whereIn('status', [
+                WalletAdjustmentStatus::PENDING->value,
+                WalletAdjustmentStatus::APPROVED->value,
+                WalletAdjustmentStatus::POSTED->value,
+            ])->exists();
     }
 
     public function countBlockingForAccount(int $tenantId, int $accountId): int
     {
         return (int) $this->queryForTenant($tenantId)
             ->where('wallet_account_id', $accountId)
-            ->whereIn('status', [1, 2]) // OPEN, INVESTIGATING
+            ->whereIn('status', [WalletReconciliationStatus::OPEN->value, WalletReconciliationStatus::INVESTIGATING->value])
             ->count();
     }
 }

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Wallet\App\Filters;
 
 use EloquentFilter\ModelFilter;
+use Modules\Wallet\App\Queries\WalletCustomerScope;
 
 /**
  * WalletReconciliationCase filter (T029).
@@ -17,10 +18,9 @@ final class WalletReconciliationCaseFilter extends ModelFilter
             $q->whereLike('public_id', "%$search%")
                 ->orWhereLike('deduplication_key', "%$search%")
                 ->orWhereLike('resolution_note', "%$search%")
-                ->orWhereHas('walletAccount.user', function ($q) use ($search) {
-                    $q->whereLike('name', "%$search%")
-                        ->orWhereLike('email', "%$search%")
-                        ->orWhereLike('phone', "%$search%");
+                ->orWhereHas('walletAccount', function ($account) use ($search) {
+                    $account->whereColumn('wallet_accounts.tenant_id', 'wallet_reconciliation_cases.tenant_id')
+                        ->whereHas('user', WalletCustomerScope::matchingAccount((string) $search, includePhone: true));
                 })
                 ->orWhereHas('tenant', function ($q) use ($search) {
                     $q->whereTranslationLike('name', "%$search%")

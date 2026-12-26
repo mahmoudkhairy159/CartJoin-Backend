@@ -4,17 +4,20 @@ declare(strict_types=1);
 
 namespace Modules\Wallet\App\Repositories;
 
-use Modules\Wallet\App\Exceptions\WalletIdempotencyConflictException;
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
+use Modules\Wallet\App\Contracts\WalletLedgerEntryRepositoryInterface;
 use Modules\Wallet\App\Enums\WalletLedgerEntryType;
+use Modules\Wallet\App\Exceptions\WalletIdempotencyConflictException;
 use Modules\Wallet\App\Models\WalletLedgerEntry;
 
 /**
  * WalletLedgerEntry repository (T031). Append-only; no update/delete methods
  * are exposed — services write via insert/create only.
  */
-final class WalletLedgerEntryRepository extends CustomBaseRepository
+final class WalletLedgerEntryRepository extends CustomBaseRepository implements WalletLedgerEntryRepositoryInterface
 {
     public function model(): string
     {
@@ -69,11 +72,31 @@ final class WalletLedgerEntryRepository extends CustomBaseRepository
         return $result;
     }
 
-    public function ledgerQueryForAccount(int $tenantId, int $accountId): Builder
+    public function page(int $tenantId, int $accountId, array $filters, int $perPage, int $page): LengthAwarePaginator
+    {
+        return $this->ledgerQueryForAccount($tenantId, $accountId)
+            ->when($filters['entry_type'] ?? null, fn ($q, $t) => $q->where('entry_type', (int) $t))
+            ->when($filters['date_from'] ?? null, fn ($q, $d) => $q->where('created_at', '>=', $d))
+            ->when($filters['date_to'] ?? null, fn ($q, $d) => is_string($d) && preg_match('/^\d{4}-\d{2}-\d{2}$/D', $d)
+                ? $q->whereDate('created_at', '<=', $d) : $q->where('created_at', '<=', $d))
+            ->paginate($perPage, ['*'], 'page', $page);
+    }
+
+    public function recent(int $tenantId, int $accountId, int $limit): Collection
+    {
+        return $this->ledgerQueryForAccount($tenantId, $accountId)->limit($limit)->get();
+    }
+
+    public function findEntry(int $tenantId, int $id): ?WalletLedgerEntry
+    {
+        return $this->queryForTenant($tenantId)->whereKey($id)->first();
+    }
+
+    private function ledgerQueryForAccount(int $tenantId, int $accountId): Builder
     {
         return $this->queryForTenant($tenantId)
             ->where('wallet_account_id', $accountId)
-            ->latest('created_at');
+            ->latest('created_at')->orderByDesc('id');
     }
 
     public function sumSignedForAccount(int $tenantId, int $accountId): string

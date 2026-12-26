@@ -6,14 +6,14 @@ namespace Modules\Wallet\App\Services;
 
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Modules\Wallet\App\Contracts\WalletAccountRepositoryInterface;
+use Modules\Wallet\App\Contracts\WalletReconciliationCaseRepositoryInterface;
 use Modules\Wallet\App\Enums\WalletReconciliationCaseType;
 use Modules\Wallet\App\Enums\WalletReconciliationSeverity;
 use Modules\Wallet\App\Enums\WalletReconciliationStatus;
 use Modules\Wallet\App\Exceptions\WalletNotFoundException;
 use Modules\Wallet\App\Models\WalletReconciliationCase;
-use Modules\Wallet\App\Repositories\WalletAccountRepository;
 use Modules\Wallet\App\Repositories\WalletEvidenceRepository;
-use Modules\Wallet\App\Repositories\WalletReconciliationCaseRepository;
 use Modules\Wallet\App\Support\Money;
 
 /**
@@ -25,8 +25,8 @@ use Modules\Wallet\App\Support\Money;
 final class WalletReconciliationService
 {
     public function __construct(
-        private readonly WalletReconciliationCaseRepository $cases,
-        private readonly WalletAccountRepository $accounts,
+        private readonly WalletReconciliationCaseRepositoryInterface $cases,
+        private readonly WalletAccountRepositoryInterface $accounts,
         private readonly WalletEvidenceRepository $evidence,
     ) {}
 
@@ -38,13 +38,11 @@ final class WalletReconciliationService
         $batch = (int) config('wallet.reconciliation_batch_size', 500);
         $mismatches = 0;
 
-        $this->accounts->accountQueryForTenant($tenantId)
-            ->select('id')
-            ->chunkById($batch, function ($accountIds) use ($tenantId, &$mismatches): void {
-                foreach ($accountIds as $row) {
-                    $mismatches += $this->reconcileAccount($tenantId, (int) $row->id) ? 1 : 0;
-                }
-            });
+        $this->accounts->eachAccountBatch($tenantId, $batch, function ($accountIds) use ($tenantId, &$mismatches): void {
+            foreach ($accountIds as $row) {
+                $mismatches += $this->reconcileAccount($tenantId, (int) $row->id) ? 1 : 0;
+            }
+        });
 
         return ['tenant_id' => $tenantId, 'mismatches' => $mismatches];
     }

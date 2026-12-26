@@ -60,6 +60,10 @@ class WalletServiceProvider extends ModuleServiceProvider
         $this->app->bind(Contracts\WalletAccountServiceInterface::class, Services\WalletAccountService::class);
         $this->app->bind(Contracts\WalletAdjustmentServiceInterface::class, Services\WalletAdjustmentService::class);
         $this->app->bind(Contracts\WalletReportingServiceInterface::class, Services\WalletReportingService::class);
+        $this->app->bind(Contracts\WalletAdjustmentRequestRepositoryInterface::class, Repositories\WalletAdjustmentRequestRepository::class);
+        $this->app->bind(Contracts\WalletReconciliationCaseRepositoryInterface::class, Repositories\WalletReconciliationCaseRepository::class);
+        $this->app->bind(Contracts\WalletLedgerEntryRepositoryInterface::class, Repositories\WalletLedgerEntryRepository::class);
+        $this->app->bind(Contracts\WalletAccountRepositoryInterface::class, Repositories\WalletAccountRepository::class);
         $this->app->bind(Contracts\WalletOverviewRepositoryInterface::class, Repositories\WalletOverviewRepository::class);
         $this->app->bind(Contracts\WalletOverviewServiceInterface::class, Services\WalletOverviewService::class);
 

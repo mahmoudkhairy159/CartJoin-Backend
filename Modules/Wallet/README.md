@@ -122,3 +122,13 @@ See the [cart and order contracts](../../specs/061-wallet/contracts/api-contract
 ## Platform finance
 
 The Admin overview and insights endpoints share the same permission and optional tenant and currency scope. `WalletOverviewServiceInterface` keeps currencies separate and suppresses mixed money totals. The repository collects total, frozen and closed account counts in one aggregate. The overview now performs three reporting reads, covering balances by currency, account counts and open cases. The insights endpoint continues to cache completed ledger days within its scope.
+
+## Account and case history
+
+Account, ledger and reconciliation services use repository contracts for scoped reads. The authenticated tenant always takes precedence over list input. Cases remain visible to their own store if an old account link is inconsistent, but both account identifiers are hidden and searches cannot match the other store's customer. Rows with equal timestamps use the numeric key for stable ordering across pages.
+
+Timeline events load adjustment and ledger references in a single tenant-scoped query. An unresolved adjustment identifier is redacted from the response without changing stored event evidence. Compensation checks use one status lookup for all prior requests. The regression fixture includes four events with a repeated adjustment ID, a missing record and a reference to a different tenant.
+
+Tenant account searches and customer summaries use the same membership rule. A customer belongs to a store through a direct tenant assignment or a matching tenant_customers link. A wallet row alone grants no access to customer contact details. Adjustment and case searches also check the account's store against the parent record.
+
+The tenant adjustment resource preserves integer enums and decimal amounts. A list row includes the account public ID and the permitted customer's ID, name and email. A missing or mismatched account produces null account fields. Idempotency keys, payload hashes, storage paths and unrelated account attributes stay internal. Clients use the public UUID for operations.

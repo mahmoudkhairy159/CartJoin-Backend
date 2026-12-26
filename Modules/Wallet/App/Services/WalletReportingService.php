@@ -17,6 +17,9 @@ use Modules\OrderReturn\App\Enums\ReturnStatus;
 use Modules\Refund\App\Enums\RefundDestination;
 use Modules\Refund\App\Enums\RefundFundingRail;
 use Modules\Refund\App\Enums\RefundStatus;
+use Modules\Wallet\App\Contracts\WalletAccountRepositoryInterface;
+use Modules\Wallet\App\Contracts\WalletAdjustmentRequestRepositoryInterface;
+use Modules\Wallet\App\Contracts\WalletReconciliationCaseRepositoryInterface;
 use Modules\Wallet\App\Contracts\WalletReportingServiceInterface;
 use Modules\Wallet\App\DTOs\Lifecycle\WalletAccountStatusCommand;
 use Modules\Wallet\App\Enums\OrderWalletPaymentStatus;
@@ -31,14 +34,10 @@ use Modules\Wallet\App\Exceptions\WalletStateConflictException;
 use Modules\Wallet\App\Jobs\GenerateWalletExportJob;
 use Modules\Wallet\App\Models\WalletAccount;
 use Modules\Wallet\App\Models\WalletExport;
-use Modules\Wallet\App\Models\WalletReconciliationCase;
 use Modules\Wallet\App\Queries\WalletHistoryQuery;
 use Modules\Wallet\App\Queries\WalletLiabilityPeriodQuery;
-use Modules\Wallet\App\Repositories\WalletAccountRepository;
-use Modules\Wallet\App\Repositories\WalletAdjustmentRequestRepository;
 use Modules\Wallet\App\Repositories\WalletCashbackRepository;
 use Modules\Wallet\App\Repositories\WalletExportRepository;
-use Modules\Wallet\App\Repositories\WalletReconciliationCaseRepository;
 use Modules\Wallet\App\Support\Money;
 use Ramsey\Uuid\Uuid;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -49,15 +48,15 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 final class WalletReportingService implements WalletReportingServiceInterface
 {
     public function __construct(
-        private readonly WalletAccountRepository $accounts,
-        private readonly WalletReconciliationCaseRepository $cases,
+        private readonly WalletAccountRepositoryInterface $accounts,
+        private readonly WalletReconciliationCaseRepositoryInterface $cases,
         private readonly WalletExportRepository $exports,
         private readonly WalletReconciliationService $reconciliation,
         private readonly WalletAuditService $audit,
         private readonly WalletCaseDesk $desk,
         private readonly WalletReviewRuns $runs,
         private readonly WalletLiabilityPeriodQuery $period,
-        private readonly WalletAdjustmentRequestRepository $adjustments,
+        private readonly WalletAdjustmentRequestRepositoryInterface $adjustments,
     ) {}
 
     public function liability(int $tenantId, array $filters = []): array
@@ -87,28 +86,22 @@ final class WalletReportingService implements WalletReportingServiceInterface
 
     public function platformAccountTenant(string $account): int
     {
-        $tenant = DB::table('wallet_accounts')->where('public_id', $account)->value('tenant_id');
-
-        return $tenant === null ? throw new WalletNotFoundException : (int) $tenant;
+        return $this->accounts->platformTenant($account) ?? throw new WalletNotFoundException;
     }
 
     public function listCases(int $tenantId, array $filters = []): array
     {
-        $perPage = min(100, max(1, (int) ($filters['per_page'] ?? 15)));
-        $paginator = $this->cases->caseQueryForTenant($tenantId)
-            ->addSelect(['wallet_reconciliation_cases.*', 'account_public_id' => DB::table('wallet_accounts')->select('public_id')
-                ->whereColumn('wallet_accounts.id', 'wallet_reconciliation_cases.wallet_account_id')
-                ->whereColumn('wallet_accounts.tenant_id', 'wallet_reconciliation_cases.tenant_id')->limit(1)])
-            ->filter(array_filter([
-                'search' => $filters['search'] ?? null,
-                'status' => $filters['status'] ?? null,
-                'severity' => $filters['severity'] ?? null,
-                'caseType' => $filters['case_type'] ?? null,
-            ], static fn ($value) => $value !== null && $value !== ''))
-            ->paginate(ApiPagination::limit($perPage), ['*'], 'page', max(1, (int) ($filters['page'] ?? 1)));
+        return $this->casePage($tenantId, $filters);
+    }
+
+    private function casePage(?int $tenantId, array $filters): array
+    {
+        $paginator = $this->cases->page($tenantId, $filters, max(1, (int) ($filters['page'] ?? 1)), ApiPagination::limit($filters['per_page'] ?? 15));
 
         return [
-            'items' => $paginator->getCollection()->all(),
+            'items' => $paginator->getCollection()
+                ->map(fn ($case) => (object) $this->desk->projection($case, $case->account_public_id))
+                ->all(),
             'pagination' => ApiPagination::metadata($paginator),
         ];
     }
@@ -135,40 +128,14 @@ final class WalletReportingService implements WalletReportingServiceInterface
 
     public function platformCases(array $filters = []): array
     {
-        // Platform-wide by default: access is restricted by the platform
-        // reconciliation permission at the controller boundary. An optional
-        // `tenant_id` filter narrows the listing to one tenant.
-        $perPage = min(100, max(1, (int) ($filters['per_page'] ?? 15)));
-        $paginator = WalletReconciliationCase::query()
-            ->latest()
-            ->addSelect(['wallet_reconciliation_cases.*', 'account_public_id' => DB::table('wallet_accounts')->select('public_id')
-                ->whereColumn('wallet_accounts.id', 'wallet_reconciliation_cases.wallet_account_id')
-                ->whereColumn('wallet_accounts.tenant_id', 'wallet_reconciliation_cases.tenant_id')->limit(1)])
-            ->filter(array_filter([
-                'search' => $filters['search'] ?? null,
-                'status' => $filters['status'] ?? null,
-                'severity' => $filters['severity'] ?? null,
-                'caseType' => $filters['case_type'] ?? null,
-                'tenantId' => $filters['tenant_id'] ?? null,
-            ], static fn ($value) => $value !== null && $value !== ''))
-            ->paginate(ApiPagination::limit($perPage), ['*'], 'page', max(1, (int) ($filters['page'] ?? 1)));
-
-        return [
-            'items' => $paginator->getCollection()->all(),
-            'pagination' => ApiPagination::metadata($paginator),
-        ];
+        return $this->casePage(isset($filters['tenant_id']) ? (int) $filters['tenant_id'] : null, $filters);
     }
 
     public function showPlatformCase(string $publicId): array
     {
-        // Intentionally platform-wide for the permission-gated platform case
-        // detail surface; public_id is globally unique.
-        $case = DB::table('wallet_reconciliation_cases')->where('public_id', $publicId)->first();
-        if ($case === null) {
-            throw new WalletNotFoundException;
-        }
+        $tenantId = $this->cases->platformTenant($publicId) ?? throw new WalletNotFoundException;
 
-        return $this->desk->detail((int) $case->tenant_id, $publicId);
+        return $this->desk->detail($tenantId, $publicId);
     }
 
     public function requestExport(int $tenantId, string $exportType, array $filters, ?string $actorType = null, ?int $actorId = null): array

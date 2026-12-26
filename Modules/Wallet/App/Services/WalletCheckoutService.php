@@ -4,18 +4,18 @@ declare(strict_types=1);
 
 namespace Modules\Wallet\App\Services;
 
-use Modules\Wallet\App\Repositories\WalletLedgerEntryRepository;
-use Modules\Order\App\Models\Order;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
-use Modules\Settings\App\Contracts\TenantSettingServiceInterface;
 use Illuminate\Support\Str;
 use Modules\Cart\App\Contracts\CartContextInterface;
 use Modules\Order\App\Contracts\OrderFulfillmentRepositoryInterface;
 use Modules\Order\App\Contracts\PhysicalHandoffReadInterface;
-use Modules\Wallet\App\Contracts\WalletCheckoutInterface;
+use Modules\Order\App\Models\Order;
+use Modules\Settings\App\Contracts\TenantSettingServiceInterface;
+use Modules\Wallet\App\Contracts\WalletAccountRepositoryInterface;
 use Modules\Wallet\App\Contracts\WalletCaptureRecoveryInterface;
-use Modules\Wallet\App\Exceptions\WalletException;
+use Modules\Wallet\App\Contracts\WalletCheckoutInterface;
+use Modules\Wallet\App\Contracts\WalletLedgerEntryRepositoryInterface;
 use Modules\Wallet\App\Contracts\WalletLedgerServiceInterface;
 use Modules\Wallet\App\DTOs\Checkout\WalletAttachOrderData;
 use Modules\Wallet\App\DTOs\Checkout\WalletAttachOrdersData;
@@ -37,6 +37,7 @@ use Modules\Wallet\App\Events\WalletHoldCaptured;
 use Modules\Wallet\App\Events\WalletHoldCreated;
 use Modules\Wallet\App\Events\WalletHoldExpired;
 use Modules\Wallet\App\Events\WalletHoldReleased;
+use Modules\Wallet\App\Exceptions\WalletException;
 use Modules\Wallet\App\Exceptions\WalletIdempotencyConflictException;
 use Modules\Wallet\App\Exceptions\WalletInvalidAmountException;
 use Modules\Wallet\App\Exceptions\WalletNotFoundException;
@@ -45,9 +46,8 @@ use Modules\Wallet\App\Models\OrderWalletPayment;
 use Modules\Wallet\App\Models\WalletAccount;
 use Modules\Wallet\App\Models\WalletHold;
 use Modules\Wallet\App\Repositories\OrderWalletPaymentRepository;
-use Modules\Wallet\App\Repositories\WalletAccountRepository;
-use Modules\Wallet\App\Repositories\WalletHoldRepository;
 use Modules\Wallet\App\Repositories\WalletCartCommandRepository;
+use Modules\Wallet\App\Repositories\WalletHoldRepository;
 use Modules\Wallet\App\Support\Money;
 use Modules\Wallet\App\Support\SourceEventKeyBuilder;
 
@@ -58,10 +58,10 @@ use Modules\Wallet\App\Support\SourceEventKeyBuilder;
  * full capture, and idempotent release/expiry. Every value/hold mutation
  * locks the account then the hold in a fixed order.
  */
-final class WalletCheckoutService implements WalletCheckoutInterface, WalletCaptureRecoveryInterface
+final class WalletCheckoutService implements WalletCaptureRecoveryInterface, WalletCheckoutInterface
 {
     public function __construct(
-        private readonly WalletAccountRepository $accounts,
+        private readonly WalletAccountRepositoryInterface $accounts,
         private readonly WalletHoldRepository $holds,
         private readonly OrderWalletPaymentRepository $payments,
         private readonly WalletLedgerServiceInterface $ledger,
@@ -69,7 +69,7 @@ final class WalletCheckoutService implements WalletCheckoutInterface, WalletCapt
         private readonly WalletReconciliationService $reconciliation,
         private readonly CartContextInterface $cart,
         private readonly WalletCartCommandRepository $commands,
-        private readonly WalletLedgerEntryRepository $entries,
+        private readonly WalletLedgerEntryRepositoryInterface $entries,
     ) {}
 
     public function preview(WalletPreviewData $data): WalletPreviewResult
@@ -288,7 +288,6 @@ final class WalletCheckoutService implements WalletCheckoutInterface, WalletCapt
                 || Money::ne((string) $hold->amount, $data->walletAmount)) {
                 throw WalletStateConflictException::forCode('wallet-tender-mismatch', 'wallet::app.wallet-tender-mismatch');
             }
-
 
             $hold->update(['order_id' => $data->orderId, 'payment_attempt_key' => $data->paymentAttemptKey ?? $hold->payment_attempt_key]);
 

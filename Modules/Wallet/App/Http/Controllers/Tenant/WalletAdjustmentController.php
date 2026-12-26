@@ -16,6 +16,7 @@ use Modules\Wallet\App\Enums\WalletAdjustmentDirection;
 use Modules\Wallet\App\Http\Requests\Tenant\Adjustment\DecideWalletAdjustmentRequest;
 use Modules\Wallet\App\Http\Requests\Tenant\Adjustment\ListWalletAdjustmentsRequest;
 use Modules\Wallet\App\Http\Requests\Tenant\Adjustment\StoreWalletAdjustmentRequest;
+use Modules\Wallet\App\Http\Resources\Tenant\WalletAdjustmentResource;
 use Modules\Wallet\App\Support\SourceEventKeyBuilder;
 
 /**
@@ -34,8 +35,11 @@ final class WalletAdjustmentController extends Controller
 
     public function index(ListWalletAdjustmentsRequest $request): JsonResponse
     {
+        $page = $this->adjustmentService->list($this->tenantId(), $request->validated());
+        $page['items'] = WalletAdjustmentResource::collection($page['items'])->resolve($request);
+
         return $this->successResponse(
-            $this->adjustmentService->list($this->tenantId(), $request->validated()),
+            $page,
             __('wallet::app.reconciliation-cases-retrieved')
         );
     }
@@ -67,7 +71,7 @@ final class WalletAdjustmentController extends Controller
             requestedById: $user ? (int) $user->id : null,
         ));
 
-        return $this->successResponse(['adjustment' => $adjustment->toArray()], __('wallet::app.adjustment-requested'), 201);
+        return $this->successResponse(['adjustment' => WalletAdjustmentResource::make($adjustment)->resolve($request)], __('wallet::app.adjustment-requested'), 201);
     }
 
     public function approve(DecideWalletAdjustmentRequest $request, string $adjustment): JsonResponse
@@ -83,7 +87,7 @@ final class WalletAdjustmentController extends Controller
             decidedById: $user ? (int) $user->id : null,
         ));
 
-        return $this->successResponse(['adjustment' => $result->toArray()], __('wallet::app.adjustment-approved'));
+        return $this->successResponse(['adjustment' => WalletAdjustmentResource::make($result)->resolve($request)], __('wallet::app.adjustment-approved'));
     }
 
     public function reject(DecideWalletAdjustmentRequest $request, string $adjustment): JsonResponse
@@ -99,7 +103,7 @@ final class WalletAdjustmentController extends Controller
             decidedById: $user ? (int) $user->id : null,
         ));
 
-        return $this->successResponse(['adjustment' => $result->toArray()], __('wallet::app.adjustment-rejected'));
+        return $this->successResponse(['adjustment' => WalletAdjustmentResource::make($result)->resolve($request)], __('wallet::app.adjustment-rejected'));
     }
 
     private function tenantId(): int

@@ -4,8 +4,11 @@ declare(strict_types=1);
 
 namespace Modules\Wallet\App\Services;
 
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Modules\Wallet\App\Contracts\WalletAccountRepositoryInterface;
+use Modules\Wallet\App\Contracts\WalletLedgerEntryRepositoryInterface;
 use Modules\Wallet\App\Contracts\WalletLedgerServiceInterface;
 use Modules\Wallet\App\DTOs\Ledger\CreditWalletData;
 use Modules\Wallet\App\DTOs\Ledger\DebitWalletData;
@@ -21,8 +24,6 @@ use Modules\Wallet\App\Exceptions\WalletNotFoundException;
 use Modules\Wallet\App\Exceptions\WalletStateConflictException;
 use Modules\Wallet\App\Models\WalletAccount;
 use Modules\Wallet\App\Models\WalletLedgerEntry;
-use Modules\Wallet\App\Repositories\WalletAccountRepository;
-use Modules\Wallet\App\Repositories\WalletLedgerEntryRepository;
 use Modules\Wallet\App\Support\Money;
 
 /**
@@ -36,8 +37,8 @@ use Modules\Wallet\App\Support\Money;
 final class WalletLedgerService implements WalletLedgerServiceInterface
 {
     public function __construct(
-        private readonly WalletLedgerEntryRepository $ledger,
-        private readonly WalletAccountRepository $accounts,
+        private readonly WalletLedgerEntryRepositoryInterface $ledger,
+        private readonly WalletAccountRepositoryInterface $accounts,
         private readonly WalletAuditService $audit,
     ) {}
 
@@ -54,7 +55,7 @@ final class WalletLedgerService implements WalletLedgerServiceInterface
     public function reverse(ReverseWalletEntryData $data): WalletLedgerEntry
     {
         return $this->writeTransaction(function () use ($data): WalletLedgerEntry {
-            $original = $this->ledger->queryForTenant($data->tenantId)->whereKey($data->entryId)->first();
+            $original = $this->ledger->findEntry($data->tenantId, $data->entryId);
             if ($original === null) {
                 throw new WalletNotFoundException;
             }
@@ -296,7 +297,7 @@ final class WalletLedgerService implements WalletLedgerServiceInterface
     {
         try {
             return DB::transaction($operation, 3);
-        } catch (\Illuminate\Database\UniqueConstraintViolationException) {
+        } catch (UniqueConstraintViolationException) {
             // Two accounts can contend for one tenant-wide source key. Read the committed
             // winner under the ordinary transaction rules and validate the entire mutation.
             return DB::transaction($operation, 3);

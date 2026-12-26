@@ -7,13 +7,12 @@ namespace Modules\Wallet\App\Services;
 use App\Support\ApiPagination;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
+use Modules\Wallet\App\Contracts\WalletAccountRepositoryInterface;
 use Modules\Wallet\App\Contracts\WalletAccountServiceInterface;
-use Modules\Wallet\App\Enums\WalletAccountStatus;
+use Modules\Wallet\App\Contracts\WalletLedgerEntryRepositoryInterface;
 use Modules\Wallet\App\Exceptions\WalletNotFoundException;
 use Modules\Wallet\App\Models\WalletAccount;
-use Modules\Wallet\App\Repositories\WalletAccountRepository;
-use Modules\Wallet\App\Repositories\WalletLedgerEntryRepository;
+use Modules\Wallet\App\Queries\WalletCustomerScope;
 
 /**
  * Wallet account read/lifecycle service (T050).
@@ -24,28 +23,13 @@ use Modules\Wallet\App\Repositories\WalletLedgerEntryRepository;
 final class WalletAccountService implements WalletAccountServiceInterface
 {
     public function __construct(
-        private readonly WalletAccountRepository $accounts,
-        private readonly WalletLedgerEntryRepository $ledger,
+        private readonly WalletAccountRepositoryInterface $accounts,
+        private readonly WalletLedgerEntryRepositoryInterface $ledger,
     ) {}
 
     public function ownAccounts(int $tenantId, int $userId, array $filters = []): array
     {
-        $perPage = $this->perPage($filters);
-        $page = max(1, (int) ($filters['page'] ?? 1));
-
-        $query = $this->accounts->queryForTenant($tenantId)
-            ->where('user_id', $userId)
-            ->filter(array_filter([
-                'search' => $filters['search'] ?? null,
-                'status' => $filters['status'] ?? null,
-            ], static fn ($value) => $value !== null && $value !== ''))
-            ->when($filters['currency_id'] ?? null, fn ($q, $c) => $q->where('currency_id', (int) $c))
-            ->with('currency')
-            ->orderByRaw('CASE WHEN status = ? THEN 0 ELSE 1 END', [WalletAccountStatus::ACTIVE->value])
-            ->latest('last_activity_at')
-            ->orderBy('id');
-
-        $paginator = $query->paginate(ApiPagination::limit($perPage), ['*'], 'page', $page);
+        $paginator = $this->accounts->customerPage($tenantId, $userId, $filters, $this->perPage($filters), max(1, (int) ($filters['page'] ?? 1)));
 
         return [
             'items' => $paginator->getCollection()->map(fn (WalletAccount $a) => $this->serializeAccount($a))->all(),
@@ -61,7 +45,7 @@ final class WalletAccountService implements WalletAccountServiceInterface
         }
 
         $account->load('currency');
-        $recent = $this->ledger->ledgerQueryForAccount($tenantId, $account->id)->limit(5)->get();
+        $recent = $this->ledger->recent($tenantId, $account->id, 5);
 
         return [
             'account' => $this->serializeAccount($account),
@@ -92,18 +76,7 @@ final class WalletAccountService implements WalletAccountServiceInterface
 
     public function listAccounts(int $tenantId, array $filters = []): array
     {
-        $perPage = $this->perPage($filters);
-        $query = $this->accounts->accountQueryForTenant($tenantId)
-            ->when($filters['currency_id'] ?? null, fn ($q, $c) => $q->where('currency_id', (int) $c))
-            ->when($filters['status'] ?? null, fn ($q, $s) => $q->where('status', (int) $s))
-            ->when($filters['search'] ?? null, function ($q, $search): void {
-                $q->whereHas('user', fn ($u) => $u->where('name', 'like', "%{$search}%")
-                    ->orWhere('email', 'like', "%{$search}%"));
-            })
-            ->with(['user' => fn ($q) => $q->where('tenant_id', $tenantId), 'currency'])
-            ->latest('last_activity_at');
-
-        $paginator = $query->paginate(ApiPagination::limit($perPage), ['*'], 'page', max(1, (int) ($filters['page'] ?? 1)));
+        $paginator = $this->accounts->tenantPage($tenantId, $filters, $this->perPage($filters), max(1, (int) ($filters['page'] ?? 1)));
 
         return [
             'items' => $paginator->getCollection()->map(fn (WalletAccount $a) => $this->serializeAccount($a, withUser: true))->all(),
@@ -118,7 +91,7 @@ final class WalletAccountService implements WalletAccountServiceInterface
             throw new WalletNotFoundException;
         }
 
-        $account->load(['user' => fn ($q) => $q->where('tenant_id', $tenantId), 'currency']);
+        $account->load(['user' => WalletCustomerScope::forTenant($tenantId), 'currency']);
 
         return ['account' => $this->serializeAccount($account, withUser: true)];
     }
@@ -149,17 +122,7 @@ final class WalletAccountService implements WalletAccountServiceInterface
                     return $account->id;
                 }
 
-                return (int) WalletAccount::query()->create([
-                    'public_id' => (string) Str::uuid(),
-                    'tenant_id' => $tenantId,
-                    'user_id' => $userId,
-                    'currency_id' => $currencyId,
-                    'balance' => '0.00',
-                    'held_balance' => '0.00',
-                    'status' => WalletAccountStatus::ACTIVE->value,
-                    'lock_version' => 0,
-                    'last_activity_at' => now(),
-                ])->id;
+                return $this->accounts->openAccount($tenantId, $userId, $currencyId);
             }, 3);
         } catch (QueryException $exception) {
             // The unique tenant/user/currency key resolves a concurrent first-create race.
@@ -196,14 +159,7 @@ final class WalletAccountService implements WalletAccountServiceInterface
      */
     private function ledgerPaginated(int $tenantId, int $accountId, array $filters): array
     {
-        $perPage = $this->perPage($filters);
-        $query = $this->ledger->ledgerQueryForAccount($tenantId, $accountId)
-            ->when($filters['entry_type'] ?? null, fn ($q, $t) => $q->where('entry_type', (int) $t))
-            ->when($filters['date_from'] ?? null, fn ($q, $d) => $q->where('created_at', '>=', $d))
-            ->when($filters['date_to'] ?? null, fn ($q, $d) => is_string($d) && preg_match('/^\d{4}-\d{2}-\d{2}$/D', $d)
-                ? $q->whereDate('created_at', '<=', $d) : $q->where('created_at', '<=', $d));
-
-        $paginator = $query->paginate(ApiPagination::limit($perPage), ['*'], 'page', max(1, (int) ($filters['page'] ?? 1)));
+        $paginator = $this->ledger->page($tenantId, $accountId, $filters, $this->perPage($filters), max(1, (int) ($filters['page'] ?? 1)));
 
         return [
             'items' => $paginator->getCollection()->map(fn ($e) => $this->serializeEntry($e))->all(),
@@ -269,6 +225,6 @@ final class WalletAccountService implements WalletAccountServiceInterface
 
     private function perPage(array $filters): int
     {
-        return min(100, max(1, (int) ($filters['per_page'] ?? 15)));
+        return ApiPagination::limit($filters['per_page'] ?? 15);
     }
 }

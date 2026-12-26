@@ -7,6 +7,8 @@ namespace Modules\Wallet\App\Services;
 use App\Support\ApiPagination;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Modules\Wallet\App\Contracts\WalletAccountRepositoryInterface;
+use Modules\Wallet\App\Contracts\WalletAdjustmentRequestRepositoryInterface;
 use Modules\Wallet\App\Contracts\WalletAdjustmentServiceInterface;
 use Modules\Wallet\App\Contracts\WalletLedgerServiceInterface;
 use Modules\Wallet\App\DTOs\Adjustment\CreateWalletAdjustmentData;
@@ -23,8 +25,6 @@ use Modules\Wallet\App\Exceptions\WalletNotFoundException;
 use Modules\Wallet\App\Exceptions\WalletSelfApprovalForbiddenException;
 use Modules\Wallet\App\Exceptions\WalletStateConflictException;
 use Modules\Wallet\App\Models\WalletAdjustmentRequest;
-use Modules\Wallet\App\Repositories\WalletAccountRepository;
-use Modules\Wallet\App\Repositories\WalletAdjustmentRequestRepository;
 use Modules\Wallet\App\Repositories\WalletEvidenceRepository;
 use Modules\Wallet\App\Support\Money;
 use Modules\Wallet\App\Support\SourceEventKeyBuilder;
@@ -38,8 +38,8 @@ use Modules\Wallet\App\Support\SourceEventKeyBuilder;
 final class WalletAdjustmentService implements WalletAdjustmentServiceInterface
 {
     public function __construct(
-        private readonly WalletAdjustmentRequestRepository $adjustments,
-        private readonly WalletAccountRepository $accounts,
+        private readonly WalletAdjustmentRequestRepositoryInterface $adjustments,
+        private readonly WalletAccountRepositoryInterface $accounts,
         private readonly WalletLedgerServiceInterface $ledger,
         private readonly WalletAuditService $audit,
         private readonly WalletEvidenceRepository $evidence,
@@ -49,7 +49,7 @@ final class WalletAdjustmentService implements WalletAdjustmentServiceInterface
     {
         return DB::transaction(function () use ($data): WalletAdjustmentRequest {
             // This tenant-wide key can collide even across different target accounts.
-            DB::table('tenants')->where('id', $data->tenantId)->lockForUpdate()->firstOrFail();
+            $this->adjustments->lockTenant($data->tenantId);
             $account = $this->accounts->lockById($data->tenantId, $data->walletAccountId);
             if (! $account) {
                 throw new WalletNotFoundException;
@@ -72,7 +72,7 @@ final class WalletAdjustmentService implements WalletAdjustmentServiceInterface
                 throw new WalletInvalidAmountException;
             }
 
-            $adjustment = WalletAdjustmentRequest::query()->create([
+            $adjustment = $this->adjustments->createPending([
                 'public_id' => (string) Str::uuid(),
                 'tenant_id' => $data->tenantId,
                 'wallet_account_id' => $data->walletAccountId,
@@ -291,14 +291,9 @@ final class WalletAdjustmentService implements WalletAdjustmentServiceInterface
     public function list(int $tenantId, array $filters = []): array
     {
         $perPage = (int) ($filters['per_page'] ?? 15);
-        $paginator = $this->adjustments->adjustmentQueryForTenant($tenantId)
-            ->filter(array_filter([
-                'search' => $filters['search'] ?? null,
-                'status' => $filters['status'] ?? null,
-                'direction' => $filters['direction'] ?? null,
-            ], static fn ($value) => $value !== null && $value !== ''))
-            ->with(['walletAccount.user'])
-            ->paginate(ApiPagination::limit($perPage), ['*'], 'page', max(1, (int) ($filters['page'] ?? 1)));
+        $paginator = $this->adjustments->tenantPage(
+            $tenantId, $filters, ApiPagination::limit($perPage), max(1, (int) ($filters['page'] ?? 1)),
+        );
 
         return [
             'items' => $paginator->getCollection()->all(),

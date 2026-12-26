@@ -5,9 +5,7 @@ declare(strict_types=1);
 namespace Modules\Wallet\App\Services;
 
 use Illuminate\Support\Facades\DB;
-use Modules\Wallet\App\Exceptions\WalletIdempotencyConflictException;
-use Modules\Wallet\App\Models\WalletLedgerEntry;
-use Modules\Wallet\App\Repositories\WalletAccountRepository;
+use Modules\Wallet\App\Contracts\WalletAccountRepositoryInterface;
 use Modules\Wallet\App\Contracts\WalletAccountServiceInterface;
 use Modules\Wallet\App\Contracts\WalletLedgerServiceInterface;
 use Modules\Wallet\App\Contracts\WalletRefundInterface;
@@ -16,7 +14,10 @@ use Modules\Wallet\App\DTOs\Refund\SuccessfulWalletRefundData;
 use Modules\Wallet\App\DTOs\Refund\WalletRefundResult;
 use Modules\Wallet\App\Enums\OrderWalletPaymentStatus;
 use Modules\Wallet\App\Enums\WalletLedgerEntryType;
+use Modules\Wallet\App\Exceptions\WalletIdempotencyConflictException;
 use Modules\Wallet\App\Exceptions\WalletStateConflictException;
+use Modules\Wallet\App\Models\OrderWalletPayment;
+use Modules\Wallet\App\Models\WalletLedgerEntry;
 use Modules\Wallet\App\Repositories\OrderWalletPaymentAllocationRepository;
 use Modules\Wallet\App\Repositories\OrderWalletPaymentRepository;
 use Modules\Wallet\App\Support\Money;
@@ -37,7 +38,7 @@ final class WalletRefundService implements WalletRefundInterface
         private readonly OrderWalletPaymentRepository $payments,
         private readonly OrderWalletPaymentAllocationRepository $allocations,
         private readonly WalletAccountServiceInterface $accountService,
-        private readonly WalletAccountRepository $accounts,
+        private readonly WalletAccountRepositoryInterface $accounts,
         private readonly WalletLedgerServiceInterface $ledger,
         private readonly WalletReconciliationService $reconciliation,
     ) {}
@@ -68,7 +69,7 @@ final class WalletRefundService implements WalletRefundInterface
         return ['items' => $items, 'shipping' => Money::sub($payment->shipping_allocated_amount, $payment->shipping_restored_amount)];
     }
 
-    private function captureReversed(\Modules\Wallet\App\Models\OrderWalletPayment $payment): bool
+    private function captureReversed(OrderWalletPayment $payment): bool
     {
         return $payment->capture_ledger_entry_id !== null && WalletLedgerEntry::where('tenant_id', $payment->tenant_id)
             ->where('reversal_of_entry_id', $payment->capture_ledger_entry_id)->exists();
@@ -316,6 +317,7 @@ final class WalletRefundService implements WalletRefundInterface
             if ((int) $existing->wallet_ledger_entry_id !== (int) $entry->id || Money::ne((string) $existing->amount, $amount)) {
                 throw new \DomainException('Stored wallet refund receipt conflicts with its retained source.');
             }
+
             return;
         }
         DB::table('wallet_refund_effects')->insert([...$key, 'order_wallet_payment_id' => $paymentId,

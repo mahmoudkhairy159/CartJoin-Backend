@@ -4,17 +4,22 @@ declare(strict_types=1);
 
 namespace Modules\Wallet\App\Repositories;
 
-use Modules\Wallet\App\Enums\WalletHoldStatus;
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use Modules\Wallet\App\Contracts\WalletAccountRepositoryInterface;
 use Modules\Wallet\App\Enums\OrderWalletPaymentStatus;
+use Modules\Wallet\App\Enums\WalletAccountStatus;
+use Modules\Wallet\App\Enums\WalletHoldStatus;
 use Modules\Wallet\App\Models\OrderWalletPayment;
-use Illuminate\Database\Eloquent\Builder;
 use Modules\Wallet\App\Models\WalletAccount;
+use Modules\Wallet\App\Queries\WalletCustomerScope;
 use Modules\Wallet\App\Repositories\Concerns\TenantScopedRepository;
 
 /**
  * WalletAccount repository (T031). Centralizes tenant predicates.
  */
-final class WalletAccountRepository extends TenantScopedRepository
+final class WalletAccountRepository extends TenantScopedRepository implements WalletAccountRepositoryInterface
 {
     public function hasReservedCheckoutDebit(int $tenantId, int $accountId, int $orderId, int $currencyId, string $amount): bool
     {
@@ -26,6 +31,28 @@ final class WalletAccountRepository extends TenantScopedRepository
                 ->where('order_id', $orderId)->where('currency_id', $currencyId)->where('amount', $amount)
                 ->where('status', WalletHoldStatus::ACTIVE->value)->where('expires_at', '>', now()))
             ->lockForUpdate()->first(['id']) !== null;
+    }
+
+    public function platformTenant(string $publicId): ?int
+    {
+        $tenantId = DB::table('wallet_accounts')->where('public_id', $publicId)->value('tenant_id');
+
+        return $tenantId === null ? null : (int) $tenantId;
+    }
+
+    public function openAccount(int $tenantId, int $userId, int $currencyId): int
+    {
+        return (int) WalletAccount::query()->create([
+            'public_id' => (string) Str::uuid(),
+            'tenant_id' => $tenantId,
+            'user_id' => $userId,
+            'currency_id' => $currencyId,
+            'balance' => '0.00',
+            'held_balance' => '0.00',
+            'status' => WalletAccountStatus::ACTIVE->value,
+            'lock_version' => 0,
+            'last_activity_at' => now(),
+        ])->id;
     }
 
     public function model(): string
@@ -75,9 +102,38 @@ final class WalletAccountRepository extends TenantScopedRepository
         return $result;
     }
 
-    public function accountQueryForTenant(int $tenantId): Builder
+    public function customerPage(int $tenantId, int $userId, array $filters, int $perPage, int $page): LengthAwarePaginator
     {
-        return $this->queryForTenant($tenantId);
+        return $this->queryForTenant($tenantId)
+            ->where('user_id', $userId)
+            ->filter(array_filter([
+                'search' => $filters['search'] ?? null,
+                'status' => $filters['status'] ?? null,
+            ], static fn ($value) => $value !== null && $value !== ''))
+            ->when($filters['currency_id'] ?? null, fn ($q, $c) => $q->where('currency_id', (int) $c))
+            ->with('currency')
+            ->orderByRaw('CASE WHEN status = ? THEN 0 ELSE 1 END', [WalletAccountStatus::ACTIVE->value])
+            ->latest('last_activity_at')
+            ->orderBy('id')
+            ->paginate($perPage, ['*'], 'page', $page);
+    }
+
+    public function tenantPage(int $tenantId, array $filters, int $perPage, int $page): LengthAwarePaginator
+    {
+        return $this->queryForTenant($tenantId)
+            ->when($filters['currency_id'] ?? null, fn ($q, $c) => $q->where('currency_id', (int) $c))
+            ->when($filters['status'] ?? null, fn ($q, $s) => $q->where('status', (int) $s))
+            ->when(isset($filters['search']) && $filters['search'] !== '', function ($q) use ($filters): void {
+                $q->whereHas('user', WalletCustomerScope::matchingAccount((string) $filters['search']));
+            })
+            ->with(['user' => WalletCustomerScope::forTenant($tenantId), 'currency'])
+            ->latest('last_activity_at')->orderByDesc('id')
+            ->paginate($perPage, ['*'], 'page', $page);
+    }
+
+    public function eachAccountBatch(int $tenantId, int $size, callable $process): void
+    {
+        $this->queryForTenant($tenantId)->select('id')->chunkById($size, $process);
     }
 
     public function sumPostedBalanceForTenant(int $tenantId, int $currencyId): string
