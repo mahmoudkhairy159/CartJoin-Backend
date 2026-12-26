@@ -125,6 +125,15 @@ Use one positive integer selector, `tenant_id` or `tenantId`, for a store. Omit 
 - Generic report periods default to the current UTC day. Supply `from` and `to` as calendar dates and select `daily`, `weekly` or `monthly`. An omitted end date repeats the start. For Admin reports, omit the store selector for the platform view or use one positive `tenantId` or `tenant_id`. Conflicting, empty, fractional or unknown values return 422 before enqueue. Tenant and Vendor reports use authenticated workspace scope.
 - [Commission records](Modules/Commission/README.md#api-endpoints) share validated filters across the three guards. Vendor fee summaries and manual credits remain separate.
 
+## Store and customer contracts
+
+- [Variant generation](Modules/Product/App/Http/Requests/Tenant/Product/GenerateVariantsRequest.php) accepts one row per attribute. Select distinct values from that store. A batch can contain up to 500 selected values and produce up to 500 combinations. Both creation and edits return translated attributes. The dashboard follows the paginated attribute list.
+- Store roles can grant `currencies.show` for reference data. Currency maintenance stays with platform administrators. Seller price changes require a variant in the current store and the seller’s own catalogue.
+- [Vendor order changes](Modules/Order/App/Services/OrderService.php) check the owner after locking the order and reload the same scoped lines as the detail page. Invoice cancellation checks the buyer and store on the child order as well as the invoice.
+- [Saved addresses](Modules/User/App/Services/UserAddressService.php) include delivery geography. The storefront clears its quote when an area becomes unavailable. The cart response includes only current cart-level wallet and loyalty reservations. A full cart rejects a move from the wishlist with 422 and keeps the saved item.
+- A return may have a mix of eligible and ineligible lines. An order-wide reason blocks the entire request. The server checks quantities again at preview and submission. The order deadline is the latest one across deliveries.
+- Only payment reviewers can request replay at `payment-reconciliation/unmatched-events/{event}/replay`. The normal verification and tenant checks still apply. A 202 response alone does not confirm a payment. A subscription payment return resolves its invoice within the authenticated store and sends a private, non-cacheable response.
+
 ## Storefront SEO
 
 Publish the SEO and Product module migrations before releasing the matching
