@@ -15,6 +15,7 @@ use Modules\Inventory\App\Contracts\InventoryServiceInterface;
 use Modules\Storefront\App\Contracts\DiscoveryServiceInterface;
 use Modules\Storefront\App\Jobs\ReconcileDiscovery;
 use Modules\Storefront\App\Jobs\SweepDiscoveryIndex;
+use Modules\Storefront\App\Models\DiscoveryOffer;
 use Modules\Storefront\App\Models\DiscoveryStore;
 use Modules\Storefront\App\Repositories\DiscoveryRepository;
 use Modules\Storefront\App\Support\DiscoveryOrigin;
@@ -31,6 +32,42 @@ use Tests\TestCase;
 final class DiscoveryTest extends TestCase
 {
     use CreatesActiveVariant, RefreshDatabase;
+
+    public function test_refused_discovery_decision_does_not_create_an_approval_receipt(): void
+    {
+        [$tenant, $variant] = $this->fixture();
+        $service = app(DiscoveryServiceInterface::class);
+        $tenant->run(function () use ($service, $tenant, $variant): void {
+            $service->optInStore($tenant->id, ['opted_in' => true, 'storefront_url' => 'https://shop.example.test']);
+            $service->optInOffer($tenant->id, $variant->product_id, true);
+        });
+        DiscoveryOffer::updating(static fn () => false);
+        try {
+            $this->approve($tenant, $variant->product_id);
+            self::fail('The offer was not saved.');
+        } catch (\RuntimeException $error) {
+            self::assertSame('DiscoveryOffer changes were rejected.', $error->getMessage());
+        }
+        $this->assertDatabaseMissing('discovery_reviews', ['tenant_id' => $tenant->id, 'product_id' => $variant->product_id]);
+        $this->assertDatabaseHas('discovery_reviews', ['tenant_id' => $tenant->id, 'product_id' => null]);
+        self::assertSame([], $service->browse()['offers']);
+    }
+
+    public function test_refused_discovery_store_change_keeps_the_approved_offer_visible(): void
+    {
+        [$tenant, $variant] = $this->fixture();
+        $this->publish($tenant, $variant->product_id);
+        $service = app(DiscoveryServiceInterface::class);
+        self::assertCount(1, $service->browse()['offers']);
+        DiscoveryStore::updating(static fn () => false);
+        try {
+            $tenant->run(fn () => $service->optInStore($tenant->id, ['opted_in' => false]));
+            self::fail('A refused store change must not withdraw its listings.');
+        } catch (\RuntimeException $error) {
+            self::assertSame('DiscoveryStore changes were rejected.', $error->getMessage());
+        }
+        self::assertCount(1, $service->browse()['offers']);
+    }
 
     public function test_public_browse_validates_search_and_continuation_for_both_directories(): void
     {
@@ -343,6 +380,12 @@ final class DiscoveryTest extends TestCase
         $admin = Admin::query()->first();
         $this->withToken(auth('admin-api')->login($admin))->getJson('/api/admin/v1/discovery')->assertOk()->assertJsonCount(1, 'data.stores');
         $this->putJson('/api/admin/v1/discovery/stores/'.$tenant->id, ['approved' => false])->assertUnprocessable();
+        $unlisted = Tenant::factory()->create();
+        $this->putJson('/api/admin/v1/discovery/stores/'.$unlisted->id, [
+            'approved' => false, 'revision' => 1, 'notes' => 'Store was never submitted.',
+        ])->assertNotFound();
+        $this->assertDatabaseMissing('discovery_stores', ['tenant_id' => $unlisted->id]);
+        $this->assertDatabaseMissing('discovery_reviews', ['tenant_id' => $unlisted->id]);
         $admin->role->update(['permission_type' => Role::PERMISSION_TYPE_CUSTOM, 'permissions' => []]);
         $admin->unsetRelation('role');
         $this->actingAs($admin, 'admin-api')->getJson('/api/admin/v1/discovery')->assertForbidden();

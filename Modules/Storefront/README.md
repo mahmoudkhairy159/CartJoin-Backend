@@ -24,3 +24,25 @@ The purchase overview uses the registered buyer's identity across stores.
 Vendor discovery requires approval in the selected workspace. Check
 `Tests/Feature/DiscoveryTest.php` and `Tests/Feature/StorefrontShopFiltersTest.php`
 for permission, visibility and malformed query cases.
+
+## Publication and measurement writes
+
+Discovery locks each store or offer before changing its revision. A decision
+and its review receipt commit together. Withdrawing seller consent removes
+that seller's cached listings in the same transaction. Reconciliation checks
+approval and consent again before writing a public listing.
+
+Shopping measurement records a view only after its journey sequence is
+stored. A rejected write leaves the event key available for retry. A customer
+withdrawal must persist before the endpoint confirms that collection is off.
+See the failure cases in `DiscoveryTest` and `ShoppingMeasurementTest`.
+
+The live design, its publication snapshot and the editor revision commit
+together. Footer changes remain drafts. A failed draft or settings revision
+write rolls back any accompanying live changes. Banner clicks update only
+the matching store and journey's impression.
+
+A back-in-stock notice and removal of the customer's watch share one
+transaction. If removal fails, the watch remains available for retry and
+the failed attempt leaves no duplicate notice. See `StockWatchTest` and
+`StorefrontPublicationTest`.

@@ -52,8 +52,7 @@ final readonly class BannerMeasurementService implements BannerMeasurementInterf
                 }
 
                 $viewHash = hash('sha256', strtolower($viewId));
-                $impressions = $this->impressions->journeyImpressions($context);
-                $existing = (clone $impressions)->where('view_hash', $viewHash)->first();
+                $existing = $this->impressions->findView($context, $viewHash);
                 if ($existing) {
                     if ((int) $existing->banner_id !== $bannerId || (int) $existing->placement !== $placement->value) {
                         return $ignored + ['error' => 'event_conflict'];
@@ -61,7 +60,7 @@ final readonly class BannerMeasurementService implements BannerMeasurementInterf
                     if (! $clicked || $existing->clicked_at !== null) {
                         return ['recorded' => true, 'duplicate' => true];
                     }
-                } elseif ($impressions->count() >= self::MAX_IMPRESSIONS_PER_JOURNEY) {
+                } elseif ($this->impressions->countViews($context) >= self::MAX_IMPRESSIONS_PER_JOURNEY) {
                     return $ignored;
                 }
 
@@ -72,12 +71,10 @@ final readonly class BannerMeasurementService implements BannerMeasurementInterf
 
                 $now = now()->utc()->format('Y-m-d H:i:s.u');
                 if ($existing) {
-                    $impressions->where('id', $existing->id)->update(['clicked_at' => $now]);
+                    $this->impressions->recordClick($context, (int) $existing->id, $now);
                 } else {
                     // A click can reach the server first. Its visible display shares the same view ID.
-                    $this->impressions->insert([
-                        'tenant_id' => $context->tenantId,
-                        'journey_id' => $context->journeyId,
+                    $this->impressions->insert($context, [
                         'banner_id' => $bannerId,
                         'placement' => $placement->value,
                         'view_hash' => $viewHash,
@@ -103,11 +100,9 @@ final readonly class BannerMeasurementService implements BannerMeasurementInterf
     {
         abort_unless($this->tenant->id() === $tenantId, 404);
         $retainedFrom = CarbonImmutable::now('UTC')->subDays(180)->startOfDay();
-        $aggregates = $this->impressions->aggregates($tenantId, $from->max($retainedFrom), $to, $retainedFrom);
-        $byPlacement = (clone $aggregates)->addSelect('i.placement')->groupBy('i.placement')->get()->keyBy('placement');
-        $banners = $aggregates->addSelect(['i.banner_id', 'i.placement'])
-            ->groupBy('i.banner_id', 'i.placement')->orderByDesc('impressions')
-            ->orderBy('i.banner_id')->orderBy('i.placement')->simplePaginate(25, ['*'], 'page', $page);
+        $start = $from->max($retainedFrom);
+        $byPlacement = $this->impressions->placementTotals($tenantId, $start, $to, $retainedFrom);
+        $banners = $this->impressions->bannerTotals($tenantId, $start, $to, $retainedFrom, $page);
         $titles = $this->impressions->titles($tenantId, $banners->getCollection()->pluck('banner_id')->unique()->all());
 
         return [

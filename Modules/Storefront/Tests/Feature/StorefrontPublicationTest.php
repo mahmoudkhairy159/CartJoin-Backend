@@ -5,12 +5,16 @@ declare(strict_types=1);
 namespace Modules\Storefront\Tests\Feature;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Modules\Settings\App\Models\SettingRevisionHead;
+use Modules\Storefront\App\Contracts\StorefrontDesignServiceInterface;
 use Modules\Storefront\App\Contracts\StorefrontSettingsServiceInterface;
 use Modules\Storefront\App\Models\StorefrontDesign;
 use Modules\Storefront\App\Models\StorefrontDesignPublication;
+use Modules\Storefront\App\Models\StorefrontSettings;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\TenantAdmin\App\Models\TenantAdmin;
 use Modules\TenantAdmin\App\Models\TenantRole;
+use PHPUnit\Framework\Attributes\TestWith;
 use Tests\TestCase;
 
 final class StorefrontPublicationTest extends TestCase
@@ -24,6 +28,46 @@ final class StorefrontPublicationTest extends TestCase
     private const PUBLIC_HOME = '/api/user/v1/storefront/home';
 
     private const PUBLIC_SETTINGS = '/api/user/v1/storefront/settings';
+
+    #[TestWith([StorefrontDesign::class])]
+    #[TestWith([StorefrontDesignPublication::class])]
+    public function test_refused_storefront_publication_preserves_the_previous_live_site(string $model): void
+    {
+        $tenant = Tenant::factory()->create();
+        $this->seedPresentation($tenant);
+        $model::saving(static fn () => false);
+        try {
+            $tenant->run(fn () => app(StorefrontDesignServiceInterface::class)->publish($tenant->id, 0));
+            self::fail('Publishing cannot skip the design or its revision history.');
+        } catch (\RuntimeException $error) {
+            self::assertSame(class_basename($model).' write was rejected.', $error->getMessage());
+        }
+        self::assertSame(0, StorefrontDesign::sole()->revision);
+        self::assertSame('Current store', StorefrontDesign::sole()->published['site_name']);
+        self::assertSame(0, StorefrontDesignPublication::count());
+    }
+
+    #[TestWith([StorefrontSettings::class])]
+    #[TestWith([StorefrontDesign::class])]
+    #[TestWith([SettingRevisionHead::class])]
+    public function test_refused_storefront_footer_or_revision_rolls_back_live_settings(string $model): void
+    {
+        $tenant = Tenant::factory()->create();
+        $this->seedPresentation($tenant);
+        $model::updating(static fn () => false);
+        try {
+            app(StorefrontSettingsServiceInterface::class)->update([
+                'announcement_bar_text' => 'Updated notice', 'footer_copyright_text' => 'Updated footer',
+            ], $tenant->id);
+            self::fail('Both settings changes must persist with the revision.');
+        } catch (\RuntimeException $error) {
+            self::assertSame(class_basename($model).' write was rejected.', $error->getMessage());
+        }
+        self::assertSame('Legacy notice', StorefrontSettings::sole()->announcement_bar_text);
+        self::assertSame(0, StorefrontDesign::sole()->revision);
+        self::assertArrayNotHasKey('footer', StorefrontDesign::sole()->draft);
+        $this->assertDatabaseMissing('audit_logs', ['event' => 'settings.revised', 'tenant_id' => $tenant->id]);
+    }
 
     public function test_home_uses_a_separate_permission_and_restores_the_previous_presentation_only_on_publish(): void
     {

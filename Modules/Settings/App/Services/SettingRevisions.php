@@ -72,13 +72,19 @@ final readonly class SettingRevisions implements SettingRevisionReadInterface
         return $head;
     }
 
+    /** Invalidate the other editor's revision within the caller's transaction. */
+    public function advanceRelated(string $group, int $tenantId): void
+    {
+        $this->repository->advance($this->repository->lock($group, $tenantId));
+    }
+
     public function record(SettingRevisionHead $head, array $changes, array $redactedKeys = [], ?string $reason = null): void
     {
         if ($changes === [] && $redactedKeys === []) {
             return;
         }
 
-        $head->increment('revision');
+        $this->repository->advance($head);
         $actor = Auth::user();
 
         $this->audit->recordTransactional($head->tenant_id, 'settings.revised', $head, [

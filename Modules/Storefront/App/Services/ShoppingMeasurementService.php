@@ -120,7 +120,7 @@ final class ShoppingMeasurementService implements ShoppingMeasurementRequestCont
                 $this->repo->lockTenant($tenantId);
                 $j = $this->repo->byToken($tenantId, hash('sha256', $token), true);
                 if ($j && $j->revoked_at === null) {
-                    $j->update(['revoked_at' => now()->utc()]);
+                    $this->repo->revoke($j);
                 }
             });
         }
@@ -227,7 +227,7 @@ final class ShoppingMeasurementService implements ShoppingMeasurementRequestCont
             $this->repo->lockTenant((int) $journey->tenant_id);
             $j = $this->repo->journey((int) $journey->tenant_id, (int) $journey->id, true);
             if ($j && $j->context_invalidated_at === null) {
-                $j->update(['context_invalidated_at' => now()->utc()]);
+                $this->repo->invalidateContext($j);
             }
         });
     }

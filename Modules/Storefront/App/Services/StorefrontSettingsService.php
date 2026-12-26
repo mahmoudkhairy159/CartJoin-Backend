@@ -109,7 +109,7 @@ class StorefrontSettingsService implements StorefrontSettingsServiceInterface
                 if ($next !== $previous) {
                     $draft = $design->draft;
                     $draft['footer'] = $next;
-                    $design->update(['draft' => $draft, 'revision' => $design->revision + 1]);
+                    $this->designs->saveRevision($design, ['draft' => $draft]);
                 }
                 $before->fill($previous);
                 $settings->fill($next);
@@ -121,7 +121,7 @@ class StorefrontSettingsService implements StorefrontSettingsServiceInterface
                     $this->cache->invalidate('tenant-settings', $tenantId);
                 }
                 if ((bool) $before->guest_checkout_enabled !== $enabled) {
-                    $this->revisions->lock('tenant', $tenantId, null)->increment('revision');
+                    $this->revisions->advanceRelated('tenant', $tenantId);
                 }
             }
 

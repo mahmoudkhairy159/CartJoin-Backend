@@ -20,12 +20,12 @@ use Modules\Storefront\App\Contracts\DiscoveryRepositoryInterface;
 use Modules\Storefront\App\Contracts\DiscoveryServiceInterface;
 use Modules\Storefront\App\Enums\DiscoveryStatus;
 use Modules\Storefront\App\Jobs\ReconcileDiscovery;
+use Modules\Storefront\App\Models\DiscoveryOffer;
 use Modules\Storefront\App\Models\DiscoveryStore;
 use Modules\Storefront\App\Support\DiscoveryOrigin;
 use Modules\Subscription\App\Contracts\EntitlementServiceInterface;
 use Modules\Tenant\App\Contracts\CommercePolicyInterface;
 use Modules\Tenant\App\Contracts\TenantDomainServiceInterface;
-use Modules\Tenant\App\Models\Tenant;
 
 final class DiscoveryService implements DiscoveryServiceInterface
 {
@@ -128,8 +128,7 @@ final class DiscoveryService implements DiscoveryServiceInterface
         if ($vendorId !== null) {
             $this->assertApprovedVendor($tenantId, $vendorId);
         }
-        $offers = $this->repo->offers($tenantId, $vendorId)
-            ->select('product_id', 'opted_in', 'status', 'revision', 'review_notes', 'synced_at', 'sync_error')->orderBy('id')->paginate($perPage, ['*'], 'page', $page);
+        $offers = $this->repo->workspaceOffers($tenantId, $vendorId, $page, $perPage);
         $names = $this->repo->productNames($tenantId, $offers->pluck('product_id')->all());
         $data = [];
         foreach ($offers as $offer) {
@@ -137,10 +136,10 @@ final class DiscoveryService implements DiscoveryServiceInterface
         }
         $pagination = ApiPagination::metadata($offers);
         if ($vendorId !== null) {
-            return ['opted_in' => (bool) $this->repo->vendorConsents($tenantId)->where('vendor_id', $vendorId)->value('opted_in'), 'offers' => $data, 'pagination' => $pagination];
+            return ['opted_in' => $this->repo->vendorOptedIn($tenantId, $vendorId), 'offers' => $data, 'pagination' => $pagination];
         }
 
-        return ['store' => $this->repo->stores($tenantId)->first(['opted_in', 'status', 'revision', 'storefront_url', 'review_notes']), 'offers' => $data, 'pagination' => $pagination];
+        return ['store' => $this->repo->workspaceStore($tenantId), 'offers' => $data, 'pagination' => $pagination];
     }
 
     public function catalog(int $tenantId, string $search, int $page, int $perPage = 20): array
@@ -157,7 +156,7 @@ final class DiscoveryService implements DiscoveryServiceInterface
     public function optInStore(int $tenantId, array $input): array
     {
         DB::transaction(function () use ($tenantId, $input): void {
-            $row = $this->repo->stores($tenantId)->lockForUpdate()->firstOrCreate(['tenant_id' => $tenantId]);
+            $row = $this->repo->lockPublication($tenantId, null, create: true);
             $url = isset($input['storefront_url']) ? rtrim($input['storefront_url'], '/') : $row->storefront_url;
             if ($input['opted_in'] && ! $url) {
                 throw ValidationException::withMessages(['storefront_url' => __('storefront::app.discovery.invalid-url')]);
@@ -165,11 +164,11 @@ final class DiscoveryService implements DiscoveryServiceInterface
             // A renewed merchant opt-in on a rejected store re-opens review even when the origin is unchanged.
             $renewed = (bool) $input['opted_in'] && (int) $row->status === DiscoveryStatus::REJECTED->value;
             $changed = $url !== $row->storefront_url || (! $row->opted_in && $input['opted_in']) || $renewed;
-            $row->forceFill(['opted_in' => (int) $input['opted_in'], 'storefront_url' => $url,
+            $this->repo->savePublication($row, ['opted_in' => (int) $input['opted_in'], 'storefront_url' => $url,
                 'revision' => (int) $row->revision + (($changed || (bool) $row->opted_in !== (bool) $input['opted_in']) ? 1 : 0),
-                ...($changed ? ['status' => DiscoveryStatus::PENDING->value, 'review_notes' => null, 'reviewed_by' => null, 'reviewed_at' => null] : [])])->save();
+                ...($changed ? ['status' => DiscoveryStatus::PENDING->value, 'review_notes' => null, 'reviewed_by' => null, 'reviewed_at' => null] : [])]);
             if ($changed || ! $input['opted_in']) {
-                $this->repo->offers($tenantId)->update(['public_payload' => null]);
+                $this->repo->withdrawPayloads($tenantId);
             }
         });
 
@@ -180,7 +179,7 @@ final class DiscoveryService implements DiscoveryServiceInterface
     {
         abort_unless($this->repo->product($tenantId, $productId), 404);
         DB::transaction(function () use ($tenantId, $productId, $optIn): void {
-            $row = $this->repo->offers($tenantId)->lockForUpdate()->firstOrCreate(['tenant_id' => $tenantId, 'product_id' => $productId]);
+            $row = $this->repo->lockPublication($tenantId, $productId, create: true);
             $renewed = $optIn && (int) $row->status === DiscoveryStatus::REJECTED->value;
             if ((bool) $row->opted_in === $optIn && ! $renewed) {
                 return;
@@ -190,7 +189,7 @@ final class DiscoveryService implements DiscoveryServiceInterface
             if ($optIn) {
                 $changes += ['status' => DiscoveryStatus::PENDING->value, 'review_notes' => null, 'reviewed_by' => null, 'reviewed_at' => null, 'approved_source_hash' => null];
             }
-            $row->forceFill($changes)->save();
+            $this->repo->savePublication($row, $changes);
         });
 
         return $this->workspace($tenantId);
@@ -198,33 +197,35 @@ final class DiscoveryService implements DiscoveryServiceInterface
 
     public function vendorConsent(int $tenantId, int $vendorId, bool $optIn): array
     {
-        $this->assertApprovedVendor($tenantId, $vendorId);
-        $this->repo->vendorConsents($tenantId)->updateOrInsert(['tenant_id' => $tenantId, 'vendor_id' => $vendorId], ['opted_in' => (int) $optIn, 'updated_at' => now(), 'created_at' => now()]);
-        if (! $optIn) {
-            $this->repo->offers($tenantId, $vendorId)->update(['public_payload' => null]);
-        }
+        DB::transaction(function () use ($tenantId, $vendorId, $optIn): void {
+            $this->assertApprovedVendor($tenantId, $vendorId);
+            $this->repo->recordVendorConsent($tenantId, $vendorId, $optIn);
+            if (! $optIn) {
+                $this->repo->withdrawPayloads($tenantId, $vendorId);
+            }
+        });
 
         return $this->workspace($tenantId, $vendorId);
     }
 
     public function review(int $tenantId, ?int $productId, bool $approved, string $notes, int $adminId, int $revision, ?string $sourceHash = null): array
     {
-        abort_unless(Tenant::withoutGlobalScopes()->whereKey($tenantId)->exists(), 404);
+        $tenant = $this->repo->discoveryTenants([$tenantId])->get($tenantId) ?? abort(404);
 
-        return $this->inTenant($tenantId, function () use ($tenantId, $productId, $approved, $notes, $adminId, $revision, $sourceHash): array {
+        return $this->context->run($tenant, Surface::CONSOLE, Origin::UNIT_OF_WORK, function () use ($tenantId, $productId, $approved, $notes, $adminId, $revision, $sourceHash): array {
             DB::transaction(function () use ($tenantId, $productId, $approved, $notes, $adminId, $revision, $sourceHash): void {
-                $query = $productId === null ? $this->repo->stores($tenantId) : $this->repo->offers($tenantId)->where('product_id', $productId);
-                $row = $query->lockForUpdate()->first();
-                abort_unless($row && (! $approved || $row->opted_in), 404);
+                $row = $this->repo->lockPublication($tenantId, $productId) ?? abort(404);
+                abort_unless(! $approved || $row->opted_in, 404);
                 abort_unless((int) $row->revision === $revision, 409);
                 if ($productId !== null) {
                     abort_unless($sourceHash !== null && hash_equals((string) $this->repo->sourceHash($tenantId, $productId, true), $sourceHash), 409);
                 }
-                $row->forceFill(['status' => $approved ? 2 : 3, 'revision' => $revision + 1, 'review_notes' => $notes, 'reviewed_by' => $adminId, 'reviewed_at' => now(),
-                    ...($productId !== null ? ['public_payload' => null, 'approved_source_hash' => $approved ? $sourceHash : null] : [])])->save();
-                $this->repo->reviewReceipt($tenantId, $productId, $approved ? 2 : 3, $notes, $adminId, $sourceHash);
+                $decision = $approved ? DiscoveryStatus::APPROVED : DiscoveryStatus::REJECTED;
+                $this->repo->savePublication($row, ['status' => $decision->value, 'revision' => $revision + 1, 'review_notes' => $notes, 'reviewed_by' => $adminId, 'reviewed_at' => now(),
+                    ...($productId !== null ? ['public_payload' => null, 'approved_source_hash' => $approved ? $sourceHash : null] : [])]);
+                $this->repo->reviewReceipt($tenantId, $productId, $decision->value, $notes, $adminId, $sourceHash);
                 if ($productId === null && ! $approved) {
-                    $this->repo->offers($tenantId)->update(['public_payload' => null]);
+                    $this->repo->withdrawPayloads($tenantId);
                 }
             });
 
@@ -246,17 +247,19 @@ final class DiscoveryService implements DiscoveryServiceInterface
 
     public function reconcile(int $tenantId): void
     {
-        $this->repo->offers($tenantId)->where('opted_in', 1)->where('status', DiscoveryStatus::APPROVED->value)->chunkById(100, function ($rows) use ($tenantId): void {
-            foreach ($rows as $row) {
-                DB::transaction(function () use ($tenantId, $row): void {
-                    $locked = $this->repo->offers($tenantId)->whereKey($row->id)->lockForUpdate()->first();
-                    if ($locked) {
-                        $payload = $this->publicOffer($tenantId, (int) $locked->product_id);
-                        $locked->forceFill(['public_payload' => $payload, 'synced_at' => now(), 'sync_error' => $payload === null ? 'not_eligible' : null])->save();
-                    }
-                }, 3);
-            }
-        });
+        foreach ($this->repo->reconciliationIds($tenantId) as $offerId) {
+            DB::transaction(function () use ($tenantId, $offerId): void {
+                $offer = $this->repo->lockApprovedOffer($tenantId, (int) $offerId);
+                if ($offer === null) {
+                    return;
+                }
+                $payload = $this->publicOffer($tenantId, $offer);
+                $this->repo->savePublication($offer, [
+                    'public_payload' => $payload, 'synced_at' => now(),
+                    'sync_error' => $payload === null ? 'not_eligible' : null,
+                ]);
+            }, 3);
+        }
     }
 
     public function purchases(int $userId, int $page, int $perPage = 20): array
@@ -315,16 +318,12 @@ final class DiscoveryService implements DiscoveryServiceInterface
 
     private function candidateTenants(Collection $candidates): Collection
     {
-        if ($candidates->isEmpty()) {
-            return collect();
-        }
-
-        return Tenant::withoutGlobalScopes()->whereKey($candidates->pluck('tenant_id')->unique()->all())->get()->keyBy('id');
+        return $this->repo->discoveryTenants($candidates->pluck('tenant_id')->unique()->all());
     }
 
     private function eligibleStore(int $tenantId): ?DiscoveryStore
     {
-        $store = $this->repo->stores($tenantId)->where('opted_in', 1)->where('status', DiscoveryStatus::APPROVED->value)->first();
+        $store = $this->repo->approvedStore($tenantId);
         if (! $store || ! $store->storefront_url || ! DiscoveryOrigin::allows($store->storefront_url)
             || ! $this->commerce->storefrontOpen($tenantId) || $this->repo->tenantInMaintenance($tenantId)
             || ! $this->entitlements->canStartSales($tenantId)) {
@@ -334,11 +333,11 @@ final class DiscoveryService implements DiscoveryServiceInterface
         return $store;
     }
 
-    private function publicOffer(int $tenantId, int $productId): ?array
+    private function publicOffer(int $tenantId, DiscoveryOffer $offer): ?array
     {
+        $productId = (int) $offer->product_id;
         $store = $this->eligibleStore($tenantId);
-        $offer = $this->repo->offers($tenantId)->where('product_id', $productId)->where('opted_in', 1)->where('status', 2)->first();
-        if (! $store || ! $offer) {
+        if (! $store) {
             return null;
         }
         $product = $this->repo->publishedProduct($tenantId, $productId);
@@ -349,7 +348,8 @@ final class DiscoveryService implements DiscoveryServiceInterface
         if (! $offer->approved_source_hash || ! hash_equals($offer->approved_source_hash, (string) $this->repo->sourceHash($tenantId, $productId))) {
             return null;
         }
-        if ($product->vendor_id && (! $this->commerce->canSellVendor($tenantId, (int) $product->vendor_id) || ! $this->repo->vendorConsents($tenantId)->where('vendor_id', $product->vendor_id)->where('opted_in', 1)->exists())) {
+        if ($product->vendor_id && (! $this->commerce->canSellVendor($tenantId, (int) $product->vendor_id)
+            || ! $this->repo->vendorOptedIn($tenantId, (int) $product->vendor_id))) {
             return null;
         }
 
@@ -364,9 +364,7 @@ final class DiscoveryService implements DiscoveryServiceInterface
             return [];
         }
 
-        $approved = $this->repo->offers($tenantId)->whereIn('id', $candidates->pluck('id'))
-            ->where('opted_in', 1)->where('status', DiscoveryStatus::APPROVED->value)
-            ->whereNotNull('approved_source_hash')->get(['id', 'tenant_id', 'product_id', 'approved_source_hash']);
+        $approved = $this->repo->approvedCandidates($tenantId, $candidates->pluck('id')->all());
         if ($approved->isEmpty()) {
             return [];
         }
@@ -374,8 +372,7 @@ final class DiscoveryService implements DiscoveryServiceInterface
         $products = $this->repo->publishedStockedProducts($tenantId, $approved->pluck('product_id')->all());
         $snapshots = $this->repo->sourceSnapshots($approved);
         $vendorIds = $products->pluck('vendor_id')->filter()->unique()->all();
-        $consentingVendors = $vendorIds === [] ? [] : $this->repo->vendorConsents($tenantId)->whereIn('vendor_id', $vendorIds)
-            ->where('opted_in', 1)->pluck('vendor_id')->map(fn ($vendorId) => (int) $vendorId)
+        $consentingVendors = $this->repo->consentingVendorIds($tenantId, $vendorIds)
             ->filter(fn (int $vendorId) => $this->commerce->canSellVendor($tenantId, $vendorId))->all();
         $vendorNames = $this->repo->vendorNames($consentingVendors);
 
@@ -409,16 +406,6 @@ final class DiscoveryService implements DiscoveryServiceInterface
             'seller_reference' => $product->vendor_id === null ? null : hash_hmac('sha256', "discovery-seller:{$tenantId}:{$product->vendor_id}", (string) config('app.key')),
             'image' => $product->image, 'image_variants' => $product->storedImageVariants(), 'shop_url' => $shopUrl,
             'product_path' => '/product/'.rawurlencode($slug)];
-    }
-
-    private function inTenant(int $tenantId, callable $callback): mixed
-    {
-        $tenant = Tenant::withoutGlobalScopes()->find($tenantId);
-        if (! $tenant) {
-            return null;
-        }
-
-        return $this->context->run($tenant, Surface::CONSOLE, Origin::UNIT_OF_WORK, $callback);
     }
 
     /** Native JSON storage may reorder object keys; values and scalar types remain strict. */

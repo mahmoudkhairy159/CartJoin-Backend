@@ -11,4 +11,6 @@ interface StorefrontDesignRepositoryInterface
     public function findForTenant(int $tenantId): ?StorefrontDesign;
 
     public function lockForTenant(int $tenantId): StorefrontDesign;
+
+    public function saveRevision(StorefrontDesign $design, array $changes): void;
 }

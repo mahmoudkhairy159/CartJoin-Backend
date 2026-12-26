@@ -13,5 +13,7 @@ interface SettingRevisionRepositoryInterface
 
     public function lock(string $group, ?int $tenantId): SettingRevisionHead;
 
+    public function advance(SettingRevisionHead $head): void;
+
     public function history(SettingRevisionHead $head): Builder;
 }

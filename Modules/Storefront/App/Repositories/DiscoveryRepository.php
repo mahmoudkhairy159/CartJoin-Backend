@@ -15,6 +15,7 @@ use Modules\Storefront\App\Contracts\DiscoveryRepositoryInterface;
 use Modules\Storefront\App\Enums\DiscoveryStatus;
 use Modules\Storefront\App\Models\DiscoveryOffer;
 use Modules\Storefront\App\Models\DiscoveryStore;
+use Modules\Tenant\App\Models\Tenant;
 use Prettus\Repository\Eloquent\BaseRepository;
 
 final class DiscoveryRepository extends BaseRepository implements DiscoveryRepositoryInterface
@@ -26,12 +27,12 @@ final class DiscoveryRepository extends BaseRepository implements DiscoveryRepos
         return DiscoveryOffer::class;
     }
 
-    public function stores(int $tenantId): Builder
+    private function stores(int $tenantId): Builder
     {
         return DiscoveryStore::query()->where('tenant_id', $tenantId);
     }
 
-    public function offers(int $tenantId, ?int $vendorId = null): Builder
+    private function offers(int $tenantId, ?int $vendorId = null): Builder
     {
         return DiscoveryOffer::query()->where('tenant_id', $tenantId)
             ->when($vendorId !== null, fn (Builder $offers) => $offers->whereIn('product_id',
@@ -79,7 +80,7 @@ final class DiscoveryRepository extends BaseRepository implements DiscoveryRepos
             ->matchingShopOptions(['inStock' => true])->orderBy('price')->orderBy('id')->first();
     }
 
-    public function vendorConsents(int $tenantId): \Illuminate\Database\Query\Builder
+    private function vendorConsents(int $tenantId): \Illuminate\Database\Query\Builder
     {
         return DB::table('discovery_vendor_consents')->where('tenant_id', $tenantId);
     }
@@ -252,5 +253,99 @@ final class DiscoveryRepository extends BaseRepository implements DiscoveryRepos
         $longerCollection = $stores->total() >= $offers->total() ? $stores : $offers;
 
         return ['stores' => $stores->items(), 'offers' => $offers->items(), 'pagination' => ApiPagination::metadata($longerCollection)];
+    }
+
+    public function workspaceOffers(int $tenantId, ?int $vendorId, int $page, int $perPage): LengthAwarePaginator
+    {
+        return $this->offers($tenantId, $vendorId)
+            ->select('product_id', 'opted_in', 'status', 'revision', 'review_notes', 'synced_at', 'sync_error')
+            ->orderBy('id')->paginate($perPage, ['*'], 'page', $page);
+    }
+
+    public function workspaceStore(int $tenantId): ?DiscoveryStore
+    {
+        return $this->stores($tenantId)->first(['opted_in', 'status', 'revision', 'storefront_url', 'review_notes']);
+    }
+
+    public function vendorOptedIn(int $tenantId, int $vendorId): bool
+    {
+        return $this->vendorConsents($tenantId)->where('vendor_id', $vendorId)->where('opted_in', 1)->exists();
+    }
+
+    public function consentingVendorIds(int $tenantId, array $vendorIds): Collection
+    {
+        return $vendorIds === [] ? collect() : $this->vendorConsents($tenantId)->whereIn('vendor_id', $vendorIds)
+            ->where('opted_in', 1)->pluck('vendor_id')->map(fn ($id) => (int) $id);
+    }
+
+    public function recordVendorConsent(int $tenantId, int $vendorId, bool $optIn): void
+    {
+        DB::table('discovery_vendor_consents')->upsert([[
+            'tenant_id' => $tenantId, 'vendor_id' => $vendorId, 'opted_in' => (int) $optIn,
+            'created_at' => now(), 'updated_at' => now(),
+        ]], ['tenant_id', 'vendor_id'], ['opted_in', 'updated_at']);
+    }
+
+    public function withdrawPayloads(int $tenantId, ?int $vendorId = null): void
+    {
+        $this->offers($tenantId, $vendorId)->update(['public_payload' => null]);
+    }
+
+    public function lockPublication(int $tenantId, ?int $productId, bool $create = false): DiscoveryStore|DiscoveryOffer|null
+    {
+        $identity = ['tenant_id' => $tenantId];
+        $query = $productId === null ? $this->stores($tenantId) : $this->offers($tenantId);
+        if ($productId !== null) {
+            $identity['product_id'] = $productId;
+        }
+        $query->lockForUpdate();
+        if (! $create) {
+            return $query->where($identity)->first();
+        }
+        $row = $query->firstOrCreate($identity);
+        if (! $row->exists) {
+            throw new \RuntimeException(class_basename($row).' creation was rejected.');
+        }
+
+        return $row;
+    }
+
+    public function savePublication(DiscoveryStore|DiscoveryOffer $row, array $changes): void
+    {
+        if (! $row->forceFill($changes)->save()) {
+            throw new \RuntimeException(class_basename($row).' changes were rejected.');
+        }
+    }
+
+    public function discoveryTenants(array $tenantIds): Collection
+    {
+        // Central reads resolve explicit candidates. Eligibility is checked inside each tenant context.
+        return $tenantIds === [] ? collect() : Tenant::withoutGlobalScopes()->whereKey($tenantIds)->get()->keyBy('id');
+    }
+
+    public function approvedStore(int $tenantId): ?DiscoveryStore
+    {
+        return $this->stores($tenantId)->where('opted_in', 1)->where('status', DiscoveryStatus::APPROVED->value)->first();
+    }
+
+    private function approvedOffers(int $tenantId): Builder
+    {
+        return $this->offers($tenantId)->where('opted_in', 1)->where('status', DiscoveryStatus::APPROVED->value);
+    }
+
+    public function approvedCandidates(int $tenantId, array $offerIds): Collection
+    {
+        return $this->approvedOffers($tenantId)->whereKey($offerIds)->whereNotNull('approved_source_hash')
+            ->get(['id', 'tenant_id', 'product_id', 'approved_source_hash']);
+    }
+
+    public function reconciliationIds(int $tenantId): iterable
+    {
+        return $this->approvedOffers($tenantId)->select('id')->lazyById(100)->pluck('id');
+    }
+
+    public function lockApprovedOffer(int $tenantId, int $offerId): ?DiscoveryOffer
+    {
+        return $this->approvedOffers($tenantId)->lockForUpdate()->find($offerId);
     }
 }

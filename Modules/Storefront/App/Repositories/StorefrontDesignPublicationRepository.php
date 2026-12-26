@@ -39,7 +39,7 @@ class StorefrontDesignPublicationRepository extends BaseRepository implements St
 
     public function record(StorefrontDesign $design, StorefrontPublicationScope $scope, array $legacy, ?int $actorId = null): void
     {
-        $this->model->newQuery()->create([
+        $publication = $this->model->newQuery()->create([
             'tenant_id' => (int) $design->tenant_id,
             'revision' => $design->revision,
             'scope' => $scope,
@@ -47,6 +47,9 @@ class StorefrontDesignPublicationRepository extends BaseRepository implements St
             'snapshot' => ['design' => $design->published, 'legacy' => $legacy],
             'published_at' => now(),
         ]);
+        if (! $publication->exists) {
+            throw new \RuntimeException('StorefrontDesignPublication write was rejected.');
+        }
     }
 
     private function scoped(int $tenantId, StorefrontPublicationScope $scope): Builder

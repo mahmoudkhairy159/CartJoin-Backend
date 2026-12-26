@@ -38,4 +38,10 @@ interface ShoppingMeasurementRepositoryInterface
     public function cleanup(): void;
 
     public function vendorApproved(int $tenantId, int $vendorId): bool;
+
+    public function revoke(ShoppingJourney $journey): void;
+
+    public function invalidateContext(ShoppingJourney $journey): void;
+
+    public function advanceSequence(ShoppingJourney $journey, bool $test, bool $limitReached): void;
 }

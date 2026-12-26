@@ -58,7 +58,12 @@ final class ShoppingMeasurementRepository extends CustomBaseRepository implement
 
     public function createJourney(array $attributes): ShoppingJourney
     {
-        return $this->model->newQuery()->create($attributes);
+        $journey = $this->model->newQuery()->create($attributes);
+        if (! $journey->exists) {
+            throw new \RuntimeException('ShoppingJourney creation was rejected.');
+        }
+
+        return $journey;
     }
 
     public function visibleProduct(int $tenantId, int $productId): ?array
@@ -85,7 +90,7 @@ final class ShoppingMeasurementRepository extends CustomBaseRepository implement
 
     public function bind(ShoppingJourney $journey, int $kind, string $hash): void
     {
-        $journey->update(['actor_kind' => $kind, 'actor_hash' => $hash]);
+        $this->saveJourney($journey, ['actor_kind' => $kind, 'actor_hash' => $hash]);
         DB::table('shopping_journey_bindings')->insert(['tenant_id' => $journey->tenant_id, 'journey_id' => $journey->id, 'actor_kind' => $kind, 'actor_hash' => $hash, 'observed_at' => now()->utc()->format('Y-m-d H:i:s.u')]);
     }
 
@@ -169,5 +174,34 @@ final class ShoppingMeasurementRepository extends CustomBaseRepository implement
     public function vendorApproved(int $tenantId, int $vendorId): bool
     {
         return DB::table('tenant_vendors')->where(['tenant_id' => $tenantId, 'vendor_id' => $vendorId, 'status' => TenantVendorStatus::APPROVED->value])->exists();
+    }
+
+    public function revoke(ShoppingJourney $journey): void
+    {
+        $this->saveJourney($journey, ['revoked_at' => now()->utc()]);
+    }
+
+    public function invalidateContext(ShoppingJourney $journey): void
+    {
+        $this->saveJourney($journey, ['context_invalidated_at' => now()->utc()]);
+    }
+
+    public function advanceSequence(ShoppingJourney $journey, bool $test, bool $limitReached): void
+    {
+        $changes = ['next_sequence' => $journey->next_sequence + 1];
+        if ($test && ! $journey->is_test) {
+            $changes += ['is_test' => 1, 'test_marked_at' => now()->utc()];
+        }
+        if ($limitReached && $journey->event_limit_reached_at === null) {
+            $changes['event_limit_reached_at'] = now()->utc();
+        }
+        $this->saveJourney($journey, $changes);
+    }
+
+    private function saveJourney(ShoppingJourney $journey, array $changes): void
+    {
+        if (! $journey->update($changes)) {
+            throw new \RuntimeException('ShoppingJourney changes were rejected.');
+        }
     }
 }

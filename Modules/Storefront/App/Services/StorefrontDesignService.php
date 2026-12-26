@@ -180,12 +180,12 @@ final readonly class StorefrontDesignService implements StorefrontDesignServiceI
             $values = $change($row);
             $actor = Auth::guard('tenant-api')->user();
             if (array_key_exists('draft', $values) && ($row->draft['footer'] ?? null) !== ($values['draft']['footer'] ?? null)) {
-                $this->settingRevisions->lock('storefront', $tenantId, null)->increment('revision');
+                $this->settingRevisions->advanceRelated('storefront', $tenantId);
             }
             if (array_key_exists('published', $values) && ! $this->publications->baselineExists($tenantId)) {
                 $this->publications->record($row, StorefrontPublicationScope::BASELINE, $this->legacyPresentation($tenantId));
             }
-            $row->update(['revision' => $revision + 1] + $values);
+            $this->repository->saveRevision($row, $values);
             if (array_key_exists('published', $values)) {
                 $this->publications->record($row, $scope, $this->legacyPresentation($tenantId), $actor?->id);
             }

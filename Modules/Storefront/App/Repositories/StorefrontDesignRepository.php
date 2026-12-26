@@ -25,7 +25,7 @@ class StorefrontDesignRepository extends BaseRepository implements StorefrontDes
 
     public function advanceRevision(int $tenantId): void
     {
-        $this->lockForTenant($tenantId)->increment('revision');
+        $this->saveRevision($this->lockForTenant($tenantId), []);
     }
 
     public function lockForTenant(int $tenantId): StorefrontDesign
@@ -40,5 +40,12 @@ class StorefrontDesignRepository extends BaseRepository implements StorefrontDes
         ], ['tenant_id'], ['tenant_id']);
 
         return $this->model->newQuery()->where('tenant_id', $tenantId)->lockForUpdate()->firstOrFail();
+    }
+
+    public function saveRevision(StorefrontDesign $design, array $changes): void
+    {
+        if (! $design->update(['revision' => $design->revision + 1] + $changes)) {
+            throw new \RuntimeException('StorefrontDesign write was rejected.');
+        }
     }
 }

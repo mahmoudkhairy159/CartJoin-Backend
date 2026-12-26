@@ -21,6 +21,7 @@ use Modules\Storefront\App\Contracts\ShoppingFunnelReadInterface;
 use Modules\Storefront\App\Contracts\ShoppingFunnelRecorderInterface;
 use Modules\Storefront\App\Contracts\ShoppingMeasurementRequestContextInterface;
 use Modules\Storefront\App\Contracts\ShoppingMeasurementServiceInterface;
+use Modules\Storefront\App\Models\ShoppingJourney;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\TenantAdmin\App\Models\TenantAdmin;
 use Modules\TenantAdmin\App\Models\TenantRole;
@@ -85,6 +86,38 @@ final class ShoppingMeasurementTest extends TestCase
         $this->getJson(self::BASE.'/journeys/current')->assertOk()->assertJsonMissingPath('data.token')->assertJsonPath('data.status', 'active');
         $this->travel(24)->hours();
         $this->getJson(self::BASE.'/journeys/current')->assertOk()->assertJsonPath('data.status', 'expired');
+    }
+
+    public function test_refused_journey_sequence_does_not_record_a_view_or_consume_its_key(): void
+    {
+        $this->enable();
+        $this->withHeader('X-Shopping-Journey', $this->grant()['token']);
+        $path = self::BASE.'/product-views/'.$this->product()->id;
+        $event = ['event_id' => (string) Str::uuid()];
+        $veto = true;
+        ShoppingJourney::updating(static function (ShoppingJourney $journey) use (&$veto): bool {
+            return ! $veto || ! $journey->isDirty('next_sequence');
+        });
+        $this->postJson($path, $event)->assertStatus(202)->assertJsonPath('data.recorded', false);
+        $this->assertDatabaseCount('shopping_funnel_events', 0);
+        $veto = false;
+        $this->postJson($path, $event)->assertStatus(202)->assertJsonPath('data.recorded', true)->assertJsonPath('data.duplicate', false);
+        $this->assertDatabaseHas('shopping_funnel_events', ['tenant_id' => $this->tenant->id, 'sequence' => 1]);
+    }
+
+    public function test_refused_journey_withdrawal_cannot_report_success(): void
+    {
+        $this->enable();
+        $this->withHeader('X-Shopping-Journey', $this->grant()['token']);
+        ShoppingJourney::updating(static fn () => false);
+        $this->withoutExceptionHandling();
+        try {
+            $this->deleteJson(self::BASE.'/journeys/current');
+            self::fail('A refused withdrawal must surface the persistence error.');
+        } catch (\RuntimeException $error) {
+            self::assertSame('ShoppingJourney changes were rejected.', $error->getMessage());
+        }
+        self::assertNull(DB::table('shopping_journeys')->sole()->revoked_at);
     }
 
     public function test_only_current_eligible_product_views_are_retained_and_duplicates_are_immutable(): void

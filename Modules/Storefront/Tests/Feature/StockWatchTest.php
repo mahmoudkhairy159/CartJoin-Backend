@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Storefront\Tests\Feature;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\DB;
 use Modules\Cart\Tests\Concerns\CreatesActiveVariant;
 use Modules\Currency\App\Models\Currency;
@@ -12,6 +13,7 @@ use Modules\Inventory\App\Contracts\InventoryServiceInterface;
 use Modules\Notification\App\Contracts\NotificationServiceInterface;
 use Modules\Storefront\App\Contracts\StockWatchServiceInterface;
 use Modules\Storefront\App\Contracts\StorefrontCompositionServiceInterface;
+use Modules\Storefront\App\Models\StockWatch;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\User\App\Models\User;
 use Tests\TestCase;
@@ -60,6 +62,39 @@ final class StockWatchTest extends TestCase
 
         $detail = app(StorefrontCompositionServiceInterface::class)->productDetail('owned-product', $tenant->id, 'en', $usd->id);
         self::assertSame([$variant->id], collect($detail['product']['variants'])->pluck('id')->all());
+    }
+
+    public function test_refused_stock_watch_write_cannot_leave_a_duplicate_notice_on_retry(): void
+    {
+        Bus::fake();
+        $tenant = Tenant::factory()->create();
+        $buyer = User::factory()->create();
+        DB::table('tenant_customers')->insert(['tenant_id' => $tenant->id, 'user_id' => $buyer->id]);
+        $variant = $this->createActiveVariant($tenant->id);
+        $variant->product->forceFill(['published_at' => now()->subMinute()])->save();
+        $stock = app(InventoryServiceInterface::class);
+        $balance = $stock->getOrCreateBalance($variant->id, $stock->getDefaultLocation($tenant->id)->id, $tenant->id);
+        $balance->update(['on_hand' => 0]);
+        $service = app(StockWatchServiceInterface::class);
+        $service->update($tenant->id, $buyer->id, $variant->id, true);
+        $balance->update(['on_hand' => 2]);
+        $veto = true;
+        StockWatch::deleting(static function () use (&$veto): bool {
+            return ! $veto;
+        });
+        try {
+            $tenant->run(fn () => $service->notifyAvailable($tenant->id));
+            self::fail('A notice cannot commit with an outstanding stock watch.');
+        } catch (\RuntimeException $error) {
+            self::assertSame('StockWatch deletion was rejected.', $error->getMessage());
+        }
+        self::assertTrue($service->watching($tenant->id, $buyer->id, $variant->id));
+        $this->assertDatabaseCount('system_notifications', 0);
+        $veto = false;
+        $tenant->run(fn () => $service->notifyAvailable($tenant->id));
+        $tenant->run(fn () => $service->notifyAvailable($tenant->id));
+        $this->assertDatabaseCount('system_notifications', 1);
+        self::assertFalse($service->watching($tenant->id, $buyer->id, $variant->id));
     }
 
     public function test_only_subscribed_buyer_is_notified_once_after_stock_returns(): void

@@ -14,6 +14,8 @@ use Modules\Storefront\App\Support\ShoppingMeasurementTransaction;
 
 final readonly class ShoppingFunnelRecorder implements ShoppingFunnelRecorderInterface
 {
+    private const EVENT_LIMIT = 200;
+
     public function __construct(private ShoppingMeasurementRepositoryInterface $repo, private ShoppingMeasurementService $measurement) {}
 
     public function productViewed(ShoppingJourneyContext $context, int $productId, string $eventId): array
@@ -147,22 +149,17 @@ final readonly class ShoppingFunnelRecorder implements ShoppingFunnelRecorderInt
                 if ($old) {
                     return hash_equals($old->payload_hash, $hash) ? ['id' => (int) $old->id, 'duplicate' => true] : ['error' => 'event_conflict'];
                 }
-                if ($j->next_sequence >= 200) {
+                if ($j->next_sequence >= self::EVENT_LIMIT) {
                     return [];
                 }
                 if ($ownerOperation && $j->actor_kind === ShoppingMeasurementActor::ANONYMOUS->value) {
                     if ($context->actor === ShoppingMeasurementActor::ANONYMOUS) {
                         return [];
-                    }$this->repo->bind($j, $context->actor->value, $context->principalHash);
+                    }
+                    $this->repo->bind($j, $context->actor->value, $context->principalHash);
                 }
                 $test = $j->is_test || (bool) config('storefront.measurement_source_is_test', false);
-                if ($test && ! $j->is_test) {
-                    $j->forceFill(['is_test' => 1, 'test_marked_at' => now()->utc()]);
-                }
-                $j->forceFill(['next_sequence' => $j->next_sequence + 1]);
-                if ($j->next_sequence >= 200 && $j->event_limit_reached_at === null) {
-                    $j->event_limit_reached_at = now()->utc();
-                }$j->save();
+                $this->repo->advanceSequence($j, $test, $j->next_sequence + 1 >= self::EVENT_LIMIT);
                 $now = now()->utc()->format('Y-m-d H:i:s.u');
                 $id = $this->repo->insertEvent(['tenant_id' => $context->tenantId, 'journey_id' => $context->journeyId, 'kind' => $stage->value, 'sequence' => $j->next_sequence, 'key_hash' => $keyHash, 'payload_hash' => $hash,
                     'product_id' => $payload['product_id'] ?? null, 'variant_id' => $payload['variant_id'] ?? null, 'cart_id' => $payload['cart_id'] ?? null, 'invoice_id' => $payload['invoice_id'] ?? null, 'submission_receipt_id' => $payload['submission_receipt_id'] ?? null,

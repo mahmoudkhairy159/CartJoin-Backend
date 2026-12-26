@@ -60,9 +60,14 @@ class StorefrontSettingsRepository extends CustomBaseRepository implements Store
     {
         // tenant_id is stamped from the caller's resolved context and can
         // never be overridden by a stray key in $attributes.
-        return $this->model->newQuery()->create(
+        $settings = $this->model->newQuery()->create(
             array_merge($attributes, ['tenant_id' => $tenantId])
         );
+        if (! $settings->exists) {
+            throw new \RuntimeException('StorefrontSettings write was rejected.');
+        }
+
+        return $settings;
     }
 
     /**
@@ -81,7 +86,9 @@ class StorefrontSettingsRepository extends CustomBaseRepository implements Store
         // tenant_id can never be overwritten by the body (Principle I).
         unset($attributes['tenant_id']);
 
-        $settings->update($attributes);
+        if (! $settings->update($attributes)) {
+            throw new \RuntimeException('StorefrontSettings write was rejected.');
+        }
 
         return $settings->refresh();
     }

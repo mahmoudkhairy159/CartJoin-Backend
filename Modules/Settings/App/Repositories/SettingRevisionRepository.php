@@ -29,6 +29,13 @@ final class SettingRevisionRepository extends CustomBaseRepository implements Se
         return $this->heads($group, $tenantId)->lockForUpdate()->firstOrFail();
     }
 
+    public function advance(SettingRevisionHead $head): void
+    {
+        if (! $head->exists || $head->increment('revision') !== 1) {
+            throw new \RuntimeException('SettingRevisionHead write was rejected.');
+        }
+    }
+
     public function history(SettingRevisionHead $head): Builder
     {
         return AuditLog::query()->where('tenant_id', $head->tenant_id)
