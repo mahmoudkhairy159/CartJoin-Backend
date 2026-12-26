@@ -18,14 +18,11 @@ final class ReconciliationRoutes
             ->middleware($guard.':'.$resource.'.show')->group(function () use ($area, $resource, $admin, $guard): void {
                 Route::get('/', 'index')->defaults('area', $area)->name('index');
                 Route::get('/{case}', 'show')->whereUuid('case')->defaults('area', $area)->name('show');
-                // BE-3 item 4: replay a stored unmatched webhook event once
-                // it resolves to a payment. Tenant scoping (own payments
-                // only) is enforced in the controller/service; unresolved
-                // events are visible only to the admin surface, which uses
-                // the admin `payment-reconciliation.review` key.
-                Route::post('unmatched-events/{event}/replay', 'replayUnmatchedEvent')
-                    ->whereNumber('event')->defaults('area', $area)
-                    ->middleware($guard.':'.$resource.'.review')->name('unmatched-events.replay');
+                if ($area === 'payment') {
+                    Route::post('unmatched-events/{event}/replay', 'replayUnmatchedEvent')
+                        ->whereNumber('event')
+                        ->middleware($guard.':'.$resource.'.review')->name('unmatched-events.replay');
+                }
                 if ($admin) {
                     return;
                 }
