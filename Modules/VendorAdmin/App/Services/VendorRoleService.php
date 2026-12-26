@@ -6,8 +6,10 @@ namespace Modules\VendorAdmin\App\Services;
 
 use Exception;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Modules\BaseModule\App\Services\BaseService;
 use Modules\VendorAdmin\App\Contracts\VendorRoleRepositoryInterface;
 use Modules\VendorAdmin\App\Contracts\VendorRoleServiceInterface;
@@ -80,7 +82,7 @@ class VendorRoleService extends BaseService implements VendorRoleServiceInterfac
         $role = $this->vendorRoleRepository->getOneById($id, $with, $selected, $withCount);
 
         if (! $role) {
-            throw new Exception(__('basemodule::app.not-found'), 404);
+            throw new ModelNotFoundException;
         }
 
         return $role;
@@ -146,7 +148,9 @@ class VendorRoleService extends BaseService implements VendorRoleServiceInterfac
             }
 
             if ($this->vendorRoleRepository->assignedIncludingRemoved($role)) {
-                throw new Exception(__('vendoradmin::app.vendor.vendor_roles.cannot-delete-assigned-role'));
+                throw ValidationException::withMessages([
+                    'role' => __('vendoradmin::app.vendor.vendor_roles.cannot-delete-assigned-role'),
+                ]);
             }
 
             if (! $this->vendorRoleRepository->deleteOne($id)) {
@@ -171,7 +175,7 @@ class VendorRoleService extends BaseService implements VendorRoleServiceInterfac
         $this->privilegePolicy->lockVendors($vendorId);
 
         return $this->vendorRoleRepository->lockForVendor($vendorId, $id)
-            ?? throw new Exception(__('basemodule::app.not-found'), 404);
+            ?? throw new ModelNotFoundException;
     }
 
     private function grants(VendorRole $role): array

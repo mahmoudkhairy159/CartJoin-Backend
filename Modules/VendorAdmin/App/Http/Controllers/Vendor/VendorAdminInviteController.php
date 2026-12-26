@@ -7,8 +7,10 @@ namespace Modules\VendorAdmin\App\Http\Controllers\Vendor;
 use App\Contracts\Tenancy\TenantContextInterface;
 use App\Http\Controllers\Controller;
 use App\Traits\ApiResponseTrait;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Validation\ValidationException;
 use Modules\VendorAdmin\App\Contracts\VendorAdminInviteServiceInterface;
 use Modules\VendorAdmin\App\Exceptions\VendorAdminPrivilegeDeniedException;
 use Modules\VendorAdmin\App\Http\Requests\Vendor\VendorAdminInvite\AcceptVendorAdminInviteRequest;
@@ -39,20 +41,6 @@ class VendorAdminInviteController extends Controller
         $this->middleware(['vendorPermission:vendor-staff.destroy'])->only(['revoke']);
     }
 
-    protected function handleNotFoundException(\Exception $e): JsonResponse
-    {
-        if (str_contains(strtolower($e->getMessage()), 'not found')) {
-            return $this->errorResponse([], __('basemodule::app.not-found'), 404);
-        }
-
-        return $this->errorResponse([$e->getMessage()], __('basemodule::app.something-went-wrong'), 500);
-    }
-
-    protected function internalServerErrorResponse(\Exception $e): JsonResponse
-    {
-        return $this->errorResponse([$e->getMessage()], __('basemodule::app.something-went-wrong'), 500);
-    }
-
     protected function actor(): ?VendorAdmin
     {
         return Auth::guard('vendor-api')->user();
@@ -74,9 +62,7 @@ class VendorAdminInviteController extends Controller
 
             return $this->successResponse(new VendorAdminInviteCollection($data));
         } catch (\Exception $e) {
-            report($e);
-
-            return $this->errorResponse([], __('basemodule::app.something-went-wrong'), 500);
+            return $this->inviteFailure($e);
         }
     }
 
@@ -86,10 +72,8 @@ class VendorAdminInviteController extends Controller
             $this->inviteService->invite($request->validated(), $this->actor(), $this->workspaceId());
 
             return $this->messageResponse(__('vendoradmin::app.vendor.vendor_staff.invite.sent-successfully'), true, 201);
-        } catch (VendorAdminPrivilegeDeniedException $e) {
-            return $this->errorResponse([], $e->getMessage(), 403);
         } catch (\Exception $e) {
-            return $this->errorResponse([], $e->getMessage(), 422);
+            return $this->inviteFailure($e);
         }
     }
 
@@ -99,10 +83,8 @@ class VendorAdminInviteController extends Controller
             $this->inviteService->resend($id, $this->actor(), $this->workspaceId());
 
             return $this->messageResponse(__('vendoradmin::app.vendor.vendor_staff.invite.resent-successfully'), true, 200);
-        } catch (VendorAdminPrivilegeDeniedException $e) {
-            return $this->errorResponse([], $e->getMessage(), 403);
         } catch (\Exception $e) {
-            return $this->handleNotFoundException($e);
+            return $this->inviteFailure($e);
         }
     }
 
@@ -113,7 +95,7 @@ class VendorAdminInviteController extends Controller
 
             return $this->messageResponse(__('vendoradmin::app.vendor.vendor_staff.invite.revoked-successfully'), true, 200);
         } catch (\Exception $e) {
-            return $this->handleNotFoundException($e);
+            return $this->inviteFailure($e);
         }
     }
 
@@ -126,8 +108,27 @@ class VendorAdminInviteController extends Controller
             $this->inviteService->accept($request->validated('token'), $request->validated());
 
             return $this->messageResponse(__('vendoradmin::app.vendor.vendor_staff.invite.accepted-successfully'), true, 201);
+        } catch (VendorAdminPrivilegeDeniedException) {
+            return $this->errorResponse([], __('vendoradmin::app.vendor.vendor_staff.invite.grant-changed'), 422);
         } catch (\Exception $e) {
+            return $this->inviteFailure($e);
+        }
+    }
+
+    private function inviteFailure(\Exception $e): JsonResponse
+    {
+        if ($e instanceof ModelNotFoundException) {
+            return $this->errorResponse([], __('basemodule::app.not-found'), 404);
+        }
+        if ($e instanceof VendorAdminPrivilegeDeniedException) {
+            return $this->errorResponse([], $e->getMessage(), 403);
+        }
+        if ($e instanceof ValidationException) {
             return $this->errorResponse([], $e->getMessage(), 422);
         }
+
+        logger()->error('Vendor invitation failed.', ['exception_type' => $e::class]);
+
+        return $this->errorResponse([], __('basemodule::app.something-went-wrong'), 500);
     }
 }

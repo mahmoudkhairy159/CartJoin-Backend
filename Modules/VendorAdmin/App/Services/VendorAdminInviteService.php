@@ -5,11 +5,12 @@ declare(strict_types=1);
 namespace Modules\VendorAdmin\App\Services;
 
 use App\Support\ApiPagination;
-use Exception;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Modules\VendorAdmin\App\Contracts\VendorAdminInviteRepositoryInterface;
 use Modules\VendorAdmin\App\Contracts\VendorAdminInviteServiceInterface;
 use Modules\VendorAdmin\App\Contracts\VendorAdminRepositoryInterface;
@@ -89,7 +90,7 @@ class VendorAdminInviteService implements VendorAdminInviteServiceInterface
             $actor = $this->inviter((int) $actor->id, $vendorId, $tenantId);
             $invite = $this->findOwnedInvite($id, $actor);
             if ($invite->accepted_at !== null) {
-                throw new Exception(__('vendoradmin::app.vendor.vendor_staff.invite.already-accepted'));
+                throw ValidationException::withMessages(['invite' => __('vendoradmin::app.vendor.vendor_staff.invite.already-accepted')]);
             }
             $this->assertEmailAvailable($invite->email);
             $role = $this->grantedRole($invite->role_id, $actor);
@@ -119,7 +120,7 @@ class VendorAdminInviteService implements VendorAdminInviteServiceInterface
             $actor = $this->privilegePolicy->currentActor((int) $actor->id, $vendorId, 'vendor-staff.destroy');
             $invite = $this->findOwnedInvite($id, $actor);
             if ($invite->accepted_at !== null) {
-                throw new Exception(__('vendoradmin::app.vendor.vendor_staff.invite.already-accepted'));
+                throw ValidationException::withMessages(['invite' => __('vendoradmin::app.vendor.vendor_staff.invite.already-accepted')]);
             }
 
             $this->inviteRepository->persist($invite, ['revoked_at' => now()]);
@@ -134,7 +135,7 @@ class VendorAdminInviteService implements VendorAdminInviteServiceInterface
         $tokenHash = hash('sha256', $token);
         $vendorId = $this->inviteRepository->vendorForToken($tokenHash);
         if ($vendorId === null) {
-            throw new Exception(__('vendoradmin::app.vendor.vendor_staff.invite.invalid-token'));
+            throw ValidationException::withMessages(['invite' => __('vendoradmin::app.vendor.vendor_staff.invite.invalid-token')]);
         }
 
         return DB::transaction(function () use ($tokenHash, $vendorId, $data) {
@@ -144,29 +145,29 @@ class VendorAdminInviteService implements VendorAdminInviteServiceInterface
             $invite = $this->inviteRepository->lockByToken($vendorId, $tokenHash);
 
             if ($invite === null) {
-                throw new Exception(__('vendoradmin::app.vendor.vendor_staff.invite.invalid-token'));
+                throw ValidationException::withMessages(['invite' => __('vendoradmin::app.vendor.vendor_staff.invite.invalid-token')]);
             }
 
             if ($invite->accepted_at !== null) {
-                throw new Exception(__('vendoradmin::app.vendor.vendor_staff.invite.already-accepted'));
+                throw ValidationException::withMessages(['invite' => __('vendoradmin::app.vendor.vendor_staff.invite.already-accepted')]);
             }
 
             if ($invite->revoked_at !== null) {
-                throw new Exception(__('vendoradmin::app.vendor.vendor_staff.invite.revoked'));
+                throw ValidationException::withMessages(['invite' => __('vendoradmin::app.vendor.vendor_staff.invite.revoked')]);
             }
 
             if ($invite->expires_at === null || $invite->expires_at->isPast()) {
-                throw new Exception(__('vendoradmin::app.vendor.vendor_staff.invite.expired'));
+                throw ValidationException::withMessages(['invite' => __('vendoradmin::app.vendor.vendor_staff.invite.expired')]);
             }
 
             if ($invite->origin_tenant_id === null || $invite->role_grant_fingerprint === null
                 || $invite->invited_by_type !== VendorAdmin::class) {
-                throw new Exception(__('vendoradmin::app.vendor.vendor_staff.invite.grant-changed'));
+                throw ValidationException::withMessages(['invite' => __('vendoradmin::app.vendor.vendor_staff.invite.grant-changed')]);
             }
             $inviter = $this->inviter((int) $invite->invited_by_id, $vendorId, (int) $invite->origin_tenant_id);
             $role = $this->grantedRole($invite->role_id, $inviter);
             if (! hash_equals($invite->role_grant_fingerprint, $this->grantFingerprint($role))) {
-                throw new Exception(__('vendoradmin::app.vendor.vendor_staff.invite.grant-changed'));
+                throw ValidationException::withMessages(['invite' => __('vendoradmin::app.vendor.vendor_staff.invite.grant-changed')]);
             }
             $this->assertEmailAvailable($invite->email);
 
@@ -195,7 +196,7 @@ class VendorAdminInviteService implements VendorAdminInviteServiceInterface
         $invite = $this->inviteRepository->lockOwned((int) $actor->vendor_id, $id);
 
         if ($invite === null) {
-            throw new Exception(__('basemodule::app.not-found'));
+            throw new ModelNotFoundException;
         }
 
         return $invite;
@@ -216,7 +217,7 @@ class VendorAdminInviteService implements VendorAdminInviteServiceInterface
 
         $role = $this->roles->lockForVendor((int) $actor->vendor_id, $id);
         if ($role === null) {
-            throw new Exception(__('vendoradmin::app.vendor.vendor_staff.invite.invalid-role'));
+            throw ValidationException::withMessages(['role_id' => __('vendoradmin::app.vendor.vendor_staff.invite.invalid-role')]);
         }
         $this->privilegePolicy->assertCanAssignRole($actor, $role);
 
@@ -234,7 +235,7 @@ class VendorAdminInviteService implements VendorAdminInviteServiceInterface
     private function assertEmailAvailable(string $email): void
     {
         if ($this->staff->emailInUse($email)) {
-            throw new Exception(__('vendoradmin::app.vendor.vendor_staff.invite.already-staff'));
+            throw ValidationException::withMessages(['email' => __('vendoradmin::app.vendor.vendor_staff.invite.already-staff')]);
         }
     }
 

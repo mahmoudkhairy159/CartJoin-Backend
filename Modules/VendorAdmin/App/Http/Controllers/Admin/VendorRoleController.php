@@ -7,6 +7,7 @@ namespace Modules\VendorAdmin\App\Http\Controllers\Admin;
 use App\Support\AdminDropdown;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Validation\ValidationException;
 use Modules\BaseModule\App\Http\Controllers\BaseController;
 use Modules\BaseModule\App\Http\Requests\Admin\AdminResourceIndexRequest;
 use Modules\VendorAdmin\App\Contracts\VendorRoleServiceInterface;
@@ -133,8 +134,7 @@ class VendorRoleController extends BaseController
 
     protected function internalServerErrorResponse(\Exception $e): JsonResponse
     {
-        if ($e instanceof VendorAdminPrivilegeDeniedException
-            || $e->getMessage() === __('vendoradmin::app.vendor.vendor_roles.cannot-delete-assigned-role')) {
+        if ($e instanceof VendorAdminPrivilegeDeniedException || $e instanceof ValidationException) {
             return $this->errorResponse([], $e->getMessage(), 422);
         }
 

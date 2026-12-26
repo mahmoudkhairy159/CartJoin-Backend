@@ -8,8 +8,10 @@ use App\Http\Controllers\Controller;
 use App\Support\AdminDropdown;
 use App\Traits\ApiResponseTrait;
 use Exception;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Validation\ValidationException;
 use Modules\VendorAdmin\App\Contracts\VendorRoleServiceInterface;
 use Modules\VendorAdmin\App\Exceptions\VendorAdminPrivilegeDeniedException;
 use Modules\VendorAdmin\App\Http\Requests\Vendor\VendorRole\StoreVendorRoleRequest;
@@ -77,11 +79,7 @@ class VendorRoleController extends Controller
 
             return $this->successResponse(new VendorRoleCollection($data));
         } catch (Exception $e) {
-            return $this->errorResponse(
-                [$e->getMessage()],
-                __('basemodule::app.something-went-wrong'),
-                500
-            );
+            return $this->roleFailure($e);
         }
     }
 
@@ -97,11 +95,7 @@ class VendorRoleController extends Controller
 
             return $this->successResponse(new VendorRoleCollection($data));
         } catch (Exception $e) {
-            return $this->errorResponse(
-                [$e->getMessage()],
-                __('basemodule::app.something-went-wrong'),
-                500
-            );
+            return $this->roleFailure($e);
         }
     }
 
@@ -114,12 +108,12 @@ class VendorRoleController extends Controller
             // reported as "not found" (404), never 403 — cross-vendor existence
             // cannot be enumerated.
             if ((int) $data->vendor_id !== (int) $this->vendorID) {
-                throw new Exception(__('basemodule::app.not-found'));
+                throw new ModelNotFoundException;
             }
 
             return $this->successResponse(new VendorRoleResource($data));
         } catch (Exception $e) {
-            return $this->handleNotFoundException($e);
+            return $this->roleFailure($e);
         }
     }
 
@@ -129,10 +123,8 @@ class VendorRoleController extends Controller
             $this->vendorRoleService->createOne($request->validated(), $this->actor());
 
             return $this->messageResponse(__('vendoradmin::app.vendor.vendor_roles.created-successfully'), true, 201);
-        } catch (VendorAdminPrivilegeDeniedException $e) {
-            return $this->errorResponse([], $e->getMessage(), 403);
         } catch (Exception $e) {
-            return $this->errorResponse([$e->getMessage()], __('basemodule::app.something-went-wrong'), 500);
+            return $this->roleFailure($e);
         }
     }
 
@@ -142,10 +134,8 @@ class VendorRoleController extends Controller
             $this->vendorRoleService->updateOne($request->validated(), $id, $this->actor());
 
             return $this->messageResponse(__('vendoradmin::app.vendor.vendor_roles.updated-successfully'), true, 200);
-        } catch (VendorAdminPrivilegeDeniedException $e) {
-            return $this->errorResponse([], $e->getMessage(), 403);
         } catch (Exception $e) {
-            return $this->handleNotFoundException($e);
+            return $this->roleFailure($e);
         }
     }
 
@@ -155,35 +145,25 @@ class VendorRoleController extends Controller
             $this->vendorRoleService->deleteOne($id, $this->actor());
 
             return $this->messageResponse(__('vendoradmin::app.vendor.vendor_roles.deleted-successfully'), true, 200);
-        } catch (VendorAdminPrivilegeDeniedException $e) {
-            return $this->errorResponse([], $e->getMessage(), 403);
         } catch (Exception $e) {
-            if ($e->getMessage() === __('vendoradmin::app.vendor.vendor_roles.cannot-delete-assigned-role')) {
-                return $this->errorResponse([], $e->getMessage(), 422);
-            }
-
-            return $this->handleNotFoundException($e);
+            return $this->roleFailure($e);
         }
     }
 
-    /**
-     * Map a not-found-shaped exception to a 404 response (never 403), mirroring
-     * the VendorAdminController ownership pattern.
-     */
-    protected function handleNotFoundException(Exception $e): JsonResponse
+    private function roleFailure(Exception $e): JsonResponse
     {
-        if (str_contains(strtolower($e->getMessage()), 'not found')) {
-            return $this->errorResponse(
-                [],
-                __('basemodule::app.not-found'),
-                404
-            );
+        if ($e instanceof ModelNotFoundException) {
+            return $this->errorResponse([], __('basemodule::app.not-found'), 404);
+        }
+        if ($e instanceof VendorAdminPrivilegeDeniedException) {
+            return $this->errorResponse([], $e->getMessage(), 403);
+        }
+        if ($e instanceof ValidationException) {
+            return $this->errorResponse([], $e->getMessage(), 422);
         }
 
-        return $this->errorResponse(
-            [$e->getMessage()],
-            __('basemodule::app.something-went-wrong'),
-            500
-        );
+        logger()->error('Vendor role operation failed.', ['exception_type' => $e::class]);
+
+        return $this->errorResponse([], __('basemodule::app.something-went-wrong'), 500);
     }
 }

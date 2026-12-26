@@ -14,6 +14,9 @@ use Modules\Tenant\App\Models\Tenant;
 use Modules\Vendor\App\Enums\TenantVendorStatus;
 use Modules\Vendor\App\Models\TenantVendor;
 use Modules\Vendor\App\Models\Vendor;
+use Modules\VendorAdmin\App\Contracts\VendorAdminInviteServiceInterface;
+use Modules\VendorAdmin\App\Contracts\VendorRoleServiceInterface;
+use Modules\VendorAdmin\App\Exceptions\VendorAdminPrivilegeDeniedException;
 use Modules\VendorAdmin\App\Models\VendorAdmin;
 use Modules\VendorAdmin\App\Models\VendorRole;
 use Modules\VendorAdmin\App\Services\VendorRoleService;
@@ -122,6 +125,69 @@ class VendorRoleControllerTest extends TestCase
     public function test_guest_can_reach_invite_token_validation_without_a_workspace(): void
     {
         $this->postJson('/api/vendor/v1/vendor-staff/invites/accept', [])->assertUnprocessable();
+    }
+
+    public function test_vendor_errors_keep_missing_records_and_assigned_roles_distinct_in_arabic(): void
+    {
+        $this->asVendorA()->withHeader('Accept-Language', 'ar');
+        $missing = __('basemodule::app.not-found', [], 'ar');
+        $this->getJson('/api/vendor/v1/vendor-roles/'.$this->roleB->id)->assertNotFound()
+            ->assertJsonPath('statusCode', 404)->assertJsonPath('message', $missing);
+        $this->postJson('/api/vendor/v1/vendor-staff/invites/999999/resend')->assertNotFound()
+            ->assertJsonPath('statusCode', 404)->assertJsonPath('message', $missing);
+        $this->deleteJson('/api/vendor/v1/vendor-roles/'.$this->roleA->id)->assertUnprocessable()
+            ->assertJsonPath('message', __('vendoradmin::app.vendor.vendor_roles.cannot-delete-assigned-role', [], 'ar'));
+        self::assertNotNull($this->roleA->fresh());
+    }
+
+    public function test_vendor_errors_hide_unexpected_role_and_invitation_failures(): void
+    {
+        $failure = new \RuntimeException('Database field not found: private-fixture');
+        $this->mock(VendorRoleServiceInterface::class)->shouldReceive('findOneById')->once()->andThrow($failure);
+        $this->mock(VendorAdminInviteServiceInterface::class)->shouldReceive('invite')->once()->andThrow($failure);
+        $this->asVendorA();
+        $this->getJson('/api/vendor/v1/vendor-roles/'.$this->roleA->id)->assertStatus(500)
+            ->assertJsonPath('statusCode', 500)->assertJsonPath('success', false)
+            ->assertJsonPath('message', __('basemodule::app.something-went-wrong'))->assertDontSee('private-fixture');
+        $this->postJson('/api/vendor/v1/vendor-staff/invites', ['email' => 'invited@example.test'])
+            ->assertStatus(500)->assertJsonPath('statusCode', 500)->assertJsonPath('success', false)
+            ->assertJsonPath('message', __('basemodule::app.something-went-wrong'))->assertDontSee('private-fixture');
+    }
+
+    public function test_vendor_errors_keep_invalid_tokens_actionable_for_guests(): void
+    {
+        $this->postJson('/api/vendor/v1/vendor-staff/invites/accept', $this->acceptance())->assertUnprocessable()
+            ->assertJsonPath('message', __('vendoradmin::app.vendor.vendor_staff.invite.invalid-token'));
+    }
+
+    public function test_vendor_errors_hide_unexpected_guest_invite_failures(): void
+    {
+        $this->mock(VendorAdminInviteServiceInterface::class)->shouldReceive('accept')->once()
+            ->andThrow(new \RuntimeException('Database error: private-fixture'));
+        $this->postJson('/api/vendor/v1/vendor-staff/invites/accept', $this->acceptance())
+            ->assertStatus(500)->assertJsonPath('statusCode', 500)->assertJsonPath('success', false)
+            ->assertJsonPath('message', __('basemodule::app.something-went-wrong'))->assertDontSee('private-fixture');
+    }
+
+    public function test_vendor_errors_keep_grant_denials_private_for_invitation_recipients(): void
+    {
+        $denied = new VendorAdminPrivilegeDeniedException(__('vendoradmin::app.vendor.vendor_staff.privilege-actor-required'));
+        $invites = $this->mock(VendorAdminInviteServiceInterface::class);
+        $invites->shouldReceive('accept')->once()->andThrow($denied);
+        $invites->shouldReceive('resend')->once()->andThrow($denied);
+
+        $this->postJson('/api/vendor/v1/vendor-staff/invites/accept', $this->acceptance())->assertUnprocessable()
+            ->assertJsonPath('message', __('vendoradmin::app.vendor.vendor_staff.invite.grant-changed'));
+        $this->asVendorA()->postJson('/api/vendor/v1/vendor-staff/invites/1/resend')->assertForbidden()
+            ->assertJsonPath('message', __('vendoradmin::app.vendor.vendor_staff.privilege-actor-required'));
+    }
+
+    private function acceptance(): array
+    {
+        return [
+            'token' => 'invalid-fixture', 'name' => 'Invite Recipient',
+            'password' => 'Example123!', 'password_confirmation' => 'Example123!',
+        ];
     }
 
     public function test_editing_role_grants_invalidates_sessions_for_assigned_staff(): void
