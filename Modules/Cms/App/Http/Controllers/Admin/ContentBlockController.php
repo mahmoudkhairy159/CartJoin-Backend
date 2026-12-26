@@ -12,7 +12,7 @@ use Modules\Cms\App\Contracts\ContentBlockServiceInterface;
 use Modules\Cms\App\resources\Admin\ContentBlock\ContentBlockCollection;
 use Modules\Cms\App\resources\Admin\ContentBlock\ContentBlockResource;
 use Modules\Cms\App\Services\ContentBlockService;
-use Modules\Cms\App\Traits\HandlesEditorialWrites;
+use Modules\Cms\App\Traits\ModeratesEditorialContent;
 
 /**
  * Platform Admin moderation surface for content blocks (REQ-043-005).
@@ -21,7 +21,7 @@ use Modules\Cms\App\Traits\HandlesEditorialWrites;
  */
 class ContentBlockController extends BaseController
 {
-    use HandlesEditorialWrites;
+    use ModeratesEditorialContent;
 
     protected string $guard;
 
@@ -85,28 +85,8 @@ class ContentBlockController extends BaseController
         return $this->handleShow($id);
     }
 
-    public function moderate(Request $request, int $id): JsonResponse
+    protected function moderatedMessage(): string
     {
-        return $this->editorialResponse(function () use ($request, $id): void {
-            $data = $request->validate(['reason' => ['nullable', 'string', 'max:1000']]);
-            $this->contentBlockService->moderate($id, $data['reason'] ?? null);
-        }, __('cms::app.content-blocks.moderated-successfully'));
-    }
-
-    public function release(Request $request, int $id): JsonResponse
-    {
-        return $this->editorialResponse(function () use ($request, $id): void {
-            $data = $request->validate(['reason' => ['nullable', 'string', 'max:1000']]);
-            $this->contentBlockService->release($id, $data['reason'] ?? null);
-        }, __('cms::app.publication.moderation-released'));
-    }
-
-    public function revisions(int $id): JsonResponse
-    {
-        try {
-            return $this->successResponse($this->contentBlockService->revisions($id));
-        } catch (\Exception $e) {
-            return $this->handleNotFoundException($e);
-        }
+        return __('cms::app.content-blocks.moderated-successfully');
     }
 }

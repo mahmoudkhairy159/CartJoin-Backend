@@ -19,10 +19,13 @@ class CmsEditorPreviewControllerTest extends CmsTestCase
             $this->tenantB->id => 'https://store-b.example.test',
         ]]);
         $key = app(StorefrontDesignServiceInterface::class)->previewTenantKey($this->tenantA->id);
+        $url = '/api/tenant/v1/cms/editor-preview?kind=pages&tenant_id='.$this->tenantB->id;
         $this->actingAs($this->tenantAdminA, 'tenant-api')
-            ->getJson('/api/tenant/v1/cms/editor-preview?kind=pages&tenant_id='.$this->tenantB->id, [
-                'X-Tenant-Id' => (string) $this->tenantB->id,
-            ])
+            ->getJson($url, ['X-Tenant-Id' => (string) $this->tenantB->id])
+            ->assertNotFound();
+
+        // A query parameter cannot override the authenticated tenant.
+        $this->getJson($url)
             ->assertOk()
             ->assertJsonPath('data', ['preview_url' => 'https://store-a.example.test', 'preview_tenant_key' => $key])
             ->assertHeader('Cache-Control', 'no-store, private');

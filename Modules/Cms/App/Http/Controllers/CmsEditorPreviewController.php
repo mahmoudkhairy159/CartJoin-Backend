@@ -9,10 +9,9 @@ use App\Http\Controllers\Controller;
 use App\Traits\ApiResponseTrait;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
-use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Modules\Cms\App\Contracts\CmsEditorPreviewInterface;
+use Modules\Cms\App\Http\Requests\CmsEditorPreviewRequest;
 
 final class CmsEditorPreviewController extends Controller
 {
@@ -20,23 +19,20 @@ final class CmsEditorPreviewController extends Controller
 
     public function __construct(private readonly CmsEditorPreviewInterface $preview) {}
 
-    public function tenant(Request $request): JsonResponse
+    public function tenant(CmsEditorPreviewRequest $request): JsonResponse
     {
         return $this->respond($request, false);
     }
 
-    public function admin(Request $request): JsonResponse
+    public function admin(CmsEditorPreviewRequest $request): JsonResponse
     {
         return $this->respond($request, true);
     }
 
-    private function respond(Request $request, bool $central): JsonResponse
+    private function respond(CmsEditorPreviewRequest $request, bool $central): JsonResponse
     {
         try {
-            $query = $request->validate([
-                'kind' => ['required', 'string', Rule::in(array_keys(CmsEditorPreviewInterface::PERMISSIONS))],
-                'id' => [$central ? 'required' : 'sometimes', 'required', 'integer', 'min:1'],
-            ]);
+            $query = $request->validated();
             $kind = $query['kind'];
             $id = isset($query['id']) ? (int) $query['id'] : null;
             $permission = CmsEditorPreviewInterface::PERMISSIONS[$kind];

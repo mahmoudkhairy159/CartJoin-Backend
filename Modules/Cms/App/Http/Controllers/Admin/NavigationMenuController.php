@@ -12,7 +12,7 @@ use Modules\Cms\App\Contracts\NavigationMenuServiceInterface;
 use Modules\Cms\App\resources\Admin\NavigationMenu\NavigationMenuCollection;
 use Modules\Cms\App\resources\Admin\NavigationMenu\NavigationMenuResource;
 use Modules\Cms\App\Services\NavigationMenuService;
-use Modules\Cms\App\Traits\HandlesEditorialWrites;
+use Modules\Cms\App\Traits\ModeratesEditorialContent;
 
 /**
  * Platform Admin moderation surface for navigation menus (REQ-043-005).
@@ -20,7 +20,7 @@ use Modules\Cms\App\Traits\HandlesEditorialWrites;
  */
 class NavigationMenuController extends BaseController
 {
-    use HandlesEditorialWrites;
+    use ModeratesEditorialContent;
 
     protected string $guard;
 
@@ -97,28 +97,8 @@ class NavigationMenuController extends BaseController
         }
     }
 
-    public function moderate(Request $request, int $id): JsonResponse
+    protected function moderatedMessage(): string
     {
-        return $this->editorialResponse(function () use ($request, $id): void {
-            $data = $request->validate(['reason' => ['nullable', 'string', 'max:1000']]);
-            $this->navigationMenuService->moderate($id, $data['reason'] ?? null);
-        }, __('cms::app.navigation-menus.moderated-successfully'));
-    }
-
-    public function release(Request $request, int $id): JsonResponse
-    {
-        return $this->editorialResponse(function () use ($request, $id): void {
-            $data = $request->validate(['reason' => ['nullable', 'string', 'max:1000']]);
-            $this->navigationMenuService->release($id, $data['reason'] ?? null);
-        }, __('cms::app.publication.moderation-released'));
-    }
-
-    public function revisions(int $id): JsonResponse
-    {
-        try {
-            return $this->successResponse($this->navigationMenuService->revisions($id));
-        } catch (\Exception $e) {
-            return $this->handleNotFoundException($e);
-        }
+        return __('cms::app.navigation-menus.moderated-successfully');
     }
 }
