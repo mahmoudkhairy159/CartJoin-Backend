@@ -7,11 +7,9 @@ namespace Modules\User\App\Repositories;
 use App\Contracts\Tenancy\TenantContextInterface;
 use App\Enums\Tenancy\Surface;
 use App\Scopes\NotSelfDeletedScope;
-use App\Traits\UploadFileTrait;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\DB;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\Notification\App\Contracts\NotificationPushEndpointRepositoryInterface;
 use Modules\User\App\Contracts\UserRepositoryInterface;
@@ -30,8 +28,6 @@ class UserRepository extends CustomBaseRepository implements UserRepositoryInter
         return $user;
     }
 
-    use UploadFileTrait;
-
     public function model(): string
     {
         return User::class;
@@ -49,46 +45,16 @@ class UserRepository extends CustomBaseRepository implements UserRepositoryInter
         return $this->model->newQuery()->whereKey($id)->lockForUpdate()->first();
     }
 
-    /**
-     * DATA-003 — staged replacement: upload the new object first, commit the
-     * database reference, and only then delete the old object. If upload or
-     * persistence fails, the row keeps pointing at the still-existing old
-     * key; if persistence fails after a successful upload, the orphaned new
-     * upload is compensated (deleted) instead of the old valid one.
-     */
-    public function updateUserImage(int $id, array $data): User
+    public function updateUserImage(User $customer, ?string $path): void
     {
-        $updatedItem = $this->model->findOrFail($id);
-        $oldImage = $updatedItem->image;
-
-        if (request()->hasFile('image') && $data['image']) {
-            $newImage = $this->uploadFile(request()->file('image'), User::FILES_DIRECTORY);
-
-            try {
-                $updatedItem->update(['image' => $newImage]);
-            } catch (\Throwable $th) {
-                $this->deleteFile($newImage);
-
-                throw $th;
-            }
-
-            if ($oldImage) {
-                $this->deleteFile($oldImage);
-            }
-
-            return $updatedItem;
-        }
-
-        $updatedItem->update(['image' => $data['image']]);
-
-        return $updatedItem;
+        $this->updateAccount($customer, ['image' => $path]);
     }
 
     public function updateUserLanguage(int $id, array $data): User
     {
         $updatedItem = $this->model->findOrFail($id);
 
-        $updatedItem->update(['preferable_language' => $data['language']]);
+        $this->updateAccount($updatedItem, ['preferable_language' => $data['language']]);
 
         return $updatedItem;
     }
@@ -97,54 +63,33 @@ class UserRepository extends CustomBaseRepository implements UserRepositoryInter
     {
         $updatedItem = $this->model->findOrFail($id);
 
-        $updatedItem->update(['dark_mode' => (int) $data['dark_mode']]);
+        $this->updateAccount($updatedItem, ['dark_mode' => (int) $data['dark_mode']]);
 
         return $updatedItem;
     }
 
     public function updateUserLastLoginAt(User $user): void
     {
-
-        if (! $user->update(['last_login_at' => Carbon::now()])) {
-            throw new \RuntimeException('Customer login time was not saved.');
-        }
+        $this->updateAccount($user, ['last_login_at' => Carbon::now()]);
     }
 
     public function toggleIsActive(int $id): User
     {
-        $user = $this->model->findOrFail($id);
-
-        $user->is_active = $user->is_active === 1 ? 0 : 1;
-
-        $user->save();
+        $user = $this->model->newQuery()->lockForUpdate()->findOrFail($id);
+        $this->updateAccount($user, ['is_active' => (int) $user->is_active === 1 ? 0 : 1]);
 
         return $user;
     }
 
-    public function verify(int $userId): bool
+    public function markClosed(User $user): void
     {
-        DB::beginTransaction();
-        try {
+        $this->updateAccount($user, ['deleted_by_user_at' => now()]);
+    }
 
-            $user = $this->model->findOrFail($userId);
-
-            $isActive = 1;
-
-            $user->update([
-                'verified_at' => Carbon::now(),
-                'phone_verified_at' => Carbon::now(),
-                'is_active' => $isActive,
-            ]);
-
-            $user->otps()->delete();
-            DB::commit();
-
-            return true;
-        } catch (\Throwable $th) {
-
-            DB::rollBack();
-
-            return false;
+    private function updateAccount(User $user, array $changes): void
+    {
+        if (! $user->update($changes)) {
+            throw new \RuntimeException('Customer account state was not saved.');
         }
     }
 
@@ -216,13 +161,6 @@ class UserRepository extends CustomBaseRepository implements UserRepositoryInter
         return $this->model
             ->where('is_guest', 0)
             ->whereRaw('LOWER(TRIM(email)) = ?', [mb_strtolower(trim($email))])
-            ->first();
-    }
-
-    public function findByPhone(string $phone, int $tenantId): ?User
-    {
-        return $this->model->where('is_guest', 0)
-            ->where(fn ($query) => $query->where('phone', $phone)->orWhere('normalized_phone', $phone))
             ->first();
     }
 

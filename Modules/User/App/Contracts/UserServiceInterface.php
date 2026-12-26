@@ -22,8 +22,6 @@ interface UserServiceInterface extends BaseServiceInterface
     public function updateUserPreferences(int $id, array $data);
 
     // Account lifecycle
-    public function deleteUserAccount(int $id): bool;
-
     public function restoreUserAccount(int $id);
 
     public function closedAccount(int $id): array;
@@ -31,8 +29,6 @@ interface UserServiceInterface extends BaseServiceInterface
     public function inviteUser(int $id, string $ip, string $locale): void;
 
     public function toggleIsActive(int $id);
-
-    public function verify($userId);
 
     // Notifications / FCM
     // NOTE: setFcmToken() is owned by the Auth module, not User (029 audit).

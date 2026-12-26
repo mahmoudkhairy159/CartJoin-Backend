@@ -23,8 +23,6 @@ return [
         'update-persistence-failed' => 'تعذر حفظ التحديث. يرجى المحاولة مرة أخرى.',
         'deleted-failed' => 'فشل حذف العميل',
         'restored-failed' => 'فشل استعادة العميل',
-        'delete-account-successfully' => 'تم حذف الحساب بنجاح',
-        'delete-account-failed' => 'فشل حذف الحساب',
         'data-updated-successfully' => 'تم تحديث بيانات العميل بنجاح',
         'is-active-updated-successfully' => 'تم تحديث حالة نشاط العميل بنجاح',
         'is-active-updated-failed' => 'تعذّر تحديث حالة نشاط العميل',

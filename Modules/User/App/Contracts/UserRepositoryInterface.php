@@ -16,7 +16,7 @@ interface UserRepositoryInterface extends CrudRepositoryInterface
 
     public function lockCentralCustomer(int $id): ?User;
 
-    public function updateUserImage(int $id, array $data): User;
+    public function updateUserImage(User $customer, ?string $path): void;
 
     public function updateUserLanguage(int $id, array $data): User;
 
@@ -26,7 +26,7 @@ interface UserRepositoryInterface extends CrudRepositoryInterface
 
     public function toggleIsActive(int $id): User;
 
-    public function verify(int $userId): bool;
+    public function markClosed(User $user): void;
 
     public function getAllTenantUsers(int $tenantId, array $filters = [], array $with = [], array $selected = [], ?string $sortBy = null, string $sortDirection = 'desc', array $withCount = []): Builder;
 

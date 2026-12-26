@@ -7,16 +7,18 @@ namespace Modules\User\App\Observers;
 use App\Contracts\Tenancy\TenantContextInterface;
 use App\Support\PhoneNormalizer;
 use Illuminate\Validation\ValidationException;
+use Modules\User\App\Contracts\CohortAcquisitionRepositoryInterface;
+use Modules\User\App\Contracts\TenantCustomerRepositoryInterface;
+use Modules\User\App\Contracts\UserRepositoryInterface;
 use Modules\User\App\Models\User;
-use Modules\User\App\Repositories\CohortAcquisitionRepository;
-use Modules\User\App\Repositories\TenantCustomerRepository;
-use Modules\User\App\Repositories\UserRepository;
 use Modules\User\App\Rules\GlobalCustomerIdentity;
 
 class UserObserver
 {
     public function __construct(
-        private UserRepository $userRepository,
+        private readonly UserRepositoryInterface $userRepository,
+        private readonly CohortAcquisitionRepositoryInterface $cohorts,
+        private readonly TenantCustomerRepositoryInterface $customers,
     ) {}
 
     public function creating(User $user): void
@@ -31,12 +33,12 @@ class UserObserver
 
     public function created(User $user): void
     {
-        app(CohortAcquisitionRepository::class)->registration($user);
+        $this->cohorts->registration($user);
         if ($user->tenant_id !== null && ! $user->is_guest) {
             app(TenantContextInterface::class)->central(function () use ($user): void {
-                $relationship = app(TenantCustomerRepository::class)->ensureRelationship((int) $user->tenant_id, (int) $user->id);
+                $relationship = $this->customers->ensureRelationship((int) $user->tenant_id, (int) $user->id);
                 if ($relationship->wasRecentlyCreated && $user->wasRecentlyCreated) {
-                    $relationship->forceFill(['created_at' => $user->created_at, 'updated_at' => $user->updated_at])->save();
+                    $this->customers->alignRegistrationDates($relationship, $user);
                 }
             });
         }

@@ -12,6 +12,7 @@ use Modules\Review\App\Contracts\ReviewCustomerDispositionInterface;
 use Modules\User\App\Contracts\CustomerAccountDispositionInterface;
 use Modules\User\App\Contracts\CustomerAccountDispositionRepositoryInterface;
 use Modules\User\App\Contracts\CustomerDuplicateCaseRepositoryInterface;
+use Modules\User\App\Contracts\UserRepositoryInterface;
 use Modules\User\App\Jobs\PurgeErasedCustomerPhoto;
 use Modules\User\App\Models\User;
 
@@ -20,6 +21,7 @@ final readonly class CustomerAccountDispositionService implements CustomerAccoun
     public function __construct(
         private CustomerAccountDispositionRepositoryInterface $accounts,
         private CustomerDuplicateCaseRepositoryInterface $cases,
+        private UserRepositoryInterface $users,
         private AuditLogServiceInterface $audit,
         private ReviewCustomerDispositionInterface $reviews,
     ) {}
@@ -45,7 +47,7 @@ final readonly class CustomerAccountDispositionService implements CustomerAccoun
             $participants = [(int) $case->first_customer_id, (int) $case->second_customer_id];
             $actorId = (int) $customer->id;
             abort_unless(in_array($actorId, $participants, true) && in_array($survivingId, $participants, true)
-                && ! in_array(0, $participants, true), 404);
+                && $participants[0] !== $participants[1] && ! in_array(0, $participants, true), 404);
             abort_if($case->resolved_at !== null, 409);
             $actor = $this->accounts->customer($actorId);
             abort_unless($actor->token_version === $customer->token_version && $this->canProve($actor, $password), 422);
@@ -61,7 +63,8 @@ final readonly class CustomerAccountDispositionService implements CustomerAccoun
             }
             $case->forceFill([
                 $actorId === $participants[0] ? 'first_proof_version' : 'second_proof_version' => $actor->token_version,
-            ])->saveOrFail();
+            ]);
+            $this->accounts->saveCase($case);
             $this->audit->recordTransactional(null, 'customer_duplicate.proved', $case, [], $actor);
         }, 3);
     }
@@ -73,7 +76,10 @@ final readonly class CustomerAccountDispositionService implements CustomerAccoun
             if ($case->resolved_at !== null) {
                 return;
             }
-            abort_unless($case->surviving_customer_id && $case->proof_expires_at?->isFuture(), 409);
+            $participants = [(int) $case->first_customer_id, (int) $case->second_customer_id];
+            abort_unless($participants[0] !== $participants[1] && ! in_array(0, $participants, true)
+                && in_array($case->surviving_customer_id, $participants, true)
+                && $case->proof_expires_at?->isFuture(), 409);
             $first = $this->accounts->customer((int) $case->first_customer_id);
             $second = $this->accounts->customer((int) $case->second_customer_id);
             abort_unless($first->token_version === $case->first_proof_version
@@ -86,9 +92,9 @@ final readonly class CustomerAccountDispositionService implements CustomerAccoun
             $this->accounts->mergeRetainedRecords((int) $source->id, (int) $survivor->id);
             $this->reviews->merge((int) $source->id, (int) $survivor->id, $actor);
             $this->erasePersonalData($source, $actor);
-            $survivor->revokeTokens();
-            $survivor->fcmTokens()->delete();
-            $case->forceFill(['resolved_at' => now(), 'proof_expires_at' => null])->saveOrFail();
+            $this->users->saveSecurityChanges($survivor, ['token_version' => (int) $survivor->token_version + 1]);
+            $case->forceFill(['resolved_at' => now(), 'proof_expires_at' => null]);
+            $this->accounts->saveCase($case);
             $this->audit->recordTransactional(null, 'customer_duplicate.resolved', $case, [], $actor);
         }, 3);
     }

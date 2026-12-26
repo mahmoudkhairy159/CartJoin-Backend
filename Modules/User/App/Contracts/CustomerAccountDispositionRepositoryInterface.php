@@ -16,4 +16,6 @@ interface CustomerAccountDispositionRepositoryInterface
     public function mergeRetainedRecords(int $sourceId, int $survivorId): void;
 
     public function eraseProfile(User $user): void;
+
+    public function saveCase(CustomerDuplicateCase $case): void;
 }

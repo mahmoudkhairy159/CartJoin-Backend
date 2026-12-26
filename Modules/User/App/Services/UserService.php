@@ -80,9 +80,9 @@ class UserService extends BaseService implements UserServiceInterface
         return DB::transaction(function () use ($data, $localState): Model {
             $user = parent::createOne($data);
             if ($localState !== null) {
-                $this->localRelationship((int) $user->id)->update($localState);
+                $this->customers->updateAccess($this->localRelationship((int) $user->id), $localState);
             }
-            app(WebhookPublicationInterface::class)->publishAfterCommit(new UserRegistered($user->fresh()));
+            app(WebhookPublicationInterface::class)->publishAfterCommit(new UserRegistered($this->findOneById((int) $user->id)));
 
             return $user;
         });
@@ -109,19 +109,12 @@ class UserService extends BaseService implements UserServiceInterface
 
     // ── CRUD (BaseServiceInterface) with User-specific business rules ──
 
-    /**
-     * BUG-004 — the repository swallows persistence exceptions and returns
-     * `false`; every one of the three User update surfaces (self-service,
-     * Admin, Tenant-via-BaseController) previously ignored that return value
-     * and reported success anyway. Throwing here forces all three callers'
-     * existing try/catch blocks to surface a non-success response instead.
-     */
     public function updateOne(array $data, int $id): bool
     {
         if (app(TenantContextInterface::class)->surface() === Surface::TENANT_ADMIN) {
-            $relationship = $this->localRelationship($id);
+            $this->customers->updateAccess($this->localRelationship($id), $data);
 
-            return $relationship->update(array_intersect_key($data, array_flip(['is_active', 'blocked'])));
+            return true;
         }
         unset($data['password'], $data['email'], $data['phone'], $data['normalized_phone'], $data['username']);
         $updated = $this->userRepository->updateOne($data, $id);
@@ -138,7 +131,7 @@ class UserService extends BaseService implements UserServiceInterface
      * Throws ModelNotFoundException when missing so controllers can map it to a
      * 404 (matching the existing `instanceof ModelNotFoundException` checks).
      */
-    public function findOneById(int $id, array $with = [], array $selected = [], array $withCount = []): Model
+    public function findOneById(int $id, array $with = [], array $selected = [], array $withCount = []): User
     {
         $user = $this->userRepository->getOneById($id, $with, $selected, $withCount);
 
@@ -151,26 +144,35 @@ class UserService extends BaseService implements UserServiceInterface
         return $user;
     }
 
-    /**
-     * Delete a user.
-     * Returns bool (instead of throwing like the base implementation) to match
-     * the controllers' failure-handling expectations.
-     */
     public function deleteOne(int $id): bool
     {
         if (app(TenantContextInterface::class)->surface() === Surface::TENANT_ADMIN) {
-            return $this->localRelationship($id)->update(['is_active' => 0, 'blocked' => 1]);
-        }
-        $customer = $this->findOneById($id);
+            $this->customers->updateAccess($this->localRelationship($id), ['is_active' => 0, 'blocked' => 1]);
 
-        return (bool) $customer->update(['deleted_by_user_at' => now()]);
+            return true;
+        }
+        $this->userRepository->markClosed($this->findOneById($id));
+
+        return true;
     }
 
     // ── Profile / image / language ──
 
-    public function updateUserImage(int $id, array $data)
+    public function updateUserImage(int $id, array $data): User
     {
-        return $this->userRepository->updateUserImage($id, $data);
+        return DB::transaction(function () use ($id, $data): User {
+            // UploadFileTrait compensates on rollback. Stage the file before taking the row lock.
+            $image = $data['image'];
+            $path = $image instanceof UploadedFile ? $this->uploadFile($image, User::FILES_DIRECTORY) : $image;
+            $customer = $this->userRepository->lockCentralCustomer($id) ?? throw new ModelNotFoundException;
+            $previous = $customer->image;
+            $this->userRepository->updateUserImage($customer, $path);
+            if ($previous && $previous !== $path && $image instanceof UploadedFile) {
+                DB::afterCommit(fn () => $this->deleteFile($previous));
+            }
+
+            return $customer;
+        });
     }
 
     public function updateUserLanguage(int $id, array $data)
@@ -185,42 +187,25 @@ class UserService extends BaseService implements UserServiceInterface
 
     // ── Account lifecycle ──
 
-    public function toggleIsActive(int $id)
+    public function toggleIsActive(int $id): User|TenantCustomer
     {
-        if (app(TenantContextInterface::class)->surface() === Surface::TENANT_ADMIN) {
-            $relationship = $this->localRelationship($id);
-            $relationship->update(['is_active' => $relationship->is_active === 1 ? 0 : 1]);
+        return DB::transaction(function () use ($id): User|TenantCustomer {
+            if (app(TenantContextInterface::class)->surface() === Surface::TENANT_ADMIN) {
+                $relationship = $this->localRelationship($id, lock: true);
+                $this->customers->updateAccess($relationship, ['is_active' => $relationship->is_active === 1 ? 0 : 1]);
 
-            return $relationship;
-        }
+                return $relationship;
+            }
 
-        return $this->userRepository->toggleIsActive($id);
-    }
-
-    public function verify($userId)
-    {
-        return $this->userRepository->verify($userId);
-    }
-
-    /**
-     * Self-delete: marks the account for later removal (deleted_by_user_at).
-     */
-    public function deleteUserAccount(int $id): bool
-    {
-        $user = $this->userRepository->getOneById($id);
-        if (! $user) {
-            return false;
-        }
-
-        return (bool) $user->update(['deleted_by_user_at' => now()]);
+            return $this->userRepository->toggleIsActive($id);
+        }, 3);
     }
 
     public function restoreUserAccount(int $id)
     {
         return DB::transaction(function () use ($id): User {
             $user = $this->userRepository->lockClosedCustomer($id);
-            $user->forceFill(['deleted_by_user_at' => null, 'token_version' => (int) $user->token_version + 1])->saveOrFail();
-            $user->fcmTokens()->delete();
+            $this->userRepository->saveSecurityChanges($user, ['deleted_by_user_at' => null, 'token_version' => (int) $user->token_version + 1]);
             app(AuditLogServiceInterface::class)->recordTransactional(null, 'customer.account_restored', $user, [], Auth::guard('admin-api')->user());
 
             return $user;
@@ -537,8 +522,8 @@ class UserService extends BaseService implements UserServiceInterface
         return 'user_imports';
     }
 
-    private function localRelationship(int $userId): TenantCustomer
+    private function localRelationship(int $userId, bool $lock = false): TenantCustomer
     {
-        return $this->customers->requireRelationship(app(TenantContextInterface::class)->id(), $userId);
+        return $this->customers->requireRelationship(app(TenantContextInterface::class)->id(), $userId, $lock);
     }
 }

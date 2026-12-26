@@ -7,6 +7,7 @@ namespace Modules\User\App\Repositories;
 use App\Scopes\NotSelfDeletedScope;
 use Illuminate\Support\Facades\DB;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
+use Modules\Notification\App\Contracts\NotificationPushEndpointRepositoryInterface;
 use Modules\Payment\App\Enums\PaymentIntentStatusCode;
 use Modules\User\App\Contracts\CustomerAccountDispositionRepositoryInterface;
 use Modules\User\App\Enums\UserExportJobType;
@@ -134,6 +135,17 @@ final class CustomerAccountDispositionRepository extends CustomBaseRepository im
             'deleted_by_user_at' => $user->deleted_by_user_at ?? now(),
             'account_erased_at' => now(),
             'token_version' => (int) $user->token_version + 1,
-        ])->saveOrFail();
+        ]);
+        if (! $user->save()) {
+            throw new \RuntimeException('Customer erasure was not saved.');
+        }
+        app(NotificationPushEndpointRepositoryInterface::class)->revoke($user);
+    }
+
+    public function saveCase(CustomerDuplicateCase $case): void
+    {
+        if (! $case->exists || ! $case->save()) {
+            throw new \RuntimeException('Duplicate customer case was not saved.');
+        }
     }
 }

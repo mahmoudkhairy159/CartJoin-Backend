@@ -4,13 +4,13 @@ declare(strict_types=1);
 
 namespace Modules\User\App\Observers;
 
+use Modules\User\App\Contracts\CohortAcquisitionRepositoryInterface;
 use Modules\User\App\Events\TenantCustomerEligibilityChanged;
 use Modules\User\App\Models\TenantCustomer;
-use Modules\User\App\Repositories\CohortAcquisitionRepository;
 
 final readonly class CohortRelationshipObserver
 {
-    public function __construct(private CohortAcquisitionRepository $repository) {}
+    public function __construct(private CohortAcquisitionRepositoryInterface $repository) {}
 
     public function created(TenantCustomer $relationship): void
     {

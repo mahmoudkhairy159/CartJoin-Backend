@@ -36,10 +36,15 @@ final class CustomerDuplicateCaseRepository extends CustomBaseRepository impleme
             ->orderBy('id')->lockForUpdate()->get(['id']);
         abort_unless($accounts->count() === 2, 404);
 
-        return CustomerDuplicateCase::query()->firstOrCreate([
+        $case = CustomerDuplicateCase::query()->firstOrCreate([
             'first_customer_id' => $first,
             'second_customer_id' => $second,
         ]);
+        if (! $case->exists) {
+            throw new \RuntimeException('Duplicate customer case was not saved.');
+        }
+
+        return $case;
     }
 
     public function inventory(int $userId): array

@@ -23,8 +23,6 @@ return [
         'update-persistence-failed' => 'Unable to save the update. Please try again.',
         'deleted-failed' => 'Failed to delete the customer',
         'restored-failed' => 'Failed to restore the customer',
-        'delete-account-successfully' => 'Account deleted successfully',
-        'delete-account-failed' => 'Failed to delete the account',
         'data-updated-successfully' => 'Customer data updated successfully',
         'is-active-updated-successfully' => 'Customer active status updated successfully',
         'is-active-updated-failed' => 'Failed to update customer active status',

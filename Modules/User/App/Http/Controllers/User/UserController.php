@@ -20,180 +20,68 @@ class UserController extends Controller
 {
     use ApiResponseTrait;
 
-    protected $userService;
-
-    protected $guard;
-
-    public function __construct(UserServiceInterface $userService)
+    public function __construct(private readonly UserServiceInterface $userService)
     {
-        $this->guard = 'user-api';
-
-        if (! request()->has('token') || request()->input('token') === 'true') {
-
-        }
-
-        Auth::setDefaultDriver($this->guard);
-
-        $this->userService = $userService;
-        $this->middleware('auth:'.$this->guard);
+        $this->middleware('auth:user-api');
     }
 
-    public function get()
+    public function get(): JsonResponse
     {
         try {
-            $id = auth($this->guard)->id();
-            $with = [
-                'tenant',
-                'fcmTokens',
-            ];
-            $withCount = [];
-            $selected = [];
-            $user = $this->userService->findOneById((int) $id, $with, $selected, withCount: $withCount);
+            $user = $this->userService->findOneById((int) Auth::guard('user-api')->id(), ['tenant', 'fcmTokens']);
             $this->userService->updateUserLastLoginAt($user);
             if (! $user->is_active) {
-                return $this->errorResponse(
-                    [],
-                    __('user::app.auth.inactive-account-message'),
-                    400
-                );
-            } elseif ($user->blocked) {
-                return $this->errorResponse(
-                    [],
-                    __('user::app.auth.blocked-account-message'),
-                    400
-                );
+                return $this->errorResponse([], __('user::app.auth.inactive-account-message'), 400);
+            }
+            if ($user->blocked) {
+                return $this->errorResponse([], __('user::app.auth.blocked-account-message'), 400);
             }
 
-            return $this->successResponse(
-                new UserResource($user),
-                '',
-                200
-            );
-        } catch (Exception $e) {
-            return $this->errorResponse(
-                [],
-                __('basemodule::app.something-went-wrong'),
-                500
-            );
+            return $this->successResponse(new UserResource($user));
+        } catch (Exception $error) {
+            return $this->profileError($error);
         }
     }
 
-    public function updateImage(UpdateUserImageRequest $request)
+    public function updateImage(UpdateUserImageRequest $request): JsonResponse
+    {
+        return $this->updatedProfile(fn (int $id) => $this->userService->updateUserImage($id, $request->validated()));
+    }
+
+    public function updatePreferences(UpdateUserPreferencesRequest $request): JsonResponse
+    {
+        return $this->updatedProfile(fn (int $id) => $this->userService->updateUserPreferences($id, $request->validated()));
+    }
+
+    public function updateLanguage(UpdateUserLanguageRequest $request): JsonResponse
+    {
+        return $this->updatedProfile(fn (int $id) => $this->userService->updateUserLanguage($id, $request->validated()));
+    }
+
+    public function update(UpdateUserRequest $request): JsonResponse
+    {
+        return $this->updatedProfile(function (int $id) use ($request) {
+            $this->userService->updateOne($request->validated(), $id);
+
+            return $this->userService->findOneById($id);
+        });
+    }
+
+    private function updatedProfile(callable $update): JsonResponse
     {
         try {
-            $user = auth($this->guard)->user();
-            $data = array_filter($request->validated());
-            $updatedUser = $this->userService->updateUserImage($user->id, $data);
+            $user = $update((int) Auth::guard('user-api')->id());
 
-            return $this->successResponse(
-                new UserResource($updatedUser),
-                __('user::app.users.data-updated-successfully'),
-                200
-            );
-        } catch (Exception $e) {
-            return $this->errorResponse(
-                [$e->getMessage()],
-                __('basemodule::app.something-went-wrong'),
-                500
-            );
+            return $this->successResponse(new UserResource($user), __('user::app.users.data-updated-successfully'));
+        } catch (Exception $error) {
+            return $this->profileError($error);
         }
     }
 
-    public function updatePreferences(UpdateUserPreferencesRequest $request)
+    private function profileError(Exception $error): JsonResponse
     {
-        try {
-            $user = auth($this->guard)->user();
-            $data = $request->validated();
-            $updatedUser = $this->userService->updateUserPreferences($user->id, $data);
+        report($error);
 
-            return $this->successResponse(
-                new UserResource($updatedUser),
-                __('user::app.users.data-updated-successfully'),
-                200
-            );
-        } catch (Exception $e) {
-            return $this->errorResponse(
-                [$e->getMessage()],
-                __('basemodule::app.something-went-wrong'),
-                500
-            );
-        }
-    }
-
-    public function updateLanguage(UpdateUserLanguageRequest $request)
-    {
-        try {
-            $user = auth($this->guard)->user();
-            $data = array_filter($request->validated());
-            $updatedUser = $this->userService->updateUserLanguage($user->id, $data);
-
-            return $this->successResponse(
-                new UserResource($updatedUser),
-                __('user::app.users.data-updated-successfully'),
-                200
-            );
-        } catch (Exception $e) {
-            return $this->errorResponse(
-                [$e->getMessage()],
-                __('basemodule::app.something-went-wrong'),
-                500
-            );
-        }
-    }
-
-    public function update(UpdateUserRequest $request)
-    {
-        try {
-            $user = auth($this->guard)->user();
-            $data = array_filter($request->validated());
-            $this->userService->updateOne($data, $user->id);
-            $updatedUser = $this->userService->findOneById($user->id);
-
-            return $this->successResponse(
-                new UserResource($updatedUser),
-                __('user::app.users.data-updated-successfully'),
-                200
-            );
-        } catch (Exception $e) {
-            return $this->errorResponse(
-                [$e->getMessage()],
-                __('basemodule::app.something-went-wrong'),
-                500
-            );
-        }
-    }
-
-    /**
-     * Delete user account
-     *
-     * @return JsonResponse
-     */
-    public function deleteAccount()
-    {
-        try {
-            $id = auth()->guard($this->guard)->id();
-            $deleted = $this->userService->deleteUserAccount($id);
-            if ($deleted) {
-                auth()->guard($this->guard)->logout();
-
-                return $this->messageResponse(
-                    __('user::app.users.delete-account-successfully'),
-                    true,
-                    200
-                );
-            }
-
-            return $this->messageResponse(
-                __('user::app.users.delete-account-failed'),
-                false,
-                400
-            );
-        } catch (Exception $e) {
-            return $this->errorResponse(
-                [],
-                __('basemodule::app.something-went-wrong'),
-                500
-            );
-        }
+        return $this->errorResponse([], __('basemodule::app.something-went-wrong'), 500);
     }
 }
