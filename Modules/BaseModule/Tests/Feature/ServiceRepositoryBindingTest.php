@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\BaseModule\Tests\Feature;
 
 use Illuminate\Support\Facades\File;
+use Modules\BaseModule\App\Contracts\BaseServiceInterface;
 use Modules\BaseModule\App\Contracts\CrudRepositoryInterface;
 use ReflectionClass;
 use ReflectionNamedType;
@@ -55,5 +56,11 @@ final class ServiceRepositoryBindingTest extends TestCase
         }
         self::assertSame([], $concrete);
         self::assertNotEmpty($resolved);
+    }
+
+    public function test_generic_crud_contracts_are_not_registered_to_abstract_implementations(): void
+    {
+        self::assertFalse($this->app->bound(BaseServiceInterface::class));
+        self::assertFalse($this->app->bound(CrudRepositoryInterface::class));
     }
 }
