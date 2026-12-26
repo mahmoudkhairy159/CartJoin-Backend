@@ -6,23 +6,72 @@ namespace Modules\GiftCard\Tests\Feature;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\Storage;
 use LogicException;
 use Modules\GiftCard\App\Contracts\GiftCardOperationsInterface;
 use Modules\GiftCard\App\Contracts\GiftCardOperationsRepositoryInterface;
+use Modules\GiftCard\App\Contracts\GiftCardServiceInterface;
 use Modules\GiftCard\App\Enums\GiftCardReservationStatus;
 use Modules\GiftCard\App\Enums\GiftCardTransactionType;
+use Modules\GiftCard\App\Jobs\ExportGiftCardsJob;
 use Modules\GiftCard\App\Models\GiftCard;
+use Modules\GiftCard\App\Services\GiftCardExportService;
 use Modules\GiftCard\App\Services\GiftCardReconciliationRunService;
 use Modules\GiftCard\App\Services\GiftCardReconciliationService;
 use Modules\GiftCard\App\Services\GiftCardSecurityService;
 use Modules\GiftCard\Tests\CreatesGiftCardFixtures;
 use Modules\Order\App\Enums\PaymentStatus;
 use Modules\Order\App\Models\Order;
+use Modules\User\App\Models\User;
 use Tests\TestCase;
 
 final class GiftCardOperationsTest extends TestCase
 {
     use CreatesGiftCardFixtures, RefreshDatabase;
+
+    public function test_owned_card_history_only_includes_the_card_tenants_ledger(): void
+    {
+        $card = $this->giftCardFixture();
+        $other = $this->giftCardFixture();
+        $buyer = User::factory()->create(['tenant_id' => $card->tenant_id]);
+        $card->update(['owner_user_id' => $buyer->id]);
+        foreach ([$card->tenant_id, $other->tenant_id] as $tenantId) {
+            DB::table('gift_card_transactions')->insert([
+                'tenant_id' => $tenantId, 'gift_card_id' => $card->id, 'currency_id' => $card->currency_id,
+                'entry_type' => GiftCardTransactionType::COMPENSATORY_CREDIT->value, 'amount' => '100.00',
+                'balance_before' => '0.00', 'balance_after' => '100.00',
+            ]);
+        }
+
+        $owned = app(GiftCardServiceInterface::class)->showOwned($card->tenant_id, $buyer->id, $card->public_id);
+        self::assertSame([$card->tenant_id], $owned->transactions->pluck('tenant_id')->all());
+        self::assertSame($card->currency_id, $owned->currency->id);
+    }
+
+    public function test_a_mismatched_export_worker_cannot_finish_or_fail_another_actors_export(): void
+    {
+        Queue::fake();
+        Storage::fake('local');
+        $tenantId = (int) $this->giftCardFixture()->tenant_id;
+        $exports = app(GiftCardExportService::class);
+        $publicId = $exports->queue($tenantId, 42);
+        $job = new ExportGiftCardsJob($tenantId, 43, $publicId);
+        try {
+            app()->call([$job, 'handle']);
+            self::fail('A job belonging to another actor must not write a private export.');
+        } catch (LogicException $exception) {
+            $job->failed($exception);
+        }
+        self::assertSame('queued', $exports->status($tenantId, 42, $publicId)['status']);
+        Storage::disk('local')->assertMissing(GiftCardExportService::path($tenantId, $publicId));
+
+        $job = new ExportGiftCardsJob($tenantId, 42, $publicId);
+        app()->call([$job, 'handle']);
+        $job->failed(null);
+        self::assertSame('succeeded', $exports->status($tenantId, 42, $publicId)['status']);
+        Storage::disk('local')->assertExists(GiftCardExportService::path($tenantId, $publicId));
+    }
 
     public function test_reconciliation_reads_one_batch_of_orders_without_queries_per_debit_or_hold(): void
     {
@@ -62,6 +111,30 @@ final class GiftCardOperationsTest extends TestCase
             'redemption_transaction_link_mismatch', 'redemption_without_matching_debit',
             'redemption_order_scope_mismatch', 'consumed_reservation_redemption_mismatch',
         ], $rules);
+    }
+
+    public function test_delayed_worker_cannot_resurrect_failed_or_pruned_private_exports(): void
+    {
+        Queue::fake();
+        Storage::fake('local');
+        $tenantId = (int) $this->giftCardFixture()->tenant_id;
+        $exports = app(GiftCardExportService::class);
+        $success = $exports->queue($tenantId, 42);
+        $failed = $exports->queue($tenantId, 42);
+        $worker = new ExportGiftCardsJob($tenantId, 42, $success);
+        app()->call([$worker, 'handle']);
+        $failedWorker = new ExportGiftCardsJob($tenantId, 42, $failed);
+        $failedWorker->failed(null);
+        app()->call([$failedWorker, 'handle']);
+        self::assertSame('failed', $exports->status($tenantId, 42, $failed)['status']);
+        Storage::disk('local')->assertMissing(GiftCardExportService::path($tenantId, $failed));
+
+        $this->travel(8)->days();
+        $exports->prune($tenantId);
+        $this->assertDatabaseCount('gift_card_exports', 0);
+        app()->call([$worker, 'handle']);
+        $this->assertDatabaseCount('gift_card_exports', 0);
+        Storage::disk('local')->assertMissing(GiftCardExportService::path($tenantId, $success));
     }
 
     private function redeemOneUnit(GiftCard $card, int $index): void

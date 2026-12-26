@@ -89,8 +89,7 @@ final class GiftCardReservationService
 
             $operationId = $this->reservations->createOperation($tenantId, $idempotencyKey, $fingerprint);
             if ($legacy->isNotEmpty()) {
-                $this->reservations->queryForTenant($tenantId)->whereIn('id', $legacy->modelKeys())
-                    ->update(['reservation_operation_id' => $operationId]);
+                $this->reservations->attachLegacyOperation($tenantId, $legacy->modelKeys(), $operationId);
 
                 return $this->replay($tenantId, $payableTotal, $operationId);
             }
@@ -103,8 +102,7 @@ final class GiftCardReservationService
                     break;
                 }
 
-                $holds = $this->reservations->queryForTenant($tenantId)->where('gift_card_id', $card->id)
-                    ->where('status', GiftCardReservationStatus::ACTIVE->value)->orderBy('id')->lockForUpdate()->pluck('amount');
+                $holds = $this->reservations->lockedAmounts($card);
                 $active = $holds->reduce(fn (string $held, string $amount): string => bcadd($held, $amount, 2), '0.00');
                 $available = bcsub((string) $card->current_balance, $active, 2);
                 $amount = $this->minimum($applications[$index]->requestedAmount, $available, $remaining);
@@ -207,8 +205,9 @@ final class GiftCardReservationService
         if ($r->status !== GiftCardReservationStatus::ACTIVE) {
             return $r;
         }
-        $r->update(['status' => $expired ? GiftCardReservationStatus::EXPIRED->value : GiftCardReservationStatus::RELEASED->value, 'released_at' => now()]);
-        GiftCardReservationReleased::dispatch($tenantId, (string) $r->giftCard()->value('public_id'), (string) $r->amount, ['reservation_id' => $r->id, 'expired' => $expired]);
+        $this->reservations->updateHold($r, ['status' => $expired ? GiftCardReservationStatus::EXPIRED->value : GiftCardReservationStatus::RELEASED->value, 'released_at' => now()]);
+        $publicId = $this->cards->queryForTenant($tenantId)->whereKey($r->gift_card_id)->value('public_id');
+        GiftCardReservationReleased::dispatch($tenantId, (string) $publicId, (string) $r->amount, ['reservation_id' => $r->id, 'expired' => $expired]);
 
         return $r;
     }

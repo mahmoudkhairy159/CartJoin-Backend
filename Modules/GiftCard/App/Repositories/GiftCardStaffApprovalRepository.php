@@ -17,6 +17,20 @@ final class GiftCardStaffApprovalRepository extends TenantScopedRepository imple
 
     public function createApproval(int $tenantId, array $attributes): GiftCardStaffApproval
     {
-        return $this->model->newQuery()->create(['tenant_id' => $tenantId] + $attributes);
+        $record = new GiftCardStaffApproval(['tenant_id' => $tenantId] + $attributes);
+        $this->persist($record);
+
+        return $record;
+    }
+
+    public function updateApproval(GiftCardStaffApproval $approval, array $values): void
+    {
+        $this->persist($approval->fill($values));
+    }
+
+    public function loadCard(GiftCardStaffApproval $approval): GiftCardStaffApproval
+    {
+        return $approval->load(['giftCard' => fn ($query) => $query
+            ->where('tenant_id', $approval->tenant_id)->select(['id', 'public_id'])]);
     }
 }

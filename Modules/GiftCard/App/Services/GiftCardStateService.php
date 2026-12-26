@@ -5,11 +5,16 @@ declare(strict_types=1);
 namespace Modules\GiftCard\App\Services;
 
 use Illuminate\Validation\ValidationException;
+use Modules\GiftCard\App\Contracts\GiftCardRepositoryInterface;
 use Modules\GiftCard\App\Enums\GiftCardStatus;
 use Modules\GiftCard\App\Models\GiftCard;
 
 final class GiftCardStateService
 {
+    public function __construct(
+        private GiftCardRepositoryInterface $cards,
+    ) {}
+
     /**
      * Allowed lifecycle transitions keyed by GiftCardStatus value.
      *
@@ -32,7 +37,7 @@ final class GiftCardStateService
             throw ValidationException::withMessages(['status' => __('giftcard::app.invalid_state_transition')]);
         }
         $timestamp = $to === GiftCardStatus::ACTIVE ? ($card->activated_at ?? now()) : now();
-        $card->forceFill(['lifecycle_status' => $to->value, $this->timestampField($to) => $timestamp, 'lock_version' => $card->lock_version + 1])->save();
+        $this->cards->saveCard($card, ['lifecycle_status' => $to->value, $this->timestampField($to) => $timestamp, 'lock_version' => $card->lock_version + 1]);
     }
 
     public function status(GiftCard $card): GiftCardStatus

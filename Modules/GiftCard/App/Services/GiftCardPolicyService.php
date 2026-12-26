@@ -93,7 +93,7 @@ final class GiftCardPolicyService
                 }
             }
 
-            $updated = GiftCardPolicy::query()->updateOrCreate(['tenant_id' => $tenantId, 'card_type' => $type->value], $data);
+            $updated = $this->policies->savePolicy($tenantId, $type->value, $data);
             app(AuditLogServiceInterface::class)->record('gift_card.policy_updated', $updated, ['card_type' => $type->key()], $actor);
 
             return $updated;

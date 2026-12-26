@@ -7,6 +7,7 @@ namespace Modules\GiftCard\App\Services;
 use Illuminate\Support\Facades\DB;
 use Modules\GiftCard\App\Contracts\GiftCardRepositoryInterface;
 use Modules\GiftCard\App\Contracts\GiftCardReservationRepositoryInterface;
+use Modules\GiftCard\App\Contracts\OrderGiftCardRedemptionRepositoryInterface;
 use Modules\GiftCard\App\Enums\GiftCardReservationStatus;
 use Modules\GiftCard\App\Enums\GiftCardTransactionType;
 use Modules\GiftCard\App\Events\GiftCardReservationConsumed;
@@ -16,7 +17,14 @@ use Modules\Order\App\Contracts\OrderFulfillmentRepositoryInterface;
 
 final class GiftCardRedemptionService
 {
-    public function __construct(private GiftCardReservationRepositoryInterface $reservations, private GiftCardLedgerService $ledger, private GiftCardRepositoryInterface $cards, private GiftCardValidationService $validation) {}
+    public function __construct(
+        private GiftCardReservationRepositoryInterface $reservations,
+        private GiftCardLedgerService $ledger,
+        private GiftCardRepositoryInterface $cards,
+        private GiftCardValidationService $validation,
+        private OrderGiftCardRedemptionRepositoryInterface $captures,
+        private OrderFulfillmentRepositoryInterface $orders,
+    ) {}
 
     public function consume(int $tenantId, int $reservationId, string $sourceEventKey): OrderGiftCardRedemption
     {
@@ -25,7 +33,7 @@ final class GiftCardRedemptionService
             if ($snapshot->order_id === null) {
                 throw new GiftCardCaptureException('reservation_without_order');
             }
-            $order = app(OrderFulfillmentRepositoryInterface::class)->lockOrder($tenantId, (int) $snapshot->order_id);
+            $order = $this->orders->lockOrder($tenantId, (int) $snapshot->order_id);
             // Match card-wide expiry and reserve: purchase -> card -> reservation.
             // The initial reservation read identifies locks but grants no authority.
             $card = $this->cards->queryForTenant($tenantId)->whereKey($snapshot->gift_card_id)->lockForUpdate()->firstOrFail();
@@ -35,7 +43,8 @@ final class GiftCardRedemptionService
             }
             $r->setRelation('giftCard', $card);
             if ($r->status === GiftCardReservationStatus::CONSUMED) {
-                return OrderGiftCardRedemption::query()->where('tenant_id', $tenantId)->where('gift_card_transaction_id', $r->consumption_transaction_id)->firstOrFail();
+                return $this->captures->captureForHold($r, (int) $r->consumption_transaction_id)
+                    ?? throw new GiftCardCaptureException('capture_amount_mismatch');
             }
             if ($r->status !== GiftCardReservationStatus::ACTIVE) {
                 throw new GiftCardCaptureException('reservation_not_active');
@@ -53,8 +62,9 @@ final class GiftCardRedemptionService
             }
 
             $tx = $this->ledger->append($r->giftCard, GiftCardTransactionType::REDEMPTION_DEBIT, '-'.ltrim((string) $r->amount, '-'), 'consume:'.$sourceEventKey, $sourceEventKey, reference: $order);
-            $redemption = OrderGiftCardRedemption::query()->firstOrCreate(['tenant_id' => $tenantId, 'gift_card_transaction_id' => $tx->id], ['order_id' => $r->order_id, 'gift_card_id' => $r->gift_card_id, 'currency_id' => $r->currency_id, 'amount_used' => $r->amount, 'restored_amount' => '0.00', 'allocation_metadata' => []]);
-            $r->update(['status' => GiftCardReservationStatus::CONSUMED->value, 'consumption_transaction_id' => $tx->id, 'consumed_at' => now()]);
+            $redemption = $this->captures->captureForHold($r, (int) $tx->id)
+                ?? $this->captures->recordCapture($r, (int) $tx->id);
+            $this->reservations->updateHold($r, ['status' => GiftCardReservationStatus::CONSUMED->value, 'consumption_transaction_id' => $tx->id, 'consumed_at' => now()]);
             DB::afterCommit(fn () => GiftCardReservationConsumed::dispatch($tenantId, (string) $card->public_id, (string) $r->amount, ['reservation_id' => $r->id, 'redemption_id' => $redemption->id]));
 
             return $redemption;

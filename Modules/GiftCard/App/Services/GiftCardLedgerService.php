@@ -7,6 +7,8 @@ namespace Modules\GiftCard\App\Services;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Modules\GiftCard\App\Contracts\GiftCardRepositoryInterface;
+use Modules\GiftCard\App\Contracts\GiftCardTransactionRepositoryInterface;
 use Modules\GiftCard\App\Enums\GiftCardStatus;
 use Modules\GiftCard\App\Enums\GiftCardTransactionType;
 use Modules\GiftCard\App\Models\GiftCard;
@@ -14,13 +16,17 @@ use Modules\GiftCard\App\Models\GiftCardTransaction;
 
 final class GiftCardLedgerService
 {
-    public function __construct(private GiftCardStateService $states) {}
+    public function __construct(
+        private GiftCardStateService $states,
+        private GiftCardRepositoryInterface $cards,
+        private GiftCardTransactionRepositoryInterface $entries,
+    ) {}
 
     public function append(GiftCard $card, GiftCardTransactionType $type, string $signedAmount, string $idempotencyKey, ?string $sourceEventKey = null, array $metadata = [], ?Model $actor = null, ?Model $reference = null, ?int $reverses = null): GiftCardTransaction
     {
         return DB::transaction(function () use ($card, $type, $signedAmount, $idempotencyKey, $sourceEventKey, $metadata, $actor, $reference, $reverses): GiftCardTransaction {
-            $locked = GiftCard::query()->where('tenant_id', $card->tenant_id)->whereKey($card->id)->lockForUpdate()->firstOrFail();
-            $existing = GiftCardTransaction::query()->where('tenant_id', $locked->tenant_id)->where('idempotency_key', $idempotencyKey)->lockForUpdate()->first();
+            $locked = $this->cards->lockedCard((int) $card->tenant_id, (int) $card->id);
+            $existing = $this->entries->lockByKey((int) $locked->tenant_id, $idempotencyKey);
             if ($existing) {
                 abort_unless(
                     (int) $existing->gift_card_id === (int) $locked->id
@@ -51,8 +57,7 @@ final class GiftCardLedgerService
             if (bccomp($after, '99999999.99', 2) > 0) {
                 throw ValidationException::withMessages(['amount' => __('giftcard::app.amount_above_maximum', ['maximum' => '99999999.99'])]);
             }
-            $transaction = GiftCardTransaction::query()->create([
-                'tenant_id' => $locked->tenant_id,
+            $transaction = $this->entries->appendEntry((int) $locked->tenant_id, [
                 'gift_card_id' => $locked->id,
                 'currency_id' => $locked->currency_id,
                 'type' => $positive ? 1 : 2,
@@ -70,7 +75,7 @@ final class GiftCardLedgerService
                 'effective_at' => now(),
                 'metadata' => $metadata,
             ]);
-            $locked->forceFill(['current_balance' => $after, 'lock_version' => $locked->lock_version + 1])->save();
+            $this->cards->saveCard($locked, ['current_balance' => $after, 'lock_version' => $locked->lock_version + 1]);
             $this->projectLifecycle($locked, $after);
             // The caller holds a stale copy of the same row; keep it in sync so a
             // follow-up transition() reads the post-ledger state.

@@ -30,6 +30,7 @@ use Modules\Payment\App\Models\Payment;
 use Modules\Payment\App\Models\PaymentIntent;
 use Modules\Storefront\App\Contracts\StorefrontSettingsServiceInterface;
 use Modules\User\App\Models\User;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 final class PurchasedGiftCardCaptureEvidenceTest extends TestCase
@@ -54,6 +55,72 @@ final class PurchasedGiftCardCaptureEvidenceTest extends TestCase
         $this->assertSame(1, $card->transactions()->where('entry_type', GiftCardTransactionType::ACTIVATION_CREDIT->value)->count());
         $this->assertSame(GiftCardDeliveryStatus::QUEUED, $delivery->refresh()->status);
         $this->assertSame($purchase->deliver_at->toISOString(), $delivery->available_at->toISOString());
+    }
+
+    public static function mismatchedPurchase(): array
+    {
+        return [
+            'incorrect face value' => [['initial_balance' => '100.00'], []],
+            'already funded before activation' => [['current_balance' => '25.00'], []],
+            'regular merchandise order' => [[], ['is_gift_card_purchase' => 0]],
+            'inconsistent order value' => [[], ['grand_total' => '100.00']],
+        ];
+    }
+
+    #[DataProvider('mismatchedPurchase')]
+    public function test_mismatched_purchase_requires_review_without_releasing_value(array $cardChanges, array $orderChanges): void
+    {
+        Queue::fake();
+        [$purchase, $payment, $delivery] = $this->purchaseWithFrozenCapture('75.00');
+        $card = $purchase->card()->firstOrFail();
+        if ($cardChanges !== []) {
+            $card->update($cardChanges);
+        }
+        if ($orderChanges !== []) {
+            Order::findOrFail($purchase->order_id)->update($orderChanges);
+        }
+        app(GiftCardPurchaseService::class)->captured($payment);
+
+        self::assertSame(GiftCardPurchaseStatus::REVIEW, $purchase->fresh()->status);
+        self::assertSame($cardChanges['current_balance'] ?? '0.00', $card->fresh()->current_balance);
+        self::assertFalse($card->transactions()->exists());
+        self::assertNull($delivery->fresh()->available_at);
+    }
+
+    public function test_mislinked_purchase_review_does_not_suspend_an_unrelated_active_card(): void
+    {
+        Queue::fake();
+        [$purchase, $payment] = $this->purchaseWithFrozenCapture('75.00');
+        $card = $purchase->card()->firstOrFail();
+        $card->update([
+            'purchase_source_key' => 'gift-card-purchase:'.Str::uuid(),
+            'lifecycle_status' => GiftCardStatus::ACTIVE,
+            'activated_at' => now(),
+            'current_balance' => '75.00',
+        ]);
+
+        app(GiftCardPurchaseService::class)->captured($payment);
+
+        self::assertSame(GiftCardPurchaseStatus::REVIEW, $purchase->fresh()->status);
+        self::assertSame(GiftCardStatus::ACTIVE, $card->fresh()->lifecycle_status);
+        self::assertSame('75.00', $card->fresh()->current_balance);
+    }
+
+    public function test_a_vetoed_delivery_release_rolls_back_capture_and_activation(): void
+    {
+        Queue::fake();
+        [$purchase, $payment, $delivery] = $this->purchaseWithFrozenCapture('75.00');
+        GiftCardDelivery::updating(static fn (): bool => false);
+        try {
+            app(GiftCardPurchaseService::class)->captured($payment);
+            self::fail('The purchase cannot complete when its delivery cannot be released.');
+        } catch (\RuntimeException $error) {
+            self::assertSame('Gift card record could not be saved.', $error->getMessage());
+        }
+        self::assertSame(GiftCardPurchaseStatus::PENDING_PAYMENT, $purchase->fresh()->status);
+        self::assertSame('0.00', $purchase->card()->firstOrFail()->current_balance);
+        self::assertNull($delivery->fresh()->available_at);
+        $this->assertDatabaseCount('gift_card_transactions', 0);
     }
 
     public function test_replayed_chargeback_preserves_scoped_encrypted_evidence(): void

@@ -12,6 +12,7 @@ use Modules\GiftCard\App\Contracts\GiftCardRepositoryInterface;
 use Modules\GiftCard\App\Contracts\GiftCardServiceInterface;
 use Modules\GiftCard\App\Contracts\GiftCardStaffApprovalRepositoryInterface;
 use Modules\GiftCard\App\Contracts\GiftCardStaffServiceInterface;
+use Modules\GiftCard\App\Contracts\GiftCardTransactionRepositoryInterface;
 use Modules\GiftCard\App\DTOs\IssueGiftCardData;
 use Modules\GiftCard\App\Enums\GiftCardApprovalAction;
 use Modules\GiftCard\App\Enums\GiftCardApprovalStatus;
@@ -19,7 +20,6 @@ use Modules\GiftCard\App\Enums\GiftCardStatus;
 use Modules\GiftCard\App\Enums\GiftCardType;
 use Modules\GiftCard\App\Models\GiftCard;
 use Modules\GiftCard\App\Models\GiftCardStaffApproval;
-use Modules\GiftCard\App\Models\GiftCardTransaction;
 use Modules\TenantAdmin\App\Models\TenantAdmin;
 
 final class GiftCardStaffService implements GiftCardStaffServiceInterface
@@ -30,6 +30,7 @@ final class GiftCardStaffService implements GiftCardStaffServiceInterface
         private GiftCardServiceInterface $service,
         private GiftCardPolicyService $policies,
         private AuditLogServiceInterface $audit,
+        private GiftCardTransactionRepositoryInterface $entries,
     ) {}
 
     public function issue(int $tenantId, array $data, TenantAdmin $actor): GiftCard|GiftCardStaffApproval
@@ -76,7 +77,7 @@ final class GiftCardStaffService implements GiftCardStaffServiceInterface
                 return $approval;
             }
 
-            $applied = GiftCardTransaction::query()->where('tenant_id', $tenantId)
+            $applied = $this->entries->queryForTenant($tenantId)
                 ->where('idempotency_key', 'adjust:'.$data['idempotency_key'])->exists();
             if ($applied || ! $this->requiresApproval($tenantId, $card->card_type, $data['amount'])) {
                 return $this->service->adjust($tenantId, $publicId, $data['amount'], $data['reason'], $data['idempotency_key'], $actor);
@@ -133,7 +134,7 @@ final class GiftCardStaffService implements GiftCardStaffServiceInterface
                 abort_unless($approval->status === $terminal && (int) $approval->reviewed_by_id === (int) $reviewer->id
                     && $approval->review_reason === $reason, 409, __('giftcard::staff.approval_already_reviewed'));
 
-                return $approval->load('giftCard:id,public_id');
+                return $this->approvals->loadCard($approval);
             }
 
             if ($approved) {
@@ -146,16 +147,16 @@ final class GiftCardStaffService implements GiftCardStaffServiceInterface
                 };
                 $approval->gift_card_id = $card->id;
             }
-            $approval->fill([
+            $this->approvals->updateApproval($approval, [
                 'status' => $terminal, 'reviewed_by_id' => $reviewer->id,
                 'review_reason' => $reason, 'reviewed_at' => now(), 'payload' => [],
-            ])->save();
+            ]);
             $this->audit->record('gift_card.approval_'.$terminal->key(), $approval, [
                 'public_id' => $approval->public_id, 'reason' => $reason,
                 'action' => $approval->action->key(), 'amount' => $approval->amount,
             ], $reviewer);
 
-            return $approval->load('giftCard:id,public_id');
+            return $this->approvals->loadCard($approval);
         }, 3);
     }
 

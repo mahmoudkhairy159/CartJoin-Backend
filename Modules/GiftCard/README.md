@@ -13,6 +13,14 @@ repository locks a matching operation before a retry can create another hold.
 Purchase reversals use the purchase's tenant and identity, with the database
 uniqueness constraint protecting repeated delivery.
 
+Cart applications and delivery leases have separate tenant-scoped repositories.
+Customer card detail limits ledger entries to the same store as the owned card.
+A rejected save aborts the enclosing transaction, including any related balance,
+hold, ledger, refund allocation, purchase or delivery changes. Private export
+jobs check the original actor as well as the store and export ID before writing
+the file or marking a failed attempt. Retries can resume outstanding exports.
+Queue replay skips completed, expired, failed and pruned requests.
+
 Reconciliation reads tenant-scoped totals through the evidence repository.
 The operations repository rejects a finding if its run and case belong to
 different stores. Case notification delivery reserves one key per case,
@@ -96,8 +104,12 @@ non-logging delivery mailer and active purchased-card policy, and verify an
 enabled hosted Paymob method. Define storefront offers in the Tenant Dashboard.
 A purchase creates a tenant-owned digital order line and standard invoice without
 shipping or inventory. Activation requires matching captured Payment and frozen
-order allocation evidence. Gift-card sale funding is excluded from merchandise
-revenue and profit.
+order allocation evidence. The order must represent a gift-card sale to the
+same buyer on the same invoice for the same total. The locked card must be pending and unfunded
+and match the source, currency, face value and recorded purchase links.
+The payment goes to finance review on a mismatch, and delivery stays on hold.
+Review may suspend only the card tied to the purchase. Gift-card sale funding is excluded
+from merchandise revenue and profit.
 
 A complete original-payment refund can reverse an eligible unused paid card. The
 card is held while the payment refund is pending. Definitive non-execution releases

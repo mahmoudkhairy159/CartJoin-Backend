@@ -5,11 +5,13 @@ declare(strict_types=1);
 namespace Modules\GiftCard\App\Repositories;
 
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Facades\DB;
 use LogicException;
 use Modules\Admin\App\Models\Admin;
 use Modules\GiftCard\App\Contracts\GiftCardOperationsRepositoryInterface;
+use Modules\GiftCard\App\Enums\GiftCardCaseKind;
 use Modules\GiftCard\App\Enums\GiftCardWorkStatus;
 use Modules\GiftCard\App\Models\GiftCardCase;
 use Modules\GiftCard\App\Models\GiftCardExport;
@@ -105,5 +107,103 @@ final class GiftCardOperationsRepository extends TenantScopedRepository implemen
             'created_at' => now(),
             'updated_at' => now(),
         ]);
+    }
+
+    public function caseForFinding(int $tenantId, GiftCardCaseKind $kind, string $fingerprint, array $defaults): GiftCardCase
+    {
+        $case = $this->cases($tenantId)->firstOrCreate([
+            'tenant_id' => $tenantId,
+            'kind' => $kind->value,
+            'fingerprint' => $fingerprint,
+        ], $defaults);
+        $this->ensurePersisted($case);
+
+        return $case;
+    }
+
+    public function saveCase(GiftCardCase $case, array $changes = []): void
+    {
+        $this->persist($case->fill($changes));
+    }
+
+    public function runForOperation(int $tenantId, string $key, array $defaults): GiftCardReconciliationRun
+    {
+        $run = $this->runs($tenantId)->firstOrCreate([
+            'tenant_id' => $tenantId,
+            'operation_key' => $key,
+        ], $defaults);
+        $this->ensurePersisted($run);
+
+        return $run;
+    }
+
+    public function updateRun(GiftCardReconciliationRun $run, array $changes): void
+    {
+        $this->persist($run->fill($changes));
+    }
+
+    public function failRun(int $tenantId, string $publicId): void
+    {
+        $this->runs($tenantId)->where('public_id', $publicId)
+            ->where('status', '!=', GiftCardWorkStatus::SUCCEEDED->value)
+            ->update(['status' => GiftCardWorkStatus::FAILED->value, 'finished_at' => now()]);
+    }
+
+    public function createExport(int $tenantId, int $actorId, string $publicId): GiftCardExport
+    {
+        $export = new GiftCardExport([
+            'tenant_id' => $tenantId,
+            'public_id' => $publicId,
+            'actor_id' => $actorId,
+            'status' => GiftCardWorkStatus::QUEUED->value,
+        ]);
+        $this->persist($export);
+
+        return $export;
+    }
+
+    public function pendingExport(int $tenantId, int $actorId, string $publicId): ?GiftCardExport
+    {
+        $export = $this->pendingExports($tenantId, $publicId)->first();
+        if ($export !== null && (int) $export->actor_id !== $actorId) {
+            throw new LogicException('Gift card export actor does not match the queued request.');
+        }
+
+        return $export;
+    }
+
+    public function updateExport(GiftCardExport $export, array $changes): void
+    {
+        $this->persist($export->fill($changes));
+    }
+
+    public function failExport(int $tenantId, int $actorId, string $publicId): void
+    {
+        $this->pendingExports($tenantId, $publicId)->where('actor_id', $actorId)
+            ->update([
+                'status' => GiftCardWorkStatus::FAILED->value,
+                'finished_at' => now(),
+                'expires_at' => now()->addDays(7),
+            ]);
+    }
+
+    public function deleteExpiredExport(int $tenantId, int $id): void
+    {
+        $this->exports($tenantId)->whereKey($id)->where('expires_at', '<=', now())->delete();
+    }
+
+    private function pendingExports(int $tenantId, string $publicId): Builder
+    {
+        return $this->exports($tenantId)->where('public_id', $publicId)
+            ->whereIn('status', [GiftCardWorkStatus::QUEUED->value, GiftCardWorkStatus::RUNNING->value])
+            ->where(fn (Builder $query) => $query->whereNull('expires_at')->orWhere('expires_at', '>', now()));
+    }
+
+    /** Eloquent firstOrCreate can return an unsaved model after a listener veto. */
+    private function ensurePersisted(Model $record): void
+    {
+        if (! $record->exists) {
+            throw new \RuntimeException('Gift card record could not be saved.');
+        }
     }
 }

@@ -125,12 +125,7 @@ final class GiftCardLiabilityService
      */
     public function overview(?int $tenantId, int $perPage): array
     {
-        $cards = GiftCard::query()
-            ->whereNull('legacy_quarantined_at')
-            ->whereIn('lifecycle_status', self::outstandingValues());
-        if ($tenantId !== null) {
-            $cards->where('tenant_id', $tenantId);
-        }
+        $cards = $this->cards->liabilityQuery($tenantId, self::outstandingValues());
 
         $totals = (clone $cards)->toBase()
             ->selectRaw('COUNT(*) cards, COUNT(DISTINCT tenant_id) tenants, COUNT(DISTINCT currency_id) currencies')

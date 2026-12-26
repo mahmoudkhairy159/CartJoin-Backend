@@ -41,10 +41,7 @@ final readonly class GiftCardReconciliationRunService
 
     private function getOrCreate(int $tenantId, string $key, ?Model $actor = null): GiftCardReconciliationRun
     {
-        return $this->repository->runs($tenantId)->firstOrCreate([
-            'tenant_id' => $tenantId,
-            'operation_key' => $key,
-        ], [
+        return $this->repository->runForOperation($tenantId, $key, [
             'public_id' => (string) Str::uuid(),
             'status' => GiftCardWorkStatus::QUEUED->value,
             'as_of' => now(),
@@ -60,7 +57,7 @@ final readonly class GiftCardReconciliationRunService
             return;
         }
         $now = now();
-        $run->update([
+        $this->repository->updateRun($run, [
             'status' => GiftCardWorkStatus::RUNNING,
             'attempts' => $run->attempts + 1,
             'as_of' => $now,
@@ -81,7 +78,7 @@ final readonly class GiftCardReconciliationRunService
                 ]);
                 $count++;
             }
-            $run->update([
+            $this->repository->updateRun($run, [
                 'status' => GiftCardWorkStatus::SUCCEEDED,
                 'cards_checked' => $cardsChecked,
                 'finding_count' => $count,
@@ -104,7 +101,6 @@ final readonly class GiftCardReconciliationRunService
 
     public function markFailed(int $tenantId, string $publicId): void
     {
-        $this->repository->runs($tenantId)->where('public_id', $publicId)->where('status', '!=', GiftCardWorkStatus::SUCCEEDED->value)
-            ->update(['status' => GiftCardWorkStatus::FAILED->value, 'finished_at' => now()]);
+        $this->repository->failRun($tenantId, $publicId);
     }
 }

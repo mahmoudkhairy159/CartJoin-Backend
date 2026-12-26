@@ -4,9 +4,12 @@ declare(strict_types=1);
 
 namespace Modules\GiftCard\App\Services;
 
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Modules\GiftCard\App\Contracts\GiftCardDeliveryRepositoryInterface;
+use Modules\GiftCard\App\Contracts\GiftCardReservationRepositoryInterface;
 
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -14,7 +17,6 @@ use Modules\AuditLog\App\Contracts\AuditLogServiceInterface;
 use Modules\GiftCard\App\Contracts\GiftCardDeliveryInterface;
 use Modules\GiftCard\App\Contracts\GiftCardRepositoryInterface;
 use Modules\GiftCard\App\Enums\GiftCardDeliveryStatus;
-use Modules\GiftCard\App\Enums\GiftCardReservationStatus;
 use Modules\GiftCard\App\Enums\GiftCardStatus;
 use Modules\GiftCard\App\Jobs\DeliverGiftCardJob;
 use Modules\GiftCard\App\Models\GiftCard;
@@ -30,6 +32,8 @@ final class GiftCardDeliveryService implements GiftCardDeliveryInterface
         private readonly GiftCardCodeService $codes,
         private readonly GiftCardRepositoryInterface $cards,
         private readonly AuditLogServiceInterface $audit,
+        private readonly GiftCardDeliveryRepositoryInterface $repository,
+        private readonly GiftCardReservationRepositoryInterface $holds,
     ) {}
 
     public function assertTransport(): string
@@ -46,12 +50,8 @@ final class GiftCardDeliveryService implements GiftCardDeliveryInterface
     /** Caller holds the card lock or is creating the card in the same transaction. */
     public function stage(GiftCard $card, string $rawCode, ?Carbon $availableAt): GiftCardDelivery
     {
-        $generation = (int) $this->deliveries((int) $card->tenant_id, (int) $card->id)->max('generation') + 1;
-        $delivery = GiftCardDelivery::query()->create([
-            'tenant_id' => $card->tenant_id,
-            'gift_card_id' => $card->id,
+        $delivery = $this->repository->stage($card, [
             'public_id' => (string) Str::uuid(),
-            'generation' => $generation,
             'status' => GiftCardDeliveryStatus::QUEUED,
             'delivery_secret' => $rawCode,
             'available_at' => $availableAt,
@@ -65,11 +65,11 @@ final class GiftCardDeliveryService implements GiftCardDeliveryInterface
 
     public function release(GiftCard $card, Carbon $availableAt): void
     {
-        $delivery = $this->deliveries((int) $card->tenant_id, (int) $card->id)->latest('generation')->lockForUpdate()->first();
+        $delivery = $this->repository->latestLocked($card);
         if ($delivery === null || $delivery->status !== GiftCardDeliveryStatus::QUEUED || $delivery->available_at !== null) {
             return;
         }
-        $delivery->update(['available_at' => $availableAt]);
+        $this->repository->updateDelivery($delivery, ['available_at' => $availableAt]);
         if (! $availableAt->isFuture()) {
             DeliverGiftCardJob::dispatch((int) $card->tenant_id, (string) $delivery->public_id)->afterCommit();
         }
@@ -77,19 +77,14 @@ final class GiftCardDeliveryService implements GiftCardDeliveryInterface
 
     public function cancelPending(GiftCard $card): void
     {
-        $this->deliveries((int) $card->tenant_id, (int) $card->id)
-            ->whereIn('status', [GiftCardDeliveryStatus::QUEUED->value, GiftCardDeliveryStatus::SENDING->value])
-            ->update([
-                'status' => GiftCardDeliveryStatus::CANCELLED->value, 'delivery_secret' => null,
-                'available_at' => null, 'lease_token' => null, 'lease_until' => null,
-            ]);
+        $this->repository->cancelPending($card);
     }
 
     public function history(int $tenantId, string $publicId): array
     {
         $card = $this->cards->findByPublicId($tenantId, $publicId) ?? abort(404);
 
-        return $this->deliveries($tenantId, (int) $card->id)->latest('generation')->limit(30)
+        return $this->repository->history($tenantId, (int) $card->id)
             ->get()->map(fn (GiftCardDelivery $delivery) => $this->describe($delivery))->all();
     }
 
@@ -101,22 +96,22 @@ final class GiftCardDeliveryService implements GiftCardDeliveryInterface
             $card = $this->cards->findByPublicId($tenantId, $publicId, true) ?? abort(404);
             abort_if($card->lifecycle_status !== GiftCardStatus::ACTIVE || $card->expires_at?->isPast()
                 || $card->owner_user_id !== null || blank($card->recipient_email)
-                || $card->reservations()->where('status', GiftCardReservationStatus::ACTIVE->value)->exists(),
+                || $this->holds->hasActiveHold($card),
                 409, __('giftcard::delivery.reissue_conflict'));
 
-            $previous = $this->deliveries($tenantId, (int) $card->id)->latest('generation')->lockForUpdate()->first();
+            $previous = $this->repository->latestLocked($card);
             abort_if($previous?->status === GiftCardDeliveryStatus::SENDING && $previous->lease_until?->isFuture(),
                 409, __('giftcard::delivery.reissue_conflict'));
 
             if ($previous !== null && in_array($previous->status, [GiftCardDeliveryStatus::QUEUED, GiftCardDeliveryStatus::SENDING], true)) {
-                $previous->update([
+                $this->repository->updateDelivery($previous, [
                     'status' => GiftCardDeliveryStatus::CANCELLED, 'delivery_secret' => null,
                     'lease_token' => null, 'lease_until' => null,
                 ]);
             }
 
             $raw = $this->codes->generate();
-            $card->forceFill($this->codes->identity($tenantId, $raw) + ['code' => null, 'delivered_at' => null])->save();
+            $this->cards->saveCard($card, $this->codes->identity($tenantId, $raw) + ['code' => null, 'delivered_at' => null]);
             DB::afterCommit(fn () => Cache::forget('gift-card-delivery:'.$card->public_id));
 
             $actor = auth('tenant-api')->user();
@@ -131,34 +126,28 @@ final class GiftCardDeliveryService implements GiftCardDeliveryInterface
 
     public function queueDue(int $tenantId): void
     {
-        GiftCardDelivery::query()->where('tenant_id', $tenantId)
-            ->where(function ($query): void {
-                $query->where(fn ($queued) => $queued->where('status', GiftCardDeliveryStatus::QUEUED->value)->where('available_at', '<=', now()))
-                    ->orWhere(fn ($sending) => $sending->where('status', GiftCardDeliveryStatus::SENDING->value)->where('lease_until', '<=', now()));
-            })->select(['id', 'public_id'])->chunkById(100, function ($batch) use ($tenantId): void {
-                foreach ($batch as $delivery) {
-                    DeliverGiftCardJob::dispatch($tenantId, (string) $delivery->public_id);
-                }
-            });
+        foreach ($this->repository->due($tenantId) as $delivery) {
+            DeliverGiftCardJob::dispatch($tenantId, (string) $delivery->public_id);
+        }
     }
 
     public function send(int $tenantId, string $publicId): void
     {
-        $candidate = GiftCardDelivery::query()->where('tenant_id', $tenantId)->where('public_id', $publicId)
-            ->first(['id', 'gift_card_id']);
+        $candidate = $this->repository->candidate($tenantId, $publicId);
         if ($candidate === null) {
             return;
         }
         $lease = (string) Str::uuid();
         $claimed = DB::transaction(function () use ($tenantId, $candidate, $lease): ?array {
-            $card = $this->cards->queryForTenant($tenantId)->whereKey($candidate->gift_card_id)->lockForUpdate()->firstOrFail();
-            $delivery = $this->deliveries($tenantId, (int) $card->id)->whereKey($candidate->id)->lockForUpdate()->firstOrFail();
+            $card = $this->cards->lockedCard($tenantId, (int) $candidate->gift_card_id);
+            $delivery = $this->repository->lockDelivery($tenantId, (int) $card->id, (int) $candidate->id)
+                ?? throw new ModelNotFoundException;
             $queued = $delivery->status === GiftCardDeliveryStatus::QUEUED
                 && $delivery->available_at !== null && ! $delivery->available_at->isFuture();
             $stuck = $delivery->status === GiftCardDeliveryStatus::SENDING && $delivery->lease_until?->isPast();
             if ($stuck) {
                 // The previous transport call may have succeeded before the worker died.
-                $delivery->update([
+                $this->repository->updateDelivery($delivery, [
                     'status' => GiftCardDeliveryStatus::FAILED,
                     'available_at' => null,
                     'lease_until' => null,
@@ -174,12 +163,12 @@ final class GiftCardDeliveryService implements GiftCardDeliveryInterface
             }
             if ($card->legacy_quarantined_at || $card->owner_user_id !== null || $card->expires_at?->isPast()
                 || in_array($card->lifecycle_status, [GiftCardStatus::CANCELLED, GiftCardStatus::EXPIRED], true)) {
-                $delivery->update(['status' => GiftCardDeliveryStatus::CANCELLED, 'delivery_secret' => null]);
+                $this->repository->updateDelivery($delivery, ['status' => GiftCardDeliveryStatus::CANCELLED, 'delivery_secret' => null]);
 
                 return null;
             }
             if ($card->lifecycle_status === GiftCardStatus::SUSPENDED) {
-                $delivery->update(['status' => GiftCardDeliveryStatus::QUEUED, 'available_at' => now()->addHour()]);
+                $this->repository->updateDelivery($delivery, ['status' => GiftCardDeliveryStatus::QUEUED, 'available_at' => now()->addHour()]);
 
                 return null;
             }
@@ -187,11 +176,11 @@ final class GiftCardDeliveryService implements GiftCardDeliveryInterface
                 return null;
             }
             if ($delivery->attempts > count(self::BACKOFF_SECONDS)) {
-                $delivery->update(['status' => GiftCardDeliveryStatus::FAILED, 'delivery_secret' => null, 'failure_code' => 'delivery-attempts-exhausted']);
+                $this->repository->updateDelivery($delivery, ['status' => GiftCardDeliveryStatus::FAILED, 'delivery_secret' => null, 'failure_code' => 'delivery-attempts-exhausted']);
 
                 return null;
             }
-            $delivery->update([
+            $this->repository->updateDelivery($delivery, [
                 'status' => GiftCardDeliveryStatus::SENDING, 'attempts' => $delivery->attempts + 1,
                 'lease_until' => now()->addMinutes(3), 'lease_token' => $lease,
             ]);
@@ -218,29 +207,23 @@ final class GiftCardDeliveryService implements GiftCardDeliveryInterface
         }
 
         DB::transaction(function () use ($tenantId, $card, $delivery, $lease, $sent, $outcomeUnknown): void {
-            $locked = $this->cards->queryForTenant($tenantId)->whereKey($card->id)->lockForUpdate()->firstOrFail();
-            $current = $this->deliveries($tenantId, (int) $locked->id)->whereKey($delivery->id)
-                ->where('lease_token', $lease)->lockForUpdate()->first();
+            $locked = $this->cards->lockedCard($tenantId, (int) $card->id);
+            $current = $this->repository->lockDelivery($tenantId, (int) $locked->id, (int) $delivery->id, $lease);
             if ($current === null) {
                 return;
             }
             $delay = $outcomeUnknown ? null : (self::BACKOFF_SECONDS[$current->attempts - 1] ?? null);
             $status = $sent ? GiftCardDeliveryStatus::SENT : ($delay === null ? GiftCardDeliveryStatus::FAILED : GiftCardDeliveryStatus::QUEUED);
-            $current->update([
+            $this->repository->updateDelivery($current, [
                 'status' => $status, 'available_at' => $status === GiftCardDeliveryStatus::QUEUED ? now()->addSeconds($delay) : null,
                 'lease_until' => null, 'lease_token' => null,
                 'sent_at' => $sent ? now() : null, 'failure_code' => $sent ? null : ($outcomeUnknown ? 'provider-outcome-unknown' : 'delivery-unconfirmed'),
                 ...($status === GiftCardDeliveryStatus::QUEUED ? [] : ['delivery_secret' => null]),
             ]);
             if ($sent && $locked->delivered_at === null) {
-                $locked->forceFill(['delivered_at' => now()])->save();
+                $this->cards->saveCard($locked, ['delivered_at' => now()]);
             }
         }, 3);
-    }
-
-    private function deliveries(int $tenantId, int $cardId): \Illuminate\Database\Eloquent\Builder
-    {
-        return GiftCardDelivery::query()->where('tenant_id', $tenantId)->where('gift_card_id', $cardId);
     }
 
     private function describe(GiftCardDelivery $delivery): array

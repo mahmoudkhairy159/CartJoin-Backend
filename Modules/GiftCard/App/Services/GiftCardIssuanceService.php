@@ -10,7 +10,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Modules\AuditLog\App\Contracts\AuditLogServiceInterface;
-use Modules\Currency\App\Models\Currency;
+use Modules\GiftCard\App\Contracts\GiftCardPolicyRepositoryInterface;
 use Modules\GiftCard\App\Contracts\GiftCardRepositoryInterface;
 use Modules\GiftCard\App\DTOs\IssueGiftCardData;
 use Modules\GiftCard\App\Enums\GiftCardPolicyStatus;
@@ -21,7 +21,6 @@ use Modules\GiftCard\App\Events\GiftCardActivated;
 use Modules\GiftCard\App\Models\GiftCard;
 use Modules\GiftCard\App\Models\GiftCardPolicy;
 use Modules\Settings\App\Contracts\TenantSettingServiceInterface;
-use Modules\User\App\Models\TenantCustomer;
 
 final class GiftCardIssuanceService
 {
@@ -35,6 +34,7 @@ final class GiftCardIssuanceService
         private readonly GiftCardDeliveryService $delivery,
         private readonly TenantSettingServiceInterface $settings,
         private readonly AuditLogServiceInterface $audit,
+        private readonly GiftCardPolicyRepositoryInterface $policies,
     ) {}
 
     public function issueCompensatory(int $tenantId, IssueGiftCardData $data): GiftCard
@@ -82,8 +82,7 @@ final class GiftCardIssuanceService
             ]);
             if ($status === GiftCardStatus::ACTIVE) {
                 $key = 'issue:'.$data->idempotencyKey;
-                $actor = $data->actorId === null ? null : \Modules\TenantAdmin\App\Models\TenantAdmin::query()
-                    ->where('tenant_id', $tenantId)->findOrFail($data->actorId);
+                $actor = $data->actorId === null ? null : $this->cards->issuer($tenantId, $data->actorId);
                 $this->ledger->append(
                     $card, GiftCardTransactionType::COMPENSATORY_CREDIT, $data->amount, $key, $key,
                     ['reason' => $data->reason], actor: $actor,
@@ -99,15 +98,14 @@ final class GiftCardIssuanceService
                 $this->delivery->stage($card, $raw, $status === GiftCardStatus::ACTIVE ? now() : null);
             }
 
-            return $card->refresh();
+            return $this->cards->reload($card);
         }, 3);
     }
 
     private function assertRecipient(int $tenantId, IssueGiftCardData $data): void
     {
         if ($data->ownerUserId !== null) {
-            abort_unless(TenantCustomer::query()->where('tenant_id', $tenantId)->where('user_id', $data->ownerUserId)
-                ->where('is_active', 1)->where('blocked', 0)->exists(), 404);
+            abort_unless($this->cards->customerExists($tenantId, $data->ownerUserId, activeOnly: true), 404);
 
             return;
         }
@@ -160,7 +158,7 @@ final class GiftCardIssuanceService
     {
         $storeCurrencyId = (int) $this->settings->findByTenantId($tenantId)?->currency_id;
         if (($expectedCurrencyId !== null && $expectedCurrencyId !== $storeCurrencyId)
-            || ! Currency::query()->whereKey($storeCurrencyId)->where('is_active', 1)->exists()) {
+            || ! $this->cards->activeCurrency($storeCurrencyId)) {
             throw ValidationException::withMessages(['currency_id' => __('giftcard::issuance.currency')]);
         }
 
@@ -169,7 +167,7 @@ final class GiftCardIssuanceService
 
     private function activePolicy(int $tenantId, GiftCardType $type): ?GiftCardPolicy
     {
-        $policy = GiftCardPolicy::query()->where('tenant_id', $tenantId)->where('card_type', $type->value)->first();
+        $policy = $this->policies->queryForTenant($tenantId)->where('card_type', $type->value)->first();
         if (($policy !== null && $policy->status !== GiftCardPolicyStatus::ACTIVE) || ($policy === null && $type === GiftCardType::PURCHASED)) {
             throw ValidationException::withMessages(['policy' => __('giftcard::issuance.inactive')]);
         }
@@ -192,17 +190,17 @@ final class GiftCardIssuanceService
             $this->states->transition($card, GiftCardStatus::PENDING_ACTIVATION);
             $this->ledger->append($card, GiftCardTransactionType::ACTIVATION_CREDIT, (string) $card->initial_balance, 'activate:'.$sourceEventKey, $sourceEventKey);
             $this->states->transition($card, GiftCardStatus::ACTIVE);
-            $card->forceFill(['expires_at' => $this->expiryFrom($card->policy_snapshot['expiry_days'] ?? null)])->save();
+            $this->cards->saveCard($card, ['expires_at' => $this->expiryFrom($card->policy_snapshot['expiry_days'] ?? null)]);
             DB::afterCommit(fn () => GiftCardActivated::dispatch($tenantId, (string) $card->public_id, (string) $card->initial_balance));
 
-            return $card->refresh();
+            return $this->cards->reload($card);
         }, 3);
     }
 
     public function issueReplacement(GiftCard $original, string $amount, int $refundId, int $redemptionId, int $userId): GiftCard
     {
         $tenantId = (int) $original->tenant_id;
-        abort_unless(TenantCustomer::query()->where('tenant_id', $tenantId)->where('user_id', $userId)->exists(), 409);
+        abort_unless($this->cards->customerExists($tenantId, $userId), 409);
         $key = "replacement:{$refundId}:{$redemptionId}";
         $card = $this->cards->queryForTenant($tenantId)->where('idempotency_key', $key)->first();
         if ($card !== null) {
@@ -220,7 +218,7 @@ final class GiftCardIssuanceService
             'refund_id' => $refundId, 'redemption_id' => $redemptionId, 'original_card_public_id' => $original->public_id,
         ]);
 
-        return $card->refresh();
+        return $this->cards->reload($card);
     }
 
     private function expiryFrom(mixed $days): ?Carbon

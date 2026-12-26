@@ -9,7 +9,9 @@ use Illuminate\Console\Scheduling\Schedule;
 use Modules\GiftCard\App\Console\Commands\MigrateLegacyGiftCardsCommand;
 use Modules\GiftCard\App\Console\Commands\ScrubLegacyGiftCardCodesCommand;
 use Modules\GiftCard\App\Contracts\GiftCardCheckoutInterface;
+use Modules\GiftCard\App\Contracts\GiftCardCartRepositoryInterface;
 use Modules\GiftCard\App\Contracts\GiftCardDeliveryInterface;
+use Modules\GiftCard\App\Contracts\GiftCardDeliveryRepositoryInterface;
 use Modules\GiftCard\App\Contracts\GiftCardEvidenceRepositoryInterface;
 use Modules\GiftCard\App\Contracts\GiftCardOperationsInterface;
 use Modules\GiftCard\App\Contracts\GiftCardOperationsRepositoryInterface;
@@ -30,6 +32,8 @@ use Modules\GiftCard\App\Jobs\QueueGiftCardDeliveriesJob;
 use Modules\GiftCard\App\Jobs\ReconcileGiftCardsJob;
 use Modules\GiftCard\App\Jobs\RecoverGiftCardPurchasesJob;
 use Modules\GiftCard\App\Jobs\ReviewGiftCardSecurityJob;
+use Modules\GiftCard\App\Repositories\GiftCardCartRepository;
+use Modules\GiftCard\App\Repositories\GiftCardDeliveryRepository;
 use Modules\GiftCard\App\Repositories\GiftCardEvidenceRepository;
 use Modules\GiftCard\App\Repositories\GiftCardOperationsRepository;
 use Modules\GiftCard\App\Repositories\GiftCardPolicyRepository;
@@ -82,6 +86,8 @@ class GiftCardServiceProvider extends ModuleServiceProvider
     public function register(): void
     {
         parent::register();
+        $this->app->bind(GiftCardCartRepositoryInterface::class, GiftCardCartRepository::class);
+        $this->app->bind(GiftCardDeliveryRepositoryInterface::class, GiftCardDeliveryRepository::class);
         $this->app->bind(GiftCardPurchaseRepositoryInterface::class, GiftCardPurchaseRepository::class);
         $this->app->bind(GiftCardEvidenceRepositoryInterface::class, GiftCardEvidenceRepository::class);
         $this->app->bind(GiftCardOperationsRepositoryInterface::class, GiftCardOperationsRepository::class);

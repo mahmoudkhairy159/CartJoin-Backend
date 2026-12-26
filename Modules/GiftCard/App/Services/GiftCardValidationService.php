@@ -4,14 +4,18 @@ declare(strict_types=1);
 
 namespace Modules\GiftCard\App\Services;
 
+use Modules\GiftCard\App\Contracts\GiftCardReservationRepositoryInterface;
 use Modules\GiftCard\App\DTOs\GiftCardValidationResult;
-use Modules\GiftCard\App\Enums\GiftCardReservationStatus;
 use Modules\GiftCard\App\Enums\GiftCardStatus;
 use Modules\GiftCard\App\Models\GiftCard;
 
 final class GiftCardValidationService
 {
-    public function __construct(private GiftCardCodeService $codes, private GiftCardSecurityService $security) {}
+    public function __construct(
+        private GiftCardCodeService $codes,
+        private GiftCardSecurityService $security,
+        private GiftCardReservationRepositoryInterface $holds,
+    ) {}
 
     public function validate(int $tenantId, int $currencyId, string $rawCode, ?int $userId, string $operation = 'validate'): GiftCardValidationResult
     {
@@ -39,9 +43,8 @@ final class GiftCardValidationService
 
     public function available(GiftCard $card): string
     {
-        $reserved = $card->reservations()->where('tenant_id', $card->tenant_id)
-            ->where('status', GiftCardReservationStatus::ACTIVE->value)->sum('amount');
-        $available = bcsub((string) $card->current_balance, (string) $reserved, 2);
+        $reserved = $this->holds->activeAmount($card);
+        $available = bcsub((string) $card->current_balance, $reserved, 2);
 
         return bccomp($available, '0.00', 2) < 0 ? '0.00' : $available;
     }

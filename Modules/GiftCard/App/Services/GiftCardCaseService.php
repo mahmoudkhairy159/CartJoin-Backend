@@ -41,12 +41,7 @@ final readonly class GiftCardCaseService
             $now = now();
             $evidence = $finding['evidence'];
             $fingerprint = hash('sha256', $finding['rule'].'|'.$finding['subject']);
-            $query = $this->repository->cases($tenantId);
-            $case = $query->firstOrCreate([
-                'tenant_id' => $tenantId,
-                'kind' => $kind->value,
-                'fingerprint' => $fingerprint,
-            ], [
+            $case = $this->repository->caseForFinding($tenantId, $kind, $fingerprint, [
                 'public_id' => (string) Str::uuid(),
                 'rule' => $finding['rule'],
                 'severity' => $severity->value,
@@ -103,7 +98,7 @@ final readonly class GiftCardCaseService
             if (! $created && $case->isDirty(['evidence', 'severity', 'status', 'verified_at', 'expected_amount', 'actual_amount'])) {
                 $case->version++;
             }
-            $case->save();
+            $this->repository->saveCase($case);
             if ($created || $reopened) {
                 $this->appendEvent($case, $created ? 'detected' : 'reopened', null, null);
             }
@@ -146,7 +141,7 @@ final readonly class GiftCardCaseService
                 default => abort(404),
             };
             $case->version++;
-            $case->save();
+            $this->repository->saveCase($case);
             $this->appendEvent($case, $action, $actor, $reason, $action === 'assign'
                 ? ['assignee_id' => $case->assignee_id, 'assignee_type' => $case->assignee_type] : []);
             $this->audit->record('gift_card_case.'.$action, $case, [

@@ -50,7 +50,7 @@ final readonly class GiftCardCaseNotifier
                             return;
                         }
 
-                        $case->update([
+                        $this->repository->saveCase($case, [
                             'escalated_at' => now(),
                             'notification_due_at' => now(),
                             'notification_sequence' => $case->notification_sequence + 1,
@@ -87,9 +87,9 @@ final readonly class GiftCardCaseNotifier
                 }
             }
             if ($recipients !== 0) {
-                $case->update(['notification_due_at' => null, 'notification_sent_at' => now()]);
+                $this->repository->saveCase($case, ['notification_due_at' => null, 'notification_sent_at' => now()]);
             } else {
-                $case->update(['notification_due_at' => now()->addHour()]);
+                $this->repository->saveCase($case, ['notification_due_at' => now()->addHour()]);
             }
         }, 3);
     }

@@ -12,4 +12,8 @@ interface GiftCardStaffApprovalRepositoryInterface
     public function queryForTenant(int $tenantId): Builder;
 
     public function createApproval(int $tenantId, array $attributes): GiftCardStaffApproval;
+
+    public function updateApproval(GiftCardStaffApproval $approval, array $values): void;
+
+    public function loadCard(GiftCardStaffApproval $approval): GiftCardStaffApproval;
 }

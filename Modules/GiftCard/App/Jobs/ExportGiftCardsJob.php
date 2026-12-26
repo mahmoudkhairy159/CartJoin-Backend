@@ -38,14 +38,11 @@ final class ExportGiftCardsJob implements ShouldBeUnique, ShouldQueue
 
     public function handle(GiftCardRepositoryInterface $cards, GiftCardOperationsRepositoryInterface $operations): void
     {
-        $export = $operations->exports($this->tenantId)->firstOrCreate([
-            'tenant_id' => $this->tenantId,
-            'public_id' => $this->exportId,
-        ], ['actor_id' => $this->actorId, 'status' => GiftCardWorkStatus::QUEUED->value]);
-        if ($export->status === GiftCardWorkStatus::SUCCEEDED) {
+        $export = $operations->pendingExport($this->tenantId, $this->actorId, $this->exportId);
+        if ($export === null) {
             return;
         }
-        $export->update(['status' => GiftCardWorkStatus::RUNNING]);
+        $operations->updateExport($export, ['status' => GiftCardWorkStatus::RUNNING]);
 
         $stream = fopen('php://temp', 'w+');
         if ($stream === false) {
@@ -73,7 +70,7 @@ final class ExportGiftCardsJob implements ShouldBeUnique, ShouldQueue
             if (! $written) {
                 throw new RuntimeException('Could not store the gift-card export.');
             }
-            $export->update([
+            $operations->updateExport($export, [
                 'status' => GiftCardWorkStatus::SUCCEEDED,
                 'finished_at' => now(),
                 'expires_at' => now()->addDays(7),
@@ -85,12 +82,7 @@ final class ExportGiftCardsJob implements ShouldBeUnique, ShouldQueue
 
     public function failed(?Throwable $exception): void
     {
-        app(GiftCardOperationsRepositoryInterface::class)->exports($this->tenantId)->where('public_id', $this->exportId)
-            ->where('status', '!=', GiftCardWorkStatus::SUCCEEDED->value)->update([
-                'status' => GiftCardWorkStatus::FAILED->value,
-                'finished_at' => now(),
-                'expires_at' => now()->addDays(7),
-            ]);
+        app(GiftCardOperationsRepositoryInterface::class)->failExport($this->tenantId, $this->actorId, $this->exportId);
     }
 
     private function safe(string $value): string

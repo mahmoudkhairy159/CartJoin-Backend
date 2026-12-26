@@ -20,12 +20,7 @@ final readonly class GiftCardExportService
 
     public function queue(int $tenantId, int $actorId): string
     {
-        $export = $this->repository->exports($tenantId)->create([
-            'tenant_id' => $tenantId,
-            'public_id' => (string) Str::uuid(),
-            'actor_id' => $actorId,
-            'status' => GiftCardWorkStatus::QUEUED->value,
-        ]);
+        $export = $this->repository->createExport($tenantId, $actorId, (string) Str::uuid());
         ExportGiftCardsJob::dispatch($tenantId, $actorId, $export->public_id)->afterCommit();
 
         return $export->public_id;
@@ -84,7 +79,7 @@ final readonly class GiftCardExportService
                     $disk = Storage::disk('local');
                     $path = self::path($tenantId, $export->public_id);
                     if ($disk->missing($path) || $disk->delete($path)) {
-                        $this->repository->exports($tenantId)->whereKey($export->id)->delete();
+                        $this->repository->deleteExpiredExport($tenantId, (int) $export->id);
                     }
                 }
             });
