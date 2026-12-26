@@ -208,6 +208,25 @@ class CartTenantIsolationTest extends TestCase
         self::assertNull($lines[$reassigned->id]->variant->product);
     }
 
+    public function test_unsaved_draft_lines_are_preserved_and_checked_against_the_basket_tenant(): void
+    {
+        $variant = $this->createActiveVariant($this->tenantA->id)->load('product');
+        $cart = new Cart(['tenant_id' => $this->tenantA->id, 'user_id' => $this->userA->id]);
+        $line = new CartItem(['tenant_id' => $cart->tenant_id, 'variant_id' => $variant->id, 'quantity' => 2]);
+        $line->setAttribute('id', $variant->id)->setRelation('variant', $variant);
+        $cart->setRelation('items', $line->newCollection([$line]));
+
+        $service = app(\Modules\Cart\App\Contracts\CartServiceInterface::class);
+        $service->validate($cart);
+        self::assertSame($line, $cart->items->sole());
+
+        $line->tenant_id = $this->tenantB->id;
+        $result = $service->validate($cart);
+        self::assertFalse($result->ready);
+        self::assertContains(['item_id' => $variant->id, 'code' => 'product-cross-tenant'], $result->issues);
+        $this->assertDatabaseCount('cart_items', 0);
+    }
+
     public function test_index_shows_same_tenant_item_as_available(): void
     {
         $variantA = $this->createActiveVariant($this->tenantA->id);

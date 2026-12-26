@@ -454,14 +454,22 @@ class CartService extends BaseService implements CartContextInterface, CartServi
 
     public function validate(Cart $cart): CartValidationResult
     {
-        // Eager-load variant + product once to prevent N+1 across the loop.
-        $cart->setRelation('items', $this->cartItemRepository->lines($cart, withProducts: true));
+        // Order drafts carry hydrated lines on an unsaved cart. Persisted baskets
+        // always reload current lines and products under their tenant scope.
+        if ($cart->exists || ! $cart->relationLoaded('items')) {
+            $cart->setRelation('items', $this->cartItemRepository->lines($cart, withProducts: true));
+        }
 
         $issues = [];
         $productIds = $cart->items->pluck('variant.product_id')->filter()->unique()->map(fn ($id) => (int) $id)->all();
         $eligible = array_fill_keys($this->operationallyEligibleIds((int) $cart->tenant_id, $productIds), true);
 
         foreach ($cart->items as $item) {
+            if ((int) $item->tenant_id !== (int) $cart->tenant_id) {
+                $issues[] = ['item_id' => (int) $item->id, 'code' => 'product-cross-tenant'];
+
+                continue;
+            }
             // Collect static model-level issues (variant-deleted, -inactive,
             // product-inactive, product-cross-tenant).
             foreach ($item->issues() as $code) {
