@@ -16,6 +16,7 @@ use Modules\Notification\App\Contracts\NotificationServiceInterface;
 use Modules\Notification\App\Http\Requests\Admin\NotificationAudienceSegmentRequest;
 use Modules\Notification\App\Http\Requests\Admin\NotificationCampaignScheduleRequest;
 use Modules\Notification\App\Http\Requests\Admin\SendNotificationRequest;
+use Modules\Notification\App\Http\Requests\ListCampaignsRequest;
 use Modules\Notification\App\Http\Resources\NotificationCampaignResource;
 use Modules\Notification\App\Models\NotificationCampaign;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
@@ -29,10 +30,10 @@ final class NotificationCampaignController extends Controller
         private readonly NotificationServiceInterface $notifications,
     ) {}
 
-    public function index(Request $request): JsonResponse
+    public function index(ListCampaignsRequest $request): JsonResponse
     {
         return $this->respond(fn () => NotificationCampaignResource::collection(
-            $this->campaigns->list($this->operator($request), $request->integer('per_page', 15)),
+            $this->campaigns->list($this->operator($request), (int) $request->validated('per_page', 15)),
         ));
     }
 

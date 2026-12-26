@@ -1,5 +1,7 @@
 # Notification delivery and campaigns
 
+Admin and tenant campaign lists accept positive `page` and `per_page` (or `perPage`) values. The default page size is 15, capped at 100. On admin detail reads, `include_data=1` only exposes editable data to staff with update permission. A retry accepts an optional `en` or `ar` locale. Missing and private notifications return 404 even with malformed input.
+
 The Notification module records delivery work in the same transaction as the notice. Generic jobs carry a delivery ID. Reconciliation scans due work and records interrupted provider handoffs as unknown. The default worker handles deliveries and the maintenance worker handles reconciliation and campaign advancement.
 
 ## Rollout

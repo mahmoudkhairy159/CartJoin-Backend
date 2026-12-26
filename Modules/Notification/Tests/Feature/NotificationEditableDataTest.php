@@ -52,6 +52,42 @@ class NotificationEditableDataTest extends TestCase
             ->assertJsonPath('data.data.active', false);
     }
 
+    public function test_edit_and_retry_validate_only_after_permission_and_visibility(): void
+    {
+        Bus::fake([SendNotificationJob::class]);
+        $url = '/api/admin/v1/notifications/';
+        $id = $this->notification('visible')->id;
+        $private = $this->notification('private');
+        $private->update(['type' => Notification::PRIVATE_BILLING_TYPE]);
+
+        $this->getJson($url.$id.'?include_data[]=1')->assertUnauthorized();
+        $this->actingAs($this->admin('reader', ['notifications.show']), 'admin-api');
+        $this->postJson($url.$id.'/resend', ['locale' => []])->assertForbidden();
+        $this->actingAs($this->admin('editor', ['notifications.show', 'notifications.update', 'notifications.resend']), 'admin-api');
+        foreach ([$private->id, 9999] as $hidden) {
+            $this->getJson($url.$hidden.'?include_data[]=1')->assertNotFound();
+            $this->postJson($url.$hidden.'/resend', ['locale' => []])->assertNotFound();
+        }
+        $this->getJson($url.$id.'?include_data[]=1')->assertUnprocessable()->assertJsonValidationErrors('include_data');
+        $this->getJson($url.$id.'?include_data=maybe')->assertUnprocessable()->assertJsonValidationErrors('include_data');
+        $this->getJson($url.$id.'?include_data=false')->assertOk()->assertJsonMissingPath('data.data');
+        $this->getJson($url.$id.'?include_data=yes')->assertOk()->assertJsonPath('data.data.reference', '0012');
+        foreach ([[], 'invalid'] as $locale) {
+            $this->postJson($url.$id.'/resend', ['locale' => $locale])->assertUnprocessable()->assertJsonValidationErrors('locale');
+        }
+        $this->postJson($url.$id.'/resend', ['locale' => 'ar'])->assertUnprocessable()->assertJsonPath('message', __('notification::campaign.no_retry'));
+        Bus::assertNotDispatched(SendNotificationJob::class);
+    }
+
+    public function test_campaign_list_validates_pagination_for_the_current_operator(): void
+    {
+        $url = '/api/admin/v1/notification-campaigns';
+        $this->getJson($url.'?page=0')->assertUnauthorized();
+        $this->actingAs($this->admin('reader', ['notification-campaigns.show']), 'admin-api');
+        $this->getJson($url.'?page=0&per_page[]=2')->assertUnprocessable()->assertJsonValidationErrors(['page', 'per_page']);
+        $this->getJson($url.'?perPage=101')->assertOk()->assertJsonPath('data.pagination.per_page', 100);
+    }
+
     public function test_campaign_send_requires_explicit_audience_and_rejects_delivery_directives(): void
     {
         $admin = $this->admin('editor', ['notifications.send']);
@@ -228,6 +264,8 @@ class NotificationEditableDataTest extends TestCase
         Bus::fake([SendNotificationJob::class]);
         $this->actingAs($operator, 'tenant-api');
         $path = '/api/tenant/v1/notification-campaigns';
+        $this->getJson($path.'?page=-1&perPage=0')->assertUnprocessable()->assertJsonValidationErrors(['page', 'per_page']);
+        $this->getJson($path.'?perPage=5')->assertOk()->assertJsonPath('data.pagination.per_page', 5);
         $input = [
             'audience_mode' => 'all',
             'user_type' => NotificationUserType::CUSTOMER->value,

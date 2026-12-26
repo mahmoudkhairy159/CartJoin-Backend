@@ -16,6 +16,7 @@ use Modules\Notification\App\Contracts\NotificationCampaignServiceInterface;
 use Modules\Notification\App\Contracts\NotificationServiceInterface;
 use Modules\Notification\App\Http\Requests\Admin\ListNotificationsRequest;
 use Modules\Notification\App\Http\Requests\Admin\MarkAllAsReadRequest;
+use Modules\Notification\App\Http\Requests\Admin\NotificationDetailRequest;
 use Modules\Notification\App\Http\Requests\Admin\SendNotificationRequest;
 use Modules\Notification\App\Http\Requests\Admin\UpdateNotificationRequest;
 use Modules\Notification\App\Http\Requests\User\NotificationIndexRequest;
@@ -90,7 +91,7 @@ class NotificationController extends Controller
     /**
      * Show the specified resource.
      */
-    public function show(Request $request, int $id)
+    public function show(NotificationDetailRequest $request, int $id)
     {
         try {
             $notification = $this->notificationService->getNotification(
@@ -104,7 +105,7 @@ class NotificationController extends Controller
 
             $admin = $request->user($this->guard);
             $resource = new NotificationResource($notification);
-            if ($request->boolean('include_data')
+            if ($request->validated('include_data')
                 && $admin instanceof Admin
                 && $admin->hasPermission('notifications.update')) {
                 $resource->withEditableData();
@@ -247,12 +248,12 @@ class NotificationController extends Controller
     /**
      * Resend a failed or pending notification.
      */
-    public function reSendNotification(Request $request, int $id)
+    public function reSendNotification(NotificationDetailRequest $request, int $id)
     {
         try {
             $result = $this->notificationService->resendNotificationById(
                 $id,
-                $request->input('locale')
+                $request->validated('locale')
             );
 
             if ($result === null) {
