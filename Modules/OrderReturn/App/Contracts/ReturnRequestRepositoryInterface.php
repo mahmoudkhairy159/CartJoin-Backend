@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Modules\OrderReturn\App\Contracts;
 
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Collection;
+use Modules\Order\App\Models\Order;
 use Modules\OrderReturn\App\Models\ReturnRequest;
 
 interface ReturnRequestRepositoryInterface extends ReturnDetailRepositoryInterface
@@ -35,9 +37,33 @@ interface ReturnRequestRepositoryInterface extends ReturnDetailRepositoryInterfa
 
     public function orderHasUnsettledRefund(ReturnRequest $return): bool;
 
-    public function returnedQuantityForOrderItem(int $tenantId, int $orderItemId, ?int $excludeReturnId = null): int;
+    public function claimedUnits(int $tenantId, int $orderId, array $orderItemIds): array;
 
     public function hasOpenReturnForLines(int $tenantId, int $orderId, array $lineIds): bool;
 
     public function reconciledRefundExists(int $tenantId, int $orderId, int $commandId): bool;
+
+    public function tenantCode(int $tenantId): string;
+
+    public function numberTaken(int $tenantId, string $number): bool;
+
+    public function lockForOrder(Order $order, int $returnId): ReturnRequest;
+
+    public function forReconciliation(int $tenantId, int $returnId): ReturnRequest;
+
+    public function withItems(ReturnRequest $return): ReturnRequest;
+
+    public function withExchange(ReturnRequest $return): ReturnRequest;
+
+    public function recordHistory(ReturnRequest $return, array $attributes): void;
+
+    public function hasReceivedItems(ReturnRequest $return): bool;
+
+    public function hasRefunds(ReturnRequest $return): bool;
+
+    public function refundStatuses(ReturnRequest $return): Collection;
+
+    public function canRecoverRefund(int $tenantId, int $orderId, int $returnId): bool;
+
+    public function requestRefundRecheck(int $tenantId, int $orderId, int $returnId): void;
 }

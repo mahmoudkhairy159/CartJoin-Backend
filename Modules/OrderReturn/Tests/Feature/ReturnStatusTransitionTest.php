@@ -6,20 +6,30 @@ namespace Modules\OrderReturn\Tests\Feature;
 
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Modules\OrderReturn\App\Contracts\ReturnDetailReadInterface;
+use Modules\OrderReturn\App\Contracts\ReturnIntakeRepositoryInterface;
+use Modules\OrderReturn\App\Contracts\ReturnItemRepositoryInterface;
+use Modules\OrderReturn\App\Contracts\ReturnRequestRepositoryInterface;
 use Modules\OrderReturn\App\Contracts\ReturnServiceInterface;
 use Modules\OrderReturn\App\Enums\ReturnItemCondition;
 use Modules\OrderReturn\App\Enums\ReturnStatus;
 use Modules\OrderReturn\App\Exceptions\InvalidReturnStatusTransitionException;
 use Modules\OrderReturn\App\Exceptions\ReturnIneligibleException;
+use Modules\OrderReturn\App\Models\ReturnReceipt;
 use Modules\OrderReturn\App\Models\ReturnRequest;
+use Modules\OrderReturn\App\Models\ReturnShipment;
 use Modules\OrderReturn\App\Models\ReturnStatusHistory;
+use Modules\OrderReturn\App\Repositories\ReturnIntakeRepository;
+use Modules\OrderReturn\App\Repositories\ReturnItemRepository;
+use Modules\OrderReturn\App\Repositories\ReturnRequestRepository;
 use Modules\OrderReturn\Tests\Feature\Concerns\BuildsReturnFixtures;
 use Modules\TenantAdmin\App\Models\TenantAdmin;
 use Modules\TenantAdmin\App\Models\TenantRole;
 use Modules\User\App\Models\User;
+use PHPUnit\Framework\Attributes\TestWith;
 use Tests\TestCase;
 
 /**
@@ -53,6 +63,85 @@ class ReturnStatusTransitionTest extends TestCase
             (int) $order->user_id,
             $this->tenantId,
         );
+    }
+
+    public function test_intake_bindings_and_eligibility_use_one_claim_query_for_the_whole_order(): void
+    {
+        self::assertInstanceOf(ReturnRequestRepository::class, app(ReturnRequestRepositoryInterface::class));
+        self::assertInstanceOf(ReturnItemRepository::class, app(ReturnItemRepositoryInterface::class));
+        self::assertInstanceOf(ReturnIntakeRepository::class, app(ReturnIntakeRepositoryInterface::class));
+        [$product, $variant] = $this->createProductWithVariant();
+        $order = $this->createDeliveredOrder();
+        $items = $this->createOrderItems($order, array_fill(0, 4, [
+            'line_total' => '25.00', 'product_id' => $product->id, 'variant_id' => $variant->id,
+        ]));
+        $this->returns->create($order, $this->linePayload([$items[0]]), (int) $order->user_id, $this->tenantId);
+        DB::enableQueryLog();
+        try {
+            $eligibility = $this->returns->checkEligibility($order, $this->linePayload($items), $this->tenantId);
+            self::assertSame([0, 1, 1, 1], array_column($eligibility['lines'], 'returnable_quantity'));
+            self::assertCount(1, array_filter(DB::getQueryLog(), fn ($entry) => str_contains($entry['query'], 'claimed_quantity')));
+        } finally {
+            DB::disableQueryLog();
+        }
+    }
+
+    #[TestWith([ReturnReceipt::class])]
+    #[TestWith([ReturnShipment::class])]
+    #[TestWith([ReturnStatusHistory::class])]
+    public function test_rejected_receipt_write_rolls_back_inspection_parcel_and_transition(string $model): void
+    {
+        $admin = $this->makeTenantAdmin();
+        $return = $this->returns->approve($this->makePendingReturn(), $admin);
+        $parcel = $this->returns->attachShipment($return, ['carrier' => 'Manual', 'tracking_number' => 'test-veto']);
+        $line = [
+            'return_item_id' => $return->items->sole()->id,
+            'quantity_received' => 1,
+            'condition' => ReturnItemCondition::GOOD->value,
+        ];
+        $veto = true;
+        $model::saving(static function () use (&$veto): bool {
+            return ! $veto;
+        });
+        $key = (string) Str::uuid();
+        try {
+            $this->returns->markReceived($return, [$line], $admin, $parcel->id, $key);
+            self::fail('All receipt writes are required.');
+        } catch (\RuntimeException $e) {
+            self::assertStringContainsString(class_basename($model), $e->getMessage());
+        }
+        self::assertSame(ReturnStatus::APPROVED, $return->fresh()->status);
+        self::assertNull($parcel->fresh()->received_at);
+        self::assertSame(0, (int) $return->items()->sole()->quantity_received);
+        self::assertSame(0, $return->receipts()->count());
+        $veto = false;
+        $received = $this->returns->markReceived($return, [$line], $admin, $parcel->id, $key);
+        self::assertSame(ReturnStatus::RECEIVED, $received->status);
+        self::assertSame(1, $received->receipts()->count());
+    }
+
+    public function test_return_lines_cannot_claim_or_receive_units_of_an_unrelated_order(): void
+    {
+        $admin = $this->makeTenantAdmin();
+        $return = $this->returns->approve($this->makePendingReturn(), $admin);
+        [$product, $variant] = $this->createProductWithVariant();
+        $other = $this->createDeliveredOrder();
+        [$otherLine] = $this->createOrderItems($other, [[
+            'line_total' => '100.00', 'product_id' => $product->id, 'variant_id' => $variant->id,
+        ]]);
+        $item = $return->items->sole();
+        $item->update(['order_item_id' => $otherLine->id, 'variant_id' => $otherLine->variant_id]);
+        self::assertTrue($this->returns->checkEligibility($other, $this->linePayload([$otherLine]), $this->tenantId)['eligible']);
+
+        try {
+            $this->returns->markReceived($return, [[
+                'return_item_id' => $item->id, 'quantity_received' => 1, 'condition' => ReturnItemCondition::GOOD->value,
+            ]], $admin);
+            self::fail('An unrelated order line cannot be received.');
+        } catch (ModelNotFoundException) {
+            self::assertSame(ReturnStatus::APPROVED, $return->fresh()->status);
+            self::assertSame(0, $return->receipts()->count());
+        }
     }
 
     public function test_tenant_notes_update_preserves_status_and_rejects_transition_fields(): void

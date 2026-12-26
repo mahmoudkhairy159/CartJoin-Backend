@@ -8,12 +8,14 @@ use App\Jobs\Tenancy\FanOutTenantsJob;
 use Illuminate\Console\Scheduling\Schedule;
 use Modules\OrderReturn\App\Contracts\ReturnDetailReadInterface;
 use Modules\OrderReturn\App\Contracts\ReturnDetailRepositoryInterface;
+use Modules\OrderReturn\App\Contracts\ReturnIntakeRepositoryInterface;
 use Modules\OrderReturn\App\Contracts\ReturnItemRepositoryInterface;
 use Modules\OrderReturn\App\Contracts\ReturnPolicyServiceInterface;
 use Modules\OrderReturn\App\Contracts\ReturnRequestRepositoryInterface;
 use Modules\OrderReturn\App\Contracts\ReturnServiceInterface;
 use Modules\OrderReturn\App\Jobs\ExpireIdleReturns;
 use Modules\OrderReturn\App\Jobs\ReconcileReturnRefunds;
+use Modules\OrderReturn\App\Repositories\ReturnIntakeRepository;
 use Modules\OrderReturn\App\Repositories\ReturnItemRepository;
 use Modules\OrderReturn\App\Repositories\ReturnRequestRepository;
 use Modules\OrderReturn\App\Services\ReturnDetailReadService;
@@ -56,6 +58,7 @@ class OrderReturnServiceProvider extends ModuleServiceProvider
     {
         $this->app->bind(ReturnItemRepositoryInterface::class, ReturnItemRepository::class);
         $this->app->bind(ReturnDetailRepositoryInterface::class, ReturnRequestRepository::class);
+        $this->app->bind(ReturnIntakeRepositoryInterface::class, ReturnIntakeRepository::class);
         $this->app->bind(ReturnRequestRepositoryInterface::class, ReturnRequestRepository::class);
         $this->app->bind(ReturnDetailReadInterface::class, ReturnDetailReadService::class);
         $this->app->bind(ReturnPolicyServiceInterface::class, ReturnPolicyService::class);

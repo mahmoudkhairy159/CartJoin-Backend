@@ -7,15 +7,21 @@ namespace Modules\OrderReturn\App\Repositories;
 use App\Support\ApiPagination;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Relations\HasManyThrough;
 use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
+use Modules\Order\App\Models\Order;
 use Modules\OrderReturn\App\Contracts\ReturnRequestRepositoryInterface;
+use Modules\OrderReturn\App\Enums\ReturnRefundMethod;
 use Modules\OrderReturn\App\Enums\ReturnStatus;
 use Modules\OrderReturn\App\Filters\VendorReturnRequestFilter;
 use Modules\OrderReturn\App\Models\ReturnRequest;
+use Modules\OrderReturn\App\Models\ReturnStatusHistory;
 use Modules\Refund\App\Enums\RefundStatus;
+use Modules\Tenant\App\Models\Tenant;
 use Modules\Vendor\App\Enums\TenantVendorStatus;
 
 /**
@@ -37,7 +43,12 @@ class ReturnRequestRepository extends CustomBaseRepository implements ReturnRequ
 
     public function create(array $data): ReturnRequest
     {
-        return parent::createOne($data);
+        $record = parent::createOne($data);
+        if (! $record instanceof ReturnRequest || ! $record->exists) {
+            throw new \RuntimeException('Failed to persist ReturnRequest.');
+        }
+
+        return $record;
     }
 
     /**
@@ -59,7 +70,7 @@ class ReturnRequestRepository extends CustomBaseRepository implements ReturnRequ
             throw new \RuntimeException('Failed to update ReturnRequest ['.$id.'].');
         }
 
-        return ReturnRequest::findOrFail((int) $id);
+        return $this->applyTenantPredicate(ReturnRequest::query())->findOrFail((int) $id);
     }
 
     public function list(int $tenantId, array $filters = [], int $perPage = 15): LengthAwarePaginator
@@ -214,9 +225,13 @@ class ReturnRequestRepository extends CustomBaseRepository implements ReturnRequ
 
     public function loadTenantDetails(ReturnRequest $return, bool $withReceipts = false, bool $withExchange = false): ReturnRequest
     {
-        $relations = ['items.orderItem', 'shipments', 'statusHistory'];
+        $relations = [
+            'items.orderItem' => $this->orderLineScope($return),
+            'shipments',
+            'statusHistory' => fn ($history) => $history->where('tenant_id', $return->tenant_id),
+        ];
         if ($withReceipts) {
-            $relations[] = 'receipts';
+            $relations['receipts'] = fn ($receipts) => $receipts->where('tenant_id', $return->tenant_id);
         }
         if ($withExchange) {
             $relations[] = 'exchangeOrder';
@@ -227,7 +242,14 @@ class ReturnRequestRepository extends CustomBaseRepository implements ReturnRequ
 
     public function loadCustomerDetails(ReturnRequest $return, bool $withOrderItem): ReturnRequest
     {
-        return $return->load([$withOrderItem ? 'items.orderItem' : 'items', 'shipments']);
+        return $return->load($withOrderItem
+            ? ['items.orderItem' => $this->orderLineScope($return), 'shipments']
+            : ['items', 'shipments']);
+    }
+
+    private function orderLineScope(ReturnRequest $return): \Closure
+    {
+        return fn ($line) => $line->where('tenant_id', $return->tenant_id)->where('order_id', $return->order_id);
     }
 
     /**
@@ -253,21 +275,17 @@ class ReturnRequestRepository extends CustomBaseRepository implements ReturnRequ
      * A rejected return releases its units back (REQ-053-009) — a customer
      * whose request was turned down is not barred from ever asking again.
      */
-    public function returnedQuantityForOrderItem(int $tenantId, int $orderItemId, ?int $excludeReturnId = null): int
+    public function claimedUnits(int $tenantId, int $orderId, array $orderItemIds): array
     {
-        $query = ReturnRequest::where('tenant_id', $tenantId)
+        return ReturnRequest::query()->where('return_requests.tenant_id', $tenantId)
+            ->where('return_requests.order_id', $orderId)
             ->whereNotIn('status', [ReturnStatus::REJECTED, ReturnStatus::CANCELLED, ReturnStatus::EXPIRED])
             ->join('return_items', 'return_items.return_request_id', '=', 'return_requests.id')
-            ->where('return_items.order_item_id', $orderItemId);
-
-        if ($excludeReturnId !== null) {
-            $query->where('return_requests.id', '!=', $excludeReturnId);
-        }
-
-        return (int) $query->selectRaw(
-            'COALESCE(SUM(CASE WHEN return_requests.status IN (?, ?) THEN return_items.quantity_requested ELSE return_items.quantity_received END), 0) AS claimed_quantity',
-            [ReturnStatus::PENDING->value, ReturnStatus::APPROVED->value],
-        )->value('claimed_quantity');
+            ->whereIn('return_items.order_item_id', $orderItemIds)
+            ->selectRaw(
+                'return_items.order_item_id, SUM(CASE WHEN return_requests.status IN (?, ?) THEN return_items.quantity_requested ELSE return_items.quantity_received END) AS claimed_quantity',
+                [ReturnStatus::PENDING->value, ReturnStatus::APPROVED->value],
+            )->groupBy('return_items.order_item_id')->pluck('claimed_quantity', 'order_item_id')->all();
     }
 
     public function hasOpenReturnForLines(int $tenantId, int $orderId, array $lineIds): bool
@@ -286,5 +304,87 @@ class ReturnRequestRepository extends CustomBaseRepository implements ReturnRequ
     {
         return ReturnRequest::query()->where('tenant_id', $tenantId)->where('order_id', $orderId)
             ->where('reconciled_refund_command_id', $commandId)->exists();
+    }
+
+    public function tenantCode(int $tenantId): string
+    {
+        return (string) (Tenant::where('id', $tenantId)->value('code') ?? $tenantId);
+    }
+
+    public function numberTaken(int $tenantId, string $number): bool
+    {
+        return ReturnRequest::query()->where('tenant_id', $tenantId)->where('return_number', $number)->exists();
+    }
+
+    public function lockForOrder(Order $order, int $returnId): ReturnRequest
+    {
+        return ReturnRequest::query()->where('tenant_id', $order->tenant_id)->where('order_id', $order->id)
+            ->where('user_id', $order->user_id)->lockForUpdate()->findOrFail($returnId)->setRelation('order', $order);
+    }
+
+    public function forReconciliation(int $tenantId, int $returnId): ReturnRequest
+    {
+        return ReturnRequest::query()->where('tenant_id', $tenantId)->findOrFail($returnId);
+    }
+
+    public function withItems(ReturnRequest $return): ReturnRequest
+    {
+        return $return->load('items');
+    }
+
+    public function withExchange(ReturnRequest $return): ReturnRequest
+    {
+        return $return->load(['exchangeOrder' => fn ($order) => $order->where('tenant_id', $return->tenant_id)
+            ->where('user_id', $return->user_id)->where('replacement_for_return_id', $return->id)]);
+    }
+
+    public function recordHistory(ReturnRequest $return, array $attributes): void
+    {
+        $history = $return->statusHistory()->create(['tenant_id' => $return->tenant_id, 'created_at' => now()] + $attributes);
+        if (! $history->exists) {
+            throw new \RuntimeException('Failed to persist ReturnStatusHistory.');
+        }
+    }
+
+    public function hasReceivedItems(ReturnRequest $return): bool
+    {
+        return $return->items()->where('quantity_received', '>', 0)->exists();
+    }
+
+    public function hasRefunds(ReturnRequest $return): bool
+    {
+        return $this->refunds($return)->exists();
+    }
+
+    public function refundStatuses(ReturnRequest $return): Collection
+    {
+        return $this->refunds($return)->effectiveLegs()->get(['refunds.status'])->pluck('status');
+    }
+
+    private function refunds(ReturnRequest $return): HasManyThrough
+    {
+        return $return->refunds()->where('refund_commands.tenant_id', $return->tenant_id)
+            ->where('refund_commands.order_id', $return->order_id)->where('refunds.tenant_id', $return->tenant_id)
+            ->where('refunds.order_id', $return->order_id);
+    }
+
+    public function canRecoverRefund(int $tenantId, int $orderId, int $returnId): bool
+    {
+        return $this->recoverableRefundSource($tenantId, $orderId, $returnId)
+            ->where('refund_method', ReturnRefundMethod::ORIGINAL_PAYMENT->value)->exists();
+    }
+
+    public function requestRefundRecheck(int $tenantId, int $orderId, int $returnId): void
+    {
+        $this->recoverableRefundSource($tenantId, $orderId, $returnId)->update(['refund_next_attempt_at' => now()]);
+    }
+
+    private function recoverableRefundSource(int $tenantId, int $orderId, int $returnId): Builder
+    {
+        return ReturnRequest::query()->where('tenant_id', $tenantId)->where('order_id', $orderId)
+            ->whereKey($returnId)->whereNotNull('refund_method')->whereIn('status', [
+                ReturnStatus::RECEIVED->value,
+                ReturnStatus::RESTOCKED->value,
+            ]);
     }
 }
