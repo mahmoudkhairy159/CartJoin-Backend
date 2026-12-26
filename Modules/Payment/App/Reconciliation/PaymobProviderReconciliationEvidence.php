@@ -5,14 +5,14 @@ declare(strict_types=1);
 namespace Modules\Payment\App\Reconciliation;
 
 use Illuminate\Http\Client\ConnectionException;
+use Modules\Payment\App\Contracts\PaymentAttemptRepositoryInterface;
 use Modules\Payment\App\Contracts\PaymentGatewayInterface;
+use Modules\Payment\App\Contracts\PaymentGatewayRepositoryInterface;
+use Modules\Payment\App\Contracts\PaymentIntentRepositoryInterface;
 use Modules\Payment\App\Enums\PaymentGatewayProvider;
 use Modules\Payment\App\Gateways\PaymobGateway;
 use Modules\Payment\App\Gateways\TestPaymobGateway;
-use Modules\Payment\App\Models\Payment;
 use Modules\Payment\App\Models\PaymentGateway;
-use Modules\Payment\App\Models\PaymentIntent;
-use Modules\Payment\App\Repositories\PaymentGatewayRepository;
 
 /**
  * BE-3: real Paymob transaction inquiry behind the reconciliation lookup
@@ -26,7 +26,9 @@ use Modules\Payment\App\Repositories\PaymentGatewayRepository;
 final class PaymobProviderReconciliationEvidence implements ProviderReconciliationEvidenceInterface
 {
     public function __construct(
-        private readonly PaymentGatewayRepository $gateways,
+        private readonly PaymentGatewayRepositoryInterface $gateways,
+        private readonly PaymentAttemptRepositoryInterface $attempts,
+        private readonly PaymentIntentRepositoryInterface $intents,
     ) {}
 
     public function lookup(ReconciliationCase $case, ?string $reference): ?ProviderObservation
@@ -41,19 +43,18 @@ final class PaymobProviderReconciliationEvidence implements ProviderReconciliati
             return null;
         }
 
-        $intent = $case->payment_intent_id !== null
-            ? PaymentIntent::query()->where('tenant_id', $tenantId)->find($case->payment_intent_id)
+        $payment = $case->payment_id !== null
+            ? $this->attempts->paymentForCase($tenantId, (int) $case->payment_id)
             : null;
-        if ($intent === null && $case->payment_id !== null) {
-            $intent = Payment::query()->where('tenant_id', $tenantId)->find($case->payment_id)?->paymentIntent;
+        $intentId = $case->payment_intent_id ?? $payment?->payment_intent_id;
+        if ($intentId === null || ($case->payment_id !== null && $payment === null)
+            || ($payment?->payment_intent_id !== null && (int) $payment->payment_intent_id !== (int) $intentId)) {
+            return null;
         }
+        $intent = $this->intents->intentForCase($tenantId, (int) $intentId);
         if ($intent === null) {
             return null;
         }
-
-        $payment = $case->payment_id !== null
-            ? Payment::query()->where('tenant_id', $tenantId)->find($case->payment_id)
-            : null;
 
         /** @var PaymentGatewayInterface $driver */
         $driver = app('payment-gateway.paymob');

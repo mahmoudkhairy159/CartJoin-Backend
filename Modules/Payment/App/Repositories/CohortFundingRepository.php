@@ -10,10 +10,11 @@ use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\Invoice\App\Enums\InvoiceStatus;
 use Modules\Order\App\Enums\OrderStatusCode;
 use Modules\Order\App\Enums\PaymentStatusCode;
+use Modules\Payment\App\Contracts\CohortFundingRepositoryInterface;
 use Modules\Payment\App\Enums\PaymentGatewayProvider;
 use Modules\Payment\App\Models\CohortPaymentEvidence;
 
-final class CohortFundingRepository extends CustomBaseRepository
+final class CohortFundingRepository extends CustomBaseRepository implements CohortFundingRepositoryInterface
 {
     public function model(): string
     {

@@ -179,6 +179,37 @@ class WebhookProcessingTest extends TestCase
         $this->assertSame([$old->id], (new PaymentEvent)->prunable()->pluck('id')->all());
     }
 
+    public function test_recovery_does_not_choose_one_of_two_payments_for_the_same_intent(): void
+    {
+        Queue::fake([ProcessPaymentWebhookJob::class]);
+        $order = $this->createOrderWithPaymobPayment('100.00');
+        $invoice = Invoice::create([
+            'tenant_id' => $this->tenantId, 'user_id' => $order->user_id, 'currency_id' => $order->currency_id,
+            'series' => 'standard', 'invoice_number' => 'INV-DUP', 'idempotency_key' => 'invoice-dup',
+            'subtotal' => '100.00', 'discount_total' => '0.00', 'tax_total' => '0.00', 'shipping_total' => '0.00',
+            'grand_total' => '100.00', 'tax_rate' => '0.00', 'status' => InvoiceStatus::ISSUED, 'issued_at' => now(),
+        ]);
+        $intent = PaymentIntent::create([
+            'tenant_id' => $this->tenantId, 'invoice_id' => $invoice->id, 'currency_id' => $order->currency_id,
+            'amount' => '100.00', 'provider' => 'paymob', 'provider_intent_id' => '1',
+            'status' => PaymentIntentStatus::PROCESSING, 'metadata' => ['requires_reconciliation' => true],
+        ]);
+        $payment = Payment::sole();
+        $payment->update(['payment_intent_id' => $intent->id, 'invoice_id' => $invoice->id, 'order_id' => null]);
+        $second = $payment->replicate();
+        $second->provider_transaction_id = 'txn-alternative';
+        $second->save();
+        $payload = $this->validPaymobSuccessPayload();
+        $payload['obj']['id'] = 'txn-unknown';
+
+        $this->assertNull($this->paymentService->resolvePaymentFromNormalizedWebhook('paymob', ['provider_intent_id' => '1']));
+        $this->assertTrue($this->paymentService->handleWebhook('paymob', $this->webhookRequest($payload, self::HMAC_SECRET)));
+        Queue::assertNotPushed(ProcessPaymentWebhookJob::class);
+        $this->assertNull(PaymentEvent::sole()->tenant_id);
+        $this->assertSame(PaymentStatus::PENDING, $payment->fresh()->status);
+        $this->assertSame(PaymentStatus::PENDING, $second->fresh()->status);
+    }
+
     public function test_replayed_webhook_event_is_idempotent_noop(): void
     {
         $this->createOrderWithPaymobPayment('100.00');

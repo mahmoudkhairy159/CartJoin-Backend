@@ -20,11 +20,13 @@ use Modules\Invoice\App\Enums\InvoiceStatus;
 use Modules\Invoice\App\Models\CheckoutSession;
 use Modules\Invoice\App\Models\Invoice;
 use Modules\Notification\App\Jobs\SendNotificationJob;
+use Modules\Order\App\Contracts\FulfillmentPaymentPolicyInterface;
 use Modules\Order\App\Contracts\OrderServiceInterface;
 use Modules\Order\App\Enums\OrderStatus;
 use Modules\Order\App\Enums\PaymentStatus as OrderPaymentStatus;
 use Modules\Order\App\Events\OrderCancelled;
 use Modules\Order\App\Models\Order;
+use Modules\Order\App\Models\OrderAddress;
 use Modules\Payment\App\Contracts\PaymentGatewayInterface;
 use Modules\Payment\App\Contracts\PaymentOperationInterface;
 use Modules\Payment\App\Contracts\PaymentServiceInterface;
@@ -97,6 +99,57 @@ class InvoiceLevelPaymentTest extends TestCase
             'tenant_id' => $this->tenantId,
             'is_active' => true,
         ]);
+    }
+
+    public function test_draft_checkout_reads_surviving_totals_and_tenders_in_one_snapshot(): void
+    {
+        $legacy = $this->createOrder('25.00');
+        $current = $this->createOrder('40.00');
+        $cancelled = $this->createOrder('90.00');
+        $invoice = $this->createInvoiceForOrders([$legacy, $current, $cancelled]);
+        $invoice->invoice_number = null;
+        $legacy->forceFill(['pricing_snapshot_version' => 3, 'loyalty_discount_total' => '4.00', 'wallet_total' => '5.00'])->save();
+        $current->forceFill(['pricing_snapshot_version' => 4, 'loyalty_discount_total' => '6.00', 'gift_card_total' => '2.00'])->save();
+        $cancelled->forceFill(['status' => OrderStatus::CANCELLED, 'wallet_total' => '10.00'])->save();
+
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        try {
+            DB::transaction(fn () => app(PaymentOperationInterface::class)->stage($invoice, 'cod'));
+            $aggregates = collect(DB::getQueryLog())->filter(
+                fn (array $query) => str_contains(strtolower($query['query']), 'sum(')
+                    && str_contains($query['query'], 'orders')
+            );
+        } finally {
+            DB::disableQueryLog();
+        }
+
+        $this->assertDatabaseHas('checkout_payment_operations', [
+            'invoice_id' => $invoice->id, 'tenant_id' => $this->tenantId, 'amount' => '52.00',
+        ]);
+        $this->assertCount(1, $aggregates);
+    }
+
+    public function test_dispatch_requires_the_same_mixed_version_cod_balance_as_checkout(): void
+    {
+        $legacy = $this->createOrder('25.00');
+        $current = $this->createOrder('40.00');
+        $invoice = $this->createInvoiceForOrders([$legacy, $current]);
+        $legacy->forceFill(['pricing_snapshot_version' => 3, 'loyalty_discount_total' => '4.00', 'wallet_total' => '5.00'])->save();
+        $current->forceFill(['pricing_snapshot_version' => 4, 'loyalty_discount_total' => '6.00', 'gift_card_total' => '2.00',
+            'currency_id' => $invoice->currency_id])->save();
+        $payment = Payment::factory()->cod()->awaitingConfirmation()->create([
+            'tenant_id' => $this->tenantId, 'invoice_id' => $invoice->id, 'order_id' => null,
+            'currency_id' => $invoice->currency_id, 'amount' => '52.00',
+        ]);
+        $policy = app(FulfillmentPaymentPolicyInterface::class);
+
+        self::assertTrue($policy->mayRelease($current));
+        self::assertTrue($policy->mayRelease($legacy));
+        $payment->update(['amount' => '58.00']);
+        self::assertFalse($policy->mayRelease($current));
+        $payment->update(['amount' => '48.00']);
+        self::assertFalse($policy->mayRelease($legacy));
     }
 
     public function test_checkout_history_batches_terminal_payments_and_preserves_capture_priority(): void
@@ -424,6 +477,33 @@ class InvoiceLevelPaymentTest extends TestCase
         $this->assertSame('reconciling', $this->payments->resumeCustomerInvoicePayment($invoice->id, $this->tenantId, $this->buyer->id)['state']);
         $this->assertDatabaseCount('payment_intents', 1);
         Http::assertNothingSent();
+    }
+
+    public function test_hosted_checkout_uses_only_addresses_in_the_invoice_workspace_even_when_preloaded(): void
+    {
+        $order = $this->createOrder('20.00');
+        $invoice = $this->createInvoiceForOrders([$order]);
+        app(TenantContextInterface::class)->central(function () use ($order, $invoice): void {
+            $other = Tenant::factory()->create();
+            OrderAddress::factory()->billing()->create(['order_id' => $order->id, 'tenant_id' => $other->id]);
+            OrderAddress::factory()->shipping()->create([
+                'order_id' => $order->id, 'tenant_id' => $this->tenantId, 'address_line_1' => 'Owned address',
+            ]);
+            $invoice->load('orders.addresses');
+        });
+        PaymentGateway::factory()->paymob()->create(['tenant_id' => $this->tenantId]);
+        $driver = $this->createMock(PaymentGatewayInterface::class);
+        $driver->method('capabilities')->willReturn(new GatewayCapabilities(GatewayKind::ONLINE, true, true, false));
+        $driver->method('supportedCurrencies')->willReturn([]);
+        $driver->expects(self::once())->method('createIntent')->willReturnCallback(function ($gateway, array $payload): array {
+            self::assertSame('Owned address', $payload['shipping_data']['street']);
+            self::assertSame([], $payload['billing_data']);
+
+            return ['provider_intent_id' => 'local-reference', 'client_secret_reference' => null,
+                'redirect_url' => 'https://checkout.example.test'];
+        });
+        $this->app->instance('payment-gateway.paymob', $driver);
+        $this->payments->initiate($invoice, 'paymob');
     }
 
     public function test_status_poll_uses_one_provider_inquiry_per_thirty_seconds(): void

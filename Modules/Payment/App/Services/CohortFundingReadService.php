@@ -10,12 +10,12 @@ use Illuminate\Support\Facades\Schema;
 use Modules\Order\App\Enums\OrderStatusCode;
 use Modules\Order\App\Enums\PaymentStatusCode;
 use Modules\Payment\App\Contracts\CohortFundingReadInterface;
-use Modules\Payment\App\Repositories\CohortFundingRepository;
+use Modules\Payment\App\Contracts\CohortFundingRepositoryInterface;
 
 /** Pure funding read port. Reporting never changes a payment, settlement or receipt. */
 final class CohortFundingReadService implements CohortFundingReadInterface
 {
-    public function __construct(private readonly CohortFundingRepository $evidence) {}
+    public function __construct(private readonly CohortFundingRepositoryInterface $evidence) {}
 
     public function forPurchase(int $tenantId, ?int $invoiceId, ?int $orderId, CarbonInterface $asOf): array
     {

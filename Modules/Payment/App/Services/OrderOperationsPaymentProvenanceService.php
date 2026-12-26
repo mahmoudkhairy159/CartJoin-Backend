@@ -8,17 +8,17 @@ use App\Contracts\Tenancy\TenantContextInterface;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Schema;
 use InvalidArgumentException;
+use Modules\Payment\App\Contracts\CohortFundingRepositoryInterface;
 use Modules\Payment\App\Contracts\OrderOperationsPaymentEvidenceInterface;
 use Modules\Payment\App\Contracts\OrderOperationsPaymentProvenanceReadInterface;
 use Modules\Payment\App\Contracts\OrderOperationsPaymentRepositoryInterface;
 use Modules\Payment\App\Enums\PaymentStatus;
 use Modules\Payment\App\Models\Payment;
-use Modules\Payment\App\Repositories\CohortFundingRepository;
 
 final readonly class OrderOperationsPaymentProvenanceService implements OrderOperationsPaymentEvidenceInterface, OrderOperationsPaymentProvenanceReadInterface
 {
     public function __construct(private OrderOperationsPaymentRepositoryInterface $records,
-        private CohortFundingRepository $source, private TenantContextInterface $context) {}
+        private CohortFundingRepositoryInterface $source, private TenantContextInterface $context) {}
 
     public function observe(Payment $payment, bool $isNew): void
     {

@@ -5,9 +5,10 @@ declare(strict_types=1);
 namespace Modules\Payment\App\Repositories;
 
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
+use Modules\Payment\App\Contracts\PaymentEventRepositoryInterface;
 use Modules\Payment\App\Models\PaymentEvent;
 
-class PaymentEventRepository extends CustomBaseRepository
+class PaymentEventRepository extends CustomBaseRepository implements PaymentEventRepositoryInterface
 {
     public function model(): string
     {
@@ -29,16 +30,40 @@ class PaymentEventRepository extends CustomBaseRepository
         return PaymentEvent::where('idempotency_key', $idempotencyKey)->first();
     }
 
-    public function findByIdForUpdate(int $id): ?PaymentEvent
+    public function hasReceipt(int $tenantId, int $eventId): bool
     {
-        return PaymentEvent::where('id', $id)->lockForUpdate()->first();
+        return $this->model->newQuery()->where('tenant_id', $tenantId)->whereKey($eventId)->exists();
     }
 
-    public function markProcessed(int $id): void
+    public function markProcessed(int $tenantId, int $id): void
     {
-        PaymentEvent::where('id', $id)->update([
+        $this->model->newQuery()->where('tenant_id', $tenantId)->whereKey($id)->update([
             'processed' => true,
             'processed_at' => now(),
         ]);
+    }
+
+    public function tenantForReceipt(int $eventId): ?int
+    {
+        $id = $this->model->newQuery()->whereKey($eventId)->value('tenant_id');
+
+        return $id === null ? null : (int) $id;
+    }
+
+    public function forTenant(int $tenantId, int $eventId, bool $lock = false): ?PaymentEvent
+    {
+        return $this->model->newQuery()->where('tenant_id', $tenantId)
+            ->when($lock, fn ($query) => $query->lockForUpdate())->find($eventId);
+    }
+
+    public function lockForTenantOrFail(int $tenantId, int $eventId): PaymentEvent
+    {
+        return $this->model->newQuery()->where('tenant_id', $tenantId)->lockForUpdate()->findOrFail($eventId);
+    }
+
+    public function orphan(int $eventId, bool $lock = false): ?PaymentEvent
+    {
+        return $this->model->newQuery()->whereNull('tenant_id')->where('idempotency_key', 'like', 'orphan:%')
+            ->when($lock, fn ($query) => $query->lockForUpdate())->find($eventId);
     }
 }

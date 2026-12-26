@@ -7,13 +7,13 @@ namespace Modules\Payment\App\Services;
 use Modules\Order\App\Contracts\FulfillmentPaymentPolicyInterface;
 use Modules\Order\App\Enums\PaymentStatus as OrderPaymentStatus;
 use Modules\Order\App\Models\Order;
+use Modules\Payment\App\Contracts\PaymentRepositoryInterface;
 use Modules\Payment\App\Enums\PaymentGatewayProvider;
 use Modules\Payment\App\Enums\PaymentStatus;
-use Modules\Payment\App\Repositories\PaymentRepository;
 
 final class FulfillmentPaymentPolicy implements FulfillmentPaymentPolicyInterface
 {
-    public function __construct(private readonly PaymentRepository $payments) {}
+    public function __construct(private readonly PaymentRepositoryInterface $payments) {}
 
     public function mayRelease(Order $order): bool
     {

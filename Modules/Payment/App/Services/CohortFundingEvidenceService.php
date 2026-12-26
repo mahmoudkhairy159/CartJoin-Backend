@@ -9,13 +9,13 @@ use Illuminate\Support\Facades\Schema;
 use Modules\Order\App\Enums\PaymentStatus as OrderPaymentStatus;
 use Modules\Order\App\Models\Order;
 use Modules\Payment\App\Contracts\CohortFundingEvidenceInterface;
+use Modules\Payment\App\Contracts\CohortFundingRepositoryInterface;
 use Modules\Payment\App\Enums\PaymentStatus;
 use Modules\Payment\App\Models\Payment;
-use Modules\Payment\App\Repositories\CohortFundingRepository;
 
 final class CohortFundingEvidenceService implements CohortFundingEvidenceInterface
 {
-    public function __construct(private readonly CohortFundingRepository $evidence) {}
+    public function __construct(private readonly CohortFundingRepositoryInterface $evidence) {}
 
     public function observePayment(Payment $payment, bool $isNew = false): void
     {

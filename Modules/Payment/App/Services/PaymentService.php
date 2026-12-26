@@ -18,14 +18,11 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
-use Modules\BaseModule\App\Repositories\CustomBaseRepository;
+use Modules\BaseModule\App\Contracts\CrudRepositoryInterface;
 use Modules\BaseModule\App\Services\BaseService;
 use Modules\Core\App\Services\ResponsiveImageService;
-use Modules\Currency\App\Models\Currency;
 use Modules\FlashSale\App\Contracts\FlashSaleAllocationInterface;
 use Modules\GiftCard\App\Contracts\GiftCardPurchaseInterface;
-use Modules\Inventory\App\Enums\InventoryReservationStatus;
-use Modules\Inventory\App\Models\InventoryReservation;
 use Modules\Invoice\App\Contracts\PaymentInitiatorInterface;
 use Modules\Invoice\App\DTOs\PaymentInitiationResult;
 use Modules\Invoice\App\Enums\InvoiceStatus;
@@ -35,18 +32,24 @@ use Modules\Order\App\Contracts\OrderServiceInterface;
 use Modules\Order\App\Contracts\PhysicalHandoffReadInterface;
 use Modules\Order\App\Enums\OrderAddressTypeCode;
 use Modules\Order\App\Enums\OrderStatus;
-use Modules\Order\App\Enums\OrderStatusCode;
 use Modules\Order\App\Enums\PaymentStatus as OrderPaymentStatus;
 use Modules\Order\App\Enums\PaymentStatusCode;
 use Modules\Order\App\Models\Order;
+use Modules\Payment\App\Contracts\CheckoutDocumentRepositoryInterface;
+use Modules\Payment\App\Contracts\CheckoutPaymentOperationRepositoryInterface;
 use Modules\Payment\App\Contracts\CodCollectionEvidenceInterface;
+use Modules\Payment\App\Contracts\PaymentAttemptRepositoryInterface;
+use Modules\Payment\App\Contracts\PaymentDeclineRepositoryInterface;
+use Modules\Payment\App\Contracts\PaymentEventRepositoryInterface;
 use Modules\Payment\App\Contracts\PaymentGatewayInterface;
+use Modules\Payment\App\Contracts\PaymentGatewayRepositoryInterface;
+use Modules\Payment\App\Contracts\PaymentIntentRepositoryInterface;
 use Modules\Payment\App\Contracts\PaymentOperationInterface;
+use Modules\Payment\App\Contracts\PaymentRepositoryInterface;
 use Modules\Payment\App\Contracts\PaymentServiceInterface;
 use Modules\Payment\App\Enums\GatewayKind;
 use Modules\Payment\App\Enums\PaymentGatewayProvider;
 use Modules\Payment\App\Enums\PaymentIntentStatus;
-use Modules\Payment\App\Enums\PaymentIntentStatusCode;
 use Modules\Payment\App\Enums\PaymentStatus;
 use Modules\Payment\App\Events\ManualCaptureRejected;
 use Modules\Payment\App\Events\PaymentFailed;
@@ -68,12 +71,6 @@ use Modules\Payment\App\Reconciliation\CaseLedger;
 use Modules\Payment\App\Reconciliation\ProviderBinding;
 use Modules\Payment\App\Reconciliation\ProviderObservation;
 use Modules\Payment\App\Reconciliation\ReconciliationCase;
-use Modules\Payment\App\Reconciliation\ReconciliationKind;
-use Modules\Payment\App\Repositories\CheckoutPaymentOperationRepository;
-use Modules\Payment\App\Repositories\PaymentEventRepository;
-use Modules\Payment\App\Repositories\PaymentGatewayRepository;
-use Modules\Payment\App\Repositories\PaymentIntentRepository;
-use Modules\Payment\App\Repositories\PaymentRepository;
 use Modules\Refund\App\Contracts\RefundServiceInterface;
 use Modules\Settings\App\Contracts\PlatformSettingServiceInterface;
 use Modules\Wallet\App\Contracts\WalletCheckoutInterface;
@@ -86,16 +83,20 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
     private const VERIFIED_OBSERVATION = '_cartjoin_verified_observation';
 
     public function __construct(
-        protected readonly PaymentRepository $paymentRepository,
-        protected readonly PaymentGatewayRepository $gatewayRepository,
-        protected readonly PaymentIntentRepository $intentRepository,
-        protected readonly PaymentEventRepository $eventRepository,
+        protected readonly PaymentRepositoryInterface $paymentRepository,
+        protected readonly PaymentGatewayRepositoryInterface $gatewayRepository,
+        protected readonly PaymentIntentRepositoryInterface $intentRepository,
+        protected readonly PaymentEventRepositoryInterface $eventRepository,
         protected readonly Container $container,
         protected readonly PlatformSettingServiceInterface $platformSettings,
-        protected readonly CheckoutPaymentOperationRepository $operations,
+        protected readonly CheckoutPaymentOperationRepositoryInterface $operations,
+        private readonly PaymentAttemptRepositoryInterface $attempts,
+        private readonly CheckoutDocumentRepositoryInterface $documents,
+        private readonly PaymentDeclineRepositoryInterface $declines,
+        private readonly WebhookPublicationInterface $webhooks,
     ) {}
 
-    protected function getRepository(): CustomBaseRepository
+    protected function getRepository(): CrudRepositoryInterface
     {
         return $this->paymentRepository;
     }
@@ -108,7 +109,7 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
     {
         $amount = $this->invoiceExternalPaymentDue($invoice);
         if (! $provider && bccomp($amount, '0.00', 2) > 0) {
-            $provider = $this->getActiveMethods((int) $invoice->tenant_id, $invoice->user?->is_guest === true)
+            $provider = $this->getActiveMethods((int) $invoice->tenant_id, $this->documents->isGuest($invoice))
                 ->first()?->provider->value;
         }
         $this->operations->stage($invoice, $provider ?: null, $amount);
@@ -164,7 +165,7 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
 
     public function initiate(Invoice $invoice, ?string $provider = null): PaymentInitiationResult
     {
-        $operation = $this->operations->forInvoice($invoice)->first();
+        $operation = $this->operations->current($invoice);
         if ($operation) {
             if (! $operation->pending() || ($provider && $operation->method() !== $provider)) {
                 throw new InvoicePaymentUnavailable(__('payment::app.payment-attempt-unresolved'));
@@ -177,7 +178,7 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
             // Configuration/eligibility rejected before an intent was committed.
             // No unattended attempts after this point. Offer an explicit resume.
             if ($operation) {
-                $this->operations->forInvoice($invoice)->whereNull('payment_intent_id')->update(['blocked_at' => now()]);
+                $this->operations->blockUnallocated($invoice);
             }
             throw $error;
         }
@@ -211,7 +212,7 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
 
         // Defence in depth for the same condition when the invoice row
         // itself lags its orders (the cancellation listener is queued).
-        if (! $invoice->orders()->where('status', '!=', OrderStatusCode::CANCELLED->value)->exists()) {
+        if (! $this->documents->hasLiveOrders($invoice)) {
             throw new \InvalidArgumentException('This invoice has no open order left to pay for.');
         }
 
@@ -236,7 +237,7 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
 
     private function assertGiftCardPurchasePayment(Invoice $invoice, ?string $provider): void
     {
-        if (! $invoice->orders()->where('is_gift_card_purchase', 1)->exists()) {
+        if (! $this->documents->includesGiftCard($invoice)) {
             return;
         }
         if (! in_array($provider, ['paymob', 'paymob_apple_pay'], true)) {
@@ -291,14 +292,7 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
         // still reads ISSUED. The payment ledger is authoritative here — a
         // captured/refunded payment on this invoice means "never charge
         // again", regardless of what the invoice row says.
-        if (Payment::where('invoice_id', $invoice->id)
-            ->whereIn('status', [
-                PaymentStatusCode::PAID->value,
-                PaymentStatusCode::PARTIAL_REFUND->value,
-                PaymentStatusCode::REFUNDED->value,
-            ])
-            ->exists()
-        ) {
+        if ($this->attempts->hasCapture((int) $invoice->tenant_id, (int) $invoice->id)) {
             throw new \InvalidArgumentException('This invoice has already been paid and cannot accept a new payment attempt.');
         }
 
@@ -306,19 +300,12 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
         // it yet, or a webhook hasn't landed) — surface it instead of
         // spawning a second provider-side intent. Separate guards below
         // enforce the retry deadline and block unverified expiry.
-        if (Payment::where('invoice_id', $invoice->id)
-            ->whereIn('status', [
-                PaymentStatusCode::PENDING->value,
-                PaymentStatusCode::AWAITING_CONFIRMATION->value,
-                PaymentStatusCode::PENDING_APPROVAL->value,
-            ])
-            ->exists()
-        ) {
+        if ($this->attempts->hasOpenAttempt((int) $invoice->tenant_id, (int) $invoice->id)) {
             throw new \InvalidArgumentException('A payment attempt for this invoice is already in progress.');
         }
 
         $tenantId = (int) $invoice->tenant_id;
-        $isGuest = $invoice->user?->is_guest === true;
+        $isGuest = $this->documents->isGuest($invoice);
         $gateways = $this->getActiveMethods($tenantId, $isGuest);
 
         // BE-3 item 5: a guest pays with exactly the method list the
@@ -447,15 +434,10 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
 
     public function initiateForCustomerOrder(int $orderId, int $tenantId, int $userId, ?string $provider = null): PaymentInitiationResult
     {
-        $order = Order::where('id', $orderId)
-            ->where('tenant_id', $tenantId)
-            ->where('user_id', $userId)
-            ->firstOrFail();
-
         // 079-multi-vendor-checkout: payment is initiated at the invoice
         // level — retrying "this order's" payment retries the whole
         // umbrella invoice, since that's the actual unit of payment now.
-        $invoice = $order->invoice()->where('tenant_id', $tenantId)->where('user_id', $userId)->firstOrFail();
+        $invoice = $this->documents->customerOrderInvoice($tenantId, $userId, $orderId);
         $action = $this->paymentAction($invoice);
         if ($action['state'] !== 'ready') {
             throw new InvoicePaymentUnavailable(__('payment::app.payment-attempt-unresolved'));
@@ -494,7 +476,7 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
 
     private function customerInvoice(int $invoiceId, int $tenantId, int $userId): Invoice
     {
-        return Invoice::query()->where('tenant_id', $tenantId)->where('user_id', $userId)->findOrFail($invoiceId);
+        return $this->documents->customerInvoice($tenantId, $userId, $invoiceId);
     }
 
     private function paymentAction(Invoice $invoice): array
@@ -506,15 +488,13 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
     private function paymentSnapshot(Invoice $invoice): array
     {
         $payment = $this->paymentRepository->checkoutPayments((int) $invoice->tenant_id, [(int) $invoice->id])[$invoice->id] ?? null;
-        $intent = PaymentIntent::query()->where('tenant_id', $invoice->tenant_id)
-            ->where('invoice_id', $invoice->id)->latest('id')->first();
+        $intent = $this->intentRepository->latestForInvoice((int) $invoice->tenant_id, (int) $invoice->id);
         $redirect = $payment?->metadata['redirect_url'] ?? null;
         $isTest = ($payment?->metadata['is_test'] ?? false) === true;
-        $operation = $this->operations->forInvoice($invoice)->first();
+        $operation = $this->operations->current($invoice);
         $expired = $intent?->expires_at?->isPast() === true;
         $closed = $invoice->status === InvoiceStatus::CANCELLED
-            || ! $invoice->orders()->where('tenant_id', $invoice->tenant_id)
-                ->where('status', '!=', OrderStatusCode::CANCELLED->value)->exists();
+            || ! $this->documents->hasLiveOrders($invoice);
         $state = match (true) {
             $closed => 'closed',
             in_array($payment?->status, [PaymentStatus::PAID, PaymentStatus::PARTIAL_REFUND, PaymentStatus::REFUNDED], true)
@@ -539,21 +519,20 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
             $state = $state === 'ready' ? 'closed' : 'reconciling';
             $reason = 'stock-hold-released';
         }
-        if (in_array($state, ['ready', 'requires_action'], true) && $invoice->orders()->where('is_gift_card_purchase', 1)->exists()
+        if (in_array($state, ['ready', 'requires_action'], true) && $this->documents->includesGiftCard($invoice)
             && ! $this->giftCardPaymentOpen($invoice)) {
             $state = $state === 'ready' ? 'closed' : 'reconciling';
             $reason = 'gift-card-purchase-payment-closed';
         }
         if (in_array($state, ['ready', 'requires_action'], true)) {
-            $walletOrders = $invoice->orders()->where('tenant_id', $invoice->tenant_id)
-                ->where('status', '!=', OrderStatusCode::CANCELLED->value)->where('wallet_total', '>', 0)->orderBy('id')->get();
+            $walletOrders = $this->documents->openOrders($invoice, walletOnly: true);
             if ($walletOrders->contains(fn (Order $order): bool => ! $this->walletCanFundOrder($order))) {
                 $state = $state === 'ready' ? 'closed' : 'reconciling';
                 $reason = 'wallet-authorization-unavailable';
             }
         }
         if ($state === 'ready' && bccomp($this->invoiceExternalPaymentDue($invoice), '0.00', 2) > 0
-            && $this->getActiveMethods((int) $invoice->tenant_id, $invoice->loadMissing('user')->user?->is_guest === true)->isEmpty()) {
+            && $this->getActiveMethods((int) $invoice->tenant_id, $this->documents->isGuest($invoice))->isEmpty()) {
             $state = 'closed';
             $reason = 'payment-method-unavailable';
         }
@@ -582,12 +561,7 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
 
     private function hasReleasedStock(Invoice $invoice, bool $lock = false): bool
     {
-        return InventoryReservation::query()->where('tenant_id', $invoice->tenant_id)
-            ->where('referenceable_type', (new Order)->getMorphClass())
-            ->whereIn('referenceable_id', $this->liveInvoiceOrderIds($invoice))
-            ->when($lock, fn ($query) => $query->lockForUpdate())
-            ->orderBy('id')->get(['status'])
-            ->contains(fn (InventoryReservation $row) => $row->status === InventoryReservationStatus::RELEASED);
+        return $this->documents->hasReleasedStock($invoice, $lock);
     }
 
     private function walletCanFundOrder(Order $order, bool $lock = false): bool
@@ -602,11 +576,7 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
 
     private function unresolvedHostedAttemptExists(Invoice $invoice): bool
     {
-        return PaymentIntent::query()->where('tenant_id', $invoice->tenant_id)->where('invoice_id', $invoice->id)
-            ->where('provider', PaymentGatewayProvider::PAYMOB->value)->whereIn('status', [
-                PaymentIntentStatusCode::PENDING->value, PaymentIntentStatusCode::REQUIRES_ACTION->value,
-                PaymentIntentStatusCode::PROCESSING->value,
-            ])->exists();
+        return $this->intentRepository->hasOpenHostedAttempt((int) $invoice->tenant_id, (int) $invoice->id);
     }
 
     private function hasCheckoutClosingFailure(Invoice $invoice): bool
@@ -618,9 +588,7 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
     {
         // The first decline fixes the deadline. Enforce it under the invoice
         // lock too, even when the cancellation sweep has not yet run.
-        $case = $this->container->make(CaseLedger::class)->query('payment')
-            ->where('tenant_id', $invoice->tenant_id)->where('invoice_id', $invoice->id)
-            ->where('kind', ReconciliationKind::DECLINE_INVOICE_FINALIZATION->value)->first();
+        $case = $this->declines->declineForInvoice((int) $invoice->tenant_id, (int) $invoice->id);
 
         if (! $case) {
             return null;
@@ -643,14 +611,7 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
      */
     private function assertNoOpenAttempt(Invoice $invoice): void
     {
-        if (Payment::query()->where('invoice_id', $invoice->id)
-            ->whereIn('status', [
-                PaymentStatusCode::PENDING->value,
-                PaymentStatusCode::AWAITING_CONFIRMATION->value,
-                PaymentStatusCode::PENDING_APPROVAL->value,
-            ])
-            ->exists()
-        ) {
+        if ($this->attempts->hasOpenAttempt((int) $invoice->tenant_id, (int) $invoice->id)) {
             throw new InvoicePaymentUnavailable(__('payment::app.payment-attempt-unresolved'));
         }
     }
@@ -665,8 +626,7 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
     ): PaymentIntent {
         $operation = $this->operations->reserve($invoice, $provider, $externalDue, $retryAfter);
         if ($this->hasReleasedStock($invoice, lock: true)
-            || $invoice->payments()->where('tenant_id', $invoice->tenant_id)
-                ->where('status', PaymentStatusCode::EXPIRED->value)->exists()) {
+            || $this->attempts->hasExpiredAttempt((int) $invoice->tenant_id, (int) $invoice->id)) {
             throw new InvoicePaymentUnavailable(__('payment::app.payment-terms-frozen'));
         }
         $intent = $this->intentRepository->create([
@@ -684,8 +644,7 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
         ]);
         $allocations = [];
         $allocatedTotal = '0.00';
-        foreach ($invoice->orders()->where('tenant_id', $invoice->tenant_id)
-            ->where('status', '!=', OrderStatusCode::CANCELLED->value)->orderBy('id')->get() as $order) {
+        foreach ($this->documents->openOrders($invoice) as $order) {
             if ((int) $order->currency_id !== (int) $invoice->currency_id) {
                 throw new InvoicePaymentUnavailable(__('payment::app.payment-terms-frozen'));
             }
@@ -707,7 +666,7 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
         if (bccomp($allocatedTotal, $externalDue, 2) !== 0) {
             throw new InvoicePaymentUnavailable(__('payment::app.payment-terms-frozen'));
         }
-        $intent->orderAllocations()->createMany($allocations);
+        $this->intentRepository->recordAllocations($intent, $allocations);
         $operation?->update(['payment_intent_id' => $intent->id]);
 
         return $intent;
@@ -893,9 +852,7 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
             || ! in_array($normalized['status'], ['succeeded', 'failed', 'cancelled'], true)) {
             return null;
         }
-        $matches = PaymentIntent::query()->where('provider', $provider->value)->where('provider_intent_id', $reference)
-            ->where('status', PaymentIntentStatusCode::PROCESSING->value)->limit(2)->get();
-        $intent = $matches->count() === 1 ? $matches->first() : null;
+        $intent = $this->intentRepository->uniqueProviderIntent($provider->value, $reference, processingOnly: true);
         if ($intent === null || $intent->invoice_id === null || ($intent->metadata['requires_reconciliation'] ?? false) !== true
             || ($intent->metadata['is_test'] ?? false) === true) {
             return null;
@@ -907,11 +864,12 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
         $binding = ProviderBinding::fingerprint($gateway);
 
         return DB::transaction(function () use ($intent, $provider, $normalized, $binding, $reference): ?Payment {
-            DB::table('tenants')->where('id', $intent->tenant_id)->lockForUpdate()->first();
-            $intent = PaymentIntent::query()->where('tenant_id', $intent->tenant_id)->lockForUpdate()->findOrFail($intent->id);
-            $payment = Payment::query()->where('tenant_id', $intent->tenant_id)->where('payment_intent_id', $intent->id)->first();
-            if ($payment !== null) {
-                return $payment;
+            $this->paymentRepository->lockTenant((int) $intent->tenant_id);
+            $intent = $this->intentRepository->lockIntentOrFail((int) $intent->tenant_id, (int) $intent->id);
+            $payments = $this->attempts->intentMatches($intent, lock: true);
+            if ($payments->isNotEmpty()) {
+                // A concurrent publication is reusable only when it identifies one matching payment.
+                return $payments->count() === 1 && $payments->first()->provider === $provider ? $payments->first() : null;
             }
 
             $candidate = new Payment(['tenant_id' => $intent->tenant_id, 'currency_id' => $intent->currency_id]);
@@ -919,21 +877,12 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
             if ($intent->status !== PaymentIntentStatus::PROCESSING
                 || $intent->provider_intent_id !== $reference
                 || ! is_string($retainedBinding) || ! hash_equals($retainedBinding, $binding)
-                || ! $intent->orderAllocations()->where('tenant_id', $intent->tenant_id)->exists()
+                || ! $this->intentRepository->hasAllocations($intent)
                 || ! $this->matchesObservedAmount($candidate, (string) $intent->amount, $normalized)) {
                 return null;
             }
 
-            return Payment::query()->create([
-                'tenant_id' => $intent->tenant_id,
-                'invoice_id' => $intent->invoice_id,
-                'payment_intent_id' => $intent->id,
-                'provider' => $provider,
-                'amount' => $intent->amount,
-                'currency_id' => $intent->currency_id,
-                'status' => PaymentStatus::PENDING,
-                'metadata' => ['has_order_allocations' => true, 'recovered_publication' => true],
-            ]);
+            return $this->attempts->publishRecovered($intent, $provider);
         }, 3);
     }
 
@@ -972,22 +921,18 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
     protected function resolvePaymentFromWebhook(string $provider, array $normalized): ?Payment
     {
         if (! empty($normalized['provider_transaction_id'])) {
-            $matches = Payment::query()->where('provider', $provider)
-                ->where('provider_transaction_id', $normalized['provider_transaction_id'])->limit(2)->get();
+            $matches = $this->attempts->transactionMatches($provider, (string) $normalized['provider_transaction_id']);
             if ($matches->isNotEmpty()) {
                 return $matches->count() === 1 ? $matches->first() : null;
             }
         }
 
         if (! empty($normalized['provider_intent_id'])) {
-            $matches = PaymentIntent::query()->where('provider', $provider)
-                ->where('provider_intent_id', $normalized['provider_intent_id'])->limit(2)->get();
-            if ($matches->count() === 1) {
-                $intent = $matches->first();
-                $payments = Payment::query()->where('tenant_id', $intent->tenant_id)
-                    ->where('provider', $provider)->where('payment_intent_id', $intent->id)->limit(2)->get();
+            $intent = $this->intentRepository->uniqueProviderIntent($provider, (string) $normalized['provider_intent_id']);
+            if ($intent !== null) {
+                $payments = $this->attempts->intentMatches($intent);
 
-                return $payments->count() === 1 ? $payments->first() : null;
+                return $payments->count() === 1 && $payments->first()->provider->value === $provider ? $payments->first() : null;
             }
         }
 
@@ -1014,8 +959,7 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
         }
 
         try {
-            $previousPath = DB::transaction(function () use ($payment, $paymentId, $path): ?string {
-                DB::table('tenants')->where('id', $payment->tenant_id)->lockForUpdate()->first();
+            $previousPath = DB::transaction(function () use ($paymentId, $path): ?string {
                 $locked = $this->paymentRepository->findByIdGlobalForUpdate($paymentId);
                 if ($locked->status !== PaymentStatus::AWAITING_CONFIRMATION) {
                     throw new \InvalidArgumentException('Proof upload is only allowed for payments awaiting confirmation.');
@@ -1069,8 +1013,6 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
     public function approveManualCapture(int $paymentId, string $actorType, int $actorId): Payment
     {
         return DB::transaction(function () use ($paymentId, $actorType, $actorId): Payment {
-            $scope = Payment::query()->findOrFail($paymentId, ['tenant_id']);
-            DB::table('tenants')->where('id', $scope->tenant_id)->lockForUpdate()->first();
             // Locked for the duration of the transaction so a concurrent
             // approve/reject cannot read the same stale status (BUG-006).
             $payment = $this->paymentRepository->findByIdGlobalForUpdate($paymentId);
@@ -1155,7 +1097,7 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
             // Fire domain event through the same path as an online capture so
             // downstream listeners (order confirmation, inventory capture)
             // run only once the transaction is durable.
-            app(WebhookPublicationInterface::class)->publishAfterCommit(new PaymentSucceeded($paid));
+            $this->webhooks->publishAfterCommit(new PaymentSucceeded($paid));
 
             return $paid;
         });
@@ -1230,18 +1172,14 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
         }
 
         DB::transaction(function () use ($order): void {
-            DB::table('tenants')->where('id', $order->tenant_id)->lockForUpdate()->first();
+            $this->paymentRepository->lockTenant((int) $order->tenant_id);
             // Lock the Order row so concurrent callers for the same order are
             // serialized — the second transaction blocks here until the
             // first commits, at which point its own existence check below
             // observes the already-created settlement (DATA-001).
-            $order = Order::where('tenant_id', $order->tenant_id)->whereKey($order->id)->lockForUpdate()->firstOrFail();
+            $order = $this->documents->lockOrderOrFail((int) $order->tenant_id, (int) $order->id);
 
-            $existing = Payment::where('order_id', $order->id)
-                ->where('provider', PaymentGatewayProvider::SYSTEM_CREDIT)
-                ->first();
-
-            if ($existing) {
+            if ($this->attempts->orderHasSystemCredit((int) $order->tenant_id, (int) $order->id)) {
                 return;
             }
 
@@ -1267,7 +1205,7 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
                 'settlement_requested_at' => now(),
             ])->save();
 
-            app(WebhookPublicationInterface::class)->publishAfterCommit(new PaymentSucceeded($payment->fresh()));
+            $this->webhooks->publishAfterCommit(new PaymentSucceeded($payment->fresh()));
         });
     }
 
@@ -1311,17 +1249,17 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
     public function processWebhookEvent(int $eventId, int $paymentId, array $normalized): void
     {
         DB::transaction(function () use ($eventId, $paymentId, $normalized): void {
-            $tenantId = PaymentEvent::query()->whereKey($eventId)->value('tenant_id');
+            $tenantId = $this->eventRepository->tenantForReceipt($eventId);
             if ($tenantId === null) {
                 return;
             }
-            DB::table('tenants')->where('id', $tenantId)->lockForUpdate()->first();
-            $event = PaymentEvent::query()->where('tenant_id', $tenantId)->lockForUpdate()->find($eventId);
+            $this->paymentRepository->lockTenant($tenantId);
+            $event = $this->eventRepository->forTenant($tenantId, $eventId, lock: true);
             if (! $event || $event->processed) {
                 return;
             }
 
-            $payment = Payment::query()->where('tenant_id', $tenantId)->lockForUpdate()->findOrFail($paymentId);
+            $payment = $this->attempts->lockPaymentOrFail($tenantId, $paymentId);
             if ($event->provider !== $payment->provider->value) {
                 throw new \LogicException('Payment event does not belong to this payment scope.');
             }
@@ -1364,7 +1302,7 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
                 }
             }
 
-            $this->eventRepository->markProcessed($eventId);
+            $this->eventRepository->markProcessed($tenantId, $eventId);
         });
     }
 
@@ -1456,8 +1394,8 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
     public function reconcileRetainedObservation(ReconciliationCase $case, int $eventId): CaseCheckResult
     {
         $isRefund = str_starts_with($case->kind, 'refund_');
-        $scope = ['tenant_id' => $case->tenant_id];
-        $event = PaymentEvent::query()->where($scope)->find($eventId);
+        $tenantId = (int) $case->tenant_id;
+        $event = $this->eventRepository->forTenant($tenantId, $eventId);
         $attestedPaymentId = $event?->payload[self::VERIFIED_OBSERVATION]['payment_id'] ?? null;
         if (! is_int($attestedPaymentId)
             || ($case->payment_id !== null && (int) $case->payment_id !== $attestedPaymentId)) {
@@ -1465,7 +1403,7 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
         }
 
         if ($case->payment_event_id !== null && (int) $case->payment_event_id !== $eventId) {
-            $original = PaymentEvent::query()->where($scope)->find($case->payment_event_id);
+            $original = $this->eventRepository->forTenant($tenantId, (int) $case->payment_event_id);
             if ($original === null || $original->provider !== $event->provider
                 || (string) $original->provider_event_id !== (string) $event->provider_event_id) {
                 return new CaseCheckResult('needs_review', 'provider_observation_scope_mismatch');
@@ -1475,9 +1413,9 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
         return $this->container->make(CaseLedger::class)->applyEvidence(
             $case,
             'payment-event:'.$eventId,
-            function () use ($case, $scope, $eventId, $isRefund, $attestedPaymentId): CaseCheckResult {
-                $event = PaymentEvent::query()->where($scope)->lockForUpdate()->findOrFail($eventId);
-                $payment = Payment::query()->where($scope)->lockForUpdate()->find($attestedPaymentId);
+            function () use ($case, $tenantId, $eventId, $isRefund, $attestedPaymentId): CaseCheckResult {
+                $event = $this->eventRepository->lockForTenantOrFail($tenantId, $eventId);
+                $payment = $this->attempts->lockPayment($tenantId, $attestedPaymentId);
                 if ($payment === null || ! $this->matchesCasePayment($case, $payment)) {
                     return new CaseCheckResult('needs_review', 'provider_observation_scope_mismatch');
                 }
@@ -1528,15 +1466,14 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
             'provider:'.hash('sha256', $observation->bindingFingerprint.':'.$observation->evidenceId),
             function () use ($case, $observation): CaseCheckResult {
                 $tenantId = (int) $case->tenant_id;
-                $intent = PaymentIntent::query()->where('tenant_id', $tenantId)->lockForUpdate()->find($case->payment_intent_id);
+                $intent = $this->intentRepository->lockIntent($tenantId, $case->payment_intent_id);
                 if ($intent === null || ! $this->matchesProviderIntent($intent, $observation)
                     || ($case->invoice_id !== null && (int) $case->invoice_id !== (int) $intent->invoice_id)
                     || ($case->order_id !== null && (int) $case->order_id !== (int) $intent->order_id)) {
                     return new CaseCheckResult('needs_review', 'provider_observation_scope_mismatch');
                 }
 
-                $payments = Payment::query()->where('tenant_id', $tenantId)->where('payment_intent_id', $intent->id)
-                    ->limit(2)->lockForUpdate()->get();
+                $payments = $this->attempts->intentMatches($intent, lock: true);
                 if ($payments->count() > 1) {
                     return new CaseCheckResult('needs_review', 'provider_observation_scope_mismatch');
                 }
@@ -1552,7 +1489,7 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
                 }
 
                 if ($case->payment_event_id !== null) {
-                    $event = PaymentEvent::query()->where('tenant_id', $tenantId)->find($case->payment_event_id);
+                    $event = $this->eventRepository->forTenant($tenantId, (int) $case->payment_event_id);
                     if ($event === null || (string) $event->provider_event_id !== $observation->providerTransactionId) {
                         return new CaseCheckResult('needs_review', 'provider_observation_scope_mismatch');
                     }
@@ -1602,7 +1539,7 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
             || ($intent->metadata['is_test'] ?? false) !== $observation->isTest
             || ! preg_match('/^\d+(?:\.\d{1,2})?$/D', $observation->amount)
             || bccomp((string) $intent->amount, $observation->amount, 2) !== 0
-            || Currency::query()->whereKey($intent->currency_id)->value('code') !== $observation->currency
+            || $this->documents->currencyCode((int) $intent->currency_id) !== $observation->currency
             || ! $observation->providerIntentId) {
             return false;
         }
@@ -1620,15 +1557,14 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
     {
         if (! in_array($intent->status, [PaymentIntentStatus::PENDING, PaymentIntentStatus::PROCESSING], true)
             || $intent->invoice_id === null
-            || ! Invoice::query()->where('tenant_id', $intent->tenant_id)->whereKey($intent->invoice_id)->exists()) {
+            || ! $this->documents->invoiceExists((int) $intent->tenant_id, (int) $intent->invoice_id)) {
             return null;
         }
 
-        $allocations = $intent->orderAllocations()->where('tenant_id', $intent->tenant_id)->get();
+        $allocations = $this->intentRepository->allocations($intent);
         $allocated = $allocations->reduce(fn (string $sum, PaymentIntentOrderAllocation $allocation): string => bcadd($sum, $allocation->external_amount, 2), '0.00');
         if ($allocations->isEmpty() || bccomp($allocated, (string) $intent->amount, 2) !== 0
-            || PaymentIntent::query()->where('tenant_id', $intent->tenant_id)->where('provider', $provider->value)
-                ->where('provider_intent_id', $observation->providerIntentId)->where('id', '!=', $intent->id)->exists()) {
+            || $this->intentRepository->anotherIntentUses($intent, $observation->providerIntentId)) {
             return null;
         }
 
@@ -1640,16 +1576,7 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
             'expires_at' => now()->addMinutes(max(1, (int) config('payment.online_attempt_ttl_minutes', 60))),
         ]);
 
-        return Payment::query()->create([
-            'tenant_id' => $intent->tenant_id,
-            'invoice_id' => $intent->invoice_id,
-            'payment_intent_id' => $intent->id,
-            'provider' => $provider,
-            'amount' => $intent->amount,
-            'currency_id' => $intent->currency_id,
-            'status' => PaymentStatus::PENDING,
-            'metadata' => ['has_order_allocations' => true, 'recovered_publication' => true, 'is_test' => $observation->isTest],
-        ]);
+        return $this->attempts->publishRecovered($intent, $provider, $observation->isTest);
     }
 
     // ------------------------------------------------------------------
@@ -1663,22 +1590,14 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
 
     public function expireStalePayments(int $tenantId): void
     {
-        Payment::query()->where('tenant_id', $tenantId)
-            ->where('status', PaymentStatusCode::PENDING->value)
-            ->where('inquiry_attempts', '<', $this->inquiryLimit())
-            ->whereHas('paymentIntent', fn ($query) => $query
-                ->where('tenant_id', $tenantId)
-                ->whereNotNull('expires_at')
-                ->where('expires_at', '<=', now()))
-            ->orderBy('id')
-            ->limit(50)
-            ->pluck('id')
-            ->each(fn ($paymentId) => $this->expireOnePaymentSafely($tenantId, (int) $paymentId));
+        foreach ($this->attempts->stalePaymentIds($tenantId, $this->inquiryLimit()) as $paymentId) {
+            $this->expireOnePaymentSafely($tenantId, (int) $paymentId);
+        }
     }
 
     public function inquirePayment(int $paymentId): ?array
     {
-        $payment = Payment::query()->find($paymentId);
+        $payment = $this->attempts->forInquiry($paymentId);
         if ($payment === null || $payment->paymentIntent?->provider_intent_id === null
             || ($payment->metadata['is_test'] ?? false) === true) {
             return null;
@@ -1726,9 +1645,9 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
 
         try {
             DB::transaction(function () use ($tenantId, $paymentId, $normalized): void {
-                DB::table('tenants')->where('id', $tenantId)->lockForUpdate()->first();
-                $payment = Payment::query()->where('tenant_id', $tenantId)->lockForUpdate()->find($paymentId);
-                $intent = $payment?->paymentIntent()->lockForUpdate()->first();
+                $this->paymentRepository->lockTenant($tenantId);
+                $payment = $this->attempts->lockPayment($tenantId, $paymentId);
+                $intent = $this->intentRepository->lockIntent($tenantId, $payment?->payment_intent_id);
                 if ($payment === null || $intent === null
                     || $payment->status !== PaymentStatus::PENDING
                     || (int) $payment->inquiry_attempts >= $this->inquiryLimit()
@@ -1806,10 +1725,7 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
     {
         $invoice = $this->customerInvoice($invoiceId, $tenantId, $userId);
 
-        $latestPendingOnline = $invoice->payments()->where('tenant_id', $tenantId)
-            ->where('provider', PaymentGatewayProvider::PAYMOB->value)
-            ->where('status', PaymentStatusCode::PENDING->value)
-            ->orderByDesc('id')->first();
+        $latestPendingOnline = $this->attempts->latestPendingOnline($tenantId, $invoiceId);
 
         // Buyers poll aggressively after returning from the hosted checkout.
         // If the webhook has not landed yet, one provider inquiry per 30s
@@ -1823,9 +1739,8 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
             $normalized = $this->inquirePayment((int) $latestPendingOnline->id);
             if ($normalized !== null) {
                 DB::transaction(function () use ($tenantId, $latestPendingOnline, $normalized): void {
-                    DB::table('tenants')->where('id', $tenantId)->lockForUpdate()->first();
-                    $payment = Payment::query()->where('tenant_id', $tenantId)
-                        ->lockForUpdate()->find($latestPendingOnline->id);
+                    $this->paymentRepository->lockTenant($tenantId);
+                    $payment = $this->attempts->lockPayment($tenantId, (int) $latestPendingOnline->id);
                     if ($payment === null || $payment->status !== PaymentStatus::PENDING) {
                         return;
                     }
@@ -1859,7 +1774,7 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
 
     public function replayUnmatchedEvent(int $eventId, ?int $tenantId): array
     {
-        $event = PaymentEvent::query()->findOr($eventId, fn () => abort(404, __('payment::app.payment-proof.unavailable')));
+        $event = $this->eventRepository->orphan($eventId) ?? abort(404, __('payment::app.payment-proof.unavailable'));
         // Only unmatched (orphan) events are replayable, and a tenant may
         // never touch an event that already belongs to a payment scope.
         if ($event->tenant_id !== null || ! str_starts_with((string) $event->idempotency_key, 'orphan:')) {
@@ -1898,12 +1813,12 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
             return ['matched' => true, 'payment_id' => (int) $payment->id, 'dispatched' => false, 'event_id' => (int) $event->id];
         }
         $dispatched = DB::transaction(function () use ($event, $payment, $observation): bool {
-            DB::table('tenants')->where('id', $payment->tenant_id)->lockForUpdate()->first();
-            $locked = PaymentEvent::query()->lockForUpdate()->find($event->id);
+            $this->paymentRepository->lockTenant((int) $payment->tenant_id);
+            $locked = $this->eventRepository->orphan((int) $event->id, lock: true);
             if ($locked === null || $locked->tenant_id !== null) {
                 return false;
             }
-            $current = Payment::query()->where('tenant_id', $payment->tenant_id)->lockForUpdate()->findOrFail($payment->id);
+            $current = $this->attempts->lockPaymentOrFail((int) $payment->tenant_id, (int) $payment->id);
             if ($current->status !== PaymentStatus::PENDING || $current->payment_intent_id !== $payment->payment_intent_id
                 || $this->processWebhookStatus($current, $observation['status'], $observation) !== null) {
                 return false;
@@ -2006,14 +1921,7 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
 
         // A cancelled sibling order is dead — its payment flag must never be
         // rewritten by a later capture/failure of the umbrella payment.
-        Order::query()
-            ->whereIn('id', $orderIds)
-            ->where('tenant_id', (int) $payment->tenant_id)
-            ->where('status', '!=', OrderStatusCode::CANCELLED->value)
-            ->whereNotIn('payment_status', [
-                PaymentStatusCode::PAID->value, PaymentStatusCode::PARTIAL_REFUND->value, PaymentStatusCode::REFUNDED->value,
-            ])
-            ->update(['payment_status' => PaymentStatusCode::fromWire($status->value)->value] + $extra);
+        $this->documents->mirrorOrderStatus((int) $payment->tenant_id, $orderIds, PaymentStatusCode::fromWire($status->value), $extra);
     }
 
     /**
@@ -2033,7 +1941,7 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
         bool $applePay = false,
     ): PaymentInitiationResult {
         // One eager load serves both address extractors and the buyer email.
-        $invoice->loadMissing(['orders.addresses', 'user']);
+        $this->documents->loadCheckoutDetails($invoice);
 
         // BE-3 item 3: the buyer is redirected back to the tenant's own
         // storefront after the hosted checkout. The URL also travels in the
@@ -2134,10 +2042,10 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
     private function retainUnpublishedIntent(PaymentIntent $intent, ?array $result): void
     {
         DB::transaction(function () use ($intent, $result): void {
-            DB::table('tenants')->where('id', $intent->tenant_id)->lockForUpdate()->first();
-            $locked = PaymentIntent::query()->where('tenant_id', $intent->tenant_id)->lockForUpdate()->findOrFail($intent->id);
+            $this->paymentRepository->lockTenant((int) $intent->tenant_id);
+            $locked = $this->intentRepository->lockIntentOrFail((int) $intent->tenant_id, (int) $intent->id);
             if (! in_array($locked->status, [PaymentIntentStatus::PENDING, PaymentIntentStatus::PROCESSING], true)
-                || Payment::query()->where('tenant_id', $intent->tenant_id)->where('payment_intent_id', $intent->id)->exists()) {
+                || $this->attempts->hasPaymentForIntent($locked)) {
                 return;
             }
             $locked->update([
@@ -2234,11 +2142,7 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
         DB::transaction(function () use ($invoice, $retryAfter): void {
             $locked = $this->lockInvoice($invoice);
 
-            $existing = Payment::where('invoice_id', $invoice->id)
-                ->where('provider', PaymentGatewayProvider::SYSTEM_CREDIT)
-                ->first();
-
-            if ($existing) {
+            if ($this->attempts->latestSystemCredit((int) $invoice->tenant_id, (int) $invoice->id) !== null) {
                 return;
             }
 
@@ -2273,7 +2177,7 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
             // neither is duplicated here.
             $this->mirrorOrderPaymentStatus($payment, OrderPaymentStatus::PAID, ['paid_at' => now()]);
 
-            app(WebhookPublicationInterface::class)->publishAfterCommit(new PaymentSucceeded($payment->fresh()));
+            $this->webhooks->publishAfterCommit(new PaymentSucceeded($payment->fresh()));
         });
 
         return new PaymentInitiationResult(
@@ -2300,16 +2204,14 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
 
     private function liveInvoiceOrderIds(Invoice $invoice): array
     {
-        return $invoice->orders()->where('tenant_id', $invoice->tenant_id)
-            ->where('status', '!=', OrderStatusCode::CANCELLED->value)->pluck('id')->map(fn ($id): int => (int) $id)->all();
+        return $this->documents->liveOrderIds($invoice);
     }
 
     private function lockInvoice(Invoice $invoice): Invoice
     {
-        DB::table('tenants')->where('id', $invoice->tenant_id)->lockForUpdate()->first();
+        $this->paymentRepository->lockTenant((int) $invoice->tenant_id);
 
-        return Invoice::query()->where('tenant_id', $invoice->tenant_id)
-            ->where('user_id', $invoice->user_id)->whereKey($invoice->id)->lockForUpdate()->firstOrFail();
+        return $this->documents->lockCustomerInvoice($invoice);
     }
 
     /**
@@ -2333,8 +2235,7 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
             return;
         }
 
-        $invoice = Invoice::query()
-            ->where('tenant_id', $tenantId)->whereKey($invoiceId)->first();
+        $invoice = $this->documents->invoice($tenantId, $invoiceId);
         if ($invoice === null) {
             return;
         }
@@ -2352,14 +2253,11 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
             throw new InvoicePaymentUnavailable('This invoice cannot accept a payment attempt.');
         }
 
-        if (! $invoice->orders()->where('tenant_id', $invoice->tenant_id)
-            ->where('status', '!=', OrderStatusCode::CANCELLED->value)->exists()) {
+        if (! $this->documents->hasLiveOrders($invoice)) {
             throw new InvoicePaymentUnavailable('This invoice has no open order left to pay for.');
         }
 
-        if ($invoice->payments()->where('tenant_id', $invoice->tenant_id)->whereIn('status', [
-            PaymentStatusCode::PAID->value, PaymentStatusCode::PARTIAL_REFUND->value, PaymentStatusCode::REFUNDED->value,
-        ])->exists()) {
+        if ($this->attempts->hasCapture((int) $invoice->tenant_id, (int) $invoice->id)) {
             throw new InvoicePaymentUnavailable('This invoice has already been paid and cannot accept a new payment attempt.');
         }
 
@@ -2410,10 +2308,8 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
 
                 return $status === 'succeeded' ? 'capture_terms_unverified' : 'decline_terms_unverified';
             }
-            if ($status === 'succeeded' && $payment->invoice_id !== null && Payment::query()->where('tenant_id', $payment->tenant_id)
-                ->where('invoice_id', $payment->invoice_id)->where('id', '!=', $payment->id)
-                ->whereIn('status', [PaymentStatusCode::PAID->value, PaymentStatusCode::PARTIAL_REFUND->value, PaymentStatusCode::REFUNDED->value])
-                ->exists()) {
+            if ($status === 'succeeded' && $payment->invoice_id !== null
+                && $this->attempts->hasCapture((int) $payment->tenant_id, (int) $payment->invoice_id, (int) $payment->id)) {
                 $intent?->update(['status' => PaymentIntentStatus::PROCESSING]);
 
                 return 'duplicate_invoice_capture';
@@ -2618,7 +2514,7 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
         // Fire domain event — listeners wire to Order confirmation + inventory.
         // Deferred to after commit so listeners never observe an
         // in-transaction, not-yet-durable state (BUG-004).
-        app(WebhookPublicationInterface::class)->publishAfterCommit(new PaymentSucceeded($payment->fresh()));
+        $this->webhooks->publishAfterCommit(new PaymentSucceeded($payment->fresh()));
     }
 
     protected function transitionToFailed(Payment $payment): void
@@ -2646,7 +2542,7 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
         }
 
         $this->container->make(PaymentDeclineRecovery::class)->record($payment);
-        app(WebhookPublicationInterface::class)->publishAfterCommit(new PaymentFailed($payment->fresh(), 'Webhook reported payment failed.'));
+        $this->webhooks->publishAfterCommit(new PaymentFailed($payment->fresh(), 'Webhook reported payment failed.'));
     }
 
     protected function transitionToCancelled(Payment $payment): void
@@ -2687,7 +2583,7 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
         }
 
         $this->container->make(PaymentDeclineRecovery::class)->record($payment);
-        app(WebhookPublicationInterface::class)->publishAfterCommit(new PaymentFailed($payment->fresh(), 'Payment cancelled by provider.'));
+        $this->webhooks->publishAfterCommit(new PaymentFailed($payment->fresh(), 'Payment cancelled by provider.'));
     }
 
     /**
@@ -2711,7 +2607,7 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
 
     protected function extractShippingData(Order $order): array
     {
-        $shipping = $order->addresses()->where('type', OrderAddressTypeCode::SHIPPING->value)->first();
+        $shipping = $this->documents->orderAddress($order, OrderAddressTypeCode::SHIPPING);
 
         if (! $shipping) {
             return [];
@@ -2735,7 +2631,7 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
 
     protected function extractBillingData(Order $order): array
     {
-        $billing = $order->addresses()->where('type', OrderAddressTypeCode::BILLING->value)->first();
+        $billing = $this->documents->orderAddress($order, OrderAddressTypeCode::BILLING);
 
         if (! $billing) {
             return [];
@@ -2790,38 +2686,15 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
      */
     protected function invoiceExternalPaymentDue(Invoice $invoice): string
     {
-        $finalized = $invoice->invoice_number !== null;
-
-        if ($finalized) {
-            $basis = bcsub((string) $invoice->grand_total, (string) ($invoice->amount_credited ?? '0'), 2);
-        }
+        $basis = $invoice->invoice_number === null
+            ? null
+            : bcsub((string) $invoice->grand_total, (string) ($invoice->amount_credited ?? '0'), 2);
 
         // Computed from the LIVE child orders: a child order cancelled
         // before payment (draft invoice) must not be charged, and its
         // tenders were released with it. Publication rechecks the aggregate
         // under lock before using the previously quoted payable.
-        $live = Order::query()
-            ->where('invoice_id', $invoice->id)
-            ->where('tenant_id', $invoice->tenant_id)
-            ->where('status', '!=', OrderStatusCode::CANCELLED->value)
-            ->selectRaw('COALESCE(SUM(gift_card_total), 0) AS gift_card_total, COALESCE(SUM(wallet_total), 0) AS wallet_total,
-                COALESCE(SUM(CASE WHEN pricing_snapshot_version >= 4 THEN COALESCE(loyalty_discount_total, 0) ELSE 0 END), 0) AS loyalty_total')
-            ->first();
-
-        if (! $finalized) {
-            $basis = Order::query()
-                ->where('invoice_id', $invoice->id)
-                ->where('tenant_id', $invoice->tenant_id)
-                ->where('status', '!=', OrderStatusCode::CANCELLED->value)
-                ->selectRaw('COALESCE(SUM(grand_total), 0) AS grand_total')
-                ->value('grand_total') ?? '0';
-        }
-
-        $tendersApplied = bcadd(bcadd((string) ($live?->gift_card_total ?? '0'), (string) ($live?->wallet_total ?? '0'), 2), (string) ($live?->loyalty_total ?? '0'), 2);
-
-        $due = bcsub((string) $basis, $tendersApplied, 2);
-
-        return bccomp($due, '0.00', 2) < 0 ? '0.00' : $due;
+        return $this->documents->liveTotals($invoice)->externalDue($basis);
     }
 
     /**
@@ -2834,8 +2707,6 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
      */
     protected function firstInvoiceOrderAddress(Invoice $invoice, string $type): ?object
     {
-        $invoice->loadMissing(['orders.addresses', 'user']);
-
         $firstOrder = $invoice->orders->sortBy('id')->first();
 
         return $firstOrder?->addresses->firstWhere('type', $type);

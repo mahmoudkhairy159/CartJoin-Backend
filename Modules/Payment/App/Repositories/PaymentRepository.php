@@ -13,11 +13,12 @@ use Modules\Order\App\Enums\OrderStatusCode;
 use Modules\Order\App\Enums\PaymentStatusCode;
 use Modules\Order\App\Enums\ShippingStatusCode;
 use Modules\Order\App\Models\Order;
+use Modules\Payment\App\Contracts\PaymentRepositoryInterface;
 use Modules\Payment\App\Models\Payment;
 use Modules\Payment\App\Repositories\Queries\OrderPaymentQuery;
 use Modules\Tenant\App\Models\Tenant;
 
-class PaymentRepository extends CustomBaseRepository
+class PaymentRepository extends CustomBaseRepository implements PaymentRepositoryInterface
 {
     /**
      * Prefer the newest capture or refund over a later unsuccessful attempt.
@@ -53,7 +54,7 @@ class PaymentRepository extends CustomBaseRepository
             })->orderByDesc('id')->when($lock, fn ($query) => $query->lockForUpdate())->first();
     }
 
-    /** Exact remaining external tender basis; Loyalty is already included in grand_total. */
+    /** COD dispatch and cancellation must agree with the balance calculated at checkout. */
     public function expectedFulfillmentAmount(Order $order, Payment $payment): string
     {
         $orders = Order::query()->where('tenant_id', $order->tenant_id);
@@ -63,10 +64,8 @@ class PaymentRepository extends CustomBaseRepository
             $orders->where('invoice_id', $order->invoice_id)
                 ->where('status', '!=', OrderStatusCode::CANCELLED->value);
         }
-        $totals = $orders->selectRaw('COALESCE(SUM(grand_total), 0) AS gross, COALESCE(SUM(wallet_total), 0) AS wallet, COALESCE(SUM(gift_card_total), 0) AS gift')->first();
-        $due = bcsub((string) $totals->gross, bcadd((string) $totals->wallet, (string) $totals->gift, 2), 2);
 
-        return bccomp($due, '0.00', 2) > 0 ? $due : '0.00';
+        return OrderPaymentQuery::tenderTotals($orders)->externalDue();
     }
 
     public function invoiceHasPhysicalRelease(int $tenantId, int $invoiceId): bool
@@ -173,8 +172,8 @@ class PaymentRepository extends CustomBaseRepository
 
     public function findByIdGlobalForUpdate(int $id): Payment
     {
-        $payment = Payment::whereKey($id)->firstOrFail();
-        Tenant::withoutActiveScope()->whereKey($payment->tenant_id)->lockForUpdate()->firstOrFail();
+        $payment = Payment::whereKey($id)->firstOrFail(['tenant_id']);
+        $this->lockTenant((int) $payment->tenant_id);
 
         return Payment::where('tenant_id', $payment->tenant_id)->whereKey($id)->lockForUpdate()->firstOrFail();
     }
@@ -281,5 +280,10 @@ class PaymentRepository extends CustomBaseRepository
         return $query
             ->whereHas('order', fn (Builder $order) => $order->where('user_id', $userId))
             ->orWhereHas('invoice', fn (Builder $invoice) => $invoice->where('user_id', $userId));
+    }
+
+    public function lockTenant(int $tenantId): void
+    {
+        Tenant::withoutActiveScope()->whereKey($tenantId)->lockForUpdate()->firstOrFail(['id']);
     }
 }

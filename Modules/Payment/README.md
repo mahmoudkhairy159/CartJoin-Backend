@@ -4,6 +4,31 @@ One checkout creates one initial payment operation per tenant and invoice.
 Explicit payment retries remain separate attempts against that invoice. They
 never create orders or reuse a previous provider operation.
 
+## Payment persistence and ownership
+
+The service owns each transaction and decides which status transitions are
+valid. Repositories bound in `PaymentServiceProvider` handle scoped reads and
+locks. A manual capture resolves the tenant ID, locks that tenant, then locks
+the payment under that tenant. Replaying a completed capture follows this
+sequence once and returns the paid row.
+
+Checkout reads the surviving orders' gross amount and tenders together.
+Drafts use that gross amount. Issued invoices use the numbered invoice total
+less posted credits. Wallet and gift cards reduce the remaining amount.
+For pricing snapshots from version 4 onward loyalty also reduces it. Earlier
+snapshots already include loyalty in the order total. COD dispatch and
+cancellation use that same calculation for the remaining orders.
+
+Before hosted checkout sends an address, it reloads invoice orders and their
+addresses under the invoice tenant, even if a central caller preloaded them.
+Reconciliation checks both payment and intent ownership before a provider
+lookup. An ambiguous callback stays unassigned for review. A replay can mark
+only a receipt belonging to its locked tenant as processed.
+
+Regression coverage lives in [invoice payments](Tests/Feature/InvoiceLevelPaymentTest.php),
+[manual capture](Tests/Feature/ManualCaptureTest.php), [webhook processing](Tests/Feature/WebhookProcessingTest.php)
+and [reconciliation](Tests/Feature/ReconciliationDeskTest.php).
+
 ## Tenant gateway list
 
 `GET /api/tenant/v1/payment-gateways` requires `payment-gateways.show` and always uses the signed-in tenant. The query accepts `search` (up to 500 characters), a `provider` wire name from `PaymentGatewayProvider` and `isActive` (`true/false`, `1/0`, `on/off` or `yes/no`). Internal numeric provider codes are invalid. A valid provider with no configurable gateway returns an empty page.

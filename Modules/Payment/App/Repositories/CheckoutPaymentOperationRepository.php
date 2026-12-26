@@ -9,13 +9,14 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\Invoice\App\Models\Invoice;
+use Modules\Payment\App\Contracts\CheckoutPaymentOperationRepositoryInterface;
 use Modules\Payment\App\Enums\PaymentGatewayProvider;
 use Modules\Payment\App\Enums\PaymentGatewayProviderCode;
 use Modules\Payment\App\Enums\PaymentStatus;
 use Modules\Payment\App\Exceptions\InvoicePaymentUnavailable;
 use Modules\Payment\App\Models\CheckoutPaymentOperation;
 
-final class CheckoutPaymentOperationRepository extends CustomBaseRepository
+final class CheckoutPaymentOperationRepository extends CustomBaseRepository implements CheckoutPaymentOperationRepositoryInterface
 {
     public function model(): string
     {
@@ -75,5 +76,15 @@ final class CheckoutPaymentOperationRepository extends CustomBaseRepository
         }
 
         return $operation?->payment_intent_id === null ? $operation : null;
+    }
+
+    public function current(Invoice $invoice): ?CheckoutPaymentOperation
+    {
+        return $this->forInvoice($invoice)->first();
+    }
+
+    public function blockUnallocated(Invoice $invoice): void
+    {
+        $this->forInvoice($invoice)->whereNull('payment_intent_id')->update(['blocked_at' => now()]);
     }
 }

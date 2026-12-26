@@ -9,22 +9,22 @@ use Illuminate\Contracts\Container\Container;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use Modules\Payment\App\Contracts\PaymentEventRepositoryInterface;
+use Modules\Payment\App\Contracts\PaymentRepositoryInterface;
 use Modules\Payment\App\Contracts\PaymentServiceInterface;
 use Modules\Payment\App\Contracts\TestPaymentServiceInterface;
 use Modules\Payment\App\Enums\PaymentGatewayProvider;
 use Modules\Payment\App\Enums\PaymentStatus;
 use Modules\Payment\App\Gateways\TestPaymobGateway;
 use Modules\Payment\App\Models\Payment;
-use Modules\Payment\App\Repositories\PaymentEventRepository;
-use Modules\Payment\App\Repositories\PaymentRepository;
 use Modules\Refund\App\Contracts\TestRefundConfirmationReadInterface;
 use Modules\Refund\App\Enums\RefundStatus;
 
 final class TestPaymentService implements TestPaymentServiceInterface
 {
     public function __construct(
-        private readonly PaymentRepository $payments,
-        private readonly PaymentEventRepository $events,
+        private readonly PaymentRepositoryInterface $payments,
+        private readonly PaymentEventRepositoryInterface $events,
         private readonly PaymentServiceInterface $service,
         private readonly Container $container,
     ) {}

@@ -5,35 +5,39 @@ declare(strict_types=1);
 namespace Modules\Payment\App\Services;
 
 use Illuminate\Contracts\Container\Container;
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Modules\Invoice\App\Contracts\InvoiceServiceInterface;
 use Modules\Invoice\App\Enums\InvoiceStatus;
-use Modules\Invoice\App\Models\Invoice;
 use Modules\Order\App\Contracts\CarrierBookingHoldInterface;
 use Modules\Order\App\Contracts\OrderServiceInterface;
 use Modules\Order\App\Contracts\PhysicalHandoffReadInterface;
 use Modules\Order\App\Enums\OrderStatus;
-use Modules\Order\App\Enums\OrderStatusCode;
 use Modules\Order\App\Enums\PaymentStatus as OrderPaymentStatus;
-use Modules\Order\App\Enums\PaymentStatusCode;
 use Modules\Order\App\Enums\ShippingStatus;
 use Modules\Order\App\Models\Order;
-use Modules\Payment\App\Enums\PaymentGatewayProvider;
+use Modules\Payment\App\Contracts\CheckoutDocumentRepositoryInterface;
+use Modules\Payment\App\Contracts\PaymentAttemptRepositoryInterface;
+use Modules\Payment\App\Contracts\PaymentDeclineRepositoryInterface;
+use Modules\Payment\App\Contracts\PaymentRepositoryInterface;
 use Modules\Payment\App\Enums\PaymentStatus;
 use Modules\Payment\App\Models\Payment;
 use Modules\Payment\App\Reconciliation\CaseCheckResult;
 use Modules\Payment\App\Reconciliation\CaseLedger;
 use Modules\Payment\App\Reconciliation\ReconciliationCase;
-use Modules\Payment\App\Reconciliation\ReconciliationKind;
-use Modules\Payment\App\Reconciliation\ReconciliationState;
 
 final readonly class PaymentDeclineRecovery
 {
     private const FUNDED = [PaymentStatus::PAID, PaymentStatus::PARTIAL_REFUND, PaymentStatus::REFUNDED];
 
-    public function __construct(private CaseLedger $ledger, private Container $container) {}
+    public function __construct(
+        private CaseLedger $ledger,
+        private Container $container,
+        private PaymentRepositoryInterface $payments,
+        private PaymentAttemptRepositoryInterface $attempts,
+        private CheckoutDocumentRepositoryInterface $documents,
+        private PaymentDeclineRepositoryInterface $declines,
+    ) {}
 
     public function record(Payment $payment): void
     {
@@ -59,12 +63,7 @@ final readonly class PaymentDeclineRecovery
 
         $allocations = $payment->frozenOrderAllocations()?->keyBy('order_id');
         foreach ($payment->affectedOrderIds() as $orderId) {
-            $orderCasePending = $this->ledger->query('payment')->where('tenant_id', $tenantId)
-                ->where('kind', ReconciliationKind::DECLINE_CLEANUP->value)
-                ->where('order_id', $orderId)
-                ->whereIn('state', [ReconciliationState::OPEN->value, ReconciliationState::WAITING_FOR_EVIDENCE->value])
-                ->exists();
-            if ($orderCasePending) {
+            if ($this->declines->pendingOrderDecline($tenantId, (int) $orderId)) {
                 continue;
             }
             $amount = $payment->order_id !== null ? $payment->amount : $allocations?->get($orderId)?->external_amount;
@@ -79,15 +78,15 @@ final readonly class PaymentDeclineRecovery
 
     public function runForPayment(Payment $payment, string $reason): void
     {
-        $this->due((int) $payment->tenant_id)->where('payment_id', $payment->id)
-            ->get()->each(fn (ReconciliationCase $case) => $this->run($case, $reason));
+        $this->declines->dueDeclines((int) $payment->tenant_id, (int) $payment->id)
+            ->each(fn (ReconciliationCase $case) => $this->run($case, $reason));
     }
 
     public function retainLegacyFailure(Payment $payment): void
     {
         DB::transaction(function () use ($payment): void {
-            DB::table('tenants')->where('id', $payment->tenant_id)->lockForUpdate()->first();
-            $locked = Payment::query()->where('tenant_id', $payment->tenant_id)->lockForUpdate()->find($payment->id);
+            $this->payments->lockTenant((int) $payment->tenant_id);
+            $locked = $this->attempts->lockPayment((int) $payment->tenant_id, (int) $payment->id);
             if ($locked === null || $locked->status !== PaymentStatus::FAILED) {
                 return;
             }
@@ -100,16 +99,7 @@ final readonly class PaymentDeclineRecovery
 
     public function sweep(int $tenantId): void
     {
-        $this->due($tenantId)->get()->each(fn (ReconciliationCase $case) => $this->run($case));
-    }
-
-    private function due(int $tenantId): Builder
-    {
-        return $this->ledger->query('payment')->where('tenant_id', $tenantId)
-            ->whereIn('kind', [ReconciliationKind::DECLINE_CLEANUP->value, ReconciliationKind::DECLINE_INVOICE_FINALIZATION->value])
-            ->whereIn('state', [ReconciliationState::OPEN->value, ReconciliationState::WAITING_FOR_EVIDENCE->value])
-            ->where('due_at', '<=', now())->whereNull('lease_token')
-            ->orderBy('due_at')->orderBy('id')->limit(50);
+        $this->declines->dueDeclines($tenantId)->each(fn (ReconciliationCase $case) => $this->run($case));
     }
 
     private function run(ReconciliationCase $case, string $reason = 'Verified provider decline.'): void
@@ -134,7 +124,7 @@ final readonly class PaymentDeclineRecovery
             if ($current->lease_token !== $case->lease_token || $current->revision !== $case->revision) {
                 return new CaseCheckResult('waiting_for_evidence', 'check_superseded');
             }
-            $payment = Payment::query()->where('tenant_id', $current->tenant_id)->lockForUpdate()->find($current->payment_id);
+            $payment = $this->attempts->lockPayment((int) $current->tenant_id, (int) $current->payment_id);
             if ($payment === null || ($payment->metadata['checkout_closed_by_provider'] ?? false) !== true) {
                 return new CaseCheckResult('needs_review', 'provider_decline_unverified');
             }
@@ -156,7 +146,7 @@ final readonly class PaymentDeclineRecovery
     private function cancelOrder(ReconciliationCase $case, Payment $payment, string $reason): CaseCheckResult
     {
         $tenantId = (int) $payment->tenant_id;
-        $order = Order::query()->where('tenant_id', $tenantId)->lockForUpdate()->find($case->order_id);
+        $order = $this->documents->lockOrder($tenantId, (int) $case->order_id);
         if ($order === null || ! in_array((int) $order->id, $payment->affectedOrderIds(), true)) {
             return new CaseCheckResult('needs_review', 'decline_order_scope_mismatch');
         }
@@ -167,7 +157,7 @@ final readonly class PaymentDeclineRecovery
             return new CaseCheckResult('resolved', 'decline_superseded_by_capture');
         }
         if (($order->invoice_id !== null && $this->container->make(FlashSalePaymentState::class)->isUnresolved($tenantId, (int) $order->invoice_id))
-            || $this->unresolvedDirectPayments(Payment::query()->where('tenant_id', $tenantId)->where('order_id', $order->id))) {
+            || $this->attempts->hasUnresolvedOrderPayment($tenantId, (int) $order->id)) {
             return new CaseCheckResult('waiting_for_evidence', 'decline_other_attempt_unresolved');
         }
         if ($order->settlement_review_at !== null || $order->internal_tenders_committed_at !== null
@@ -192,14 +182,8 @@ final readonly class PaymentDeclineRecovery
             [OrderPaymentStatus::PAID, OrderPaymentStatus::PARTIAL_REFUND, OrderPaymentStatus::REFUNDED], true)) {
             return true;
         }
-        $payments = Payment::query()->where('tenant_id', $order->tenant_id)
-            ->whereIn('status', [PaymentStatusCode::PAID->value, PaymentStatusCode::PARTIAL_REFUND->value, PaymentStatusCode::REFUNDED->value]);
-        if ((clone $payments)->where('order_id', $order->id)->exists()) {
-            return true;
-        }
 
-        return $order->invoice_id !== null && $payments->where('invoice_id', $order->invoice_id)->get()
-            ->contains(fn (Payment $payment): bool => in_array((int) $order->id, $payment->affectedOrderIds(), true));
+        return $this->attempts->orderHasCapture($order);
     }
 
     private function finalizeInvoice(ReconciliationCase $case, Payment $payment, string $reason): CaseCheckResult
@@ -209,7 +193,7 @@ final readonly class PaymentDeclineRecovery
         }
         $tenantId = (int) $payment->tenant_id;
         $invoiceId = (int) $payment->invoice_id;
-        $invoice = Invoice::query()->where('tenant_id', $tenantId)->lockForUpdate()->find($invoiceId);
+        $invoice = $this->documents->invoice($tenantId, $invoiceId, lock: true);
         if ($invoice === null) {
             return new CaseCheckResult('needs_review', 'decline_invoice_scope_mismatch');
         }
@@ -217,30 +201,20 @@ final readonly class PaymentDeclineRecovery
             return new CaseCheckResult('resolved', 'decline_invoice_cancelled');
         }
         $paymentState = $this->container->make(FlashSalePaymentState::class);
-        $legacyPayments = Payment::query()->where('tenant_id', $tenantId)
-            ->whereIn('order_id', Order::query()->where('tenant_id', $tenantId)->where('invoice_id', $invoiceId)->select('id'));
         if ($paymentState->hasCapture($tenantId, $invoiceId)
-            || (clone $legacyPayments)->whereIn('status', [PaymentStatusCode::PAID->value, PaymentStatusCode::PARTIAL_REFUND->value, PaymentStatusCode::REFUNDED->value])->exists()
+            || $this->attempts->hasLegacyCapture($tenantId, $invoiceId)
             || in_array($invoice->status,
                 [InvoiceStatus::PAID, InvoiceStatus::PARTIALLY_CREDITED, InvoiceStatus::CREDITED], true)) {
             return new CaseCheckResult('resolved', 'decline_superseded_by_capture');
         }
-        if ($invoice->orders()->where('tenant_id', $tenantId)->where('status', '!=', OrderStatusCode::CANCELLED->value)->exists()
+        if ($this->documents->hasLiveOrders($invoice)
             || $paymentState->isUnresolved($tenantId, $invoiceId)
-            || $this->unresolvedDirectPayments($legacyPayments)) {
+            || $this->attempts->hasUnresolvedLegacyPayment($tenantId, $invoiceId)) {
             return new CaseCheckResult('waiting_for_evidence', 'decline_invoice_still_open');
         }
 
         $this->container->make(InvoiceServiceInterface::class)->cancel($invoice, $reason);
 
         return new CaseCheckResult('resolved', 'decline_invoice_cancelled');
-    }
-
-    private function unresolvedDirectPayments(Builder $payments): bool
-    {
-        return $payments->where(fn ($query) => $query
-            ->where(fn ($attempt) => $attempt->where('provider', PaymentGatewayProvider::PAYMOB->value)->where('status', PaymentStatusCode::PENDING->value))
-            ->orWhere(fn ($attempt) => $attempt->where('provider', PaymentGatewayProvider::BANK_TRANSFER->value)->where('status', PaymentStatusCode::PENDING_APPROVAL->value)))
-            ->exists();
     }
 }

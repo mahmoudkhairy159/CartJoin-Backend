@@ -4,26 +4,24 @@ declare(strict_types=1);
 
 namespace Modules\Payment\App\Reconciliation;
 
-use App\Support\ApiPagination;
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Modules\Payment\App\Contracts\PaymentEventRepositoryInterface;
+use Modules\Payment\App\Contracts\ReconciliationDeskRepositoryInterface;
 use Modules\Payment\App\Jobs\RunReconciliationCheck;
 
 final readonly class ReconciliationDesk implements ReconciliationDeskInterface
 {
-    public function __construct(private CaseRepository $repository) {}
+    public function __construct(
+        private ReconciliationDeskRepositoryInterface $repository,
+        private PaymentEventRepositoryInterface $events,
+    ) {}
 
     public function index(string $area, ?int $tenantId, array $filters, bool $review, bool $replace): array
     {
         $sourceId = $area === 'payment' ? ($filters['payment_id'] ?? null) : ($filters['refund_id'] ?? null);
-        $page = $this->scoped($area, $tenantId)->with('currency:id,code')
-            ->when(isset($filters['payment_id']), fn (Builder $query) => $this->repository->forPaymentSource($query, (int) $filters['payment_id']))
-            ->when(isset($filters['refund_id']), fn (Builder $query) => $query->where('refund_id', $filters['refund_id']))
-            ->when(isset($filters['state']), fn (Builder $query) => $query->where('state', ReconciliationState::fromWire($filters['state'])->value))
-            ->when(isset($filters['kind']), fn (Builder $query) => $query->where('kind', ReconciliationKind::fromWire($filters['kind'])->value))
-            ->latest('id')->paginate(ApiPagination::limit($filters['per_page'] ?? 15));
+        $page = $this->repository->deskPage($area, $tenantId, $filters);
 
         return [
             'items' => $page->getCollection()->map(fn (ReconciliationCase $case) => [
@@ -39,7 +37,7 @@ final readonly class ReconciliationDesk implements ReconciliationDeskInterface
 
     public function show(string $area, ?int $tenantId, string $publicId, bool $review, bool $replace): array
     {
-        $case = $this->scoped($area, $tenantId)->with('currency:id,code')->where('public_id', $publicId)->firstOrFail();
+        $case = $this->repository->byPublicId($area, $tenantId, $publicId);
 
         return $this->detail($case, $review, $replace);
     }
@@ -62,8 +60,8 @@ final readonly class ReconciliationDesk implements ReconciliationDeskInterface
 
         return DB::transaction(function () use ($area, $tenantId, $publicId, $actorId, $action, $input, $review, $replace, $command, $key, $evidence, $fingerprint): array {
             $this->repository->lockTenant($tenantId);
-            $case = $this->scoped($area, $tenantId)->where('public_id', $publicId)->lockForUpdate()->firstOrFail();
-            $receipt = $this->repository->events($case)->where('event_key', $key)->first();
+            $case = $this->repository->lockByPublicId($area, $tenantId, $publicId);
+            $receipt = $this->repository->receipt($case, $key);
             if ($receipt !== null) {
                 abort_unless(hash_equals($receipt->fingerprint, $fingerprint), 409, __('payment::reconciliation.conflict'));
 
@@ -72,7 +70,7 @@ final readonly class ReconciliationDesk implements ReconciliationDeskInterface
             abort_unless($case->revision === (int) $input['revision'], 409, __('payment::reconciliation.conflict'));
             abort_unless(in_array($action, $this->actions($case, $review, $replace), true), 409, __('payment::reconciliation.conflict'));
             if ($evidence['event_id'] !== null) {
-                abort_unless(DB::table('payment_events')->where('tenant_id', $tenantId)->where('id', $evidence['event_id'])->exists(), 404);
+                abort_unless($this->events->hasReceipt($tenantId, $evidence['event_id']), 404);
             }
 
             $updates = ['revision' => $case->revision + 1];
@@ -102,16 +100,9 @@ final readonly class ReconciliationDesk implements ReconciliationDeskInterface
         }, 3);
     }
 
-    private function scoped(string $area, ?int $tenantId): Builder
-    {
-        return $this->repository->cases($area)->when($tenantId !== null,
-            fn (Builder $query) => $query->where('tenant_id', $tenantId));
-    }
-
     private function detail(ReconciliationCase $case, bool $review, bool $replace): array
     {
-        $events = $this->repository->events($case)->latest('id')->limit(50)
-            ->get(['id', 'type', 'reason', 'actor_id', 'created_at']);
+        $events = $this->repository->timeline($case);
 
         return [
             ...$this->view($case, $review, $replace),

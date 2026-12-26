@@ -8,6 +8,7 @@ use App\Contracts\Tenancy\TenantContextInterface;
 use Carbon\CarbonImmutable;
 use Modules\Order\App\Models\Order;
 use Modules\Payment\App\Contracts\CohortFundingReadInterface;
+use Modules\Payment\App\Contracts\CohortFundingRepositoryInterface;
 use Modules\Payment\App\Contracts\MerchantFundingEvidenceInterface;
 use Modules\Payment\App\Contracts\MerchantFundingReadInterface;
 use Modules\Payment\App\Contracts\MerchantFundingRepositoryInterface;
@@ -15,11 +16,10 @@ use Modules\Payment\App\Enums\MerchantFundingEvent;
 use Modules\Payment\App\Enums\MerchantFundingState;
 use Modules\Payment\App\Enums\PaymentStatus;
 use Modules\Payment\App\Models\Payment;
-use Modules\Payment\App\Repositories\CohortFundingRepository;
 
 final readonly class MerchantFundingService implements MerchantFundingEvidenceInterface, MerchantFundingReadInterface
 {
-    public function __construct(private MerchantFundingRepositoryInterface $records, private CohortFundingReadInterface $qualification, private CohortFundingRepository $source, private TenantContextInterface $context) {}
+    public function __construct(private MerchantFundingRepositoryInterface $records, private CohortFundingReadInterface $qualification, private CohortFundingRepositoryInterface $source, private TenantContextInterface $context) {}
 
     public function rolloutAt(): ?string
     {

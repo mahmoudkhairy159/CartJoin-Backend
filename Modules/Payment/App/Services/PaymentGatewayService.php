@@ -8,17 +8,16 @@ use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
-use Modules\BaseModule\App\Repositories\CustomBaseRepository;
+use Modules\BaseModule\App\Contracts\CrudRepositoryInterface;
 use Modules\BaseModule\App\Services\BaseService;
-use Modules\Order\App\Enums\PaymentStatusCode;
+use Modules\Payment\App\Contracts\PaymentAttemptRepositoryInterface;
+use Modules\Payment\App\Contracts\PaymentGatewayRepositoryInterface;
 use Modules\Payment\App\Contracts\PaymentGatewayServiceInterface;
+use Modules\Payment\App\Contracts\PaymentIntentRepositoryInterface;
+use Modules\Payment\App\Contracts\PaymentRepositoryInterface;
 use Modules\Payment\App\Enums\PaymentGatewayProvider;
-use Modules\Payment\App\Enums\PaymentIntentStatusCode;
 use Modules\Payment\App\Gateways\PaymobGateway;
-use Modules\Payment\App\Models\Payment;
 use Modules\Payment\App\Models\PaymentGateway;
-use Modules\Payment\App\Models\PaymentIntent;
-use Modules\Payment\App\Repositories\PaymentGatewayRepository;
 
 /**
  * CRUD service over PaymentGatewayRepository.
@@ -31,10 +30,13 @@ use Modules\Payment\App\Repositories\PaymentGatewayRepository;
 class PaymentGatewayService extends BaseService implements PaymentGatewayServiceInterface
 {
     public function __construct(
-        private readonly PaymentGatewayRepository $repository,
+        private readonly PaymentGatewayRepositoryInterface $repository,
+        private readonly PaymentRepositoryInterface $payments,
+        private readonly PaymentAttemptRepositoryInterface $attempts,
+        private readonly PaymentIntentRepositoryInterface $intents,
     ) {}
 
-    protected function getRepository(): CustomBaseRepository
+    protected function getRepository(): CrudRepositoryInterface
     {
         return $this->repository;
     }
@@ -73,7 +75,7 @@ class PaymentGatewayService extends BaseService implements PaymentGatewayService
         return DB::transaction(function () use ($data, $id, $tenantId): PaymentGateway {
             // Payment initiation locks the tenant before publishing its local
             // attempt. Credential replacement must observe that same ordering.
-            DB::table('tenants')->where('id', $tenantId)->lockForUpdate()->firstOrFail();
+            $this->payments->lockTenant($tenantId);
             $gateway = $this->repository->findById($id, $tenantId, lock: true);
             $active = (bool) ($data['is_active'] ?? $gateway->is_active);
 
@@ -96,20 +98,7 @@ class PaymentGatewayService extends BaseService implements PaymentGatewayService
 
     private function guardCredentialReplacement(int $tenantId): void
     {
-        $hasOpenAttempt = PaymentIntent::query()
-            ->where('tenant_id', $tenantId)
-            ->where('provider', PaymentGatewayProvider::PAYMOB->value)
-            ->whereIn('status', [
-                PaymentIntentStatusCode::PENDING->value,
-                PaymentIntentStatusCode::REQUIRES_ACTION->value,
-                PaymentIntentStatusCode::PROCESSING->value,
-            ])->exists();
-
-        if ($hasOpenAttempt || Payment::query()
-            ->where('tenant_id', $tenantId)
-            ->where('provider', PaymentGatewayProvider::PAYMOB->value)
-            ->whereIn('status', [PaymentStatusCode::PENDING->value, PaymentStatusCode::AWAITING_CONFIRMATION->value, PaymentStatusCode::PENDING_APPROVAL->value])
-            ->exists()) {
+        if ($this->intents->hasOpenHostedAttempt($tenantId) || $this->attempts->hasOpenPaymobPayment($tenantId)) {
             throw ValidationException::withMessages(['config' => __('payment::app.gateway-credentials-in-use')]);
         }
     }
@@ -153,11 +142,7 @@ class PaymentGatewayService extends BaseService implements PaymentGatewayService
         // dispatch — deleting the row would permanently strand that
         // capability. Deactivating (is_active = false) is the safe way to
         // stop new checkout selection (BUG-008).
-        $hasHistory = Payment::where('tenant_id', $tenantId)
-            ->where('provider', $gateway->provider)
-            ->exists();
-
-        if ($hasHistory) {
+        if ($this->attempts->hasGatewayHistory($tenantId, $gateway->provider)) {
             throw new \InvalidArgumentException(
                 'This gateway has payment history and cannot be deleted. Deactivate it instead.'
             );

@@ -14,12 +14,16 @@ use Modules\Admin\App\Models\Admin;
 use Modules\Admin\App\Models\Role;
 use Modules\Currency\App\Models\Currency;
 use Modules\Order\App\Models\Order;
+use Modules\Payment\App\Contracts\PaymentGatewayInterface;
 use Modules\Payment\App\Jobs\RunReconciliationCheck;
 use Modules\Payment\App\Jobs\SweepReconciliationChecks;
 use Modules\Payment\App\Models\Payment;
+use Modules\Payment\App\Models\PaymentGateway;
 use Modules\Payment\App\Models\PaymentIntent;
 use Modules\Payment\App\Reconciliation\CaseCheckResult;
 use Modules\Payment\App\Reconciliation\CaseLedger;
+use Modules\Payment\App\Reconciliation\ProviderBinding;
+use Modules\Payment\App\Reconciliation\ProviderReconciliationEvidenceInterface;
 use Modules\Payment\App\Reconciliation\ReconciliationCase;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\TenantAdmin\App\Models\TenantAdmin;
@@ -218,6 +222,29 @@ final class ReconciliationDeskTest extends TestCase
         $this->getJson($url)->assertOk()->assertJsonPath('data.state', 'needs_review')
             ->assertJsonPath('data.reason', 'authoritative_provider_evidence_unavailable')
             ->assertJsonCount(3, 'data.events');
+        Http::assertNothingSent();
+    }
+
+    public function test_provider_inquiry_does_not_follow_a_payment_to_a_foreign_intent(): void
+    {
+        $tenant = Tenant::factory()->create();
+        $other = Tenant::factory()->create();
+        $gateway = PaymentGateway::factory()->paymob()->create(['tenant_id' => $tenant->id]);
+        $order = Order::factory()->create(['tenant_id' => $tenant->id]);
+        $intent = PaymentIntent::create([
+            'tenant_id' => $other->id, 'currency_id' => $order->currency_id, 'amount' => '12.00',
+            'provider' => 'paymob', 'provider_intent_id' => 'foreign-reference', 'status' => 'processing',
+            'metadata' => ['provider_binding_fingerprint' => ProviderBinding::fingerprint($gateway)],
+        ]);
+        $payment = Payment::factory()->paymob()->create(['tenant_id' => $tenant->id, 'order_id' => $order->id,
+            'payment_intent_id' => $intent->id, 'currency_id' => $order->currency_id]);
+        $case = app(CaseLedger::class)->open('payment', $tenant->id, 'hosted_attempt_unknown', 'payment:'.$payment->id,
+            ['payment_id' => $payment->id, 'provider' => 'paymob'], 'hosted_outcome_unknown');
+        $driver = $this->createMock(PaymentGatewayInterface::class);
+        $driver->expects(self::never())->method('lookupTransaction');
+        $this->app->instance('payment-gateway.paymob', $driver);
+
+        self::assertNull(app(ProviderReconciliationEvidenceInterface::class)->lookup($case, null));
         Http::assertNothingSent();
     }
 

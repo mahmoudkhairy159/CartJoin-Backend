@@ -5,14 +5,15 @@ declare(strict_types=1);
 namespace Modules\Payment\App\Repositories;
 
 use App\Support\ApiPagination;
-use Modules\Payment\App\Enums\PaymentGatewayProviderCode;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Collection;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
+use Modules\Payment\App\Contracts\PaymentGatewayRepositoryInterface;
 use Modules\Payment\App\Enums\PaymentGatewayProvider;
+use Modules\Payment\App\Enums\PaymentGatewayProviderCode;
 use Modules\Payment\App\Models\PaymentGateway;
 
-class PaymentGatewayRepository extends CustomBaseRepository
+class PaymentGatewayRepository extends CustomBaseRepository implements PaymentGatewayRepositoryInterface
 {
     public function model(): string
     {

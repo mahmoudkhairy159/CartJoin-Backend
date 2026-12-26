@@ -7,9 +7,26 @@ namespace Modules\Payment\App\Repositories\Queries;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Query\Builder as Query;
 use Illuminate\Support\Facades\DB;
+use Modules\Payment\App\DTOs\OrderTenderTotals;
 
 final class OrderPaymentQuery
 {
+    /** A single snapshot for the caller's scoped orders. Before v4, gross already included loyalty. */
+    public static function tenderTotals(Builder $orders): OrderTenderTotals
+    {
+        $totals = $orders->selectRaw('COALESCE(SUM(grand_total), 0) AS gross,
+                COALESCE(SUM(gift_card_total), 0) AS gift, COALESCE(SUM(wallet_total), 0) AS wallet,
+                COALESCE(SUM(CASE WHEN pricing_snapshot_version >= 4 THEN loyalty_discount_total ELSE 0 END), 0) AS loyalty')
+            ->toBase()->first();
+
+        return new OrderTenderTotals(
+            (string) $totals->gross,
+            (string) $totals->gift,
+            (string) $totals->wallet,
+            (string) $totals->loyalty,
+        );
+    }
+
     public static function restrict(Builder $payments, int $orderId): void
     {
         $payments->whereExists(function (Query $order) use ($orderId): void {

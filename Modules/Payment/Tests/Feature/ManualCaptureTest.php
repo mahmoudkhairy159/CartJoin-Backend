@@ -7,6 +7,7 @@ namespace Modules\Payment\Tests\Feature;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\Support\Tenancy\ActsWithinTenantContext;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Testing\TestResponse;
@@ -265,14 +266,23 @@ class ManualCaptureTest extends TestCase
         $order = $this->createOrder('50.00');
         $payment = $this->createPayment($order, PaymentGatewayProvider::COD, PaymentStatus::PAID);
 
-        $result = $this->paymentService->approveManualCapture(
-            $payment->id,
-            TenantAdmin::class,
-            1,
-        );
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        try {
+            $result = $this->paymentService->approveManualCapture($payment->id, TenantAdmin::class, 1);
+            $reads = collect(DB::getQueryLog())->pluck('query')->map(
+                static fn (string $sql) => preg_replace('/["\x60]/', '', strtolower($sql))
+            )->filter(static fn (string $sql) => preg_match('/from (payments|tenants)\b/', $sql))->values();
+        } finally {
+            DB::disableQueryLog();
+        }
 
         // No exception, returns the payment as-is.
         $this->assertEquals(PaymentStatus::PAID, $result->status);
+        $this->assertCount(3, $reads);
+        $this->assertStringContainsString('from payments', $reads[0]);
+        $this->assertStringContainsString('from tenants', $reads[1]);
+        $this->assertStringContainsString('tenant_id', $reads[2]);
     }
 
     public function test_upload_proof_only_allowed_for_bank_transfer(): void
