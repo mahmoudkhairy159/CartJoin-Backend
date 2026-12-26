@@ -6,10 +6,10 @@ namespace Modules\Webhook\App\Services;
 
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Modules\Webhook\App\Contracts\TenantWebhookEventRepositoryInterface;
+use Modules\Webhook\App\Contracts\TenantWebhookRepositoryInterface;
 use Modules\Webhook\App\Contracts\WebhookPublicationInterface;
 use Modules\Webhook\App\Jobs\PublishWebhookEventJob;
-use Modules\Webhook\App\Repositories\TenantWebhookEventRepository;
-use Modules\Webhook\App\Repositories\TenantWebhookRepository;
 use Modules\Webhook\App\Support\WebhookEventSerializer;
 use Throwable;
 
@@ -17,8 +17,8 @@ final class WebhookPublicationService implements WebhookPublicationInterface
 {
     public function __construct(
         private readonly WebhookEventSerializer $serializer,
-        private readonly TenantWebhookRepository $webhooks,
-        private readonly TenantWebhookEventRepository $events,
+        private readonly TenantWebhookRepositoryInterface $webhooks,
+        private readonly TenantWebhookEventRepositoryInterface $events,
         private readonly WebhookDispatcherService $dispatcher,
     ) {}
 

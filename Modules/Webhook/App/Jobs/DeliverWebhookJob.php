@@ -12,10 +12,10 @@ use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\Middleware\WithoutOverlapping;
 use Illuminate\Queue\SerializesModels;
 use Illuminate\Support\Facades\Cache;
-use Modules\Webhook\App\Repositories\TenantWebhookDeliveryRepository;
-use Modules\Webhook\App\Support\WebhookEventCatalog;
+use Modules\Webhook\App\Contracts\TenantWebhookDeliveryRepositoryInterface;
 use Modules\Webhook\App\Enums\WebhookAttemptTrigger;
 use Modules\Webhook\App\Services\WebhookDeliveryService;
+use Modules\Webhook\App\Support\WebhookEventCatalog;
 
 final class DeliverWebhookJob implements ShouldQueue
 {
@@ -36,7 +36,7 @@ final class DeliverWebhookJob implements ShouldQueue
         $this->onQueue((string) config('webhook.queue', 'webhooks'));
     }
 
-    public function handle(WebhookDeliveryService $service, TenantWebhookDeliveryRepository $deliveries): void
+    public function handle(WebhookDeliveryService $service, TenantWebhookDeliveryRepositoryInterface $deliveries): void
     {
         $endpoint = $deliveries->endpointForJob($this->tenantId, $this->deliveryId);
         if ($endpoint === null) {
@@ -54,10 +54,11 @@ final class DeliverWebhookJob implements ShouldQueue
                     continue;
                 }
                 try {
-                    $service->deliver($this->deliveryId, WebhookAttemptTrigger::from($this->trigger), $this->actorType, $this->actorId, $this->replayRequestId ?? null);
+                    $service->deliver($this->deliveryId, WebhookAttemptTrigger::from($this->trigger), $this->actorType, $this->actorId, $this->replayRequestId ?? null, $this->tenantId);
                 } finally {
                     $tenantLock->release();
                 }
+
                 return;
             }
         } finally {

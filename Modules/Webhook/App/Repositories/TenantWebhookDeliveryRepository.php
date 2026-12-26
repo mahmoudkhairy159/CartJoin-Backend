@@ -6,14 +6,88 @@ namespace Modules\Webhook\App\Repositories;
 
 use DateTimeInterface;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
+use Modules\Review\App\Enums\ReviewStatus;
+use Modules\Review\App\Models\Review;
+use Modules\Webhook\App\Contracts\TenantWebhookDeliveryRepositoryInterface;
 use Modules\Webhook\App\Enums\TenantWebhookDeliveryStatus;
+use Modules\Webhook\App\Models\TenantWebhook;
 use Modules\Webhook\App\Models\TenantWebhookDelivery;
 use Modules\Webhook\App\Models\TenantWebhookDeliveryAttempt;
 use Modules\Webhook\App\Support\WebhookEventCatalog;
 
-final class TenantWebhookDeliveryRepository extends CustomBaseRepository
+final class TenantWebhookDeliveryRepository extends CustomBaseRepository implements TenantWebhookDeliveryRepositoryInterface
 {
+    public function lockForDispatch(int $deliveryId, ?int $tenantId): ?TenantWebhookDelivery
+    {
+        return $this->model->newQuery()->when($tenantId !== null, fn (Builder $query) => $query->where('tenant_id', $tenantId))
+            ->lockForUpdate()->find($deliveryId);
+    }
+
+    public function lockEndpoint(TenantWebhookDelivery $delivery): ?TenantWebhook
+    {
+        return $delivery->webhook()->where('tenant_id', $delivery->tenant_id)->lockForUpdate()->first();
+    }
+
+    public function approvedRevision(int $tenantId, int $productId, int $reviewId): ?int
+    {
+        $review = Review::query()->where('tenant_id', $tenantId)->where('product_id', $productId)
+            ->where('status', ReviewStatus::APPROVED->value)->find($reviewId, ['id', 'revision']);
+
+        return $review ? (int) ($review->revision ?? 1) : null;
+    }
+
+    public function reserveAttempt(TenantWebhookDelivery $delivery, array $details): TenantWebhookDeliveryAttempt
+    {
+        if (! $delivery->save()) {
+            throw new \RuntimeException('Could not reserve the webhook delivery.');
+        }
+        $attempt = $delivery->attempts()->create(['tenant_id' => $delivery->tenant_id] + $details);
+        if (! $attempt->exists) {
+            throw new \RuntimeException('Could not persist the webhook attempt.');
+        }
+
+        return $attempt;
+    }
+
+    public function nextAttemptNumber(TenantWebhookDelivery $delivery): int
+    {
+        // Unique per locked delivery, even if a historical row has the wrong tenant.
+        // Only the counter uses this scope. History and replay reads also require ownership.
+        return (int) $delivery->attempts()->max('attempt_number') + 1;
+    }
+
+    public function abandonedAttempts(TenantWebhookDelivery $delivery, DateTimeInterface $boundary): Collection
+    {
+        return $delivery->attempts()->where('tenant_id', $delivery->tenant_id)->whereNull('completed_at')
+            ->where('started_at', '<=', $boundary)->orderBy('id')->get();
+    }
+
+    public function transition(TenantWebhookDelivery $delivery, array $attributes): void
+    {
+        if (! $delivery->update($attributes)) {
+            throw new \RuntimeException('Could not update the webhook delivery.');
+        }
+    }
+
+    public function completeAttempt(TenantWebhookDeliveryAttempt $attempt, array $attributes): void
+    {
+        if (! $attempt->update($attributes)) {
+            throw new \RuntimeException('Could not complete the webhook attempt.');
+        }
+    }
+
+    public function queueDelivery(array $attributes): TenantWebhookDelivery
+    {
+        $record = $this->create($attributes);
+        if (! $record->exists) {
+            throw new \RuntimeException('Could not persist the webhook record.');
+        }
+
+        return $record;
+    }
+
     public function model(): string
     {
         return TenantWebhookDelivery::class;
@@ -24,7 +98,8 @@ final class TenantWebhookDeliveryRepository extends CustomBaseRepository
         unset($filters['tenant_id'], $filters['tenant_webhook_id']);
 
         return $this->model->newQuery()
-            ->with('webhook:id,tenant_id,destination_generation,is_active,blocked_at,removed_at,verification_required,verified_generation')
+            ->with(['webhook' => fn ($query) => $query->where('tenant_id', $tenantId)
+                ->select(['id', 'tenant_id', 'destination_generation', 'is_active', 'blocked_at', 'removed_at', 'verification_required', 'verified_generation'])])
             ->where('tenant_id', $tenantId)
             ->where('tenant_webhook_id', $webhookId)
             ->filter($filters)
@@ -34,7 +109,12 @@ final class TenantWebhookDeliveryRepository extends CustomBaseRepository
     public function findForTenant(int $tenantId, int $webhookId, int|string $id): ?TenantWebhookDelivery
     {
         return $this->model->newQuery()
-            ->with(['attempts', 'latestReplayRequest', 'webhook:id,tenant_id,destination_generation,is_active,blocked_at,removed_at,verification_required,verified_generation'])
+            ->with([
+                'attempts' => fn ($query) => $query->where('tenant_id', $tenantId),
+                'latestReplayRequest' => fn ($query) => $query->where('tenant_webhook_replay_requests.tenant_id', $tenantId),
+                'webhook' => fn ($query) => $query->where('tenant_id', $tenantId)
+                    ->select(['id', 'tenant_id', 'destination_generation', 'is_active', 'blocked_at', 'removed_at', 'verification_required', 'verified_generation']),
+            ])
             ->where('tenant_id', $tenantId)
             ->where('tenant_webhook_id', $webhookId)
             ->where(function (Builder $query) use ($id): void {
@@ -127,7 +207,7 @@ final class TenantWebhookDeliveryRepository extends CustomBaseRepository
             ->where('attempt_count', '<', WebhookEventCatalog::MAX_AUTOMATIC_ATTEMPTS)
             ->whereNotNull('next_retry_at')
             ->where('next_retry_at', '<=', now())
-            ->whereDoesntHave('attempts', fn (Builder $query) => $query->whereNull('completed_at'))
+            ->whereDoesntHave('attempts', fn (Builder $query) => $query->where('tenant_id', $tenantId)->whereNull('completed_at'))
             ->orderBy('id');
     }
 
@@ -141,7 +221,7 @@ final class TenantWebhookDeliveryRepository extends CustomBaseRepository
         return $this->model->newQuery()
             ->where('tenant_id', $tenantId)
             ->whereHas('attempts', fn (Builder $query) => $query
-                ->whereNull('completed_at')
+                ->where('tenant_id', $tenantId)->whereNull('completed_at')
                 ->where('started_at', '<=', $leaseBoundary))
             ->orderBy('id');
     }
@@ -161,7 +241,7 @@ final class TenantWebhookDeliveryRepository extends CustomBaseRepository
     {
         $query = $this->model->newQuery()->where('tenant_id', $tenantId)->whereKey($id)
             ->where('status', TenantWebhookDeliveryStatus::PENDING->value)
-            ->whereDoesntHave('attempts', fn (Builder $query) => $query->whereNull('completed_at'));
+            ->whereDoesntHave('attempts', fn (Builder $query) => $query->where('tenant_id', $tenantId)->whereNull('completed_at'));
         $query->where('next_retry_at', $lease)->update(['next_retry_at' => now()]);
     }
 
@@ -173,7 +253,7 @@ final class TenantWebhookDeliveryRepository extends CustomBaseRepository
             return null;
         }
         $attempt = $delivery->attempts()->where('tenant_id', $tenantId)->whereKey($attemptId)->lockForUpdate()->first();
-        if ($attempt === null || $attempt->completed_at !== null || $delivery->attempts()->where('id', '>', $attemptId)->exists()) {
+        if ($attempt === null || $attempt->completed_at !== null || $delivery->attempts()->where('tenant_id', $tenantId)->where('id', '>', $attemptId)->exists()) {
             return null;
         }
 

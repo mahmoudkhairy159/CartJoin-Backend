@@ -6,10 +6,21 @@ namespace Modules\Webhook\App\Repositories;
 
 use Illuminate\Database\Eloquent\Builder;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
+use Modules\Webhook\App\Contracts\TenantWebhookRepositoryInterface;
 use Modules\Webhook\App\Models\TenantWebhook;
 
-final class TenantWebhookRepository extends CustomBaseRepository
+final class TenantWebhookRepository extends CustomBaseRepository implements TenantWebhookRepositoryInterface
 {
+    public function registerEndpoint(array $attributes): TenantWebhook
+    {
+        $record = $this->create($attributes);
+        if (! $record->exists) {
+            throw new \RuntimeException('Could not persist the webhook record.');
+        }
+
+        return $record;
+    }
+
     public function model(): string
     {
         return TenantWebhook::class;

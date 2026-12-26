@@ -10,18 +10,16 @@ use GuzzleHttp\Psr7\FnStream;
 use GuzzleHttp\Psr7\Utils;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\DB;
-use Modules\Webhook\App\Exceptions\UnsafeWebhookUrlException;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
-use Modules\Review\App\Enums\ReviewStatus;
-use Modules\Review\App\Models\Review;
-use Modules\Webhook\App\Notifications\WebhookDeliveryExhaustedNotification;
+use Modules\Webhook\App\Contracts\TenantWebhookDeliveryRepositoryInterface;
+use Modules\Webhook\App\Contracts\TenantWebhookReplayRequestRepositoryInterface;
 use Modules\Webhook\App\Enums\TenantWebhookDeliveryStatus;
 use Modules\Webhook\App\Enums\WebhookAttemptTrigger;
+use Modules\Webhook\App\Exceptions\UnsafeWebhookUrlException;
 use Modules\Webhook\App\Models\TenantWebhookDelivery;
 use Modules\Webhook\App\Models\TenantWebhookDeliveryAttempt;
-use Modules\Webhook\App\Repositories\TenantWebhookDeliveryRepository;
-use Modules\Webhook\App\Repositories\TenantWebhookReplayRequestRepository;
+use Modules\Webhook\App\Notifications\WebhookDeliveryExhaustedNotification;
 use Modules\Webhook\App\Support\WebhookEventCatalog;
 use Modules\Webhook\App\Support\WebhookSignatures;
 
@@ -29,15 +27,15 @@ final class WebhookDeliveryService
 {
     public function __construct(
         private readonly SubscriberUrlValidator $urlValidator,
-        private readonly TenantWebhookDeliveryRepository $deliveries,
-        private readonly TenantWebhookReplayRequestRepository $replayRequests,
+        private readonly TenantWebhookDeliveryRepositoryInterface $deliveries,
+        private readonly TenantWebhookReplayRequestRepositoryInterface $replayRequests,
     ) {}
 
-    public function deliver(int $deliveryId, WebhookAttemptTrigger $trigger = WebhookAttemptTrigger::AUTOMATIC, ?string $actorType = null, ?int $actorId = null, ?int $replayRequestId = null): void
+    public function deliver(int $deliveryId, WebhookAttemptTrigger $trigger = WebhookAttemptTrigger::AUTOMATIC, ?string $actorType = null, ?int $actorId = null, ?int $replayRequestId = null, ?int $tenantId = null): void
     {
-        $reserved = DB::transaction(function () use ($deliveryId, $trigger, $actorType, $actorId, $replayRequestId): ?array {
+        $reserved = DB::transaction(function () use ($deliveryId, $trigger, $actorType, $actorId, $replayRequestId, $tenantId): ?array {
             /** @var TenantWebhookDelivery|null $delivery */
-            $delivery = TenantWebhookDelivery::query()->lockForUpdate()->find($deliveryId);
+            $delivery = $this->deliveries->lockForDispatch($deliveryId, $tenantId);
             if (! $delivery) {
                 return null;
             }
@@ -47,20 +45,21 @@ final class WebhookDeliveryService
                 return null;
             }
             if ($delivery->status === TenantWebhookDeliveryStatus::CANCELLED) {
-                $request?->update(['status' => TenantWebhookDeliveryStatus::CANCELLED, 'next_dispatch_at' => null]);
+                $this->replayRequests->transition($request, ['status' => TenantWebhookDeliveryStatus::CANCELLED, 'next_dispatch_at' => null]);
+
                 return null;
             }
 
             if ($trigger === WebhookAttemptTrigger::MANUAL && $delivery->isReplayExpired()) {
-                $request?->update(['status' => TenantWebhookDeliveryStatus::CANCELLED, 'next_dispatch_at' => null, 'error' => 'Replay window expired.']);
+                $this->replayRequests->transition($request, ['status' => TenantWebhookDeliveryStatus::CANCELLED, 'next_dispatch_at' => null, 'error' => 'Replay window expired.']);
 
                 return null;
             }
-            $webhook = $delivery->webhook()->where('tenant_id', $delivery->tenant_id)->lockForUpdate()->first();
+            $webhook = $this->deliveries->lockEndpoint($delivery);
             if (! $webhook || ! ($trigger === WebhookAttemptTrigger::TEST ? $webhook->canRunTest() : $webhook->isDeliverable()) || ! $delivery->targets($webhook)) {
-                $request?->update(['status' => TenantWebhookDeliveryStatus::CANCELLED, 'next_dispatch_at' => null, 'error' => 'Endpoint unavailable or destination changed.']);
+                $this->replayRequests->transition($request, ['status' => TenantWebhookDeliveryStatus::CANCELLED, 'next_dispatch_at' => null, 'error' => 'Endpoint unavailable or destination changed.']);
                 if (in_array($delivery->status, [TenantWebhookDeliveryStatus::PENDING, TenantWebhookDeliveryStatus::FAILED], true)) {
-                    $delivery->update([
+                    $this->deliveries->transition($delivery, [
                         'status' => TenantWebhookDeliveryStatus::CANCELLED,
                         'next_retry_at' => null,
                         'cancellation_reason' => match (true) {
@@ -75,9 +74,9 @@ final class WebhookDeliveryService
             }
 
             if (! $this->publicationStillCurrent($delivery)) {
-                $request?->update(['status' => TenantWebhookDeliveryStatus::CANCELLED, 'next_dispatch_at' => null, 'error' => 'Review publication superseded.']);
+                $this->replayRequests->transition($request, ['status' => TenantWebhookDeliveryStatus::CANCELLED, 'next_dispatch_at' => null, 'error' => 'Review publication superseded.']);
                 if ($delivery->status !== TenantWebhookDeliveryStatus::DELIVERED) {
-                    $delivery->update([
+                    $this->deliveries->transition($delivery, [
                         'status' => TenantWebhookDeliveryStatus::CANCELLED,
                         'next_retry_at' => null,
                         'cancellation_reason' => 'review_publication_superseded',
@@ -106,7 +105,7 @@ final class WebhookDeliveryService
                 return null;
             }
 
-            $attemptNumber = (int) $delivery->attempts()->max('attempt_number') + 1;
+            $attemptNumber = $this->deliveries->nextAttemptNumber($delivery);
             if ($trigger === WebhookAttemptTrigger::AUTOMATIC) {
                 $delivery->attempt_count = (int) $delivery->attempt_count + 1;
             } elseif ($trigger === WebhookAttemptTrigger::MANUAL) {
@@ -116,11 +115,8 @@ final class WebhookDeliveryService
             if ($trigger !== WebhookAttemptTrigger::MANUAL) {
                 $delivery->next_retry_at = null;
             }
-            $request?->update(['next_dispatch_at' => null]);
-            $delivery->save();
-
-            $attempt = $delivery->attempts()->create([
-                'tenant_id' => (int) $delivery->tenant_id,
+            $this->replayRequests->transition($request, ['next_dispatch_at' => null]);
+            $attempt = $this->deliveries->reserveAttempt($delivery, [
                 'attempt_number' => $attemptNumber,
                 'trigger' => $trigger,
                 'requested_by_type' => $request?->requested_by_type ?? $actorType,
@@ -145,10 +141,11 @@ final class WebhookDeliveryService
             $current = $delivery->webhook()->where('tenant_id', $delivery->tenant_id)->first();
             if (! $current || ! ($trigger === WebhookAttemptTrigger::TEST ? $current->canRunTest() : $current->isDeliverable()) || ! $delivery->targets($current)) {
                 $this->cancelBeforeSend($delivery, $attempt);
+
                 return;
             }
             $signedAt = now();
-            $attempt->update([
+            $this->deliveries->completeAttempt($attempt, [
                 'destination_origin' => 'https://'.$destination['host'],
                 'signed_at' => $signedAt,
                 'signing_key_version' => $current->secret_version,
@@ -171,12 +168,12 @@ final class WebhookDeliveryService
             ])->setHandler(new CurlHandler)
                 ->connectTimeout((int) config('webhook.connect_timeout_seconds', 5))
                 ->timeout((int) config('webhook.timeout_seconds', 15))->withHeaders([
-                'User-Agent' => 'Wardlin-Webhooks/1',
-                'X-Webhook-Event' => (string) $delivery->event_type,
-                'X-Webhook-Delivery-ID' => (string) $delivery->public_id,
-            ] + $signatures)->withBody((string) $delivery->payload_body, 'application/json')->post((string) $delivery->webhook->url);
+                    'User-Agent' => 'Wardlin-Webhooks/1',
+                    'X-Webhook-Event' => (string) $delivery->event_type,
+                    'X-Webhook-Delivery-ID' => (string) $delivery->public_id,
+                ] + $signatures)->withBody((string) $delivery->payload_body, 'application/json')->post((string) $delivery->webhook->url);
 
-            $attempt->update([
+            $this->deliveries->completeAttempt($attempt, [
                 'duration_ms' => (int) round((hrtime(true) - $requestStarted) / 1_000_000),
                 'response_size' => $responseBytes,
             ]);
@@ -186,7 +183,7 @@ final class WebhookDeliveryService
             return;
         } catch (ConnectionException) {
             if (isset($requestStarted)) {
-                $attempt->update(['duration_ms' => (int) round((hrtime(true) - $requestStarted) / 1_000_000)]);
+                $this->deliveries->completeAttempt($attempt, ['duration_ms' => (int) round((hrtime(true) - $requestStarted) / 1_000_000)]);
             }
             $this->markFailed($delivery, $attempt, $trigger, null, 'connection_failure', 'Connection failed or timed out.');
 
@@ -211,11 +208,10 @@ final class WebhookDeliveryService
                 return;
             }
             [$delivery, $attempt] = $current;
-            $attempt->update(['completed_at' => now(), 'error' => 'Endpoint became unavailable before send.']);
-            $attempt->replayRequest()->where('tenant_id', $delivery->tenant_id)
-                ->update(['status' => TenantWebhookDeliveryStatus::CANCELLED->value, 'error' => 'Endpoint became unavailable before send.']);
+            $this->deliveries->completeAttempt($attempt, ['completed_at' => now(), 'error' => 'Endpoint became unavailable before send.']);
+            $this->replayRequests->completeForAttempt((int) $delivery->tenant_id, (int) $delivery->id, $attempt->replay_request_id, ['status' => TenantWebhookDeliveryStatus::CANCELLED->value, 'error' => 'Endpoint became unavailable before send.']);
             if (in_array($delivery->status, [TenantWebhookDeliveryStatus::PENDING, TenantWebhookDeliveryStatus::FAILED], true)) {
-                $delivery->update([
+                $this->deliveries->transition($delivery, [
                     'status' => TenantWebhookDeliveryStatus::CANCELLED,
                     'next_retry_at' => null,
                     'cancellation_reason' => 'endpoint_unavailable',
@@ -234,12 +230,9 @@ final class WebhookDeliveryService
         }
 
         $payload = $delivery->payload ?? [];
-        $review = Review::query()->where('tenant_id', $delivery->tenant_id)
-            ->where('product_id', (int) ($payload['product_id'] ?? 0))
-            ->where('status', ReviewStatus::APPROVED->value)
-            ->find((int) ($payload['review_id'] ?? 0));
+        $revision = $this->deliveries->approvedRevision((int) $delivery->tenant_id, (int) ($payload['product_id'] ?? 0), (int) ($payload['review_id'] ?? 0));
 
-        return $review !== null && (int) ($review->revision ?? 1) === (int) ($payload['revision'] ?? 0);
+        return $revision !== null && $revision === (int) ($payload['revision'] ?? 0);
     }
 
     private function markDelivered(TenantWebhookDelivery $delivery, TenantWebhookDeliveryAttempt $attempt, int $status): void
@@ -250,13 +243,12 @@ final class WebhookDeliveryService
                 return;
             }
             [$delivery, $attempt] = $current;
-            $attempt->update(['http_status_code' => $status, 'completed_at' => now()]);
-            $attempt->replayRequest()->where('tenant_id', $delivery->tenant_id)
-                ->update(['status' => TenantWebhookDeliveryStatus::DELIVERED->value]);
+            $this->deliveries->completeAttempt($attempt, ['http_status_code' => $status, 'completed_at' => now()]);
+            $this->replayRequests->completeForAttempt((int) $delivery->tenant_id, (int) $delivery->id, $attempt->replay_request_id, ['status' => TenantWebhookDeliveryStatus::DELIVERED->value]);
             if ($delivery->status === TenantWebhookDeliveryStatus::CANCELLED) {
                 return;
             }
-            $delivery->update([
+            $this->deliveries->transition($delivery, [
                 'status' => TenantWebhookDeliveryStatus::DELIVERED,
                 'http_status_code' => $status,
                 'response_body' => null,
@@ -279,12 +271,12 @@ final class WebhookDeliveryService
             $delivery->webhook()->where('tenant_id', $delivery->tenant_id)
                 ->where('destination_generation', $delivery->destination_generation)
                 ->where('is_active', 1)->whereNull('blocked_at')->update([
-                'failure_started_at' => null,
-                'consecutive_failures' => 0,
-                'disabled_at' => null,
-                'last_triggered_at' => now(),
-                'last_status_code' => $status,
-            ]);
+                    'failure_started_at' => null,
+                    'consecutive_failures' => 0,
+                    'disabled_at' => null,
+                    'last_triggered_at' => now(),
+                    'last_status_code' => $status,
+                ]);
         });
     }
 
@@ -296,15 +288,14 @@ final class WebhookDeliveryService
                 return false;
             }
             [$delivery, $attempt] = $current;
-            $attempt->update([
+            $this->deliveries->completeAttempt($attempt, [
                 'http_status_code' => $status,
                 'failure_code' => $failureCode,
                 'error' => $error,
                 'completed_at' => now(),
             ]);
             if ($trigger === WebhookAttemptTrigger::MANUAL) {
-                $attempt->replayRequest()->where('tenant_id', $delivery->tenant_id)
-                    ->update(['status' => TenantWebhookDeliveryStatus::FAILED->value, 'error' => $error]);
+                $this->replayRequests->completeForAttempt((int) $delivery->tenant_id, (int) $delivery->id, $attempt->replay_request_id, ['status' => TenantWebhookDeliveryStatus::FAILED->value, 'error' => $error]);
 
                 return true;
             }
@@ -318,7 +309,7 @@ final class WebhookDeliveryService
                 ? now()->addSeconds(max($retryAfter, $this->jitteredDelay((int) $delivery->attempt_count)))
                 : null;
 
-            $delivery->update([
+            $this->deliveries->transition($delivery, [
                 'status' => $exhausted ? TenantWebhookDeliveryStatus::EXHAUSTED : TenantWebhookDeliveryStatus::FAILED,
                 'http_status_code' => $status,
                 'response_body' => null,
@@ -333,7 +324,7 @@ final class WebhookDeliveryService
             if ($trigger !== WebhookAttemptTrigger::AUTOMATIC) {
                 return true;
             }
-            $webhook = $delivery->webhook()->where('tenant_id', $delivery->tenant_id)->lockForUpdate()->first();
+            $webhook = $this->deliveries->lockEndpoint($delivery);
             if ($webhook?->isDeliverable() && $delivery->targets($webhook)) {
                 $webhook->update([
                     'failure_started_at' => $webhook->failure_started_at ?? now(),

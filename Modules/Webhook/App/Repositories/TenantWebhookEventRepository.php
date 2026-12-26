@@ -6,9 +6,10 @@ namespace Modules\Webhook\App\Repositories;
 
 use Illuminate\Database\Eloquent\Builder;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
+use Modules\Webhook\App\Contracts\TenantWebhookEventRepositoryInterface;
 use Modules\Webhook\App\Models\TenantWebhookEvent;
 
-final class TenantWebhookEventRepository extends CustomBaseRepository
+final class TenantWebhookEventRepository extends CustomBaseRepository implements TenantWebhookEventRepositoryInterface
 {
     public function model(): string
     {

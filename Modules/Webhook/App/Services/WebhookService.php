@@ -12,6 +12,9 @@ use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Modules\AuditLog\App\Contracts\AuditLogServiceInterface;
 use Modules\Settings\App\Contracts\FeaturePolicyServiceInterface;
+use Modules\Webhook\App\Contracts\TenantWebhookDeliveryRepositoryInterface;
+use Modules\Webhook\App\Contracts\TenantWebhookReplayRequestRepositoryInterface;
+use Modules\Webhook\App\Contracts\TenantWebhookRepositoryInterface;
 use Modules\Webhook\App\Contracts\WebhookDispatcherServiceInterface;
 use Modules\Webhook\App\Contracts\WebhookServiceInterface;
 use Modules\Webhook\App\Enums\TenantWebhookDeliveryStatus;
@@ -19,9 +22,6 @@ use Modules\Webhook\App\Enums\WebhookAttemptTrigger;
 use Modules\Webhook\App\Jobs\DeliverWebhookJob;
 use Modules\Webhook\App\Models\TenantWebhook;
 use Modules\Webhook\App\Models\TenantWebhookDelivery;
-use Modules\Webhook\App\Repositories\TenantWebhookDeliveryRepository;
-use Modules\Webhook\App\Repositories\TenantWebhookRepository;
-use Modules\Webhook\App\Repositories\TenantWebhookReplayRequestRepository;
 use Modules\Webhook\App\Support\WebhookEventCatalog;
 use Modules\Webhook\App\Support\WebhookSignatures;
 use Throwable;
@@ -29,11 +29,11 @@ use Throwable;
 final class WebhookService implements WebhookServiceInterface
 {
     public function __construct(
-        private readonly TenantWebhookRepository $webhooks,
-        private readonly TenantWebhookDeliveryRepository $deliveries,
+        private readonly TenantWebhookRepositoryInterface $webhooks,
+        private readonly TenantWebhookDeliveryRepositoryInterface $deliveries,
         private readonly SubscriberUrlValidator $urlValidator,
         private readonly WebhookDispatcherServiceInterface $dispatcher,
-        private readonly TenantWebhookReplayRequestRepository $replayRequests,
+        private readonly TenantWebhookReplayRequestRepositoryInterface $replayRequests,
     ) {}
 
     public function listForTenant(int $tenantId, array $filters = [], int $perPage = 15): LengthAwarePaginator
@@ -52,7 +52,7 @@ final class WebhookService implements WebhookServiceInterface
             app(FeaturePolicyServiceInterface::class)->assertAvailable($tenantId, 'tenant.webhooks.create');
 
             /** @var TenantWebhook $webhook */
-            $webhook = $this->webhooks->create([
+            $webhook = $this->webhooks->registerEndpoint([
                 'tenant_id' => $tenantId,
                 'url' => $data['url'],
                 'url_origin' => SubscriberUrlValidator::origin($data['url']),
@@ -260,7 +260,7 @@ final class WebhookService implements WebhookServiceInterface
             abort_if($delivery->isReplayExpired(), 409, __('webhook::app.errors.replay-expired'));
             $webhook = $this->webhooks->queryForTenant($tenantId)->whereKey($webhookId)->lockForUpdate()->first();
             abort_unless($delivery->canReplayTo($webhook), 409, __('webhook::app.errors.replay-unavailable'));
-            $request = $this->replayRequests->create([
+            $request = $this->replayRequests->recordReplay([
                 'tenant_id' => $tenantId,
                 'tenant_webhook_delivery_id' => (int) $delivery->id,
                 'public_id' => (string) Str::uuid(),

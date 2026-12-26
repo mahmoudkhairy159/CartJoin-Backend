@@ -6,13 +6,13 @@ namespace Modules\Webhook\App\Services;
 
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Modules\Webhook\App\Contracts\TenantWebhookDeliveryRepositoryInterface;
+use Modules\Webhook\App\Contracts\TenantWebhookReplayRequestRepositoryInterface;
 use Modules\Webhook\App\Enums\TenantWebhookDeliveryStatus;
 use Modules\Webhook\App\Enums\WebhookAttemptTrigger;
 use Modules\Webhook\App\Jobs\DeliverWebhookJob;
 use Modules\Webhook\App\Models\TenantWebhookDelivery;
 use Modules\Webhook\App\Notifications\WebhookDeliveryExhaustedNotification;
-use Modules\Webhook\App\Repositories\TenantWebhookDeliveryRepository;
-use Modules\Webhook\App\Repositories\TenantWebhookReplayRequestRepository;
 use Modules\Webhook\App\Support\WebhookEventCatalog;
 use Throwable;
 
@@ -40,8 +40,8 @@ final class WebhookRecoveryService
     private const ABANDONED_ATTEMPT_ERROR = 'Abandoned: reserved attempt exceeded its lease before completion.';
 
     public function __construct(
-        private readonly TenantWebhookDeliveryRepository $deliveries,
-        private readonly TenantWebhookReplayRequestRepository $replayRequests,
+        private readonly TenantWebhookDeliveryRepositoryInterface $deliveries,
+        private readonly TenantWebhookReplayRequestRepositoryInterface $replayRequests,
     ) {}
 
     public function recover(int $tenantId): void
@@ -64,18 +64,14 @@ final class WebhookRecoveryService
                     return false;
                 }
 
-                $abandoned = $delivery->attempts()
-                    ->whereNull('completed_at')
-                    ->where('started_at', '<=', $boundary)
-                    ->orderBy('id')
-                    ->get();
+                $abandoned = $this->deliveries->abandonedAttempts($delivery, $boundary);
                 if ($abandoned->isEmpty()) {
                     return false;
                 }
 
                 foreach ($abandoned as $attempt) {
-                    $attempt->update(['completed_at' => now(), 'error' => self::ABANDONED_ATTEMPT_ERROR, 'failure_code' => 'abandoned']);
-                    $attempt->replayRequest()->where('tenant_id', $tenantId)->update([
+                    $this->deliveries->completeAttempt($attempt, ['completed_at' => now(), 'error' => self::ABANDONED_ATTEMPT_ERROR, 'failure_code' => 'abandoned']);
+                    $this->replayRequests->completeForAttempt((int) $delivery->tenant_id, (int) $delivery->id, $attempt->replay_request_id, [
                         'status' => TenantWebhookDeliveryStatus::FAILED->value,
                         'error' => self::ABANDONED_ATTEMPT_ERROR,
                     ]);
@@ -89,9 +85,9 @@ final class WebhookRecoveryService
                     return true;
                 }
 
-                $webhook = $delivery->webhook()->lockForUpdate()->first();
+                $webhook = $this->deliveries->lockEndpoint($delivery);
                 if (! $webhook || ! ($delivery->event_type === 'webhook.test' ? $webhook->canRunTest() : $webhook->isDeliverable()) || ! $delivery->targets($webhook)) {
-                    $delivery->update([
+                    $this->deliveries->transition($delivery, [
                         'status' => TenantWebhookDeliveryStatus::CANCELLED,
                         'next_retry_at' => null,
                         'cancellation_reason' => $webhook && ! $delivery->targets($webhook) ? 'destination_changed' : 'endpoint_unavailable',
@@ -101,7 +97,7 @@ final class WebhookRecoveryService
                 }
 
                 if ((int) $delivery->attempt_count >= WebhookEventCatalog::MAX_AUTOMATIC_ATTEMPTS) {
-                    $delivery->update([
+                    $this->deliveries->transition($delivery, [
                         'status' => TenantWebhookDeliveryStatus::EXHAUSTED,
                         'next_retry_at' => null,
                         'exhausted_at' => now(),
@@ -113,7 +109,7 @@ final class WebhookRecoveryService
                 }
 
                 if ($delivery->event_type === 'webhook.test') {
-                    $delivery->update([
+                    $this->deliveries->transition($delivery, [
                         'status' => TenantWebhookDeliveryStatus::FAILED,
                         'next_retry_at' => null,
                         'last_error' => self::ABANDONED_ATTEMPT_ERROR,
@@ -125,7 +121,7 @@ final class WebhookRecoveryService
                 // A live retry schedule slot: the next due-dispatch claim
                 // re-drives it as a fresh automatic attempt.
                 if ($delivery->event_type !== 'webhook.test') {
-                    $delivery->update(['next_retry_at' => now()]);
+                    $this->deliveries->transition($delivery, ['next_retry_at' => now()]);
                 }
 
                 return true;
@@ -155,11 +151,11 @@ final class WebhookRecoveryService
                     || $delivery->next_retry_at->isFuture()
                     || ! in_array($delivery->status, [TenantWebhookDeliveryStatus::PENDING, TenantWebhookDeliveryStatus::FAILED], true)
                     || (int) $delivery->attempt_count >= WebhookEventCatalog::MAX_AUTOMATIC_ATTEMPTS
-                    || $delivery->attempts()->whereNull('completed_at')->exists()) {
+                    || $this->deliveries->hasOpenAttempt($tenantId, (int) $delivery->id)) {
                     return false;
                 }
 
-                $delivery->update(['next_retry_at' => now()->addSeconds(WebhookEventCatalog::DISPATCH_LEASE_SECONDS), 'status' => TenantWebhookDeliveryStatus::PENDING]);
+                $this->deliveries->transition($delivery, ['next_retry_at' => now()->addSeconds(WebhookEventCatalog::DISPATCH_LEASE_SECONDS), 'status' => TenantWebhookDeliveryStatus::PENDING]);
 
                 DB::afterCommit(function () use ($delivery): void {
                     try {

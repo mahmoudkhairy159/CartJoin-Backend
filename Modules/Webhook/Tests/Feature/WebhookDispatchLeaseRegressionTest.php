@@ -14,6 +14,7 @@ use Modules\Tenant\App\Models\Tenant;
 use Modules\Webhook\App\Enums\TenantWebhookDeliveryStatus;
 use Modules\Webhook\App\Enums\WebhookAttemptTrigger;
 use Modules\Webhook\App\Jobs\DeliverWebhookJob;
+use Modules\Webhook\App\Models\TenantWebhookDelivery;
 use Modules\Webhook\App\Repositories\TenantWebhookDeliveryRepository;
 use Modules\Webhook\App\Services\SubscriberUrlValidator;
 use Modules\Webhook\App\Services\WebhookDeliveryService;
@@ -52,6 +53,47 @@ final class WebhookDispatchLeaseRegressionTest extends TestCase
         app(TenantContextInterface::class)->initialize($tenant, Surface::TENANT_ADMIN, Origin::UNIT_OF_WORK);
 
         return $tenant;
+    }
+
+    public function test_delivery_history_cannot_include_attempts_owned_by_another_tenant(): void
+    {
+        $tenant = $this->owningTenant();
+        $endpoint = $this->webhookFor($tenant);
+        $delivery = $this->deliveryFor($endpoint);
+        $own = $this->attemptFor($delivery, 1, ['completed_at' => now()]);
+        app(TenantContextInterface::class)->end();
+        $other = $this->webhookTenant();
+        $this->attemptFor($delivery, 2, ['tenant_id' => $other->id]);
+
+        $history = app(TenantWebhookDeliveryRepository::class)->findForTenant($tenant->id, $endpoint->id, $delivery->id);
+        self::assertSame([$own->id], $history->attempts->modelKeys());
+
+        app(TenantContextInterface::class)->initialize($tenant, Surface::TENANT_ADMIN, Origin::UNIT_OF_WORK);
+        Http::fake(['*' => Http::response('accepted', 200)]);
+        app(WebhookDeliveryService::class)->deliver($delivery->id, tenantId: $tenant->id);
+        Http::assertSentCount(1);
+        $this->assertDatabaseHas('tenant_webhook_delivery_attempts', [
+            'tenant_id' => $tenant->id, 'tenant_webhook_delivery_id' => $delivery->id, 'attempt_number' => 3,
+        ]);
+    }
+
+    public function test_cancelled_delivery_write_does_not_dispatch_an_unreserved_attempt(): void
+    {
+        $tenant = $this->owningTenant();
+        $delivery = $this->deliveryFor($this->webhookFor($tenant));
+        Http::fake();
+        TenantWebhookDelivery::saving(
+            fn ($candidate): bool => $candidate->id !== $delivery->id
+        );
+        try {
+            app(WebhookDeliveryService::class)->deliver($delivery->id);
+            self::fail('A failed reservation must stop delivery.');
+        } catch (\RuntimeException $failure) {
+            self::assertSame('Could not reserve the webhook delivery.', $failure->getMessage());
+        }
+        Http::assertNothingSent();
+        self::assertSame(0, $delivery->attempts()->count());
+        self::assertSame(0, (int) $delivery->fresh()->attempt_count);
     }
 
     public function test_recovery_lock_requires_the_explicit_owning_tenant_even_without_context(): void

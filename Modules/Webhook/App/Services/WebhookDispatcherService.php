@@ -11,6 +11,8 @@ use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
+use Modules\Webhook\App\Contracts\TenantWebhookDeliveryRepositoryInterface;
+use Modules\Webhook\App\Contracts\TenantWebhookRepositoryInterface;
 use Modules\Webhook\App\Contracts\WebhookDispatcherServiceInterface;
 use Modules\Webhook\App\Enums\TenantWebhookDeliveryStatus;
 use Modules\Webhook\App\Enums\WebhookAttemptTrigger;
@@ -18,16 +20,14 @@ use Modules\Webhook\App\Jobs\DeliverWebhookJob;
 use Modules\Webhook\App\Models\TenantWebhook;
 use Modules\Webhook\App\Models\TenantWebhookDelivery;
 use Modules\Webhook\App\Models\TenantWebhookEvent;
-use Modules\Webhook\App\Repositories\TenantWebhookDeliveryRepository;
-use Modules\Webhook\App\Repositories\TenantWebhookRepository;
 use Modules\Webhook\App\Support\WebhookEventCatalog;
 use Throwable;
 
 final class WebhookDispatcherService implements WebhookDispatcherServiceInterface
 {
     public function __construct(
-        private readonly TenantWebhookRepository $webhooks,
-        private readonly TenantWebhookDeliveryRepository $deliveries,
+        private readonly TenantWebhookRepositoryInterface $webhooks,
+        private readonly TenantWebhookDeliveryRepositoryInterface $deliveries,
     ) {}
 
     public function dispatch(string $eventType, array $payload, int $tenantId, string $eventKey, ?DateTimeInterface $occurredAt = null): void
@@ -97,7 +97,7 @@ final class WebhookDispatcherService implements WebhookDispatcherServiceInterfac
                 $payloadBody = json_encode($payload, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
 
                 /** @var TenantWebhookDelivery $delivery */
-                $delivery = $this->deliveries->create([
+                $delivery = $this->deliveries->queueDelivery([
                     'public_id' => $publicId,
                     'tenant_id' => (int) $webhook->tenant_id,
                     'tenant_webhook_id' => (int) $webhook->id,
