@@ -6,10 +6,11 @@ namespace Modules\Promotion\App\Repositories;
 
 use Illuminate\Database\Eloquent\Builder;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
+use Modules\Promotion\App\Contracts\PromotionRepositoryInterface;
 use Modules\Promotion\App\Enums\PromotionStatus;
 use Modules\Promotion\App\Models\Promotion;
 
-class PromotionRepository extends CustomBaseRepository
+class PromotionRepository extends CustomBaseRepository implements PromotionRepositoryInterface
 {
     public function model(): string
     {

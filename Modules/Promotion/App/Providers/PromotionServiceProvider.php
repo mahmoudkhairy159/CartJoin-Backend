@@ -5,7 +5,11 @@ declare(strict_types=1);
 namespace Modules\Promotion\App\Providers;
 
 use Modules\Promotion\App\Contracts\PromotionPriceResolverInterface;
+use Modules\Promotion\App\Contracts\PromotionRedemptionRepositoryInterface;
+use Modules\Promotion\App\Contracts\PromotionRepositoryInterface;
 use Modules\Promotion\App\Contracts\PromotionServiceInterface;
+use Modules\Promotion\App\Repositories\PromotionRedemptionRepository;
+use Modules\Promotion\App\Repositories\PromotionRepository;
 use Modules\Promotion\App\Services\PromotionPriceResolver;
 use Modules\Promotion\App\Services\PromotionService;
 use Nwidart\Modules\Support\ModuleServiceProvider;
@@ -44,6 +48,8 @@ class PromotionServiceProvider extends ModuleServiceProvider
      */
     protected function registerServices(): void
     {
+        $this->app->bind(PromotionRedemptionRepositoryInterface::class, PromotionRedemptionRepository::class);
+        $this->app->bind(PromotionRepositoryInterface::class, PromotionRepository::class);
         $this->app->bind(PromotionPriceResolverInterface::class, PromotionPriceResolver::class);
         $this->app->bind(PromotionServiceInterface::class, PromotionService::class);
     }

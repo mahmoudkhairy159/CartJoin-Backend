@@ -114,6 +114,8 @@ class PromotionRedemptionTest extends TestCase
         $second = $this->service->recordRedemption($payload);
 
         $this->assertSame($first->id, $second->id);
+        $payload['order_id'] = '2001';
+        $this->assertSame($first->id, $this->service->recordRedemption($payload)->id);
         $this->assertSame(1, PromotionRedemption::where('order_id', 2001)->count());
     }
 

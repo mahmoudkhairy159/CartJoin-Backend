@@ -7,28 +7,28 @@ namespace Modules\Promotion\App\Services;
 use App\Contracts\Tenancy\TenantContextInterface;
 use App\Exceptions\Tenancy\TenantContextMissing;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
-use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\BaseModule\App\Services\BaseService;
+use Modules\Promotion\App\Contracts\PromotionRedemptionRepositoryInterface;
+use Modules\Promotion\App\Contracts\PromotionRepositoryInterface;
 use Modules\Promotion\App\Contracts\PromotionServiceInterface;
 use Modules\Promotion\App\Enums\PromotionStatus;
 use Modules\Promotion\App\Exceptions\PromotionActivationException;
 use Modules\Promotion\App\Exceptions\PromotionOverlapException;
 use Modules\Promotion\App\Models\Promotion;
 use Modules\Promotion\App\Models\PromotionRedemption;
-use Modules\Promotion\App\Repositories\PromotionRedemptionRepository;
-use Modules\Promotion\App\Repositories\PromotionRepository;
 
 class PromotionService extends BaseService implements PromotionServiceInterface
 {
     public function __construct(
-        private readonly PromotionRepository $promotionRepository,
-        private readonly PromotionRedemptionRepository $redemptionRepository,
+        private readonly PromotionRepositoryInterface $promotionRepository,
+        private readonly PromotionRedemptionRepositoryInterface $redemptionRepository,
     ) {}
 
-    protected function getRepository(): CustomBaseRepository
+    protected function getRepository(): PromotionRepositoryInterface
     {
         return $this->promotionRepository;
     }
@@ -73,7 +73,7 @@ class PromotionService extends BaseService implements PromotionServiceInterface
         );
 
         if (! $promotion) {
-            throw new \Illuminate\Database\Eloquent\ModelNotFoundException(__('promotion::app.promotions.not-found'));
+            throw new ModelNotFoundException(__('promotion::app.promotions.not-found'));
         }
 
         return $promotion->loadMissing($with);
@@ -138,7 +138,7 @@ class PromotionService extends BaseService implements PromotionServiceInterface
             );
 
             if (! $promotion) {
-                throw new \Illuminate\Database\Eloquent\ModelNotFoundException(__('promotion::app.promotions.not-found'));
+                throw new ModelNotFoundException(__('promotion::app.promotions.not-found'));
             }
 
             if ($promotion->status !== PromotionStatus::DRAFT) {
@@ -188,14 +188,7 @@ class PromotionService extends BaseService implements PromotionServiceInterface
             return $this->redemptionRepository->createOne($data);
         }
 
-        return PromotionRedemption::firstOrCreate(
-            [
-                'tenant_id' => $data['tenant_id'] ?? null,
-                'promotion_id' => $data['promotion_id'] ?? null,
-                'order_id' => $orderId,
-            ],
-            $data,
-        );
+        return $this->redemptionRepository->forOrder($orderId, $data);
     }
 
     /**
