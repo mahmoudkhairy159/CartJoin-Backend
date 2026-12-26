@@ -6,6 +6,7 @@ namespace Modules\Promotion\Tests\Feature;
 
 use Illuminate\Support\Facades\DB;
 use Modules\Promotion\App\Enums\PromotionStatus;
+use Modules\Promotion\App\Models\PromotionReward;
 
 /**
  * CRUD across the Tenant surface, auth gates, validation,
@@ -696,5 +697,14 @@ class PromotionControllerTest extends PromotionTestCase
             ->postJson('/api/tenant/v1/promotions/'.$draft->id.'/activate')
             ->assertOk()
             ->assertJsonPath('data.status', PromotionStatus::ACTIVE->value);
+    }
+
+    public function test_cancelled_reward_write_rolls_back_parent_and_rules(): void
+    {
+        $this->actingAs($this->tenantAdminA, 'tenant-api');
+        PromotionReward::creating(fn () => false);
+        $this->postJson('/api/tenant/v1/promotions', $this->promotionPayload())->assertServerError();
+        $this->assertDatabaseMissing('promotions', ['tenant_id' => $this->tenantA->id]);
+        $this->assertDatabaseMissing('promotion_rules', ['tenant_id' => $this->tenantA->id]);
     }
 }

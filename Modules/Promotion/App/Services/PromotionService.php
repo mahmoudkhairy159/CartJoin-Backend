@@ -8,7 +8,6 @@ use App\Contracts\Tenancy\TenantContextInterface;
 use App\Exceptions\Tenancy\TenantContextMissing;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
-use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Modules\BaseModule\App\Services\BaseService;
@@ -55,8 +54,8 @@ class PromotionService extends BaseService implements PromotionServiceInterface
                 throw new \RuntimeException(__('basemodule::app.create-failed'));
             }
 
-            $this->createNested($promotion->rules(), $rules, $tenantId);
-            $this->createNested($promotion->rewards(), $rewards, $tenantId);
+            $this->promotionRepository->replaceRules($promotion, $rules, replace: false);
+            $this->promotionRepository->replaceRewards($promotion, $rewards, replace: false);
 
             return $promotion->load(['rules', 'rewards']);
         });
@@ -85,9 +84,7 @@ class PromotionService extends BaseService implements PromotionServiceInterface
     public function updateOne(array $data, int $id): bool
     {
         return DB::transaction(function () use ($data, $id) {
-            $promotion = $this->findOneById($id);
-            $tenantId = (int) $promotion->tenant_id;
-
+            $promotion = $this->lockPromotion($id);
             $rules = $data['rules'] ?? null;
             $rewards = $data['rewards'] ?? null;
             unset($data['rules'], $data['rewards']);
@@ -95,18 +92,16 @@ class PromotionService extends BaseService implements PromotionServiceInterface
             // Never allow tenant_id to be changed via the request body.
             unset($data['tenant_id']);
 
-            if ($data !== [] && ! $this->promotionRepository->updateOne($data, $id)) {
-                throw new \RuntimeException(__('basemodule::app.update-failed'));
+            if ($data !== []) {
+                $this->promotionRepository->updatePromotion($promotion, $data);
             }
 
             if ($rules !== null) {
-                $promotion->rules()->delete();
-                $this->createNested($promotion->rules(), $rules, $tenantId);
+                $this->promotionRepository->replaceRules($promotion, $rules);
             }
 
             if ($rewards !== null) {
-                $promotion->rewards()->delete();
-                $this->createNested($promotion->rewards(), $rewards, $tenantId);
+                $this->promotionRepository->replaceRewards($promotion, $rewards);
             }
 
             return true;
@@ -115,12 +110,8 @@ class PromotionService extends BaseService implements PromotionServiceInterface
 
     public function deleteOne(int $id): bool
     {
-        $promotion = $this->findOneById($id);
-
-        return DB::transaction(function () use ($promotion) {
-            $promotion->rules()->delete();
-            $promotion->rewards()->delete();
-            $promotion->delete();
+        return DB::transaction(function () use ($id) {
+            $this->promotionRepository->removeWithChildren($this->lockPromotion($id));
 
             return true;
         });
@@ -132,14 +123,7 @@ class PromotionService extends BaseService implements PromotionServiceInterface
             // Lock the target row first: two concurrent activations of the same
             // promotion, and of two different drafts, both serialize here rather
             // than racing between the overlap check and the status write.
-            $promotion = $this->promotionRepository->findOneByIdForTenantForUpdate(
-                $id,
-                $this->resolvedTenantId(),
-            );
-
-            if (! $promotion) {
-                throw new ModelNotFoundException(__('promotion::app.promotions.not-found'));
-            }
+            $promotion = $this->lockPromotion($id);
 
             if ($promotion->status !== PromotionStatus::DRAFT) {
                 throw new PromotionActivationException;
@@ -163,12 +147,7 @@ class PromotionService extends BaseService implements PromotionServiceInterface
                 throw new PromotionOverlapException($conflicting->first());
             }
 
-            if (! $this->promotionRepository->updateOne(
-                ['status' => PromotionStatus::ACTIVE],
-                $promotion->id,
-            )) {
-                throw new \RuntimeException(__('basemodule::app.update-failed'));
-            }
+            $this->promotionRepository->updatePromotion($promotion, ['status' => PromotionStatus::ACTIVE]);
 
             return $promotion->fresh(['rules', 'rewards']);
         });
@@ -230,16 +209,9 @@ class PromotionService extends BaseService implements PromotionServiceInterface
         ];
     }
 
-    /**
-     * Create nested rules/rewards, stamping tenant_id on each row (the child
-     * tables have a NOT NULL tenant_id constraint and no auto-fill).
-     *
-     * @param  iterable<int, array<string, mixed>>  $rows
-     */
-    private function createNested(HasMany $relation, iterable $rows, int $tenantId): void
+    private function lockPromotion(int $id): Promotion
     {
-        foreach ($rows as $row) {
-            $relation->create(array_merge($row, ['tenant_id' => $tenantId]));
-        }
+        return $this->promotionRepository->findOneByIdForTenantForUpdate($id, $this->resolvedTenantId())
+            ?? throw new ModelNotFoundException(__('promotion::app.promotions.not-found'));
     }
 }

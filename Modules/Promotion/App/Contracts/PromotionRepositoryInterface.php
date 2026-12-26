@@ -23,4 +23,12 @@ interface PromotionRepositoryInterface extends CrudRepositoryInterface
     ): Builder;
 
     public function activeAt(int $tenantId, \DateTimeInterface $evaluatedAt): ?Promotion;
+
+    public function replaceRules(Promotion $promotion, array $rows, bool $replace = true): void;
+
+    public function replaceRewards(Promotion $promotion, array $rows, bool $replace = true): void;
+
+    public function removeWithChildren(Promotion $promotion): void;
+
+    public function updatePromotion(Promotion $promotion, array $changes): void;
 }

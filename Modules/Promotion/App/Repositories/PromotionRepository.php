@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Promotion\App\Repositories;
 
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\Promotion\App\Contracts\PromotionRepositoryInterface;
 use Modules\Promotion\App\Enums\PromotionStatus;
@@ -110,5 +111,41 @@ class PromotionRepository extends CustomBaseRepository implements PromotionRepos
                 'rewards' => fn ($rewards) => $rewards->where('tenant_id', $tenantId)->orderBy('id')->limit(1),
             ])
             ->first();
+    }
+
+    public function replaceRules(Promotion $promotion, array $rows, bool $replace = true): void
+    {
+        $this->writeChildren($promotion, $promotion->rules(), $rows, $replace);
+    }
+
+    public function replaceRewards(Promotion $promotion, array $rows, bool $replace = true): void
+    {
+        $this->writeChildren($promotion, $promotion->rewards(), $rows, $replace);
+    }
+
+    private function writeChildren(Promotion $promotion, HasMany $relation, array $rows, bool $replace): void
+    {
+        if ($replace) {
+            $relation->delete();
+        }
+        foreach ($rows as $row) {
+            if (! $relation->create(['tenant_id' => $promotion->tenant_id] + $row)->exists) {
+                throw new \RuntimeException('Unable to save the promotion rule or reward.');
+            }
+        }
+    }
+
+    public function removeWithChildren(Promotion $promotion): void
+    {
+        $promotion->rules()->delete();
+        $promotion->rewards()->delete();
+        if (! $promotion->delete()) {
+            throw new \RuntimeException('Unable to remove the promotion.');
+        }
+    }
+
+    public function updatePromotion(Promotion $promotion, array $changes): void
+    {
+        $this->updateStoredModel($promotion, $changes);
     }
 }
