@@ -6,13 +6,13 @@ namespace Modules\Subscription\App\Http\Controllers\Admin;
 
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Auth;
+use Modules\Subscription\App\Contracts\SubscriptionFinanceReviewInterface;
 use Modules\Subscription\App\Http\Controllers\BillingController;
 use Modules\Subscription\App\Http\Requests\RefundReviewRequest;
-use Modules\Subscription\App\Services\SubscriptionFinanceReview;
 
 final class SubscriptionFinanceController extends BillingController
 {
-    public function __construct(private readonly SubscriptionFinanceReview $finance)
+    public function __construct(private readonly SubscriptionFinanceReviewInterface $finance)
     {
         Auth::setDefaultDriver('admin-api');
         $this->middleware(['auth:admin-api', 'permission:subscriptions.finance']);

@@ -7,11 +7,12 @@ namespace Modules\Subscription\App\Services;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Modules\Subscription\App\Contracts\SubscriptionBillingRepositoryInterface;
+use Modules\Subscription\App\Contracts\SubscriptionCapacityPacksInterface;
 use Modules\Subscription\App\Enums\SubscriptionStatus;
 use Modules\Subscription\App\Models\SubscriptionPlan;
 use Modules\Subscription\App\Support\BillingEnvironment;
 
-final readonly class SubscriptionCapacityPacks
+final readonly class SubscriptionCapacityPacks implements SubscriptionCapacityPacksInterface
 {
     public function __construct(private SubscriptionBillingRepositoryInterface $billing) {}
 

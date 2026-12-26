@@ -6,12 +6,12 @@ namespace Modules\Subscription\App\Http\Controllers;
 
 use App\Contracts\Tenancy\TenantContextInterface;
 use Illuminate\Http\JsonResponse;
+use Modules\Subscription\App\Contracts\SubscriptionCapacityPacksInterface;
 use Modules\Subscription\App\Http\Requests\CapacityPackRequest;
-use Modules\Subscription\App\Services\SubscriptionCapacityPacks;
 
 final class CapacityPackController extends BillingController
 {
-    public function __construct(private readonly SubscriptionCapacityPacks $packs)
+    public function __construct(private readonly SubscriptionCapacityPacksInterface $packs)
     {
         $this->middleware(['auth:admin-api', 'permission:subscriptions.manage'])->only('create');
         $this->middleware(['auth:tenant-api', 'tenantPermission:subscriptions.show'])->only('dashboard');

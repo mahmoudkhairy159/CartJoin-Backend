@@ -10,9 +10,10 @@ use Modules\Payment\App\Gateways\PaymobGateway;
 use Modules\Payment\App\Models\PaymentGateway;
 use Modules\Subscription\App\Contracts\SubscriptionBillingRepositoryInterface;
 use Modules\Subscription\App\Contracts\SubscriptionFinanceRepositoryInterface;
+use Modules\Subscription\App\Contracts\SubscriptionFinanceReviewInterface;
 use Modules\Subscription\App\Enums\SubscriptionStatus;
 
-final readonly class SubscriptionFinanceReview
+final readonly class SubscriptionFinanceReview implements SubscriptionFinanceReviewInterface
 {
     public function __construct(
         private SubscriptionBillingRepositoryInterface $billing,

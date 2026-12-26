@@ -9,18 +9,19 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Modules\BaseModule\App\Support\ExportMoney;
+use Modules\Subscription\App\Contracts\AutomaticSubscriptionRenewalInterface;
 use Modules\Subscription\App\Contracts\LiveSubscriptionPaymentInterface;
 use Modules\Subscription\App\Contracts\SubscriptionServiceInterface;
+use Modules\Subscription\App\Enums\BillingInvoiceStatus;
 use Modules\Subscription\App\Http\Controllers\BillingController;
+use Modules\Subscription\App\Http\Requests\BillingActionRequest;
 use Modules\Subscription\App\Http\Requests\Tenant\ListInvoicesRequest;
 use Modules\Subscription\App\Http\Requests\Tenant\ListPlansRequest;
-use Modules\Subscription\App\Http\Requests\BillingActionRequest;
 use Modules\Subscription\App\Http\Resources\BillingInvoiceCollection;
 use Modules\Subscription\App\Http\Resources\BillingInvoiceResource;
 use Modules\Subscription\App\Http\Resources\PlanResource;
 use Modules\Subscription\App\Http\Resources\SubscriptionResource;
-use Modules\Subscription\App\Services\AutomaticSubscriptionRenewal;
-use Modules\Subscription\App\Enums\BillingInvoiceStatus;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 final class SubscriptionController extends BillingController
@@ -72,12 +73,12 @@ final class SubscriptionController extends BillingController
         return $this->execute(fn () => $this->service->requestChange($this->tenantId(), $request->validated('quote_id'), $request->validated('idempotency_key')));
     }
 
-    public function automaticRenewal(AutomaticSubscriptionRenewal $renewal): JsonResponse
+    public function automaticRenewal(AutomaticSubscriptionRenewalInterface $renewal): JsonResponse
     {
         return $this->execute(fn () => $renewal->state($this->tenantId()))->header('Cache-Control', 'private, no-store');
     }
 
-    public function updateAutomaticRenewal(BillingActionRequest $request, AutomaticSubscriptionRenewal $renewal): JsonResponse
+    public function updateAutomaticRenewal(BillingActionRequest $request, AutomaticSubscriptionRenewalInterface $renewal): JsonResponse
     {
         return $this->execute(fn () => $renewal->update($this->tenantId(), (int) Auth::guard('tenant-api')->id(),
             $request->boolean('enabled'), $request->integer('invoice_id') ?: null));
@@ -92,10 +93,10 @@ final class SubscriptionController extends BillingController
             $stream = fopen('php://output', 'wb');
             fputcsv($stream, ['number', 'currency', 'subtotal', 'discount', 'tax', 'total', 'paid_at', 'payment_reference'], ',', '"', '');
             fputcsv($stream, [$invoice->number, $invoice->currency_code,
-                \Modules\BaseModule\App\Support\ExportMoney::format($invoice->subtotal),
-                \Modules\BaseModule\App\Support\ExportMoney::format($invoice->request_snapshot['discount_total'] ?? '0.00'),
-                \Modules\BaseModule\App\Support\ExportMoney::format($invoice->tax_total),
-                \Modules\BaseModule\App\Support\ExportMoney::format($invoice->total),
+                ExportMoney::format($invoice->subtotal),
+                ExportMoney::format($invoice->request_snapshot['discount_total'] ?? '0.00'),
+                ExportMoney::format($invoice->tax_total),
+                ExportMoney::format($invoice->total),
                 $invoice->paid_at?->toIso8601String(), $invoice->payment_reference], ',', '"', '');
             fclose($stream);
         }, $invoice->number.'.csv', ['Content-Type' => 'text/csv; charset=UTF-8', 'Cache-Control' => 'private, no-store']);

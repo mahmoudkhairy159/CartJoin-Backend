@@ -6,13 +6,13 @@ namespace Modules\Subscription\App\Http\Controllers;
 
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Auth;
+use Modules\Subscription\App\Contracts\MerchantApplicationDocumentsInterface;
 use Modules\Subscription\App\Http\Requests\ApplicationDocumentRequest;
-use Modules\Subscription\App\Services\MerchantApplicationDocuments;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 final class ApplicationDocumentsController extends BillingController
 {
-    public function __construct(private readonly MerchantApplicationDocuments $documents)
+    public function __construct(private readonly MerchantApplicationDocumentsInterface $documents)
     {
         $this->middleware(['auth:admin-api', 'permission:merchant-applications.documents'])
             ->only(['requestDocument', 'review', 'download', 'reviewerDocuments', 'hold', 'returnDocument']);

@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Modules\Payment\App\Gateways\PaymobGateway;
 use Modules\Payment\App\Models\PaymentGateway;
+use Modules\Subscription\App\Contracts\AutomaticSubscriptionRenewalInterface;
 use Modules\Subscription\App\Contracts\SubscriptionBillingRepositoryInterface;
 use Modules\Subscription\App\Contracts\SubscriptionPaymentSessionRepositoryInterface;
 use Modules\Subscription\App\Contracts\SubscriptionServiceInterface;
@@ -18,7 +19,7 @@ use Modules\Subscription\App\Jobs\CollectAutomaticSubscriptionRenewal;
 use Modules\Subscription\App\Support\BillingEnvironment;
 use Modules\TenantAdmin\App\Models\TenantAdmin;
 
-final readonly class AutomaticSubscriptionRenewal
+final readonly class AutomaticSubscriptionRenewal implements AutomaticSubscriptionRenewalInterface
 {
     public function __construct(
         private SubscriptionBillingRepositoryInterface $billing,

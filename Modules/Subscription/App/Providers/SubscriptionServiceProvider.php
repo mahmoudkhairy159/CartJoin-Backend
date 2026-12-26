@@ -11,6 +11,7 @@ use Modules\Core\App\Services\ReferenceDataCache;
 use Modules\Subscription\App\Console\ProcessSubscriptionCyclesCommand;
 use Modules\Subscription\App\Contracts\ApplicationCorrectionInterface;
 use Modules\Subscription\App\Contracts\ApplicationCorrectionRepositoryInterface;
+use Modules\Subscription\App\Contracts\AutomaticSubscriptionRenewalInterface;
 use Modules\Subscription\App\Contracts\BillingNoticeRepositoryInterface;
 use Modules\Subscription\App\Contracts\BillingNoticeServiceInterface;
 use Modules\Subscription\App\Contracts\BillingNoticeSettingsServiceInterface;
@@ -18,6 +19,7 @@ use Modules\Subscription\App\Contracts\BillingPaymentAdapterInterface;
 use Modules\Subscription\App\Contracts\EntitlementServiceInterface;
 use Modules\Subscription\App\Contracts\LiveSubscriptionPaymentInterface;
 use Modules\Subscription\App\Contracts\MerchantApplicationDocumentRepositoryInterface;
+use Modules\Subscription\App\Contracts\MerchantApplicationDocumentsInterface;
 use Modules\Subscription\App\Contracts\MerchantApplicationLifecycleReadInterface;
 use Modules\Subscription\App\Contracts\MerchantApplicationLifecycleRepositoryInterface;
 use Modules\Subscription\App\Contracts\MerchantApplicationRepositoryInterface;
@@ -28,7 +30,9 @@ use Modules\Subscription\App\Contracts\MerchantOnboardingServiceInterface;
 use Modules\Subscription\App\Contracts\MerchantOwnerSetupRepositoryInterface;
 use Modules\Subscription\App\Contracts\MerchantOwnerSetupServiceInterface;
 use Modules\Subscription\App\Contracts\SubscriptionBillingRepositoryInterface;
+use Modules\Subscription\App\Contracts\SubscriptionCapacityPacksInterface;
 use Modules\Subscription\App\Contracts\SubscriptionFinanceRepositoryInterface;
+use Modules\Subscription\App\Contracts\SubscriptionFinanceReviewInterface;
 use Modules\Subscription\App\Contracts\SubscriptionPaymentSessionRepositoryInterface;
 use Modules\Subscription\App\Contracts\SubscriptionRepositoryInterface;
 use Modules\Subscription\App\Contracts\SubscriptionServiceInterface;
@@ -57,6 +61,8 @@ use Modules\Subscription\App\Services\MerchantBillingLifecycleService;
 use Modules\Subscription\App\Services\MerchantOnboardingService;
 use Modules\Subscription\App\Services\MerchantOwnerSetupService;
 use Modules\Subscription\App\Services\PaymobSubscriptionPayment;
+use Modules\Subscription\App\Services\SubscriptionCapacityPacks;
+use Modules\Subscription\App\Services\SubscriptionFinanceReview;
 use Modules\Subscription\App\Services\SubscriptionService;
 use Modules\Subscription\App\Services\TestBillingPaymentAdapter;
 use Modules\Tenant\App\Events\MerchantScopeDeleted;
@@ -67,6 +73,10 @@ final class SubscriptionServiceProvider extends ServiceProvider
 {
     public function register(): void
     {
+        $this->app->bind(AutomaticSubscriptionRenewalInterface::class, AutomaticSubscriptionRenewal::class);
+        $this->app->bind(MerchantApplicationDocumentsInterface::class, MerchantApplicationDocuments::class);
+        $this->app->bind(SubscriptionCapacityPacksInterface::class, SubscriptionCapacityPacks::class);
+        $this->app->bind(SubscriptionFinanceReviewInterface::class, SubscriptionFinanceReview::class);
         $this->app->bind(BillingNoticeRepositoryInterface::class, BillingNoticeRepository::class);
         $this->app->bind(SubscriptionRepositoryInterface::class, SubscriptionRepository::class);
         $this->app->bind(MerchantApplicationRepositoryInterface::class, MerchantApplicationRepository::class);

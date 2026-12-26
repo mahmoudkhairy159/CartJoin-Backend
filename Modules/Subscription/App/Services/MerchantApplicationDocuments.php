@@ -11,13 +11,14 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Modules\Subscription\App\Contracts\ApplicationCorrectionInterface;
 use Modules\Subscription\App\Contracts\MerchantApplicationDocumentRepositoryInterface;
+use Modules\Subscription\App\Contracts\MerchantApplicationDocumentsInterface;
 use Modules\Subscription\App\Contracts\SubscriptionBillingRepositoryInterface;
 use Modules\Subscription\App\Enums\ApplicationStatus;
 use Modules\Subscription\App\Support\SubscriptionAmounts;
 use Modules\SupportTicket\App\Services\SupportTicketAttachmentScanner;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
-final readonly class MerchantApplicationDocuments
+final readonly class MerchantApplicationDocuments implements MerchantApplicationDocumentsInterface
 {
     public function __construct(
         private MerchantApplicationDocumentRepositoryInterface $applications,
