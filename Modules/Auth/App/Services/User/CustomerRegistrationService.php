@@ -140,7 +140,7 @@ final readonly class CustomerRegistrationService implements CustomerRegistration
         }
         $this->throttle($destination, $ip, $purpose->value);
         if (! DB::transaction(fn () => $this->customers->changeableCustomer($userId, $tokenVersion, $destination, $data['current_password']))) {
-            throw ValidationException::withMessages(['current_password' => __('auth::customer.contact_change_unavailable')]);
+            throw ValidationException::withMessages(['current_password' => __('auth::customer.contact_change_rejected')]);
         }
         if (! $this->delivery->available($destination)) {
             throw new HttpException(503, __('auth::customer.delivery_unavailable'));

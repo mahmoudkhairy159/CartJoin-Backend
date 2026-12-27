@@ -15,11 +15,12 @@ class UserSocialLoginRequest extends BaseFormRequest
             'provider' => ['required', 'in:facebook,google,apple'],
             'provider_token' => ['required', 'string'],
             'phone' => [
+                'bail',
                 'nullable',
                 'string',
                 function ($attribute, $value, $fail) {
                     if ($value && PhoneNormalizer::normalizePhone($value) === null) {
-                        $fail('The provided phone number is invalid.');
+                        $fail(__('auth::customer.invalid_phone'));
                     }
                 },
             ],

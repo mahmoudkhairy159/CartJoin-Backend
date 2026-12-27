@@ -4,6 +4,8 @@ A purchase belongs to one tenant, one buyer and one cart cycle. One confirmed ch
 
 ## HTTP contract
 
+Send `shipping_address.phone` as text, including the country code for international numbers. An invalid number or a non-text value returns HTTP 422 on `shipping_address.phone` before the order is placed. See [checkout validation tests](Tests/Feature/CheckoutControllerTest.php).
+
 Use the existing storefront tenant resolution and either `/api/user/v1/` with a customer JWT or `/api/user/v1/guest/` with the original `X-Guest-Token`. The guest route allowlist remains separate. Send a new random `Idempotency-Key` for each new action, up to 255 characters. The same UUID may be used for start and confirmation because operation is part of the key scope. The namespace `order-draft:` is reserved for assisted placement.
 
 | Request | Required input and result |

@@ -3,7 +3,7 @@
 declare(strict_types=1);
 
 return [
-    'contact_change_unavailable' => 'Check your password and enter a different contact.',
+    'contact_change_rejected' => 'Check your password and enter a different contact.',
     'contact_change_requested' => 'Verification requested for your new contact.',
     'contact_changed' => 'Your contact was updated. Sign in again to continue.',
     'test_only' => 'TEST ONLY',

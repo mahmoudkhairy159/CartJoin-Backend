@@ -13,19 +13,13 @@ class ForgotPasswordRequest extends BaseFormRequest
     {
         return [
             'identity' => [
+                'bail',
                 'required',
                 'string',
                 'max:254',
-                function ($attribute, $value, $fail) {
-                    $identity = trim((string) $value);
-
-                    if (filter_var($identity, FILTER_VALIDATE_EMAIL)) {
-                        return;
-                    }
-
-                    $normalized = PhoneNormalizer::normalizePhone($identity);
-                    if ($normalized === null) {
-                        $fail('The provided phone number is invalid.');
+                static function (string $attribute, string $value, \Closure $fail): void {
+                    if (! filter_var(trim($value), FILTER_VALIDATE_EMAIL) && PhoneNormalizer::normalizePhone($value) === null) {
+                        $fail(__('auth::customer.invalid_identity'));
                     }
                 },
             ],

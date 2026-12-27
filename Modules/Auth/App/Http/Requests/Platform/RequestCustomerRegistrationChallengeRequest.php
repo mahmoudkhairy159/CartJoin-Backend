@@ -12,7 +12,7 @@ final class RequestCustomerRegistrationChallengeRequest extends BaseFormRequest
     public function rules(): array
     {
         return [
-            'phone' => ['required', 'string', 'max:32', function ($attribute, $value, $fail): void {
+            'phone' => ['bail', 'required', 'string', 'max:32', function ($attribute, $value, $fail): void {
                 if (PhoneNormalizer::normalizePhone($value) === null) {
                     $fail(__('auth::customer.invalid_phone'));
                 }

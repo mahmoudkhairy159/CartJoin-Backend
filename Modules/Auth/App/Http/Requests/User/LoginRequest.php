@@ -22,7 +22,7 @@ class LoginRequest extends BaseFormRequest
                     }
                 },
             ],
-            'password' => ['required'],
+            'password' => ['required', 'string'],
         ];
     }
 }

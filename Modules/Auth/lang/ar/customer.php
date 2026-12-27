@@ -3,7 +3,7 @@
 declare(strict_types=1);
 
 return [
-    'contact_change_unavailable' => 'تحقق من كلمة المرور وأدخل بيانات اتصال مختلفة.',
+    'contact_change_rejected' => 'تحقق من كلمة المرور وأدخل بيانات اتصال مختلفة.',
     'contact_change_requested' => 'تم طلب التحقق من بيانات الاتصال الجديدة.',
     'contact_changed' => 'تم تحديث بيانات الاتصال. سجّل الدخول مجددًا للمتابعة.',
     'test_only' => 'للاختبار فقط',

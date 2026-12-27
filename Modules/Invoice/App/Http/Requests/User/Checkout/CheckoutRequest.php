@@ -27,9 +27,9 @@ class CheckoutRequest extends BaseFormRequest
             'shipping_address' => ['required', 'array'],
             'shipping_address.first_name' => ['required', 'string', 'max:100'],
             'shipping_address.last_name' => ['required', 'string', 'max:100'],
-            'shipping_address.phone' => ['required', 'string', 'max:30', function ($attribute, $value, $fail): void {
+            'shipping_address.phone' => ['bail', 'required', 'string', 'max:30', function ($attribute, $value, $fail): void {
                 if (PhoneNormalizer::normalizePhone($value) === null) {
-                    $fail('Please enter a valid phone number including its country code.');
+                    $fail(__('auth::customer.invalid_phone'));
                 }
             }],
             'shipping_address.address_line_1' => ['required', 'string', 'max:255'],

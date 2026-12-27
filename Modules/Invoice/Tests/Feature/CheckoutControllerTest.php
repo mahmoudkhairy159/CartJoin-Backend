@@ -121,6 +121,29 @@ class CheckoutControllerTest extends TestCase
         $this->assertDatabaseMissing('invoices', ['idempotency_key' => str_repeat('k', 300)]);
     }
 
+    public function test_checkout_returns_a_field_error_for_a_non_text_shipping_phone(): void
+    {
+        $this->actingAs($this->user, 'user-api');
+        $payload = $this->checkoutPayload();
+        $payload['shipping_address']['phone'] = ['not a number'];
+        $this->postJson('/api/user/v1/checkout', $payload, ['Idempotency-Key' => 'bad-phone-type', 'X-Tenant-ID' => $this->tenant->id])
+            ->assertUnprocessable()->assertJsonPath('success', false)->assertJsonValidationErrors('shipping_address.phone');
+    }
+
+    public function test_checkout_localizes_an_invalid_shipping_phone(): void
+    {
+        $this->actingAs($this->user, 'user-api');
+        $payload = $this->checkoutPayload();
+        $payload['shipping_address']['phone'] = 'invalid';
+        $response = $this->postJson('/api/user/v1/checkout', $payload, [
+            'Accept-Language' => 'ar',
+            'Idempotency-Key' => 'bad-phone-ar',
+            'X-Tenant-ID' => $this->tenant->id,
+        ])->assertUnprocessable();
+
+        $this->assertSame('أدخل رقم هاتف صحيحًا مع رمز الدولة.', $response->json('errors')['shipping_address.phone'][0]);
+    }
+
     public function test_checkout_rejects_overlong_payment_method(): void
     {
         $this->actingAs($this->user, 'user-api');
