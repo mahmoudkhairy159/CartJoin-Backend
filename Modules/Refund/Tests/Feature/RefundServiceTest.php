@@ -19,6 +19,7 @@ use Modules\Refund\Tests\Feature\Concerns\BuildsRefundFixtures;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\TenantAdmin\App\Models\TenantAdmin;
 use Modules\TenantAdmin\App\Models\TenantRole;
+use PHPUnit\Framework\Attributes\TestWith;
 use Tests\TestCase;
 
 class RefundServiceTest extends TestCase
@@ -48,6 +49,42 @@ class RefundServiceTest extends TestCase
             ->postJson($url)->assertForbidden();
         $this->actingAs($this->adminWithPermission('refunds.settle'), 'tenant-api')
             ->postJson($url)->assertNotFound();
+    }
+
+    #[TestWith(['/preview', 'refunds.show'])]
+    #[TestWith(['', 'refunds.create'])]
+    public function test_tenant_refund_validates_positive_decimal_strings_before_allocation(string $suffix, string $permission): void
+    {
+        $this->actingAs($this->adminWithPermission($permission), 'tenant-api');
+        $order = $this->createOrder('10.00');
+        $items = $this->createOrderItems($order, [['line_total' => '10.00']]);
+        $this->createPaidPayment($order, '10.00');
+        $url = "/api/tenant/v1/orders/{$order->id}/refunds".$suffix;
+        $payload = ['lines' => $this->linePayload($items)];
+        if ($suffix === '') {
+            $payload['idempotency_key'] = 'padded-refund';
+        }
+
+        foreach (['00', '000.0', '00.00', '0', '0.00', '-1', '0.001', '1e0', 1] as $amount) {
+            $this->postJson($url, $payload + ['amount' => $amount])
+                ->assertUnprocessable()
+                ->assertJsonPath('success', false)
+                ->assertJsonPath('statusCode', 422)
+                ->assertJsonValidationErrors('amount')
+                ->assertJsonCount(1, 'errors');
+        }
+        $this->assertDatabaseCount('refunds', 0);
+
+        $response = $this->postJson($url, $payload + ['amount' => '00.01']);
+        if ($suffix === '/preview') {
+            $response->assertOk()->assertJsonCount(1, 'data.legs');
+            self::assertSame(0, bccomp($response->json('data.legs.0.amount'), '0.01', 2));
+            $this->assertDatabaseCount('refunds', 0);
+        } else {
+            $response->assertCreated()->assertJsonCount(1, 'data');
+            self::assertSame(0, bccomp($response->json('data.0.amount'), '0.01', 2));
+            $this->assertDatabaseCount('refunds', 1);
+        }
     }
 
     public function test_replaying_a_split_refund_reads_all_leg_items_once_and_preserves_allocations(): void

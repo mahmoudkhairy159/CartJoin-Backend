@@ -4,9 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Refund\App\Http\Requests\Tenant\Refund;
 
-use Modules\BaseModule\App\Http\Requests\BaseFormRequest;
-
-class StoreRefundRequest extends BaseFormRequest
+class StoreRefundRequest extends PreviewRefundRequest
 {
     /**
      * The target order is resolved from the nested route ({order}), not
@@ -15,11 +13,7 @@ class StoreRefundRequest extends BaseFormRequest
     public function rules(): array
     {
         return [
-            'lines' => ['required', 'array', 'min:1'],
-            'lines.*.order_item_id' => ['required', 'integer', 'distinct:strict'],
-            'lines.*.quantity' => ['nullable', 'integer', 'min:0'],
-            'amount' => ['required', 'string', 'regex:/^(?!0(\.0{1,2})?$)\d+(\.\d{1,2})?$/'],
-            'method' => ['nullable', 'string', 'in:gateway,wallet'],
+            ...parent::rules(),
             'reason' => ['nullable', 'string', 'max:1000'],
             // Client-supplied idempotency token: a retried/duplicated
             // request with the same key returns the original refund legs

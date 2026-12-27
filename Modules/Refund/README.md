@@ -2,6 +2,8 @@
 
 ## Allocation and settlement
 
+Tenant refund preview and creation require `amount` as a positive decimal string with at most two fractional digits. Both accept `"00.01"` and return HTTP 422 with `errors.amount` for zero, including `"00"` and `"00.00"`. Preview writes nothing. Creation also requires an `idempotency_key`.
+
 `RefundFundingRepositoryInterface` scopes the order, items, payment and refund totals by tenant. Invoice payments share a capture ceiling across sibling orders. When the payment has a frozen allocation, dispatch and settlement also check the refunded order's share under lock. A legacy payment without an invoice must name the refunded order. A failed gift card settlement leaves only the independently captured amount available for a cancellation refund.
 
 `RefundSettlementRepositoryInterface` persists commands, lines, history, dispatch claims and events. A rejected write rolls back the current transaction. Gateway calls follow a committed dispatch claim. Retrying the same command reuses its payment legs. The source abandonment check reads failure evidence for every leg together.
