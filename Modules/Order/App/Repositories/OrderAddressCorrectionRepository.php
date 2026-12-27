@@ -53,6 +53,6 @@ final class OrderAddressCorrectionRepository extends CustomBaseRepository implem
 
     public function record(array $attributes): OrderAddressCorrection
     {
-        return OrderAddressCorrection::query()->create($attributes);
+        return $this->requireStored(OrderAddressCorrection::query()->create($attributes));
     }
 }

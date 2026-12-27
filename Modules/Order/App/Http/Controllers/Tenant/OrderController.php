@@ -64,7 +64,7 @@ class OrderController
         $tenantId = (int) app(TenantContextInterface::class)->id();
         $order = $this->orderService->findOneForTenant($tenantId, $id);
 
-        $to = OrderStatus::from($request->input('status'));
+        $to = OrderStatus::from($request->validated('status'));
         $actor = auth('tenant-api')->user();
         if ($to === OrderStatus::CANCELLED) {
             abort_unless($actor?->hasPermission('orders.cancel'), 403);
@@ -74,7 +74,7 @@ class OrderController
             $order,
             $to,
             $actor,
-            $request->input('comment'),
+            $request->validated('comment'),
         );
 
         return $this->successResponse(
@@ -132,7 +132,7 @@ class OrderController
         $actor = auth('tenant-api')->user();
         $note = $this->orderService->addNote(
             $order,
-            $request->input('body'),
+            $request->validated('body'),
             $request->boolean('is_internal', true),
             $actor,
         );
@@ -143,5 +143,4 @@ class OrderController
             201,
         );
     }
-
 }

@@ -26,6 +26,7 @@ Route::prefix('v1')->name('tenant-api.')->middleware('auth:tenant-api')->group(f
     });
 
     Route::get('orders/{id}', [OrderController::class, 'show'])
+        ->whereNumber('id')
         ->name('orders.show')
         ->middleware('tenantPermission:orders.show');
 
@@ -33,6 +34,7 @@ Route::prefix('v1')->name('tenant-api.')->middleware('auth:tenant-api')->group(f
         ->whereNumber('id')->name('orders.confirmation')->middleware('tenantPermission:orders.show');
 
     Route::put('orders/{id}/status', [OrderController::class, 'updateStatus'])
+        ->whereNumber('id')
         ->name('orders.update-status')
         ->middleware('tenantPermission:orders.update_status');
 
@@ -67,6 +69,7 @@ Route::prefix('v1')->name('tenant-api.')->middleware('auth:tenant-api')->group(f
         ->whereNumber('order')->name('orders.address-corrections.store')->middleware('tenantPermission:orders.amend');
 
     Route::post('orders/{id}/notes', [OrderController::class, 'addNote'])
+        ->whereNumber('id')
         ->name('orders.add-note')
         ->middleware('tenantPermission:orders.add_note');
 });

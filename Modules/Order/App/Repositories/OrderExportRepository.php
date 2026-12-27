@@ -31,16 +31,17 @@ final class OrderExportRepository extends CustomBaseRepository implements OrderE
     public function enqueue(TenantAdmin $actor, string $publicId, string $key, string $hash, array $filters, ?array $branchIds, DateTimeInterface $expiresAt): OrderExportRequest
     {
         $tenantId = (int) $actor->tenant_id;
-        $job = ExportJob::create([
+        $job = $this->requireStored(ExportJob::create([
             'tenant_id' => $tenantId,
             'actor_id' => $actor->id,
             'actor_type' => $actor->getMorphClass(),
             'module' => 'Order',
-            'status' => ExportJobStatus::QUEUED,
+            // Keep the in-memory cast identical to a reloaded job for immediate dispatch.
+            'status' => ExportJobStatus::QUEUED->wireName(),
             'expires_at' => $expiresAt,
-        ]);
+        ]));
 
-        return OrderExportRequest::create([
+        return $this->requireStored(OrderExportRequest::create([
             'tenant_id' => $tenantId,
             'export_job_id' => $job->id,
             'actor_id' => $actor->id,
@@ -50,7 +51,7 @@ final class OrderExportRepository extends CustomBaseRepository implements OrderE
             'filters' => $filters,
             'branch_ids' => $branchIds,
             'max_order_id' => $this->maximumOrderId($tenantId),
-        ])->setRelation('job', $job);
+        ]))->setRelation('job', $job);
     }
 
     public function byKey(int $tenantId, int $actorId, string $key): ?OrderExportRequest
@@ -65,23 +66,30 @@ final class OrderExportRepository extends CustomBaseRepository implements OrderE
 
     public function claim(OrderExportRequest $work, string $lease): void
     {
-        $work->update(['lease' => $lease]);
-        $work->job->update(['status' => ExportJobStatus::PROCESSING]);
+        $this->updateStoredModel($work, ['lease' => $lease]);
+        $this->updateJob($work, ExportJobStatus::PROCESSING);
     }
 
     public function publish(OrderExportRequest $work, string $path): void
     {
-        $work->job->update(['status' => ExportJobStatus::COMPLETED, 'file_path' => $path]);
+        $this->updateJob($work, ExportJobStatus::COMPLETED, ['file_path' => $path]);
     }
 
     public function expire(OrderExportRequest $work): void
     {
-        $work->job->update(['status' => ExportJobStatus::EXPIRED, 'file_path' => null]);
+        $this->updateJob($work, ExportJobStatus::EXPIRED, ['file_path' => null]);
     }
 
     public function markFailed(OrderExportRequest $work): void
     {
-        $work->job->update(['status' => ExportJobStatus::FAILED]);
+        $this->updateJob($work, ExportJobStatus::FAILED);
+    }
+
+    private function updateJob(OrderExportRequest $work, ExportJobStatus $status, array $changes = []): void
+    {
+        if (! $work->job->update(['status' => $status->wireName()] + $changes)) {
+            throw new \RuntimeException('Required order export job update was rejected.');
+        }
     }
 
     private function scoped(int $tenantId, int $actorId): Builder

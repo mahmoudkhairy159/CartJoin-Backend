@@ -73,10 +73,10 @@ class OrderController
 
         $order = $this->orderService->findOneForVendor($tenantId, $vendorId, $id);
 
-        $to = OrderStatus::from($request->input('status'));
+        $to = OrderStatus::from($request->validated('status'));
         $actor = auth('vendor-api')->user();
 
-        $updated = $this->orderService->updateStatus($order, $to, $actor, $request->input('comment'));
+        $updated = $this->orderService->updateStatus($order, $to, $actor, $request->validated('comment'));
 
         return $this->successResponse(
             new OrderResource($updated),

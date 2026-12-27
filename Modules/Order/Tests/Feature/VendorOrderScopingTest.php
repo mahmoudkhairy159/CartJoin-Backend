@@ -343,6 +343,28 @@ class VendorOrderScopingTest extends TestCase
             ->assertJsonPath('data.vendor_total', '100.00');
     }
 
+    public function test_vendor_status_rejects_invalid_ids_before_loading_an_order(): void
+    {
+        $this->actingAs($this->vendorAdminA, 'vendor-api')->withHeader('X-Tenant-ID', (string) $this->tenant->id);
+        $path = "/api/vendor/v1/orders/{$this->multiVendorOrder->id}x";
+        $this->getJson($path)->assertNotFound();
+        $this->putJson($path.'/status', ['status' => 'cancelled'])->assertNotFound();
+    }
+
+    public function test_vendor_receives_localized_status_errors_without_advancing_the_order(): void
+    {
+        $this->actingAs($this->vendorAdminA, 'vendor-api')->withHeader('X-Tenant-ID', (string) $this->tenant->id);
+        $url = "/api/vendor/v1/orders/{$this->multiVendorOrder->id}/status";
+        foreach (['pending' => 'invalid-status-transition', 'cancelled' => 'cancellation-restricted'] as $status => $error) {
+            $this->putJson($url, ['status' => $status], ['Accept-Language' => 'ar'])->assertUnprocessable()
+                ->assertJsonPath('success', false)
+                ->assertJsonPath('statusCode', 422)
+                ->assertJsonPath('message', __('order::app.errors.'.$error, [], 'ar'));
+        }
+        self::assertSame(OrderStatus::PROCESSING, $this->multiVendorOrder->fresh()->status);
+        self::assertSame(0, $this->multiVendorOrder->statusHistory()->count());
+    }
+
     public function test_vendor_index_aggregates_only_the_calling_vendors_line_items(): void
     {
         $this->actingAs($this->vendorAdminA, 'vendor-api');

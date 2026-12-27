@@ -57,6 +57,7 @@ use Modules\Wallet\App\DTOs\Checkout\WalletCaptureData;
 use Modules\Wallet\App\DTOs\Checkout\WalletOrderReleaseData;
 use Modules\Wallet\App\Exceptions\WalletException;
 use Modules\Wallet\App\Exceptions\WalletStateConflictException;
+use Modules\Webhook\App\Contracts\WebhookPublicationInterface;
 
 class OrderService extends BaseService implements OrderServiceInterface
 {
@@ -232,7 +233,7 @@ class OrderService extends BaseService implements OrderServiceInterface
                 throw new InvalidOrderStatusTransitionException(
                     $from,
                     $to,
-                    'Only a Tenant Admin may cancel an order in this status.',
+                    __('order::app.errors.cancellation-restricted'),
                 );
             }
         }
@@ -648,7 +649,7 @@ class OrderService extends BaseService implements OrderServiceInterface
                 'created_at' => now(),
             ]));
 
-            app(\Modules\Webhook\App\Contracts\WebhookPublicationInterface::class)
+            app(WebhookPublicationInterface::class)
                 ->record(new OrderStatusChanged($order, OrderStatus::PENDING, OrderStatus::CONFIRMED, null));
             OrderConfirmed::dispatch($order);
         }
@@ -703,7 +704,7 @@ class OrderService extends BaseService implements OrderServiceInterface
                 'created_at' => now(),
             ])));
 
-            app(\Modules\Webhook\App\Contracts\WebhookPublicationInterface::class)
+            app(WebhookPublicationInterface::class)
                 ->record(new OrderStatusChanged($order, $from, OrderStatus::CANCELLED, null));
             $this->handleCancellation($order, $reason);
 
