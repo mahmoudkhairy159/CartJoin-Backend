@@ -54,9 +54,19 @@ curl /api/vendor/v1/orders/<order-belonging-to-another-vendor> \
 
 ## Regression check
 
+Use an isolated test database. Run the following command from the backend root.
+
 ```bash
 php artisan test Modules/Order/Tests/Feature/
 ```
+
+### Order writes and recovery
+
+Run `php vendor/bin/phpunit Modules/Order/Tests/Feature/OrderStatusTransitionTest.php Modules/Order/Tests/Feature/OrderFulfillmentTest.php` to exercise these rollback boundaries.
+
+- A rejected tender, payment settlement or status change leaves the paid order in review. Its reserved stock is unchanged. Repeating confirmation after recovery consumes the reservation once and writes one status change.
+- A paid cancellation must store the refund request in the same transaction. A rejected refund request leaves the order and history unchanged. A wallet retry without its required staff note leaves the review blocked.
+- A physical fulfillment stage commits the receipt, status, history and publication together. Replaying the same proof after a rejected write must produce one receipt and one history entry.
 
 ## Buyer change requests
 

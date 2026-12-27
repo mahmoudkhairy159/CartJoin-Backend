@@ -166,7 +166,7 @@ class OrderRepository extends CustomBaseRepository implements OrderRepositoryInt
 
     public function transition(Order $order, OrderStatus $status): void
     {
-        $order->forceFill(['status' => $status])->save();
+        $this->persist($order, ['status' => $status]);
     }
 
     public function recordTransition(Order $order, array $attributes): OrderStatusHistory
@@ -176,7 +176,7 @@ class OrderRepository extends CustomBaseRepository implements OrderRepositoryInt
 
     public function recordNote(Order $order, array $attributes): OrderNote
     {
-        return $order->notes()->create(['tenant_id' => $order->tenant_id] + $attributes);
+        return $this->requireStored($order->notes()->create(['tenant_id' => $order->tenant_id] + $attributes));
     }
 
     public function scheduleCancellationRefund(Order $order, ?string $lateCapture = null): void
@@ -185,47 +185,47 @@ class OrderRepository extends CustomBaseRepository implements OrderRepositoryInt
         if ($lateCapture !== null) {
             $attributes['late_cancellation_capture_amount'] = $lateCapture;
         }
-        $order->forceFill($attributes)->save();
+        $this->persist($order, $attributes);
     }
 
     public function flagSettlementReview(Order $order): void
     {
-        $order->forceFill(['settlement_review_at' => now()])->save();
+        $this->persist($order, ['settlement_review_at' => now()]);
     }
 
     public function recordWalletFailure(Order $order, string $error, int $attempts, ?DateTimeInterface $retryAt): void
     {
-        $order->forceFill([
+        $this->persist($order, [
             'wallet_settlement_error' => $error,
             'wallet_settlement_attempts' => $attempts,
             'wallet_settlement_retry_at' => $retryAt,
             'wallet_settlement_blocked_at' => $retryAt === null ? now() : null,
-        ])->save();
+        ]);
     }
 
     public function recordGiftCardFailure(Order $order, string $error, int $attempts, ?DateTimeInterface $retryAt): void
     {
-        $order->forceFill([
+        $this->persist($order, [
             'gift_card_settlement_error' => $error,
             'gift_card_settlement_attempts' => $attempts,
             'gift_card_settlement_retry_at' => $retryAt,
             'gift_card_settlement_blocked_at' => $retryAt === null ? now() : null,
-        ])->save();
+        ]);
     }
 
     public function retryWallet(Order $order): void
     {
-        $order->forceFill(['wallet_settlement_blocked_at' => null, 'wallet_settlement_retry_at' => now()])->save();
+        $this->persist($order, ['wallet_settlement_blocked_at' => null, 'wallet_settlement_retry_at' => now()]);
     }
 
     public function retryGiftCard(Order $order): void
     {
-        $order->forceFill(['gift_card_settlement_blocked_at' => null, 'gift_card_settlement_retry_at' => now()])->save();
+        $this->persist($order, ['gift_card_settlement_blocked_at' => null, 'gift_card_settlement_retry_at' => now()]);
     }
 
     public function completeSettlement(Order $order, PaymentStatus $paymentStatus): void
     {
-        $order->forceFill([
+        $this->persist($order, [
             'settlement_completed_at' => now(),
             'wallet_settlement_blocked_at' => null,
             'wallet_settlement_error' => null,
@@ -235,7 +235,7 @@ class OrderRepository extends CustomBaseRepository implements OrderRepositoryInt
             'gift_card_settlement_retry_at' => null,
             'settlement_review_at' => null,
             'payment_status' => $paymentStatus,
-        ])->save();
+        ]);
     }
 
     public function markPaymentFailed(Order $order, bool $cancel): void
@@ -244,12 +244,20 @@ class OrderRepository extends CustomBaseRepository implements OrderRepositoryInt
         if ($cancel) {
             $state['status'] = OrderStatus::CANCELLED;
         }
-        $order->forceFill($state)->save();
+        $this->persist($order, $state);
     }
 
     public function markTendersCommitted(Order $order): void
     {
-        $order->forceFill(['internal_tenders_committed_at' => now()])->save();
+        $this->persist($order, ['internal_tenders_committed_at' => now()]);
+    }
+
+    /** Settlement fields are intentionally guarded against ordinary mass assignment. */
+    private function persist(Order $order, array $changes): void
+    {
+        if (! $order->exists || ! $order->forceFill($changes)->save()) {
+            throw new \RuntimeException('Required order update was rejected.');
+        }
     }
 
     private function invoiceReference(?int $tenantId): \Closure

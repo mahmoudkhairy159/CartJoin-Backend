@@ -70,13 +70,20 @@ final class OrderFulfillmentRepository extends BaseRepository implements OrderFu
                 'shipping_status' => $shipping->value, 'currency_id' => (int) $order->currency_id,
                 'grand_total' => (string) $order->grand_total, 'placed_at' => $order->placed_at?->toIso8601String(),
                 'recorded_at' => $recordedAt->toIso8601String()]]);
+        if (! $receipt->exists) {
+            throw new \RuntimeException('Fulfillment receipt was rejected.');
+        }
         $from = $order->status;
-        $order->forceFill(['status' => OrderStatus::from($proof->target->wireName()),
-            'shipping_status' => $shipping])->save();
-        $order->statusHistory()->create(['tenant_id' => $order->tenant_id, 'from_status' => $from->value,
+        if (! $order->update(['status' => OrderStatus::from($proof->target->wireName()), 'shipping_status' => $shipping])) {
+            throw new \RuntimeException('Fulfillment status update was rejected.');
+        }
+        $history = $order->statusHistory()->create(['tenant_id' => $order->tenant_id, 'from_status' => $from->value,
             'to_status' => $order->status->value, 'comment' => null, 'changed_by_type' => null, 'changed_by_id' => null,
             'fulfillment_receipt_id' => $receipt->id, 'occurred_at' => $proof->occurredAt,
             'is_test' => $proof->isTest, 'created_at' => now()]);
+        if (! $history->exists) {
+            throw new \RuntimeException('Fulfillment history was rejected.');
+        }
         DB::table('order_fulfillment_publications')->insert(['tenant_id' => $order->tenant_id,
             'order_id' => $order->id, 'receipt_id' => $receipt->id, 'attempts' => 0,
             'available_at' => now(), 'created_at' => now(), 'updated_at' => now()]);

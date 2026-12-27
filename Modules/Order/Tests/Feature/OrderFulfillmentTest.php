@@ -31,10 +31,12 @@ use Modules\Order\App\Jobs\PublishPendingFulfillmentReceipts;
 use Modules\Order\App\Models\Order;
 use Modules\Order\App\Models\OrderFulfillmentReceipt;
 use Modules\Order\App\Models\OrderItem;
+use Modules\Order\App\Models\OrderStatusHistory;
 use Modules\Order\App\Services\FulfillmentPublicationService;
 use Modules\Payment\App\Enums\PaymentGatewayProvider;
 use Modules\Payment\App\Models\Payment;
 use Modules\Tenant\App\Models\Tenant;
+use PHPUnit\Framework\Attributes\TestWith;
 use Tests\TestCase;
 
 final class OrderFulfillmentTest extends TestCase
@@ -105,6 +107,37 @@ final class OrderFulfillmentTest extends TestCase
         self::assertFalse($history[1]->is_test);
         Event::assertDispatchedTimes(OrderStatusChanged::class, 3);
         Event::assertDispatchedTimes(OrderDelivered::class, 1);
+    }
+
+    #[TestWith([Order::class, 'updating'])]
+    #[TestWith([OrderStatusHistory::class, 'creating'])]
+    #[TestWith([OrderFulfillmentReceipt::class, 'creating'])]
+    public function test_refused_fulfillment_write_cannot_publish_or_block_replay(string $model, string $event): void
+    {
+        $blocked = true;
+        $model::$event(static function () use (&$blocked): ?bool {
+            return $blocked ? false : null;
+        });
+        $proof = $this->proof(OrderStatusCode::PROCESSING);
+        $refused = false;
+        try {
+            $this->apply($proof);
+        } catch (\RuntimeException) {
+            $refused = true;
+        }
+        self::assertTrue($refused, 'A partial fulfillment was accepted.');
+        self::assertSame(OrderStatus::CONFIRMED, $this->order->fresh()->status);
+        self::assertSame(0, $this->order->statusHistory()->count());
+        self::assertSame(0, OrderFulfillmentReceipt::count());
+        self::assertDatabaseCount('order_fulfillment_publications', 0);
+        Event::assertNotDispatched(OrderStatusChanged::class);
+        $blocked = false;
+        $receipt = $this->apply($proof);
+        self::assertNotNull($receipt);
+        self::assertSame($receipt->id, $this->apply($proof)?->id);
+        self::assertSame(OrderStatus::PROCESSING, $this->order->fresh()->status);
+        self::assertSame(1, $this->order->statusHistory()->count());
+        self::assertDatabaseCount('order_fulfillment_publications', 1);
     }
 
     public function test_cancellation_and_pending_orders_are_never_resurrected(): void

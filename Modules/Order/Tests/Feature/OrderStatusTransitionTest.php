@@ -16,9 +16,15 @@ use Modules\Admin\App\Models\Admin;
 use Modules\GiftCard\App\Exceptions\GiftCardCaptureException;
 use Modules\Inventory\App\Contracts\InventoryServiceInterface;
 use Modules\Inventory\App\Exceptions\InsufficientStockException;
+use Modules\Order\App\Contracts\CohortPurchaseIdentityRepositoryInterface;
+use Modules\Order\App\Contracts\OrderExportRepositoryInterface;
 use Modules\Order\App\Contracts\OrderExportServiceInterface;
+use Modules\Order\App\Contracts\OrderItemRepositoryInterface;
+use Modules\Order\App\Contracts\OrderQuantityReductionRepositoryInterface;
 use Modules\Order\App\Contracts\OrderQuantityReductionServiceInterface;
+use Modules\Order\App\Contracts\OrderReplacementRepositoryInterface;
 use Modules\Order\App\Contracts\OrderServiceInterface;
+use Modules\Order\App\Contracts\PaidOrderItemBasisRepositoryInterface;
 use Modules\Order\App\Contracts\PhysicalHandoffReadInterface;
 use Modules\Order\App\Enums\OrderStatus;
 use Modules\Order\App\Enums\PaymentStatus;
@@ -31,7 +37,14 @@ use Modules\Order\App\Jobs\RetryOrderSettlements;
 use Modules\Order\App\Models\Order;
 use Modules\Order\App\Models\OrderExportRequest;
 use Modules\Order\App\Models\OrderItem;
+use Modules\Order\App\Models\OrderNote;
 use Modules\Order\App\Models\OrderStatusHistory;
+use Modules\Order\App\Repositories\CohortPurchaseIdentityRepository;
+use Modules\Order\App\Repositories\OrderExportRepository;
+use Modules\Order\App\Repositories\OrderItemRepository;
+use Modules\Order\App\Repositories\OrderQuantityReductionRepository;
+use Modules\Order\App\Repositories\OrderReplacementRepository;
+use Modules\Order\App\Repositories\PaidOrderItemBasisRepository;
 use Modules\Payment\App\Models\Payment;
 use Modules\Refund\App\Contracts\RefundServiceInterface;
 use Modules\Refund\App\Enums\RefundStatus;
@@ -43,6 +56,7 @@ use Modules\User\App\Models\User;
 use Modules\Vendor\App\Models\Vendor;
 use Modules\VendorAdmin\App\Models\VendorAdmin;
 use Modules\Wallet\App\Models\WalletAccount;
+use PHPUnit\Framework\Attributes\TestWith;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Tests\TestCase;
@@ -93,12 +107,12 @@ class OrderStatusTransitionTest extends TestCase
     public function test_order_persistence_contracts_resolve_the_existing_repositories(): void
     {
         foreach ([
-            \Modules\Order\App\Contracts\OrderExportRepositoryInterface::class => \Modules\Order\App\Repositories\OrderExportRepository::class,
-            \Modules\Order\App\Contracts\OrderQuantityReductionRepositoryInterface::class => \Modules\Order\App\Repositories\OrderQuantityReductionRepository::class,
-            \Modules\Order\App\Contracts\OrderReplacementRepositoryInterface::class => \Modules\Order\App\Repositories\OrderReplacementRepository::class,
-            \Modules\Order\App\Contracts\CohortPurchaseIdentityRepositoryInterface::class => \Modules\Order\App\Repositories\CohortPurchaseIdentityRepository::class,
-            \Modules\Order\App\Contracts\PaidOrderItemBasisRepositoryInterface::class => \Modules\Order\App\Repositories\PaidOrderItemBasisRepository::class,
-            \Modules\Order\App\Contracts\OrderItemRepositoryInterface::class => \Modules\Order\App\Repositories\OrderItemRepository::class,
+            OrderExportRepositoryInterface::class => OrderExportRepository::class,
+            OrderQuantityReductionRepositoryInterface::class => OrderQuantityReductionRepository::class,
+            OrderReplacementRepositoryInterface::class => OrderReplacementRepository::class,
+            CohortPurchaseIdentityRepositoryInterface::class => CohortPurchaseIdentityRepository::class,
+            PaidOrderItemBasisRepositoryInterface::class => PaidOrderItemBasisRepository::class,
+            OrderItemRepositoryInterface::class => OrderItemRepository::class,
         ] as $contract => $implementation) {
             self::assertInstanceOf($implementation, app($contract));
         }
@@ -308,6 +322,86 @@ class OrderStatusTransitionTest extends TestCase
         $this->assertNotNull($this->order->fresh()->settlement_completed_at);
     }
 
+    #[TestWith(['internal_tenders_committed_at'])]
+    #[TestWith(['settlement_completed_at'])]
+    #[TestWith(['status'])]
+    public function test_refused_settlement_write_restores_stock_and_allows_one_retry(string $field): void
+    {
+        Bus::fake([NotifyOrderSettlementReview::class]);
+        $tenantId = (int) $this->tenant->id;
+        $inventory = app(InventoryServiceInterface::class);
+        $balance = $inventory->getOrCreateBalance(17, $inventory->getDefaultLocation($tenantId)->id, $tenantId);
+        $balance->update(['on_hand' => 5]);
+        $this->order->items()->create(['tenant_id' => $tenantId, 'variant_id' => 17, 'quantity' => 2, 'product_name' => 'Widget']);
+        $inventory->reserve(17, 2, $this->order, $tenantId);
+        $this->order->update(['payment_status' => PaymentStatus::PAID]);
+        $blocked = true;
+        Order::updating(static function (Order $order) use ($field, &$blocked): ?bool {
+            return $blocked && $order->isDirty($field) ? false : null;
+        });
+
+        $service = app(OrderServiceInterface::class);
+        $refused = false;
+        try {
+            $service->confirmOrder($this->order);
+        } catch (\RuntimeException) {
+            $refused = true;
+        }
+        self::assertTrue($refused, 'Confirmation accepted a refused '.$field.' write.');
+        $order = $this->order->fresh();
+        self::assertSame(OrderStatus::PENDING, $order->status);
+        self::assertNotNull($order->settlement_review_at);
+        self::assertNull($order->internal_tenders_committed_at);
+        self::assertNull($order->settlement_completed_at);
+        self::assertSame(0, $order->statusHistory()->count());
+        self::assertSame(5, $balance->fresh()->on_hand);
+        self::assertSame(2, $balance->fresh()->reserved);
+        $blocked = false;
+        $service->confirmOrder($this->order, true);
+        $result = $service->confirmOrder($this->order, true);
+        self::assertSame(OrderStatus::CONFIRMED, $result->status);
+        self::assertNull($result->settlement_review_at);
+        self::assertNotNull($result->settlement_completed_at);
+        self::assertSame(1, $result->statusHistory()->count());
+        self::assertSame(3, $balance->fresh()->on_hand);
+        self::assertSame(0, $balance->fresh()->reserved);
+    }
+
+    public function test_paid_cancellation_rolls_back_when_refund_work_is_refused(): void
+    {
+        Bus::fake([RefundCancelledOrders::class]);
+        $this->order->update(['status' => OrderStatus::CONFIRMED, 'payment_status' => PaymentStatus::PAID]);
+        Order::updating(static fn (Order $order): ?bool => $order->isDirty('cancellation_refund_requested_at') ? false : null);
+        try {
+            app(OrderServiceInterface::class)->updateStatus($this->order, OrderStatus::CANCELLED, $this->tenantAdmin);
+        } catch (\RuntimeException) {
+            self::assertSame(OrderStatus::CONFIRMED, $this->order->fresh()->status);
+            self::assertSame(0, $this->order->statusHistory()->count());
+            Bus::assertNotDispatched(RefundCancelledOrders::class);
+
+            return;
+        }
+        self::fail('Cancellation committed without durable refund work.');
+    }
+
+    public function test_refused_note_preserves_wallet_review_and_blocks_retry(): void
+    {
+        Bus::fake([RetryOrderSettlements::class]);
+        $this->order->forceFill(['payment_status' => PaymentStatus::PAID, 'wallet_total' => '5.00',
+            'settlement_review_at' => now(), 'wallet_settlement_attempts' => 5, 'wallet_settlement_blocked_at' => now()])->save();
+        OrderNote::creating(static fn (): bool => false);
+        try {
+            app(OrderServiceInterface::class)->retryWalletSettlement($this->tenant->id, $this->order->id, 5, 'Reviewed', $this->tenantAdmin);
+        } catch (\RuntimeException) {
+            self::assertNotNull($this->order->fresh()->wallet_settlement_blocked_at);
+            self::assertNull($this->order->fresh()->wallet_settlement_retry_at);
+            Bus::assertNotDispatched(RetryOrderSettlements::class);
+
+            return;
+        }
+        self::fail('A wallet retry was accepted without its audit note.');
+    }
+
     public function test_paid_order_without_stock_is_held_then_recovered_after_restock(): void
     {
         Bus::fake([NotifyOrderSettlementReview::class]);
@@ -447,7 +541,7 @@ class OrderStatusTransitionTest extends TestCase
         try {
             app(OrderServiceInterface::class)->updateStatus($this->order, OrderStatus::CANCELLED, $other);
             $this->fail('The order cannot be changed by a different seller.');
-        } catch (\Illuminate\Database\Eloquent\ModelNotFoundException) {
+        } catch (ModelNotFoundException) {
             $this->assertSame(OrderStatus::PENDING, $this->order->fresh()->status);
         }
     }
