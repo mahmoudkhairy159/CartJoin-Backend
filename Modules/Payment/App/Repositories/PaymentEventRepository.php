@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Payment\App\Repositories;
 
+use Illuminate\Support\Facades\DB;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\Payment\App\Contracts\PaymentEventRepositoryInterface;
 use Modules\Payment\App\Models\PaymentEvent;
@@ -22,7 +23,8 @@ class PaymentEventRepository extends CustomBaseRepository implements PaymentEven
 
     public function create(array $data): PaymentEvent
     {
-        return parent::createOne($data);
+        // The webhook boundary must distinguish a duplicate receipt from an actual write failure.
+        return DB::transaction(fn () => $this->requireStored($this->model->newQuery()->create($data)));
     }
 
     public function findByIdempotencyKey(string $idempotencyKey): ?PaymentEvent

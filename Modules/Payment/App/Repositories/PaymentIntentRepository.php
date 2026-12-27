@@ -32,7 +32,7 @@ class PaymentIntentRepository extends CustomBaseRepository implements PaymentInt
 
     public function create(array $data): PaymentIntent
     {
-        return parent::createOne($data);
+        return parent::createOne($data) ?: throw new \RuntimeException('Unable to create the payment intent.');
     }
 
     /**

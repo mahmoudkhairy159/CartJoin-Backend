@@ -13,6 +13,7 @@ use Modules\Invoice\App\Enums\InvoiceStatus;
 use Modules\Invoice\App\Models\Invoice;
 use Modules\Order\App\Enums\PaymentStatus as OrderPaymentStatus;
 use Modules\Order\App\Models\Order;
+use Modules\Payment\App\Contracts\PaymentAttemptRepositoryInterface;
 use Modules\Payment\App\Contracts\PaymentGatewayInterface;
 use Modules\Payment\App\Contracts\PaymentServiceInterface;
 use Modules\Payment\App\DTOs\GatewayCapabilities;
@@ -28,6 +29,7 @@ use Modules\Shipping\App\Models\Shipment;
 use Modules\Shipping\App\Models\ShipmentFulfillmentEvidence;
 use Modules\Tenant\App\Models\Tenant;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use Tests\Support\Tenancy\ActsWithinTenantContext;
 use Tests\TestCase;
 
@@ -113,6 +115,65 @@ class PaymentServiceTest extends TestCase
 
         $this->assertCount(1, $methods);
         $this->assertEquals($this->tenantId, (int) $methods->first()->tenant_id);
+    }
+
+    public function test_recovered_attempt_must_be_persisted_before_it_can_be_used(): void
+    {
+        $order = Order::factory()->create(['tenant_id' => $this->tenantId, 'grand_total' => '10.05']);
+        $invoice = $this->createInvoiceForOrder($order);
+        $intent = PaymentIntent::create([
+            'tenant_id' => $this->tenantId, 'invoice_id' => $invoice->id, 'currency_id' => $order->currency_id,
+            'amount' => '10.05', 'provider' => 'paymob', 'status' => PaymentIntentStatus::PROCESSING,
+        ]);
+        $blocked = true;
+        Payment::creating(static function () use (&$blocked): ?bool {
+            return $blocked ? false : null;
+        });
+        $attempts = app(PaymentAttemptRepositoryInterface::class);
+        $refused = false;
+        try {
+            $attempts->publishRecovered($intent, PaymentGatewayProvider::PAYMOB, true);
+        } catch (\RuntimeException) {
+            $refused = true;
+        }
+        self::assertTrue($refused);
+        self::assertFalse($attempts->hasPaymentForIntent($intent));
+
+        $blocked = false;
+        $payment = $attempts->publishRecovered($intent, PaymentGatewayProvider::PAYMOB, true);
+        self::assertSame($payment->id, $attempts->intentMatches($intent)->sole()->id);
+        self::assertSame('10.05', $payment->fresh()->amount);
+        self::assertTrue($payment->fresh()->metadata['is_test']);
+    }
+
+    #[TestWith([PaymentIntent::class])]
+    #[TestWith([Payment::class])]
+    public function test_refused_manual_write_rolls_back_the_whole_payment_attempt(string $model): void
+    {
+        PaymentGateway::factory()->cod()->create(['tenant_id' => $this->tenantId, 'is_active' => true]);
+        $order = Order::factory()->create(['tenant_id' => $this->tenantId, 'grand_total' => '10.05',
+            'payment_status' => OrderPaymentStatus::PENDING]);
+        $invoice = $this->createInvoiceForOrder($order);
+        $blocked = true;
+        $model::creating(static function () use (&$blocked): ?bool {
+            return $blocked ? false : null;
+        });
+        $refused = false;
+        try {
+            $this->paymentService->initiate($invoice);
+        } catch (\RuntimeException) {
+            $refused = true;
+        }
+        self::assertTrue($refused);
+        self::assertSame(0, Payment::where('invoice_id', $invoice->id)->count());
+        self::assertSame(0, PaymentIntent::where('invoice_id', $invoice->id)->count());
+        self::assertSame(OrderPaymentStatus::PENDING, $order->fresh()->payment_status);
+
+        $blocked = false;
+        $this->paymentService->initiate($invoice->fresh());
+        $payment = Payment::where('invoice_id', $invoice->id)->sole();
+        self::assertSame('10.05', $payment->amount);
+        self::assertSame($payment->payment_intent_id, PaymentIntent::where('invoice_id', $invoice->id)->sole()->id);
     }
 
     public function test_initiate_with_cod_gateway_creates_awaiting_confirmation_payment(): void

@@ -11,7 +11,7 @@ use Illuminate\Contracts\Container\Container;
 use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Collection;
-use Illuminate\Database\QueryException;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Cache;
@@ -898,18 +898,10 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
     {
         try {
             return $this->eventRepository->create($data);
-        } catch (QueryException $e) {
-            if ($this->isUniqueConstraintViolation($e)) {
-                return null;
-            }
-
-            throw $e;
+        } catch (UniqueConstraintViolationException) {
+            // The only supplied unique column on a receipt is its idempotency key.
+            return null;
         }
-    }
-
-    protected function isUniqueConstraintViolation(QueryException $e): bool
-    {
-        return in_array((string) $e->getCode(), ['23000', '23505'], true);
     }
 
     /**

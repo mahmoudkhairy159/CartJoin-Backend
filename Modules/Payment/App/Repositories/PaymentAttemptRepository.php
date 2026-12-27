@@ -99,7 +99,7 @@ final class PaymentAttemptRepository extends CustomBaseRepository implements Pay
 
     public function publishRecovered(PaymentIntent $intent, Provider $provider, ?bool $isTest = null): Payment
     {
-        return $this->model->newQuery()->create([
+        return $this->requireStored($this->model->newQuery()->create([
             'tenant_id' => $intent->tenant_id,
             'invoice_id' => $intent->invoice_id,
             'payment_intent_id' => $intent->id,
@@ -109,7 +109,7 @@ final class PaymentAttemptRepository extends CustomBaseRepository implements Pay
             'status' => PaymentStatus::PENDING,
             'metadata' => ['has_order_allocations' => true, 'recovered_publication' => true,
                 ...($isTest !== null ? ['is_test' => $isTest] : [])],
-        ]);
+        ]));
     }
 
     /** A payment ID comes from the local ledger. The caller verifies the original merchant binding. */

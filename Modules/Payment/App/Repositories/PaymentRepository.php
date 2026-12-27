@@ -216,7 +216,7 @@ class PaymentRepository extends CustomBaseRepository implements PaymentRepositor
 
     public function create(array $data): Payment
     {
-        return parent::createOne($data);
+        return parent::createOne($data) ?: throw new \RuntimeException('Unable to create the payment.');
     }
 
     /**

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Payment\Tests\Feature;
 
+use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -138,6 +139,38 @@ class WebhookProcessingTest extends TestCase
         $this->assertSame('999999', $event->payload['obj']['order']['id']);
         $this->assertArrayNotHasKey('hmac', $event->payload);
         $this->assertStringNotContainsString(self::HMAC_SECRET, json_encode($event->payload, JSON_THROW_ON_ERROR));
+    }
+
+    public function test_repeated_unmatched_delivery_acknowledges_the_existing_quarantine_without_dispatch(): void
+    {
+        Queue::fake([ProcessPaymentWebhookJob::class]);
+        $payload = $this->validPaymobSuccessPayload();
+        $handle = fn (): bool => $this->paymentService->handleWebhook('paymob', $this->webhookRequest($payload, null));
+        self::assertTrue($handle());
+        $first = PaymentEvent::sole();
+        self::assertTrue($handle());
+        $only = PaymentEvent::sole();
+        self::assertSame($first->id, $only->id);
+        self::assertNull($only->tenant_id);
+        self::assertFalse((bool) $only->processed);
+        Queue::assertNotPushed(ProcessPaymentWebhookJob::class);
+    }
+
+    public function test_receipt_integrity_failure_is_not_acknowledged_as_a_duplicate(): void
+    {
+        Queue::fake([ProcessPaymentWebhookJob::class]);
+        PaymentEvent::creating(static function (PaymentEvent $event): void {
+            $event->event_type = null;
+        });
+        try {
+            $this->paymentService->handleWebhook('paymob', $this->webhookRequest($this->validPaymobSuccessPayload(), null));
+        } catch (QueryException) {
+            self::assertSame(0, PaymentEvent::count());
+            Queue::assertNotPushed(ProcessPaymentWebhookJob::class);
+
+            return;
+        }
+        self::fail('An event with no stored receipt was acknowledged.');
     }
 
     public function test_matching_a_previously_unverified_orphan_cannot_approve_a_payment(): void
