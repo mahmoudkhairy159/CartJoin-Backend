@@ -25,10 +25,16 @@ final class TenantDomainRepository extends BaseRepository implements TenantDomai
         return $id === null ? null : (int) $id;
     }
 
-    public function primaryHost(int $tenantId): ?string
+    public function primaryHosts(array $tenantIds): array
     {
-        return TenantDomain::query()->where('tenant_id', $tenantId)->where('primary_tenant_id', $tenantId)
-            ->where('status', TenantDomainStatus::VERIFIED->value)->value('hostname');
+        if ($tenantIds === []) {
+            return [];
+        }
+
+        return TenantDomain::query()->whereIn('tenant_id', $tenantIds)
+            ->whereColumn('primary_tenant_id', 'tenant_id')
+            ->where('status', TenantDomainStatus::VERIFIED->value)
+            ->pluck('hostname', 'tenant_id')->all();
     }
 
     public function listForTenant(int $tenantId): Collection

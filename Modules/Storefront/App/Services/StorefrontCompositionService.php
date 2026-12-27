@@ -226,22 +226,58 @@ class StorefrontCompositionService implements StorefrontCompositionServiceInterf
 
     private function resolveHomeSections(array $sections, int $tenantId, string $locale): array
     {
-        $resolvedSections = [];
+        $resolved = [];
+        $groups = [];
         foreach ($sections as $section) {
             if (! is_array($section)) {
                 continue;
             }
-            $label = $section['labels'][$locale] ?? null;
-            if (is_string($label) && trim($label) !== '') {
-                $section['label'] = $label;
+
+            $type = $section['type'] ?? null;
+            if ($type === 'banner_placement') {
+                $resolved[] = ['type' => $type, 'placement' => $section['placement'] ?? null];
+
+                continue;
             }
-            $resolved = $this->resolveSection($section, $tenantId);
-            if ($resolved !== null) {
-                $resolvedSections[] = $resolved;
+            if ($type !== 'featured_category' && $type !== 'featured_products') {
+                continue;
+            }
+
+            // Group zero represents featured products. Category IDs must be positive.
+            $category = $type === 'featured_category' ? (int) ($section['category_id'] ?? 0) : 0;
+            if ($type === 'featured_category' && $category <= 0) {
+                continue;
+            }
+            $label = $section['labels'][$locale] ?? null;
+            $limit = (int) ($section['limit'] ?? ($category ? 8 : 10));
+            $groups[$category][count($resolved)] = ApiPagination::limit($limit);
+            $resolved[] = [
+                'type' => $type,
+                ...($category ? ['category_id' => $category] : []),
+                'label' => is_string($label) && trim($label) !== '' ? $label : ($section['label'] ?? null),
+            ];
+        }
+
+        // Fetch the largest requested strip once per selection, only for this response.
+        foreach ($groups as $category => $limits) {
+            try {
+                $products = $this->productService->publishedHighlights($tenantId, $category ?: null, max($limits))
+                    ->map(fn (Product $product) => $this->serializeProduct($product));
+                foreach ($limits as $index => $limit) {
+                    $resolved[$index]['products'] = $products->take($limit)->values();
+                }
+            } catch (Throwable) {
+                foreach ($limits as $index => $limit) {
+                    if ($category) {
+                        unset($resolved[$index]);
+                    } else {
+                        $resolved[$index]['products'] = collect();
+                    }
+                }
             }
         }
 
-        return $resolvedSections;
+        return array_values($resolved);
     }
 
     private function attachBannerSections(array $sections, int $tenantId, CarbonInterface $at, array $banners = []): array
@@ -309,91 +345,6 @@ class StorefrontCompositionService implements StorefrontCompositionServiceInterf
         return [
             'data' => $items,
             'pagination' => ApiPagination::metadata($paginator),
-        ];
-    }
-
-    /**
-     * Resolve a single home_config section to real content.
-     *
-     * @param  array<string, mixed>  $section
-     * @return array<string, mixed>|null
-     */
-    protected function resolveSection(array $section, int $tenantId): ?array
-    {
-        $type = $section['type'] ?? null;
-
-        return match ($type) {
-            'banner_placement' => [
-                'type' => 'banner_placement',
-                'placement' => $section['placement'] ?? null,
-            ],
-            'featured_category' => $this->featuredCategorySection($section, $tenantId),
-            'featured_products' => $this->featuredProductsSection($section, $tenantId),
-            default => null,
-        };
-    }
-
-    /**
-     * @param  array<string, mixed>  $section
-     * @return array<string, mixed>|null
-     */
-    protected function featuredCategorySection(array $section, int $tenantId): ?array
-    {
-        $categoryId = (int) ($section['category_id'] ?? 0);
-        if ($categoryId <= 0) {
-            return null;
-        }
-
-        $limit = (int) ($section['limit'] ?? 8);
-
-        try {
-            $paginator = $this->productService->getAll(
-                ['tenantId' => $tenantId, 'published' => true, 'categoryId' => $categoryId],
-                StorefrontProductProjection::CARD_RELATIONS,
-                StorefrontProductProjection::CARD_COLUMNS,
-                null,
-                'desc',
-                $limit,
-            );
-
-            return [
-                'type' => 'featured_category',
-                'category_id' => $categoryId,
-                'label' => $section['label'] ?? null,
-                'products' => Collection::make($paginator->items())->map(fn ($p) => $this->serializeProduct($p))->values(),
-            ];
-        } catch (Throwable) {
-            return null;
-        }
-    }
-
-    /**
-     * @param  array<string, mixed>  $section
-     * @return array<string, mixed>
-     */
-    protected function featuredProductsSection(array $section, int $tenantId): array
-    {
-        $limit = (int) ($section['limit'] ?? 10);
-
-        try {
-            $paginator = $this->productService->getAll(
-                ['tenantId' => $tenantId, 'published' => true, 'isFeatured' => 1],
-                StorefrontProductProjection::CARD_RELATIONS,
-                StorefrontProductProjection::CARD_COLUMNS,
-                null,
-                'desc',
-                $limit,
-            );
-
-            $products = Collection::make($paginator->items())->map(fn ($p) => $this->serializeProduct($p))->values();
-        } catch (Throwable) {
-            $products = Collection::make([]);
-        }
-
-        return [
-            'type' => 'featured_products',
-            'label' => $section['label'] ?? null,
-            'products' => $products,
         ];
     }
 

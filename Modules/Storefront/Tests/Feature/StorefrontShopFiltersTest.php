@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Storefront\Tests\Feature;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Modules\Brand\App\Models\Brand;
@@ -14,6 +15,7 @@ use Modules\Product\App\Enums\ProductType;
 use Modules\Product\App\Filters\ProductFilter;
 use Modules\Product\App\Models\Product;
 use Modules\Product\App\Models\ProductVariant;
+use Modules\Storefront\App\Contracts\StorefrontSettingsServiceInterface;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\Vendor\App\Enums\TenantVendorStatus;
 use Modules\Vendor\App\Models\TenantVendor;
@@ -151,6 +153,42 @@ class StorefrontShopFiltersTest extends TestCase
         sort($ids);
 
         return $ids;
+    }
+
+    public function test_home_product_strips_share_queries_without_counting_each_section(): void
+    {
+        $this->rootProduct->update(['is_featured' => true]);
+        $this->otherProduct->update(['is_featured' => true]);
+        $this->rootProduct->translations()->create(['locale' => 'ar', 'name' => 'غلاية', 'slug' => 'kettle-ar']);
+        $category = ['type' => 'featured_category', 'category_id' => $this->root->id];
+        app(StorefrontSettingsServiceInterface::class)->get($this->tenant->id)->update([
+            'home_config' => ['sections' => [
+                ['type' => 'featured_products', 'limit' => 1],
+                $category + ['label' => 'Kitchen', 'labels' => ['ar' => 'المطبخ']],
+                ['type' => 'featured_products', 'limit' => 2],
+                $category + ['label' => 'More', 'limit' => 2],
+            ]],
+        ]);
+
+        foreach (['en', 'ar'] as $language) {
+            DB::flushQueryLog();
+            DB::enableQueryLog();
+            $response = $this->getJson('/api/user/v1/storefront/home', [
+                'X-Tenant-ID' => (string) $this->tenant->id, 'Accept-Language' => $language,
+            ])->assertOk();
+            DB::disableQueryLog();
+            $response->assertJsonCount(1, 'data.sections.0.products')
+                ->assertJsonPath('data.sections.1.label', $language === 'ar' ? 'المطبخ' : 'Kitchen')
+                ->assertJsonPath('data.sections.1.products.0.name', $language === 'ar' ? 'غلاية' : 'Alpha Kettle')
+                ->assertJsonCount(2, 'data.sections.2.products')
+                ->assertJsonPath('data.sections.3.label', 'More')
+                ->assertJsonPath('data.sections.3.products', $response->json('data.sections.1.products'));
+            $queries = collect(DB::getQueryLog())->pluck('query');
+            $cards = $queries->filter(fn (string $sql) => preg_match('/from ["\x60]products["\x60] where/i', $sql));
+            // Two unique card selections plus the independent sponsored product query.
+            $this->assertLessThanOrEqual(3, $cards->count());
+            $this->assertFalse($cards->contains(fn (string $sql) => str_contains(strtolower($sql), 'count(*)')));
+        }
     }
 
     public function test_id_list_normalisation_accepts_scalar_array_and_comma_list_and_drops_junk(): void

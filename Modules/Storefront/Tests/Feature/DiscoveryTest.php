@@ -322,6 +322,44 @@ final class DiscoveryTest extends TestCase
         $this->assertArrayNotHasKey('storefront_origin', $rows['UNAPPROVED']);
     }
 
+    public function test_customer_purchase_domains_are_resolved_once_per_page_and_match_each_store(): void
+    {
+        $buyer = User::factory()->create();
+        $currency = Currency::factory()->create();
+        foreach (range(1, 8) as $i) {
+            $store = Tenant::factory()->create();
+            $host = 'store-'.$i.'.example.test';
+            DB::table('tenant_translations')->insert([
+                ['tenant_id' => $store->id, 'locale' => 'en', 'name' => 'Shop '.$i],
+                ['tenant_id' => $store->id, 'locale' => 'ar', 'name' => 'متجر '.$i],
+            ]);
+            DB::table('tenant_domains')->insert([
+                'tenant_id' => $store->id, 'hostname' => $host, 'verified_hostname' => $host,
+                'verification_token' => str_repeat('x', 48), 'primary_tenant_id' => $store->id,
+                'status' => TenantDomainStatus::VERIFIED->value,
+            ]);
+            DB::table('orders')->insert([
+                'tenant_id' => $store->id, 'user_id' => $buyer->id, 'currency_id' => $currency->id,
+                'order_number' => 'ORDER-'.$i, 'status' => 1, 'payment_status' => 1, 'shipping_status' => 1, 'payable_total' => '10.00',
+            ]);
+        }
+        $this->actingAs($buyer, 'user-api');
+        foreach (['en', 'ar'] as $language) {
+            DB::flushQueryLog();
+            DB::enableQueryLog();
+            $response = $this->getJson('/api/platform/v1/customer/purchases', ['Accept-Language' => $language])
+                ->assertOk()->assertJsonCount(8, 'data.data');
+            DB::disableQueryLog();
+            foreach (range(8, 1) as $row => $i) {
+                $response->assertJsonPath("data.data.$row.storefront_origin", 'https://store-'.$i.'.example.test')
+                    ->assertJsonPath("data.data.$row.store.$language", ($language === 'ar' ? 'متجر ' : 'Shop ').$i);
+            }
+            $queries = collect(DB::getQueryLog())->pluck('query');
+            $this->assertCount(1, $queries->filter(fn (string $sql) => str_contains($sql, 'tenant_domains')));
+            $this->assertFalse($queries->contains(fn (string $sql) => str_contains($sql, 'discovery_stores')));
+        }
+    }
+
     public function test_checkout_returns_use_verified_tenant_origin_without_discovery_opt_in(): void
     {
         $store = Tenant::factory()->create();

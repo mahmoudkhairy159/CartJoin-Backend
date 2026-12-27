@@ -6,6 +6,7 @@ namespace Modules\Product\App\Services;
 
 use App\Contracts\Tenancy\TenantContextInterface;
 use App\Helpers\MySlugHelper;
+use App\Support\ApiPagination;
 use Exception;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
@@ -13,6 +14,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -64,6 +66,17 @@ class ProductService extends BaseService implements ProductServiceInterface
             selected: StorefrontProductProjection::CARD_COLUMNS,
             perPage: $perPage,
         );
+    }
+
+    public function publishedHighlights(int $tenantId, ?int $categoryId, int $limit): Collection
+    {
+        $selection = $categoryId === null ? ['isFeatured' => 1] : ['categoryId' => $categoryId];
+
+        return $this->productRepository->getAll(
+            ['tenantId' => $tenantId, 'published' => true, ...$selection],
+            StorefrontProductProjection::CARD_RELATIONS,
+            StorefrontProductProjection::CARD_COLUMNS,
+        )->limit(ApiPagination::limit($limit))->get();
     }
 
     public function publishedBySlug(int $tenantId, string $slug): Product

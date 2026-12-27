@@ -30,9 +30,12 @@ final readonly class TenantDomainService implements TenantDomainServiceInterface
 
     public function canonicalUrl(int $tenantId): ?string
     {
-        $host = $this->domains->primaryHost($tenantId);
+        return $this->canonicalUrls([$tenantId])[$tenantId] ?? null;
+    }
 
-        return $host === null ? null : 'https://'.$host;
+    public function canonicalUrls(array $tenantIds): array
+    {
+        return array_map(static fn (string $host): string => 'https://'.$host, $this->domains->primaryHosts($tenantIds));
     }
 
     public function list(int $tenantId): Collection

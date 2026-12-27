@@ -2,8 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Http\Middleware\SetApiLanguage;
 use Illuminate\Support\Facades\Route;
 
-Route::get('/', function () {
-    return response()->view('welcome');
-});
+Route::view('/', 'welcome')->middleware(SetApiLanguage::class);

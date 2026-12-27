@@ -11,7 +11,11 @@ interface TenantDomainRepositoryInterface
 {
     public function verifiedTenantId(string $hostname): ?int;
 
-    public function primaryHost(int $tenantId): ?string;
+    /**
+     * @param  list<int>  $tenantIds
+     * @return array<int, string>
+     */
+    public function primaryHosts(array $tenantIds): array;
 
     public function listForTenant(int $tenantId): Collection;
 

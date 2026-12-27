@@ -20,7 +20,14 @@ cap at 48. Discovery workspaces, the review queue, catalogue and registered
 customer purchases default to 20 and cap at 100. Home editor category lookups
 default to 100. Public directory browsing retains its own cursor contract.
 
+The home page and layout preview fetch one bounded product list per distinct
+category and one for featured products when requested. Repeated sections use
+that response's results with their own limits, labels and positions. Paginated
+shop lists still return the total record count.
+
 The purchase overview uses the registered buyer's identity across stores.
+Each page resolves verified primary domains together for its stores. Only
+stores without a usable primary domain need a reviewed storefront URL lookup.
 Vendor discovery requires approval in the selected workspace. Check
 `Tests/Feature/DiscoveryTest.php` and `Tests/Feature/StorefrontShopFiltersTest.php`
 for permission, visibility and malformed query cases.

@@ -14,6 +14,12 @@ interface TenantDomainServiceInterface
 
     public function canonicalUrl(int $tenantId): ?string;
 
+    /**
+     * @param  list<int>  $tenantIds
+     * @return array<int, string>
+     */
+    public function canonicalUrls(array $tenantIds): array;
+
     /** @return Collection<int, TenantDomain> */
     public function list(int $tenantId): Collection;
 

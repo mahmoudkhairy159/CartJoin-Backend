@@ -265,15 +265,9 @@ final class DiscoveryService implements DiscoveryServiceInterface
     public function purchases(int $userId, int $page, int $perPage = 20): array
     {
         $rows = $this->repo->purchases($userId, $page, $perPage);
-        $tenantIds = collect($rows->items())->pluck('tenant_id')->unique()->all();
+        $tenantIds = collect($rows->items())->pluck('tenant_id')->unique()->values()->all();
         $names = $this->repo->storeNames($tenantIds);
-        $origins = array_map($this->validatedPurchaseOrigin(...), $this->repo->approvedPurchaseOrigins($tenantIds));
-        foreach ($tenantIds as $tenantId) {
-            $canonical = $this->validatedPurchaseOrigin($this->domains->canonicalUrl((int) $tenantId));
-            if ($canonical !== null) {
-                $origins[$tenantId] = $canonical;
-            }
-        }
+        $origins = $this->purchaseOrigins($tenantIds);
         $data = [];
         foreach ($rows as $row) {
             $tenantId = (int) $row->tenant_id;
@@ -306,14 +300,22 @@ final class DiscoveryService implements DiscoveryServiceInterface
     /** Buyer return URLs prefer the verified domain and retain moderated legacy storefronts. */
     public function storefrontOrigin(int $tenantId): ?string
     {
-        $canonical = $this->validatedPurchaseOrigin($this->domains->canonicalUrl($tenantId));
-        if ($canonical !== null) {
+        return $this->purchaseOrigins([$tenantId])[$tenantId] ?? null;
+    }
+
+    /**
+     * @param  list<int>  $tenantIds
+     * @return array<int, string|null>
+     */
+    private function purchaseOrigins(array $tenantIds): array
+    {
+        $canonical = array_filter(array_map($this->validatedPurchaseOrigin(...), $this->domains->canonicalUrls($tenantIds)));
+        $missing = array_values(array_diff($tenantIds, array_keys($canonical)));
+        if ($missing === []) {
             return $canonical;
         }
 
-        $origins = $this->repo->approvedPurchaseOrigins([$tenantId]);
-
-        return $this->validatedPurchaseOrigin($origins[$tenantId] ?? null);
+        return $canonical + array_map($this->validatedPurchaseOrigin(...), $this->repo->approvedPurchaseOrigins($missing));
     }
 
     private function candidateTenants(Collection $candidates): Collection
